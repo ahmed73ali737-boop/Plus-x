@@ -87,6 +87,13 @@ def session_summary(tx, user, session) -> dict:
     }
 
 
+def revoke_other_sessions(tx, user, current_session) -> int:
+    revoked = persistence.identity.delete_other_sessions(tx, user['id'], current_session['token_hash'])
+    if revoked:
+        write_audit(tx, user, user['scope_id'], 'sessions_revoked_others', {'revoked_count': revoked})
+    return revoked
+
+
 def revoke_all_sessions(tx, user) -> int:
     revoked = persistence.identity.delete_sessions_of(tx, user['id'])
     write_audit(tx, user, user['scope_id'], 'sessions_revoked_all', {'revoked_count': revoked})

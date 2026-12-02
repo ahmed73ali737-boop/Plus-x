@@ -63,6 +63,13 @@ def install_session_routes(app, engine, identify, dummy_hash: str):
             user, session = identify(request, tx)
             return accounts.session_summary(tx, user, session)
 
+    @app.post('/api/auth/sessions/revoke-others')
+    def revoke_other_sessions(request: Request):
+        with engine.begin() as tx:
+            user, session = identify(request, tx, True)
+            revoked = accounts.revoke_other_sessions(tx, user, session)
+        return {'revoked_sessions': revoked}
+
     @app.post('/api/auth/sessions/revoke-all')
     def revoke_all_my_sessions(request: Request):
         """Explicit account-wide revoke; CSRF and identity checks precede mutation."""

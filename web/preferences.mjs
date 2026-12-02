@@ -33,6 +33,15 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
   });
   host.append(h('section',{class:'card preference-card'},h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,motion.node,enabled.node,save,state));
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
+  const sessionStatus=h('p',{role:'status'});
+  const endOthers=button('إنهاء جلساتي الأخرى',async()=>{
+    if(!confirm('هل تريد إنهاء جلسات حسابك الأخرى والاحتفاظ بالجلسة الحالية؟'))return;
+    const result=await api('/api/auth/sessions/revoke-others',{});
+    sessionStatus.textContent=result.revoked_sessions
+      ? 'عدد الجلسات التي أُغلقت: '+result.revoked_sessions
+      : 'لا توجد جلسات أخرى نشطة.';
+  },'btn secondary');
+  host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),endOthers,sessionStatus));
   const inbox=h('section',{class:'card preference-card','aria-label':'صندوق الإشعارات'});host.append(inbox);
   async function refresh(){
     const result=await api('/api/account/notifications');
