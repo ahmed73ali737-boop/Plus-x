@@ -1,7 +1,11 @@
 import {h,api,button,selectField,check,modal,setCSRF} from './ui.mjs';
 const defaults={theme:'system',text_size:'normal',reduce_motion:false,notifications_enabled:true};
-let config={...defaults};
-try{config={...defaults,...JSON.parse(localStorage.getItem('eventna-preferences')||'{}')};}catch{}
+const guestKey='eventna-guest-preferences-v2';
+function guestPreferences(){
+  try{return {...defaults,...JSON.parse(localStorage.getItem(guestKey)||'{}')};}
+  catch{return {...defaults};}
+}
+let config=guestPreferences();
 const media=matchMedia('(prefers-color-scheme: dark)');
 function apply(){
   document.documentElement.dataset.appearance=config.theme==='system'?(media.matches?'dark':'light'):config.theme;
@@ -9,10 +13,14 @@ function apply(){
   document.documentElement.dataset.reduceMotion=String(config.reduce_motion);
 }
 media.addEventListener('change',apply);apply();
-function persist(){try{localStorage.setItem('eventna-preferences',JSON.stringify(config));}catch{}apply();}
+function applyGuestPreferences(){
+  config=guestPreferences();
+  apply();
+}
 export async function preferencePanel(host,{authenticated=false,user=null}={}){
   const state=h('p',{role:'status','aria-live':'polite'});
-  if(authenticated){try{config=await api('/api/account/preferences');persist();}catch{state.textContent='تعذر تحميل إعدادات الحساب. أعد المحاولة عند عودة الاتصال.';}}
+  if(authenticated){config={...defaults};apply();try{config=await api('/api/account/preferences');apply();}catch{state.textContent='تعذر تحميل إعدادات الحساب. أعد المحاولة عند عودة الاتصال.';}}
+  else applyGuestPreferences();
   const theme=selectField('المظهر',[['system','حسب الجهاز'],['light','فاتح'],['dark','داكن']],config.theme);
   const size=selectField('حجم النص',[['normal','عادي'],['large','كبير']],config.text_size);
   const motion=check('تقليل الحركة والمؤثرات',config.reduce_motion);
@@ -20,7 +28,8 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
   const save=button('حفظ الإعدادات',async()=>{
     const next={theme:theme.input.value,text_size:size.input.value,reduce_motion:motion.input.checked,notifications_enabled:enabled.input.checked};
     if(authenticated)await api('/api/account/preferences',next,'PUT');
-    config=next;persist();state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
+    if(!authenticated){try{localStorage.setItem(guestKey,JSON.stringify(next));}catch{}}
+    config=next;apply();state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
   });
   host.append(h('section',{class:'card preference-card'},h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,motion.node,enabled.node,save,state));
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
@@ -58,13 +67,15 @@ export function installPreferences(){
   async function refreshBadge(){
     if(document.hidden)return;
     try{
-      if(!owner){const me=await api('/api/auth/me');if(me.user.must_change_password)return;owner=me.user.id;config=await api('/api/account/preferences');persist();}
+      const me=await api('/api/auth/me');
+      if(me.user.must_change_password)throw new Error('PASSWORD_CHANGE_REQUIRED');
+      if(owner!==me.user.id){config=await api('/api/account/preferences');apply();owner=me.user.id;}
       if(!config.notifications_enabled){launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');return;}
       const result=await api('/api/account/notifications');
       const unread=result.items.filter(item=>!item.read_at).length;
       launcher.textContent=unread?'الإشعارات ('+unread+') · الإعدادات':'المظهر والإشعارات';
       launcher.setAttribute('aria-label',unread?'لديك '+unread+' رسالة غير مقروءة. افتح الإعدادات':'المظهر والإشعارات');
-    }catch{owner=null;launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');}
+    }catch{owner=null;applyGuestPreferences();launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');}
   }
   refreshBadge();
   setInterval(refreshBadge,45000);
