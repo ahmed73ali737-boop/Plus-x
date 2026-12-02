@@ -90,3 +90,25 @@ def test_rating_note_end_to_end_api(tmp_path):
     page=c.get('/api/public/site/agency-01').json()
     env={'id':str(uuid.uuid4()),'site_id':'agency-01','version':page['version'],'kind':'feedback','visitor_id':str(uuid.uuid4()),'session_id':str(uuid.uuid4()),'source':'web','target':'agency-01:general','payload':{'rating':5,'criteria':{'overall':5},'note':'تجربة واضحة ومفيدة'},'client_time':'2026-09-30T10:00:00+03:00'}
     assert c.post('/api/collect',json={'items':[env]}).json()['receipts'][0]['status']=='accepted'
+
+
+def test_published_ad_measurements_are_session_scoped_and_replay_safe(tmp_path):
+    app = create_app('sqlite:///' + str(tmp_path / 'ads.sqlite'),
+                     origin='http://testserver', seed_demo=True)
+    with TestClient(app) as client:
+        page = client.get('/api/public/site/agency-01').json()
+        base = {'site_id': 'agency-01', 'version': page['version'], 'source': 'web',
+                'target': 'ad-1', 'visitor_id': str(uuid.uuid4()), 'session_id': str(uuid.uuid4()),
+                'client_time': '2026-12-02T03:00:00+03:00', 'payload': {}}
+
+        def receipt(item):
+            response = client.post('/api/collect', json={'items': [item]})
+            assert response.status_code == 200
+            return response.json()['receipts'][0]
+
+        for kind in ('ad_view', 'ad_click'):
+            item = {**base, 'kind': kind, 'id': str(uuid.uuid4())}
+            assert receipt(item)['status'] == 'accepted'
+            assert receipt(item)['status'] == 'duplicate'
+            assert receipt({**item, 'id': str(uuid.uuid4())})['error'] == 'ALREADY_VOTED_OR_RECORDED'
+            assert receipt({**item, 'id': str(uuid.uuid4()), 'target': 'unpublished'})['error'] == 'AD_NOT_FOUND'

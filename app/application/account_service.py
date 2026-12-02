@@ -72,8 +72,9 @@ def current_account(tx, user, session) -> dict:
     return {'user': public_user(tx, user), 'csrf': session['csrf']}
 
 
-def logout(tx, session) -> None:
+def logout(tx, user, session) -> None:
     persistence.identity.delete_session(tx, session['token_hash'])
+    write_audit(tx, user, user['scope_id'], 'logout')
 
 
 def session_summary(tx, user, session) -> dict:
@@ -119,6 +120,12 @@ def admin_reset_password(tx, actor, user_id: str) -> str:
     temporary = new_temporary_password()
     persistence.identity.set_temporary_password(tx, user_id, hash_password(temporary))
     persistence.identity.delete_sessions_of(tx, user_id)
+    persistence.identity.add_notification(tx, {
+        'id': new_id(), 'user_id': user_id, 'sender_id': actor['id'],
+        'title': 'تنبيه أمني: إعادة تعيين كلمة المرور',
+        'body': 'أعاد مسؤول مخوّل تعيين كلمة مرور حسابك وأنهى جلساتك السابقة. إذا لم تطلب ذلك، تواصل مع إدارة المنصة.',
+        'created_at': now(),
+    })
     write_audit(tx, actor, target['scope_id'], 'admin_password_reset', {'target_user_id': user_id})
     return temporary
 
