@@ -93,3 +93,20 @@ def test_anonymous_request_cannot_learn_session_counts_or_revoke(tmp_path):
         assert client.post(
             "/api/auth/sessions/revoke-all", headers={"X-CSRF": "random"}
         ).status_code == 401
+
+
+def test_revoke_others_retains_current_and_unrelated_accounts(tmp_path):
+    app = boot(tmp_path)
+    owner, peer = app.state.seed_credentials[0], app.state.seed_credentials[2]
+    with TestClient(app) as first, TestClient(app) as second, TestClient(app) as outsider:
+        csrf = login(first, owner)
+        login(second, owner)
+        login(outsider, peer)
+        path = '/api/auth/sessions/revoke-others'
+        assert first.post(path).status_code == 403
+        assert second.get('/api/auth/me').status_code == 200
+        assert first.post(path, headers={'X-CSRF': csrf}).json() == {'revoked_sessions': 1}
+        assert second.get('/api/auth/me').status_code == 401
+        assert first.get('/api/auth/sessions').json()['active_count'] == 1
+        assert first.post(path, headers={'X-CSRF': csrf}).json() == {'revoked_sessions': 0}
+        assert outsider.get('/api/auth/me').status_code == 200

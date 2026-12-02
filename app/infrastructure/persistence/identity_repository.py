@@ -75,6 +75,12 @@ class SqlIdentityRepository:
     def delete_sessions_of(self, tx, user_id):
         return tx.execute(delete(sessions).where(sessions.c.user_id == user_id)).rowcount
 
+    def delete_other_sessions(self, tx, user_id, current_hash):
+        statement = delete(sessions).where(sessions.c.user_id == user_id,
+                                           sessions.c.token_hash != current_hash,
+                                           sessions.c.expires_at > now())
+        return tx.execute(statement).rowcount
+
     def active_session_count(self, tx, user_id):
         query = select(func.count()).select_from(sessions).where(sessions.c.user_id == user_id,
                                                                  sessions.c.expires_at > now())

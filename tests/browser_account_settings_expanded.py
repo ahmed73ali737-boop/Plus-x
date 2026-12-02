@@ -156,6 +156,18 @@ def main():
                         assert rp.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                         rp.screenshot(path=str(OUT/'recipient-mobile-inbox.png'),full_page=True)
                         rp.get_by_role('button',name='إغلاق الإعدادات',exact=True).click()
+                    with scenario('revoke_other_sessions_from_settings_keeps_current_and_other_accounts'):
+                        another, _, _ = login_context(recipient)
+                        try:
+                            panel(rp)
+                            rp.once('dialog', lambda dialog: dialog.accept())
+                            rp.get_by_role('button', name='إنهاء جلساتي الأخرى', exact=True).click()
+                            expect(rp.get_by_role('status').filter(has_text='عدد الجلسات التي أُغلقت: 1')).to_be_visible()
+                            assert another.request.get(base+'/api/auth/me').status == 401
+                            assert rc.request.get(base+'/api/auth/me').status == 200
+                            assert ac.request.get(base+'/api/auth/me').status == 200
+                        finally:
+                            another.close()
                     with scenario('signed_out_guest_on_same_browser_uses_own_preferences'):
                         assert ac.request.post(base+'/api/auth/logout').status==200
                         ap.goto(base+'/start')
