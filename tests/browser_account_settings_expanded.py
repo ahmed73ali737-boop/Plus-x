@@ -29,7 +29,7 @@ def main():
                 accounts=json.loads((temp/'accounts.json').read_text())
                 admin=next(a for a in accounts if a['role']=='platform')
                 recipient=next(a for a in accounts if a['role']=='organizer')
-                browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+                browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
                 try:
                     guest=browser.new_context(viewport={'width':390,'height':844},locale='ar-YE',color_scheme='light')
                     page=guest.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
@@ -59,7 +59,7 @@ def main():
                         page.emulate_media(color_scheme='light');expect(page.locator('html')).to_have_attribute('data-appearance','light')
                         close_guest()
                     with scenario('corrupt_local_preferences_do_not_break_entry'):
-                        page.evaluate("localStorage.setItem('eventna-preferences','{broken')")
+                        page.evaluate("localStorage.setItem('eventna-guest-preferences-v2','{broken')")
                         page.reload();page.get_by_role('heading',name='تنزيل Android متوقف مؤقتًا',exact=True).wait_for()
                         expect(page.locator('html')).to_have_attribute('data-appearance','light')
                         open_guest();close_guest()
@@ -93,11 +93,11 @@ def main():
                         ap.reload();panel(ap)
                         expect(ap.get_by_label('المظهر',exact=True)).to_have_value('dark')
                     with scenario('non_platform_inbox_has_no_sender_form_and_defaults_are_isolated'):
-                        assert rp.get_by_label('بريد المستلم',exact=True).count()==0
+                        assert rp.get_by_label('رقم الهاتف أو بريد حساب قديم',exact=True).count()==0
                         expect(rp.get_by_label('المظهر',exact=True)).to_have_value('system')
                         assert rc.request.post(base+'/api/admin/notifications',data={'email':admin['email'],'title':'x','body':'y'}).status==403
                     with scenario('platform_send_renders_recipient_content_as_text_only'):
-                        ap.get_by_label('بريد المستلم',exact=True).fill(recipient['email'])
+                        ap.get_by_label('رقم الهاتف أو بريد حساب قديم',exact=True).fill(recipient['email'])
                         ap.get_by_label('العنوان',exact=True).fill('Synthetic <img src=x>')
                         ap.get_by_label('الرسالة',exact=True).fill('<script>window.__noticeXss=1</script>')
                         ap.get_by_role('button',name='إرسال إلى صندوق الحساب',exact=True).click()
@@ -115,11 +115,11 @@ def main():
                         rp.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
                         expect(rp.locator('.preferences-launcher')).to_have_text('المظهر والإشعارات')
                     with scenario('send_to_unknown_account_reports_failure_without_creating_message'):
-                        ap.get_by_label('بريد المستلم',exact=True).fill('unknown@example.invalid')
+                        ap.get_by_label('رقم الهاتف أو بريد حساب قديم',exact=True).fill('unknown@example.invalid')
                         ap.get_by_label('العنوان',exact=True).fill('Synthetic unknown')
                         ap.get_by_label('الرسالة',exact=True).fill('not delivered')
                         ap.get_by_role('button',name='إرسال إلى صندوق الحساب',exact=True).click()
-                        expect(ap.get_by_role('status').filter(has_text='تعذر الإرسال. تحقق من بريد الحساب والاتصال.')).to_be_visible()
+                        expect(ap.get_by_role('status').filter(has_text='تعذر الإرسال. راجع رقم الحساب والاتصال.')).to_be_visible()
                         assert len(rc.request.get(base+'/api/account/notifications').json()['items'])==1
                     with scenario('disable_badge_keeps_durable_inbox_and_manual_refresh'):
                         rp.get_by_label('إظهار تنبيهات الرسائل الجديدة',exact=True).uncheck()
@@ -139,8 +139,8 @@ def main():
                         rp.get_by_role('button',name='حفظ الإعدادات',exact=True).click()
                         expect(rp.locator('.toast')).to_be_visible()
                         assert rc.request.get(base+'/api/account/preferences').json()==before
-                        saved=rp.evaluate("JSON.parse(localStorage.getItem('eventna-preferences'))")
-                        assert saved==before
+                        saved=rp.evaluate("JSON.parse(localStorage.getItem('eventna-guest-preferences-v2'))")
+                        assert saved is None
                         rp.unroute('**/api/account/preferences');panel(rp)
                     with scenario('inbox_network_failure_has_retry_and_recovers'):
                         rp.route('**/api/account/notifications',lambda route:route.abort())
@@ -156,6 +156,13 @@ def main():
                         assert rp.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                         rp.screenshot(path=str(OUT/'recipient-mobile-inbox.png'),full_page=True)
                         rp.get_by_role('button',name='إغلاق الإعدادات',exact=True).click()
+                    with scenario('signed_out_guest_on_same_browser_uses_own_preferences'):
+                        assert ac.request.post(base+'/api/auth/logout').status==200
+                        ap.goto(base+'/start')
+                        ap.locator('.preferences-launcher').click()
+                        expect(ap.get_by_label('المظهر',exact=True)).to_have_value('system')
+                        expect(ap.get_by_label('حجم النص',exact=True)).to_have_value('normal')
+                        assert ap.evaluate("localStorage.getItem('eventna-guest-preferences-v2')") is None
                     with scenario('no_uncaught_browser_page_errors'):
                         assert not errors,errors
                 finally:browser.close()
