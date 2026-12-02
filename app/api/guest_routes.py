@@ -231,6 +231,11 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
             device_checkpoint_allowed(device.get("metadata_json"),checkpoint)
             mode=scan_mode(request.query_params.get("mode","entry"))
             result=validate_guest(c,event,text(guest_number,32,True),checkpoint,check_admission=mode!="exit",body={"quantity":request.query_params.get("quantity",1)})
+            view = request.query_params.get("view")
+            if view is not None and view != "status":
+                fail("GUEST_VALIDATION_VIEW_INVALID")
+            if view == "status":
+                return {"status": result["status"]}
             guest=result["guest"]
             return {
                 "status":result["status"],

@@ -64,6 +64,15 @@ class TestUipInteropAdoption(unittest.TestCase):
         self.profile = json.loads(ADOPTION.read_text(encoding="utf8"))
     def test_preview_profile_is_fail_closed(self):
         validate_adoption(self.profile)
+    def test_local_device_schema_only_exposes_validation_status(self):
+        schema_path = "reference/integrations/device-validation-status-v1.schema.json"
+        self.assertEqual(self.profile["localDeviceResponseSchema"], schema_path)
+        schema = json.loads((PATH.parents[2] / schema_path).read_text(encoding="utf8"))
+        self.assertEqual(schema["type"], "object")
+        self.assertEqual(schema["required"], ["status"])
+        self.assertEqual(schema["properties"], {"status": {"type": "string", "enum": ["valid", "invalid"]}})
+        self.assertIs(schema["additionalProperties"], False)
+
     def test_reject_live_effects(self):
         x = copy.deepcopy(self.profile); x["sideEffectsAllowed"] = True
         with self.assertRaises(AssertionError): validate_adoption(x)
