@@ -52,6 +52,19 @@ def main():
                         page.screenshot(path=str(OUT/'guest-mobile-dark.png'))
                         close_guest();page.reload()
                         expect(page.locator('html')).to_have_attribute('data-appearance','dark')
+                    with scenario('guest_high_contrast_persists_and_respects_light_and_dark_appearance'):
+                        open_guest()
+                        page.get_by_label('تباين عالٍ').check()
+                        for theme, ink, paper in [('dark','rgb(255, 255, 255)','rgb(0, 0, 0)'),
+                                                  ('light','rgb(0, 0, 0)','rgb(255, 255, 255)')]:
+                            page.get_by_label('المظهر',exact=True).select_option(theme)
+                            page.get_by_role('button',name='حفظ الإعدادات',exact=True).click()
+                            card = page.locator('.preference-card').first
+                            expect(card).to_have_css('background-color', paper)
+                            expect(card.locator('label').first).to_have_css('color', ink)
+                        close_guest();page.reload();open_guest()
+                        expect(page.get_by_label('تباين عالٍ')).to_be_checked()
+                        close_guest()
                     with scenario('system_theme_tracks_device_color_scheme'):
                         open_guest();page.get_by_label('المظهر',exact=True).select_option('system')
                         page.get_by_role('button',name='حفظ الإعدادات',exact=True).click()
@@ -87,12 +100,15 @@ def main():
                     with scenario('account_settings_saved_server_side_and_survive_reload'):
                         ap.get_by_label('المظهر',exact=True).select_option('dark')
                         ap.get_by_label('حجم النص',exact=True).select_option('large')
+                        ap.get_by_label('تباين عالٍ').check()
                         ap.get_by_role('button',name='حفظ الإعدادات',exact=True).click()
                         expect(ap.get_by_role('status').filter(has_text='حُفظت إعدادات حسابك.')).to_be_visible()
                         assert ac.request.get(base+'/api/account/preferences').json()['theme']=='dark'
                         ap.reload();panel(ap)
                         expect(ap.get_by_label('المظهر',exact=True)).to_have_value('dark')
+                        expect(ap.get_by_label('تباين عالٍ')).to_be_checked()
                     with scenario('non_platform_inbox_has_no_sender_form_and_defaults_are_isolated'):
+                        expect(rp.get_by_label('تباين عالٍ')).not_to_be_checked()
                         assert rp.get_by_label('رقم الهاتف أو بريد حساب قديم',exact=True).count()==0
                         expect(rp.get_by_label('المظهر',exact=True)).to_have_value('system')
                         assert rc.request.post(base+'/api/admin/notifications',data={'email':admin['email'],'title':'x','body':'y'}).status==403

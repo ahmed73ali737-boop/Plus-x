@@ -1,5 +1,5 @@
 import {newRequestKey,api,brand,button,field,h,msg,root,setCSRF} from './ui.mjs';
-import {openRecovery,passwordPair,validatePasswords} from './account.mjs';
+import {openRecovery,passwordPair,validatePasswords,revokeAllSessionsButton,revokeOtherSessionsButton} from './account.mjs';
 
 export async function accountPage(){
   document.documentElement.dir='rtl';document.documentElement.lang='ar';
@@ -52,7 +52,9 @@ function profile(main,user){
     try{validatePasswords(pair,current.input.value);await api('/api/auth/password',{current:current.input.value,password:pair.password.input.value,confirmation:pair.confirmation.input.value});setCSRF('');location.href='/admin';}
     catch(error){status.textContent=msg(error);}finally{busy=false;submit.disabled=false;}
   });
-  main.append(form);
+  const sessionStatus=h('p',{role:'status'});
+  main.append(form,h('section',{class:'access-form'},h('h2',{},'أمان الجلسات'),
+    revokeOtherSessionsButton(sessionStatus),revokeAllSessionsButton(),sessionStatus));
   if(!user.phone){
     const phone=field('رقم الهاتف للدخول','tel','',{required:true,inputmode:'tel',autocomplete:'tel',dir:'ltr'}),password=field('كلمة مرور الحساب الحالية','password','',{required:true,autocomplete:'current-password'}),output=h('p',{role:'status','aria-live':'polite'});
     const link=h('form',{class:'access-form'},h('h2',{},'الدخول برقم الهاتف'),h('p',{class:'muted'},'أضف رقمك لحسابك الحالي. يبقى حسابك وصلاحياتك كما هما، ويُطلب الدخول من جديد.'),phone.node,password.node,output,h('button',{type:'submit',class:'btn'},'ربط الهاتف بحسابي'));

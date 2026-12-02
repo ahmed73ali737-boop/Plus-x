@@ -1,4 +1,24 @@
-import {api,h,field,button,modal} from './ui.mjs';
+import {api,h,field,button,modal,setCSRF} from './ui.mjs';
+
+export function revokeOtherSessionsButton(sessionStatus){
+  return button('إنهاء جلساتي الأخرى',async()=>{
+    if(!confirm('هل تريد إنهاء جلسات حسابك الأخرى والاحتفاظ بالجلسة الحالية؟'))return;
+    sessionStatus.textContent='';
+    const result=await api('/api/auth/sessions/revoke-others',{});
+    sessionStatus.textContent=result.revoked_sessions
+      ? 'عدد الجلسات التي أُغلقت: '+result.revoked_sessions
+      : 'لا توجد جلسات أخرى نشطة.';
+  },'btn secondary');
+}
+
+export function revokeAllSessionsButton(){
+  return button('إنهاء جميع جلساتي على كل الأجهزة', async()=>{
+    if(!confirm('سيتم تسجيل خروجك من جميع الجلسات على كل الأجهزة، بما فيها هذا الجهاز. هل تريد المتابعة؟'))return;
+    await api('/api/auth/sessions/revoke-all',{});
+    setCSRF('');
+    location.href='/admin';
+  },'btn secondary');
+}
 
 export function passwordPair(){
   const password=field('كلمة المرور الجديدة — 12 إلى 256 حرفًا','password','',{required:true,minlength:12,maxlength:256,autocomplete:'new-password',dir:'ltr'});

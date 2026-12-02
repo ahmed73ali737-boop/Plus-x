@@ -1,5 +1,5 @@
 import {renderCertificates} from './certificates.mjs';
-import {openRecovery,passwordPair,validatePasswords,resetManagedPassword} from './account.mjs';
+import {openRecovery,passwordPair,validatePasswords,resetManagedPassword,revokeAllSessionsButton} from './account.mjs';
 import {preferencePanel} from './preferences.mjs';
 import {icon} from './icons.mjs';
 import{newRequestKey,h,root,api,field,selectField,check,button,modal,toast,brand,labels,types,setCSRF,msg,isoToLocalInput,localInputToISO}from'./ui.mjs';
@@ -394,12 +394,7 @@ function settings(){
       h('p',{},'الجلسات النشطة لهذا الحساب: '+summary.active_count),
       h('p',{class:'muted'},'انتهاء صلاحية الجلسة الحالية: '+expires),
       h('p',{class:'muted'},'هذا ملخص للجلسات فقط؛ لا تتوفر بعد قائمة تربط كل جلسة بهوية جهاز موثوق.'),
-      button('إنهاء جميع جلساتي على كل الأجهزة',async()=>{
-        if(!confirm('سيتم تسجيل خروجك من جميع الجلسات على كل الأجهزة، بما فيها هذا الجهاز. هل تريد المتابعة؟'))return;
-        await api('/api/auth/sessions/revoke-all',{});
-        setCSRF('');
-        location.href='/admin';
-      },'btn secondary')
+      revokeAllSessionsButton()
     );
   }).catch(e=>{
     if(sessionPanel.isConnected)sessionPanel.replaceChildren(

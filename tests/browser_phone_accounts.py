@@ -70,6 +70,38 @@ def main():
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                     page.screenshot(path=str(OUT / 'mobile-account.png'), full_page=True)
                     mark('phone_request_has_no_login_until_independent_admin_ui_approval_without_otp')
+                    other = browser.new_context()
+                    try:
+                        assert other.request.post(base+'/api/auth/login',data={'phone':PHONE,'password':PASSWORD}).ok
+                        end_others = page.get_by_role('button',name='إنهاء جلساتي الأخرى',exact=True)
+                        page.once('dialog', lambda dialog: dialog.dismiss())
+                        end_others.click()
+                        assert other.request.get(base+'/api/auth/me').ok
+                        page.once('dialog', lambda dialog: dialog.accept())
+                        end_others.click()
+                        page.get_by_role('status').filter(has_text='عدد الجلسات التي أُغلقت: 1').wait_for()
+                        assert other.request.get(base+'/api/auth/me').status == 401
+                        assert context.request.get(base+'/api/auth/me').ok
+                        assert staff.get('/api/auth/me').status_code == 200
+                        mark('participant_revokes_other_sessions_and_stays_signed_in')
+                        assert other.request.post(base+'/api/auth/login',data={'phone':PHONE,'password':PASSWORD}).ok
+                        revoke = page.get_by_role('button', name='إنهاء جميع جلساتي على كل الأجهزة', exact=True)
+                        page.once('dialog', lambda dialog: dialog.dismiss())
+                        revoke.click()
+                        assert other.request.get(base+'/api/auth/me').ok
+                        page.once('dialog', lambda dialog: dialog.accept())
+                        revoke.click()
+                        page.wait_for_url(base+'/admin')
+                        assert context.request.get(base+'/api/auth/me').status == 401
+                        assert other.request.get(base+'/api/auth/me').status == 401
+                        assert staff.get('/api/auth/me').status_code == 200
+                        mark('participant_revokes_all_own_sessions_after_confirmation')
+                    finally:
+                        other.close()
+                    page.get_by_label('رقم الهاتف', exact=True).fill(PHONE)
+                    page.get_by_label('كلمة المرور', exact=True).fill(PASSWORD)
+                    page.get_by_role('button', name='تسجيل الدخول', exact=True).click()
+                    page.wait_for_url(base+'/account')
                     page.get_by_role('button', name='تسجيل الخروج', exact=True).click()
                     page.get_by_label('رقم الهاتف', exact=True).fill('٧٧٧٩٩١٢٣٦')
                     page.get_by_label('كلمة المرور', exact=True).fill('0000')

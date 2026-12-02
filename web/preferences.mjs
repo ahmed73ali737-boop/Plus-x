@@ -1,5 +1,6 @@
+import {revokeOtherSessionsButton} from './account.mjs';
 import {h,api,button,selectField,check,modal,setCSRF} from './ui.mjs';
-const defaults={theme:'system',text_size:'normal',reduce_motion:false,notifications_enabled:true};
+const defaults={theme:'system',text_size:'normal',reduce_motion:false,high_contrast:false,notifications_enabled:true};
 const guestKey='eventna-guest-preferences-v2';
 function guestPreferences(){
   try{return {...defaults,...JSON.parse(localStorage.getItem(guestKey)||'{}')};}
@@ -10,6 +11,7 @@ const media=matchMedia('(prefers-color-scheme: dark)');
 function apply(){
   document.documentElement.dataset.appearance=config.theme==='system'?(media.matches?'dark':'light'):config.theme;
   document.documentElement.dataset.textSize=config.text_size;
+  document.documentElement.dataset.highContrast=String(config.high_contrast===true);
   document.documentElement.dataset.reduceMotion=String(config.reduce_motion);
 }
 media.addEventListener('change',apply);apply();
@@ -24,24 +26,18 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
   const theme=selectField('المظهر',[['system','حسب الجهاز'],['light','فاتح'],['dark','داكن']],config.theme);
   const size=selectField('حجم النص',[['normal','عادي'],['large','كبير']],config.text_size);
   const motion=check('تقليل الحركة والمؤثرات',config.reduce_motion);
+  const contrast=check('تباين عالٍ',config.high_contrast===true);
   const enabled=check('إظهار تنبيهات الرسائل الجديدة',config.notifications_enabled);
   const save=button('حفظ الإعدادات',async()=>{
-    const next={theme:theme.input.value,text_size:size.input.value,reduce_motion:motion.input.checked,notifications_enabled:enabled.input.checked};
+    const next={theme:theme.input.value,text_size:size.input.value,reduce_motion:motion.input.checked,high_contrast:contrast.input.checked,notifications_enabled:enabled.input.checked};
     if(authenticated)await api('/api/account/preferences',next,'PUT');
     if(!authenticated){try{localStorage.setItem(guestKey,JSON.stringify(next));}catch{}}
     config=next;apply();state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
   });
-  host.append(h('section',{class:'card preference-card'},h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,motion.node,enabled.node,save,state));
+  host.append(h('section',{class:'card preference-card'},h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,contrast.node,motion.node,enabled.node,save,state));
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
   const sessionStatus=h('p',{role:'status'});
-  const endOthers=button('إنهاء جلساتي الأخرى',async()=>{
-    if(!confirm('هل تريد إنهاء جلسات حسابك الأخرى والاحتفاظ بالجلسة الحالية؟'))return;
-    const result=await api('/api/auth/sessions/revoke-others',{});
-    sessionStatus.textContent=result.revoked_sessions
-      ? 'عدد الجلسات التي أُغلقت: '+result.revoked_sessions
-      : 'لا توجد جلسات أخرى نشطة.';
-  },'btn secondary');
-  host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),endOthers,sessionStatus));
+  host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),revokeOtherSessionsButton(sessionStatus),sessionStatus));
   const inbox=h('section',{class:'card preference-card','aria-label':'صندوق الإشعارات'});host.append(inbox);
   async function refresh(){
     const result=await api('/api/account/notifications');

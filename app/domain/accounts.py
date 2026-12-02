@@ -77,10 +77,12 @@ def require_credentials(verified: bool) -> None:
 
 
 def check_preferences(body: dict) -> dict:
-    if (set(body) != set(PREFERENCE_DEFAULTS) or body.get('theme') not in ('system', 'light', 'dark')
+    if (body.keys() - {'high_contrast'} != PREFERENCE_DEFAULTS.keys() or body.get('theme') not in ('system', 'light', 'dark')
             or body.get('text_size') not in ('normal', 'large')):
         fail('PREFERENCES_INVALID')
     if any(type(body.get(key)) is not bool for key in ('reduce_motion', 'notifications_enabled')):
+        fail('PREFERENCES_INVALID')
+    if 'high_contrast' in body and type(body['high_contrast']) is not bool:
         fail('PREFERENCES_INVALID')
     return body
 
