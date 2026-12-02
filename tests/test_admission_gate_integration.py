@@ -132,3 +132,19 @@ def test_dashboard_counts_more_than_500_history_rows_and_companions(admission):
     assert summary['total_checkins']==503
     assert summary['admitted_people']==3
     assert summary['inside_count']==1
+
+
+def test_device_status_preview_is_scoped_minimal_and_repeatable(admission):
+    app, _, public, scanner, number, _ = admission
+    path = f'/api/device/events/event-demo/guests/{number}/validate'
+    assert public.get(path, params={'view': 'status'}).status_code == 401
+    assert scanner.get(path.replace('event-demo', 'another-event'), params={'view': 'status'}).status_code in (403, 404)
+    assert scanner.get(path, params={'view':'unknown'}).status_code == 422
+    for _ in range(2):
+        result = scanner.get(path, params={'view': 'status'})
+        assert result.status_code == 200
+        assert result.json() == {'status': 'valid'}
+    assert scanner.get(path, params={'view': 'status', 'quantity': 4}).json() == {'status': 'invalid'}
+    with app.state.engine.connect() as c:
+        assert c.execute(select(entitlements.c.consumed)).scalar_one() == 0
+        assert c.execute(select(func.count()).select_from(guest_checkins)).scalar_one() == 0

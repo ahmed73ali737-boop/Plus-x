@@ -88,6 +88,15 @@ ok('event_gate_device_created',gate.status_code==200)
 gate_token=gate.json()['device_token']
 gate_guest=c.post('/api/public/events/demo/guests/register',json={'phone':'777919191','country_code':'+967','consent':True}).json()
 
+preview_url = f"/api/device/events/event-demo/guests/{gate_guest['guest_number']}/validate"
+for _ in range(2):
+    preview = c.get(preview_url, params={'view':'status'}, headers={'X-PulseX-Device-Token':gate_token})
+    assert preview.status_code == 200 and preview.json() == {'status':'valid'}
+with engine.connect() as con:
+    ok('repeated_status_preview_does_not_check_in_guest', con.execute(text(
+        "select count(*) from px_guest_checkins where guest_number=:n"
+    ), {'n':gate_guest['guest_number']}).scalar_one() == 0)
+
 def concurrent_gate_entry(_):
     with TestClient(app) as client:
         response=client.post('/api/device/events/event-demo/guest-checkins',headers={'X-PulseX-Device-Token':gate_token},json={'items':[{

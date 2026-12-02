@@ -24,3 +24,8 @@ Parent main SHA: e66369ac83e1ee17d52664147e0e874329207501.
 Apply versioned UIP SDK/API contracts as optional adapters, never copy the PulseX identity engine to UIP. Revert this manifest, one static test script, this doc and its CI job. Existing application runtime remains unchanged.
 
 Evidence: original uploaded archive SHA256 ac62bab6b7d12bd38578928e7f4731f20ea24f1b8200d25150c811039bccc3be; reviewed local bundle SHA256 23ce18d59e0b60b6417ce990b36d12738b518bd20da6827836896990849416c4.
+
+
+## معاينة الجهاز المحلية
+
+يدعم مسار التحقق المحلي للجهاز `GET /api/device/events/{event_id}/guests/{guest_number}/validate?view=status` عرض حالة الدخول فقط. يستعمل الجهاز اعتماده المعتاد وتُطبق قيود المناسبة ونقطة الدخول. تعيد الاستجابة الناجحة الحقل `status` بقيمة `valid` أو `invalid` بحسب سياسة الدخول. تحتفظ Plus-x بهوية الضيف وسجل البوابة. التحقق من هوية خدمة UIP والموافقة الخاصة بالغرض شرط مستقل قبل ربط أي مستهلك خارجي.

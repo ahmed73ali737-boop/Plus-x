@@ -61,6 +61,34 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "pulsex.guest-integration-contracts",
+      "path": "reference/integrations",
+      "upstreamRepository": "ahmed73ali737-boop/Plus-x",
+      "upstreamRevision": "dbea849366c447a3856643ac6e319729f3d0b756",
+      "localVersion": "1.1.0",
+      "ownership": "system-local",
+      "origin": "self",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "UIP_PULSEX_PREVIEW_AR.md": {
+          "gitBlob": "bad803f4126504a60f5626ee09aded2d92358b16",
+          "executable": false
+        },
+        "device-validation-status-v1.schema.json": {
+          "gitBlob": "fdde34c71e13ae3b6f219f08ea9ac41a7275a4dd",
+          "executable": false
+        },
+        "uip-adoption-v1.json": {
+          "gitBlob": "837b66e01b3a105203bcb7c000d5ac9c358d7be0",
+          "executable": false
+        },
+        "uip-guest-status-preview-v1.json": {
+          "gitBlob": "81450c198e1c297bc127d868407ccea5ff7fa1cb",
+          "executable": false
+        }
+      }
     }
   ]
 }

@@ -22,5 +22,6 @@
     "guestIdentityOwnerRetained": true,
     "piiExportEnabled": false,
     "offlineReplayAuthorityRetained": true
-  }
+  },
+  "localDeviceResponseSchema": "reference/integrations/device-validation-status-v1.schema.json"
 }
