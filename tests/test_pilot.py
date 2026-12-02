@@ -50,6 +50,30 @@ def test_draft_publish_and_version_snapshot(client,app):
     s=load(client,'agency-02');assert client.post('/api/admin/sites/agency-02/publish',json={'draft_rev':s['draft_rev']}).status_code==200
     assert client.get('/api/public/site/agency-02').json()['config']['title']=='Draft test'
     assert post(client,envelope(sid='agency-02'))['status']=='accepted'
+def test_published_policy_and_contact_consent_keep_the_version_the_visitor_saw(client,app):
+    login(client,app,2)
+    site=load(client)
+    before=client.get('/api/public/site/agency-01').json()
+    for wording in ('Initial notice','Updated notice'):
+        site['draft'].update(privacy_en=wording,terms_ar='شروط المشاركة',terms_en='Participation terms')
+        assert save(client,site).status_code==200
+        assert client.get('/api/public/site/agency-01').json()['config'].get('privacy_en')!=wording
+        site=load(client)
+        assert client.post('/api/admin/sites/agency-01/publish',json={'draft_rev':site['draft_rev']}).status_code==200
+        site=load(client)
+        published=client.get('/api/public/site/agency-01').json()
+        assert published['config']['privacy_en']==wording
+        if wording=='Initial notice':
+            first_version=published['version']
+    assert before['version'] < first_version < published['version']
+    assert not client.get('/api/public/site/agency-02').json()['config'].get('privacy_en')
+    entry=envelope(kind='follow',version=first_version,payload={'name':'Example','consent':True,'marketing':False})
+    assert post(client,entry)['status']=='accepted'
+    with app.state.engine.connect() as tx:
+        saved=tx.execute(select(submissions).where(submissions.c.id==entry['id'])).mappings().one()
+        assert saved['version']==first_version and saved['payload']['consent'] is True
+        assert saved['payload']['marketing'] is False
+
 def test_preview_no_collection(client,app):
     login(client,app,2);assert client.get('/api/admin/sites/agency-01/preview').json()['preview'] is True
     assert post(client,envelope(preview=True))['error']=='PREVIEW_WRITES_FORBIDDEN'

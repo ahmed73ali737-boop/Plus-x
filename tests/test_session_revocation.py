@@ -110,3 +110,80 @@ def test_revoke_others_retains_current_and_unrelated_accounts(tmp_path):
         assert first.get('/api/auth/sessions').json()['active_count'] == 1
         assert first.post(path, headers={'X-CSRF': csrf}).json() == {'revoked_sessions': 0}
         assert outsider.get('/api/auth/me').status_code == 200
+
+
+def test_idle_deadline_requires_interaction_and_never_exceeds_absolute_cap(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.db import sessions
+    from app.core.security import digest
+
+    monkeypatch.setenv('SESSION_IDLE_SECONDS', '120')
+    app = boot(tmp_path)
+    with TestClient(app) as client:
+        csrf = login(client, app.state.seed_credentials[0])
+        assert client.get('/api/auth/me').json().get('idle_timeout_seconds') == 120
+        token_hash = digest(client.cookies['px_session'])
+        row = sessions.c.token_hash == token_hash
+        now = datetime.now(timezone.utc)
+
+        def set_deadlines(idle, absolute):
+            with app.state.engine.begin() as tx:
+                tx.execute(update(sessions).where(row).values(
+                    expires_at=(now + timedelta(seconds=idle)).isoformat(),
+                    absolute_expires_at=(now + timedelta(seconds=absolute)).isoformat()))
+
+        set_deadlines(20, 80)
+        pending = client.get('/api/auth/sessions').json()
+        assert pending['current_expires_at'] == (now + timedelta(seconds=20)).isoformat()
+        assert client.get('/api/account/notifications').status_code == 200
+        assert client.post('/api/auth/activity', headers={'X-CSRF':'invalid'}).status_code == 403
+        assert client.get('/api/auth/sessions').json() == pending
+        assert client.post('/api/auth/activity', headers={'X-CSRF':csrf}).status_code == 200
+        summary = client.get('/api/auth/sessions').json()
+        assert summary['current_expires_at'] == (now + timedelta(seconds=80)).isoformat()
+
+        set_deadlines(-1, 80)
+        assert client.get('/api/auth/me').status_code == 401
+        assert client.post('/api/auth/activity', headers={'X-CSRF':csrf}).status_code == 401
+
+
+def test_invalid_idle_timeout_rejected_before_startup(tmp_path, monkeypatch):
+    import pytest
+    for invalid in ('0','28801','abc'):
+        monkeypatch.setenv('SESSION_IDLE_SECONDS',invalid)
+        with pytest.raises(ValueError, match='SESSION_IDLE_SECONDS'):
+            boot(tmp_path)
+
+
+def test_local_upgrade_preserves_legacy_deadline_and_forced_change_restrictions(tmp_path, monkeypatch):
+    from app.db import ensure_compat_schema, sessions
+    from app.core.security import digest
+    from sqlalchemy import inspect
+
+    monkeypatch.setenv('SESSION_IDLE_SECONDS', '90')
+    app = boot(tmp_path)
+    with TestClient(app) as client:
+        csrf = login(client, app.state.seed_credentials[0])
+        user = client.get('/api/auth/me').json()['user']
+        with app.state.engine.begin() as tx:
+            tx.execute(update(users).where(users.c.id == user['id']).values(must_change_password=1))
+        assert client.post('/api/auth/activity', headers={'X-CSRF':csrf}).is_success
+        assert client.get('/api/admin/sites').status_code == 428
+        assert client.post('/api/auth/sessions/revoke-others', headers={'X-CSRF':csrf}).status_code == 428
+
+        # Recreate the pre-023 schema around the existing live session.
+        row = sessions.c.token_hash == digest(client.cookies['px_session'])
+        with app.state.engine.begin() as tx:
+            deadline = tx.execute(sessions.select().where(row)).mappings().one()['absolute_expires_at']
+            tx.execute(update(sessions).where(row).values(expires_at=deadline))
+            tx.exec_driver_sql('ALTER TABLE px_sessions DROP COLUMN absolute_expires_at')
+            tx.exec_driver_sql('ALTER TABLE px_sessions DROP COLUMN idle_timeout_seconds')
+        ensure_compat_schema(app.state.engine)
+        ensure_compat_schema(app.state.engine)
+        assert {'absolute_expires_at','idle_timeout_seconds'} <= {
+            col['name'] for col in inspect(app.state.engine).get_columns('px_sessions')}
+        assert client.post('/api/auth/activity', headers={'X-CSRF':csrf}).is_success
+        assert 'idle_timeout_seconds' not in client.get('/api/auth/me').json()
+        summary = client.get('/api/auth/sessions').json()
+        assert summary['idle_timeout_seconds'] == summary['absolute_timeout_seconds'] == 28800
+        assert summary['current_expires_at'] == summary['absolute_expires_at'] == deadline

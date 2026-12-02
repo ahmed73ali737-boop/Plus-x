@@ -31,6 +31,7 @@ services:
       REQUIRE_POSTGRES: "false"
       SEED_DEMO: "false"
       WEB_WORKERS: "1"
+      SESSION_IDLE_SECONDS: ${SESSION_IDLE_SECONDS:-28800}
       DATA_DIR: /app/data
       PUBLIC_ORIGIN: https://5.189.157.131
       PUBLIC_PATH_PREFIX: /plusx

@@ -32,6 +32,7 @@ services:
       HOST: 0.0.0.0
       SEED_DEMO: "false"
       WEB_WORKERS: ${WEB_WORKERS:-4}
+      SESSION_IDLE_SECONDS: ${SESSION_IDLE_SECONDS:-28800}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?Set first platform administrator email}
       BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Platform Administrator}
       BOOTSTRAP_CREDENTIALS_PATH: /app/data/bootstrap-admin.json

@@ -66,14 +66,14 @@
       "id": "pulsex.guest-integration-contracts",
       "path": "reference/integrations",
       "upstreamRepository": "ahmed73ali737-boop/Plus-x",
-      "upstreamRevision": "dbea849366c447a3856643ac6e319729f3d0b756",
-      "localVersion": "1.1.0",
+      "upstreamRevision": "ab24fcba18d2fc782a8351e1dbb9620777fce036",
+      "localVersion": "1.1.1",
       "ownership": "system-local",
       "origin": "self",
       "updatePolicy": "explicit-reviewed-upgrade",
       "files": {
         "UIP_PULSEX_PREVIEW_AR.md": {
-          "gitBlob": "bad803f4126504a60f5626ee09aded2d92358b16",
+          "gitBlob": "13bce67127d569e2be1aec19da9c7862f3988d0e",
           "executable": false
         },
         "device-validation-status-v1.schema.json": {

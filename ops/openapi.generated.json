@@ -3380,6 +3380,23 @@
         "summary": "Admin Reset"
       }
     },
+    "/api/auth/activity": {
+      "post": {
+        "description": "Record foreground interaction for the current session, within its absolute lifetime.",
+        "operationId": "session_activity_api_auth_activity_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Session Activity"
+      }
+    },
     "/api/auth/login": {
       "post": {
         "operationId": "login_api_auth_login_post",

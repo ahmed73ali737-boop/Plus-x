@@ -73,6 +73,21 @@ try:
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
 
+        # Publish bilingual policy copy through the authenticated site workflow.
+        staff = p.request.new_context(base_url=URL)
+        try:
+            owner = next(a for a in json.loads((TEMP / "accounts.json").read_text()) if a["role"] == "platform")
+            login = staff.post("/api/auth/login",data={"email":owner["email"], "password":owner["password"]})
+            assert login.ok
+            headers = {"X-CSRF":login.json()["csrf"]}
+            path = "/api/admin/sites/agency-08"
+            site = staff.get(path).json()
+            site["draft"].update(privacy_en="Exhibition privacy notice",terms_ar="شروط المعرض",terms_en="Exhibition terms")
+            assert staff.put(path,headers=headers,data={"draft_rev":site["draft_rev"],"config":site["draft"]}).ok
+            assert staff.post(path+"/publish",headers=headers,data={"draft_rev":staff.get(path).json()["draft_rev"]}).ok
+        finally:
+            staff.dispose()
+
         # Tharawat must be an editorial/financial experience, not the generic hero.
         page.goto(URL + "/e/demo/p/tharawat")
         page.locator(".expo-tharawat-stage").wait_for()
@@ -92,6 +107,12 @@ try:
         page.goto(URL + "/e/demo/p/tharawat#section/contact")
         page.get_by_role("button", name="إرسال طلب تواصل", exact=True).click()
         dialog = page.locator("dialog")
+        dialog.get_by_role("button",name="عرض سياسة الموقع وشروط الاستخدام").click()
+        policy = page.get_by_role("dialog",name="الخصوصية والموافقة")
+        assert policy.locator('[lang="en"][dir="ltr"]').get_by_text("Exhibition terms",exact=True).is_visible()
+        assert policy.get_by_text("شروط المعرض",exact=True).is_visible()
+        policy.get_by_role("button",name="×").click()
+        mark("published_bilingual_terms_available_before_contact_consent")
         dialog.get_by_label("الهاتف", exact=True).fill("777555555")
         dialog.get_by_label("كيف يمكننا مساعدتك؟", exact=True).fill("أرغب بمعرفة مسار التعاون بعد المعرض.")
         dialog.get_by_text("أوافق على مشاركة البيانات", exact=False).click()

@@ -9,7 +9,7 @@ const formatDate=value=>{if(!value)return '—';const date=new Date(/(?:Z|[+-]\d
 
 export async function selfCertificateAdmin(){
  let access;
- try{const me=await api('/api/auth/me');setCSRF(me.csrf);access=await api(A+'/access');}
+ try{const me=await api('/api/auth/me');setCSRF(me.csrf,me.idle_timeout_seconds);access=await api(A+'/access');}
  catch(e){if(e.status===401){location.href='/admin';return;}root.replaceChildren(h('main',{class:'selfcert-admin'},h('p',{},message(e)),h('a',{href:'/admin'},'الإدارة')));return;}
  let tab=access.can_manage?'models':'history',offset=0,timer,drawVersion=0,modelPage=0,query='',stateFilter='',disposed=false;
  const exportKeys=new Map();let exportRows=new Map();

@@ -64,7 +64,7 @@ export function installPreferences(){
     const host=h('div',{});const dialog=modal('إعدادات التطبيق',host);
     dialog.querySelector('header button')?.setAttribute('aria-label','إغلاق الإعدادات');
     let user=null;
-    try{const me=await api('/api/auth/me');if(!me.user.must_change_password){user=me.user;setCSRF(me.csrf);}}catch{}
+    try{const me=await api('/api/auth/me');if(!me.user.must_change_password){user=me.user;setCSRF(me.csrf,me.idle_timeout_seconds);}}catch{}
     if(dialog.isConnected)await preferencePanel(host,{authenticated:!!user,user});
   },'btn secondary preferences-launcher');
   document.body.append(launcher);

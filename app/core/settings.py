@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+from app.domain.accounts import SESSION_MAX_SECONDS
 from .paths import resolve_path, resolve_database_url
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -42,6 +43,7 @@ class Settings:
     credentials_path: Path
     backup_dir: Path
     public_path_prefix: str = ""
+    session_idle_seconds: int = SESSION_MAX_SECONDS
 
     @property
     def public_base_url(self) -> str:
@@ -77,6 +79,8 @@ def load_settings(*, database_url: str | None = None, origin: str | None = None,
     creds = resolve_path(credentials_path) if credentials_path is not None else (
         resolve_path(os.environ["CREDENTIALS_PATH"]) if os.environ.get("CREDENTIALS_PATH") else data / "first-run-accounts.json")
     backup = resolve_path(os.environ["BACKUP_DIR"]) if os.environ.get("BACKUP_DIR") else resolve_path("backups")
+    idle = bounded_int("SESSION_IDLE_SECONDS", os.environ.get("SESSION_IDLE_SECONDS", str(SESSION_MAX_SECONDS)),
+                       1, SESSION_MAX_SECONDS)
     return Settings(environment,prod,db,public_origin.rstrip("/"),seed,
                     os.environ.get("HOST","127.0.0.1"),port,workers,
-                    data,media,creds,backup,prefix)
+                    data,media,creds,backup,prefix,idle)

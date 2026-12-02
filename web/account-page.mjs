@@ -12,7 +12,7 @@ export async function accountPage(){
   if(location.pathname==='/account/signup')return signup(main);
   if(location.pathname==='/account/login'){location.replace('/admin');return;}
   try{
-    const state=await api('/api/auth/me');setCSRF(state.csrf);
+    const state=await api('/api/auth/me');setCSRF(state.csrf,state.idle_timeout_seconds);
     if(state.user.must_change_password){location.replace('/admin');return;}
     try{const certificates=await api("/api/self-certificates/access");if(certificates.can_manage||certificates.has_history)document.querySelector(".access-header").append(h("a",{href:"/certificates",class:"text-btn"},"خدمة الشهادات"));}catch{}
     return profile(main,state.user);

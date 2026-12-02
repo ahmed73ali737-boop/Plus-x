@@ -158,7 +158,7 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_account_routes(app, engine, identify=identify)
     install_certificate_routes(app, engine, public_origin, identify=identify, log=log)
     install_self_certificate_routes(app, engine, settings, identify, log)
-    install_session_routes(app, engine, identify, dummy)
+    install_session_routes(app, engine, identify, dummy, settings.session_idle_seconds)
     install_public_routes(app, engine, public_origin)
     install_site_admin_routes(app, engine, public_origin, identify, shared_mode=shared_mode,
                               shared_authorizer=shared_authorizer, canon=canon)
