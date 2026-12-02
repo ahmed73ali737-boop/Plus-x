@@ -5,6 +5,7 @@ Optional PX_CHROMIUM_EXECUTABLE selects an installed browser for constrained hos
 """
 from __future__ import annotations
 from harness_support import sqlite_connection
+import hashlib
 import json
 import os
 import socket
@@ -18,6 +19,9 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import httpx
+import pypdfium2 as pdfium
+import qrcode
+from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +34,37 @@ def wait_for_qr(page, selector):
     image = page.locator(selector).first
     expect(image).not_to_have_js_property('naturalWidth', 0, timeout=30000)
     assert image.evaluate('(element) => element.naturalWidth') > 20
+
+
+def verify_printed_pass(page, expected_url, number):
+    # Check the actual PDF raster, including overlays and clipping in the print layout.
+    expect(page.get_by_role('button', name='طباعة البطاقة', exact=True)).to_be_visible()
+    pdf_path = QA / 'private-approved-mobile.pdf'
+    page.pdf(path=str(pdf_path), format='A4', print_background=True)
+    symbol = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_Q, box_size=1, border=4)
+    symbol.add_data(expected_url)
+    expected = symbol.make_image().convert('1')
+    with pdfium.PdfDocument(pdf_path) as document:
+        assert len(document) == 1, f'Expected one printed ticket page, got {len(document)}'
+        ticket = document[0]
+        assert number in ticket.get_textpage().get_text_bounded()
+        raster = ticket.render(scale=2).to_pil().convert('L')
+        # PDF coordinates start at the bottom left, raster coordinates at the top left.
+        page_width, page_height = ticket.get_size()
+        matches = 0
+        for image in ticket.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]):
+            left, bottom, right, top = image.get_bounds()
+            if not (0 <= left < right <= page_width and 0 <= bottom < top <= page_height):
+                continue
+            box = (round(2 * left), round(2 * (page_height - top)),
+                   round(2 * right), round(2 * (page_height - bottom)))
+            modules = raster.crop(box).resize(expected.size, Image.Resampling.NEAREST)
+            binary = modules.point(lambda value: 255 if value >= 128 else 0, mode='1')
+            if ImageChops.difference(binary, expected).getbbox() is None:
+                matches += 1
+        assert matches == 1, f'Expected one complete printed QR for this pass, got {matches}'
+    return {'pages': 1, 'paper': 'A4', 'viewport_width': page.viewport_size['width'],
+            'qr_matches_pass_url': True, 'pdf_sha256': hashlib.sha256(pdf_path.read_bytes()).hexdigest()}
 
 
 def main():
@@ -134,6 +169,8 @@ def main():
                         assert mobile.locator('.inv-pass-number').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
                         mobile.screenshot(path=str(QA / 'private-approved-mobile.png'), full_page=True)
                         mark('approved_rsvp_shows_real_qr_and_companions_on_mobile')
+                        report['printed_pass'] = verify_printed_pass(mobile, base + '/e/demo/guest/' + number, number)
+                        mark('approved_mobile_invitation_prints_one_page_with_matching_qr')
                         mobile.get_by_role('link', name='عرض بطاقة الدخول', exact=True).click()
                         mobile.locator('img.guest-qr').wait_for()
                         wait_for_qr(mobile, 'img.guest-qr')

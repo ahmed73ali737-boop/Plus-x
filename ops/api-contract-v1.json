@@ -233,6 +233,9 @@
   "/api/admin/users/{user_id}/password/reset": [
     "post"
   ],
+  "/api/auth/activity": [
+    "post"
+  ],
   "/api/auth/login": [
     "post"
   ],

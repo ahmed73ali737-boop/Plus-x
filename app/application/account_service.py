@@ -17,10 +17,10 @@ from app.core.security import (
     new_temporary_password,
     verify_password,
 )
-from app.domain import DomainError, Unauthenticated, now, text
+from app.domain import DomainError, Forbidden, NotFound, Unauthenticated, now, text
 from app.domain.accounts import (
     PREFERENCE_DEFAULTS,
-    SESSION_HOURS,
+    SESSION_MAX_SECONDS,
     check_password_change,
     check_preferences,
     platform_status,
@@ -36,18 +36,21 @@ from app.domain.accounts import (
 )
 from app.domain.sites import require_not_agency
 
-SESSION_SUMMARY_TIMEOUT_SECONDS = 28800
 
-
-def open_session(tx, user) -> tuple[str, dict]:
+def open_session(tx, user, idle_seconds=SESSION_MAX_SECONDS) -> tuple[str, dict]:
     """Create a login session; returns (cookie token, response body)."""
     token, csrf = new_session_token(), new_csrf_token()
-    persistence.identity.add_session(tx, {
+    issued = datetime.now(timezone.utc)
+    absolute = (issued + timedelta(seconds=SESSION_MAX_SECONDS)).isoformat()
+    session = {
         'token_hash': digest(token), 'user_id': user['id'], 'csrf': csrf,
-        'expires_at': (datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)).isoformat(),
-    })
+        'expires_at': (issued + timedelta(seconds=idle_seconds)).isoformat(),
+        'absolute_expires_at': absolute,
+        'idle_timeout_seconds': idle_seconds,
+    }
+    persistence.identity.add_session(tx, session)
     write_audit(tx, user, user['scope_id'], 'login')
-    return token, {'user': public_user(tx, user), 'csrf': csrf}
+    return token, current_account(tx, user, session)
 
 
 def authenticate(tx, body: dict, dummy_hash: str):
@@ -69,7 +72,20 @@ def authenticate(tx, body: dict, dummy_hash: str):
 
 
 def current_account(tx, user, session) -> dict:
-    return {'user': public_user(tx, user), 'csrf': session['csrf']}
+    result = {'user': public_user(tx, user), 'csrf': session['csrf']}
+    if session.get('idle_timeout_seconds') and session['idle_timeout_seconds'] < SESSION_MAX_SECONDS:
+        result['idle_timeout_seconds'] = session['idle_timeout_seconds']
+    return result
+
+
+def record_session_activity(tx, session) -> None:
+    seconds = session.get('idle_timeout_seconds')
+    if seconds is None or seconds == SESSION_MAX_SECONDS:
+        return
+    at = datetime.now(timezone.utc)
+    deadline = min(session['absolute_expires_at'], (at + timedelta(seconds=seconds)).isoformat())
+    if not persistence.identity.extend_live_session(tx, session['token_hash'], at.isoformat(), deadline):
+        raise Unauthenticated('LOGIN_REQUIRED')
 
 
 def logout(tx, user, session) -> None:
@@ -82,7 +98,9 @@ def session_summary(tx, user, session) -> dict:
     return {
         'active_count': persistence.identity.active_session_count(tx, user['id']),
         'current_expires_at': session['expires_at'],
-        'absolute_timeout_seconds': SESSION_SUMMARY_TIMEOUT_SECONDS,
+        'absolute_timeout_seconds': SESSION_MAX_SECONDS,
+        'idle_timeout_seconds': session.get('idle_timeout_seconds') or SESSION_MAX_SECONDS,
+        'absolute_expires_at': session.get('absolute_expires_at') or session['expires_at'],
         'device_inventory_available': False,
     }
 
@@ -118,11 +136,18 @@ def add_phone_login(tx, user, phone: str, current_password) -> None:
 
 
 def admin_reset_password(tx, actor, user_id: str) -> str:
-    require_reset_authority(actor)
-    target = require_known_user(persistence.identity.user(tx, user_id, for_update=True))
-    if actor['role'] != 'platform':
-        require_organizer_reset_scope(target)
-        require_scope(tx, actor, target['scope_id'])
+    try:
+        require_reset_authority(actor)
+        target = require_known_user(persistence.identity.user(tx, user_id, for_update=True))
+        if actor['role'] != 'platform':
+            require_organizer_reset_scope(target)
+            require_scope(tx, actor, target['scope_id'])
+    except (Forbidden, NotFound, AuditedDenial):
+        if actor['role'] == 'platform':
+            raise
+        # Keep unavailable targets indistinguishable. The denial writer commits
+        # after rollback and only receives the authenticated actor and fixed code.
+        raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden, action='admin_password_reset_denied', user=actor) from None
     require_reset_target(actor, target)
     temporary = new_temporary_password()
     persistence.identity.set_temporary_password(tx, user_id, hash_password(temporary))

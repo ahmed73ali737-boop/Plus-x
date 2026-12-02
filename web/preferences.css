@@ -7,3 +7,45 @@
 .certificate-page{max-width:1120px;margin:auto;padding:clamp(12px,3vw,32px);box-sizing:border-box}.certificate-page code{overflow-wrap:anywhere;word-break:break-word;white-space:normal}.certificate-page a{white-space:normal}
 
 .certificate-page h1,.certificate-page h2,.certificate-page p{overflow-wrap:anywhere}
+
+@media screen {
+  :root[data-high-contrast=true] {
+    --contrast-paper: #fff;
+    --contrast-ink: #000;
+    --contrast-link: #003399;
+  }
+  :root[data-high-contrast=true][data-appearance=dark] {
+    --contrast-paper: #000;
+    --contrast-ink: #fff;
+    --contrast-link: #ffeb75;
+  }
+  :root[data-high-contrast=true][data-appearance] :is(
+    body, header, footer, main, nav, aside, section, article, dialog, form,
+    .modal, .card, .sidebar, .topbar, .notice, .access-choice, .kpi, .record-list,
+    .theme-panel, .section-nav, .field, input, select, textarea
+  ) {
+    background: var(--contrast-paper) !important;
+    color: var(--contrast-ink) !important;
+    border-color: var(--contrast-ink) !important;
+  }
+  :root[data-high-contrast=true][data-appearance] :is(
+    h1, h2, h3, h4, p, small, label, .field > span, .muted, .record-line, .nav-item
+  ) {
+    color: var(--contrast-ink) !important;
+    background-color: var(--contrast-paper) !important;
+  }
+  :root[data-high-contrast=true][data-appearance] a {
+    color: var(--contrast-link) !important;
+    background-color: var(--contrast-paper) !important;
+    text-decoration: underline;
+  }
+  :root[data-high-contrast=true][data-appearance] :is(button, .btn, .text-btn, .icon-btn) {
+    color: var(--contrast-paper) !important;
+    background: var(--contrast-ink) !important;
+    border: 2px solid var(--contrast-ink) !important;
+  }
+  :root[data-high-contrast=true][data-appearance] :focus-visible {
+    outline: 3px solid var(--contrast-link) !important;
+    outline-offset: 3px;
+  }
+}

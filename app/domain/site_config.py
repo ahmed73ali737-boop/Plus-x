@@ -289,7 +289,8 @@ def normalize_config(raw) -> dict:
     if not isinstance(raw, dict):
         fail('CONFIG_REQUIRED')
     config = default_config(text(raw.get('title'), 160, True))
-    for key, limit in (('subtitle', 400), ('description', 6000), ('location', 400), ('phone', 60), ('privacy', 1500)):
+    for key, limit in (('subtitle', 400), ('description', 6000), ('location', 400), ('phone', 60), ('privacy', 1500),
+                       ('privacy_en', 1500), ('terms_ar', 3000), ('terms_en', 3000)):
         config[key] = text(raw.get(key), limit)
     for key in ('logo', 'cover', 'website'):
         config[key] = url(raw.get(key))

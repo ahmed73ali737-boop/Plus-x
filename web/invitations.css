@@ -7,3 +7,13 @@
 /* Bearer pass numbers remain fully visible on narrow phones and printed cards. */
 .inv-pass-number{max-width:100%;min-width:0;overflow-wrap:anywhere;word-break:break-word;font-size:clamp(13px,3.5vw,19px);line-height:1.7;letter-spacing:.02em}.inv-pass>div{min-width:0}
 .inv-event-details h2{font-size:20px;margin:0 0 16px}.inv-event-description{white-space:pre-line;overflow-wrap:anywhere;color:#536f76;line-height:1.9;margin:0 0 20px}.inv-event-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:0}.inv-event-meta>div{min-width:0}.inv-event-meta dt{font-size:12px;color:#71878c;margin-bottom:7px}.inv-event-meta dd{margin:0;font-size:14px;font-weight:700;line-height:1.9;overflow-wrap:anywhere}.inv-event-location{grid-column:1/-1}.inv-event-timezone{font-size:12px;color:#6c8287;margin:16px 0 0}@media(max-width:480px){.inv-event-meta{grid-template-columns:1fr;gap:14px}}
+
+@media print {
+  .inv-public:has(> .inv-pass) .inv-public-card { padding: 10px 16px; margin-bottom: 8px; }
+  .inv-public:has(> .inv-pass) .inv-public-hero { padding: 0; }
+  .inv-public:has(> .inv-pass) .inv-public-hero h1 { font-size: 24px; margin: 4px 0; }
+  .inv-public:has(> .inv-pass) .inv-public-hero p,
+  .inv-public:has(> .inv-pass) .inv-pass p { margin: 4px 0; }
+  .inv-public:has(> .inv-pass) .inv-event-meta { gap: 6px 16px; }
+  .inv-public:has(> .inv-pass) .inv-qr { margin: 8px auto; }
+}

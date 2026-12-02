@@ -91,7 +91,19 @@ def test_all_documented_preference_combinations_roundtrip_without_duplicate_owne
     with account.app.state.engine.connect() as c:
         assert c.execute(select(func.count()).select_from(preferences)).scalar_one()==1
 
-INVALID=[{},[],None,{**DEFAULTS,'theme':'sepia'},{**DEFAULTS,'theme':{}},{**DEFAULTS,'theme':None},
+def test_high_contrast_is_optional_private_and_survives_legacy_updates(account):
+    client = account.clients['organizer']
+    other = account.clients['agency']
+    enabled = {**DEFAULTS, 'high_contrast': True}
+    assert client.put('/api/account/preferences', json=enabled).json() == enabled
+    legacy = {**DEFAULTS, 'theme': 'dark'}
+    assert client.put('/api/account/preferences', json=legacy).json() == legacy
+    assert client.get('/api/account/preferences').json() == {**legacy, 'high_contrast': True}
+    assert other.get('/api/account/preferences').json() == DEFAULTS
+    disabled = {**legacy, 'high_contrast': False}
+    assert client.put('/api/account/preferences', json=disabled).json() == disabled
+
+INVALID=[{**DEFAULTS,'high_contrast':1},{**DEFAULTS,'high_contrast':'false'},{},[],None,{**DEFAULTS,'theme':'sepia'},{**DEFAULTS,'theme':{}},{**DEFAULTS,'theme':None},
          {**DEFAULTS,'text_size':'huge'},{**DEFAULTS,'reduce_motion':1},{**DEFAULTS,'reduce_motion':'false'},
          {**DEFAULTS,'notifications_enabled':0},{**DEFAULTS,'notifications_enabled':'true'},
          {**DEFAULTS,'notifications_enabled':None},{**DEFAULTS,'user_id':'another-account'}]

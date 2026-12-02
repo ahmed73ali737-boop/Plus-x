@@ -40,3 +40,13 @@ def test_multiple_choice_min_max():
 def test_scale_labels_preserved():
     q=normalize_record({'kind':'question','code':'RATE','title':'قيّم','qtype':'rating','min_label':'ضعيف','max_label':'ممتاز'})
     assert q['min_label']=='ضعيف' and q['max_label']=='ممتاز'
+
+
+def test_site_policies_roundtrip_preserve_older_configs():
+    old={'title':'Event','privacy':'النص المنشور'}
+    legacy=normalize_config(old)
+    assert legacy['privacy']==old['privacy']
+    assert all(legacy[key]=='' for key in ('privacy_en','terms_ar','terms_en'))
+    additions={'privacy_en':'Privacy notice','terms_ar':'شروط المشاركة','terms_en':'Terms of use'}
+    updated=normalize_config({**old,**additions})
+    assert {key:updated[key] for key in additions}==additions

@@ -16,6 +16,7 @@ def validate(o):
     assert o['executionPolicy']['mode']=='SIMULATION_ONLY'
     assert o['executionPolicy']['externalEffectsEnabled'] is False
     assert o['events']['emits']==[]
+    assert o['events']['consumes'] == []
     assert o['acceptance']['verification']=='DESIGN_ONLY'
 
 class TestPulseXUipPreview(unittest.TestCase):
@@ -36,6 +37,11 @@ class TestPulseXUipPreview(unittest.TestCase):
         x=copy.deepcopy(self.contract);x['events']['emits']=['guest.full-record.exposed']
         with self.assertRaises(AssertionError): validate(x)
 
+    def test_block_external_gate_event_consumption(self):
+        self.contract["events"]["consumes"] = ["guest.entry.replayed"]
+        with self.assertRaises(AssertionError):
+            validate(self.contract)
+
 
 # UIP interoperable envelope v1 local adoption gate (source only; not an E2E/runtime claim).
 ADOPTION = Path(__file__).resolve().parents[1] / "reference/integrations/uip-adoption-v1.json"
@@ -48,6 +54,7 @@ def validate_adoption(p):
     assert p["mode"] == "READ_ONLY"
     assert p["operation"] == "STATUS_INQUIRY"
     assert p["dataClassification"] == "CONFIDENTIAL"
+    assert p["tenantAuthority"] == "VERIFIED_OIDC_OR_SERVICE_PRINCIPAL_REQUIRED"
     assert p["tenantClaimMustMatchPayload"] is True
     assert p["correlationIdRequired"] is True
     assert p["idempotencyKeyRequired"] is True
@@ -57,7 +64,10 @@ def validate_adoption(p):
     assert p["nativeVerified"] is False
     assert p["humanApproved"] is False
     assert p["unknownOutcomeDirective"] == "FREEZE_AND_STATUS_INQUIRY"
-    assert p["privacyAndOwnership"]["piiExportEnabled"] is False
+    ownership = p["privacyAndOwnership"]
+    assert ownership["piiExportEnabled"] is False
+    assert ownership["guestIdentityOwnerRetained"] is True
+    assert ownership["offlineReplayAuthorityRetained"] is True
 
 class TestUipInteropAdoption(unittest.TestCase):
     def setUp(self):
@@ -79,5 +89,19 @@ class TestUipInteropAdoption(unittest.TestCase):
     def test_reject_tenant_identity_bypass(self):
         x = copy.deepcopy(self.profile); x["tenantClaimMustMatchPayload"] = False
         with self.assertRaises(AssertionError): validate_adoption(x)
+
+    def test_require_verified_service_authority(self):
+        self.profile["tenantAuthority"] = "DEVICE_CREDENTIAL"
+        with self.assertRaises(AssertionError):
+            validate_adoption(self.profile)
+
+    def test_preserve_guest_identity_and_offline_replay_ownership(self):
+        for field in ("guestIdentityOwnerRetained", "offlineReplayAuthorityRetained"):
+            with self.subTest(field=field):
+                profile = copy.deepcopy(self.profile)
+                profile["privacyAndOwnership"][field] = False
+                with self.assertRaises(AssertionError):
+                    validate_adoption(profile)
+
 
 if __name__=='__main__': unittest.main()

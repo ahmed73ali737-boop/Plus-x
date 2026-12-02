@@ -6,11 +6,12 @@ import hmac
 from app.domain.errors import Conflict, Forbidden, NotFound, PreconditionRequired, Unauthenticated, fail
 
 SESSION_HOURS = 8
+SESSION_MAX_SECONDS = SESSION_HOURS * 3600
 PREFERENCE_DEFAULTS = {'theme': 'system', 'text_size': 'normal', 'reduce_motion': False,
                        'notifications_enabled': True}
 # Routes a user who must change a temporary password may still call.
 PASSWORD_CHANGE_ALLOWED_PATHS = ('/api/auth/me', '/api/auth/password', '/api/auth/logout', '/api/auth/sessions',
-                                 '/api/auth/sessions/revoke-all')
+                                 '/api/auth/sessions/revoke-all', '/api/auth/activity')
 
 
 def check_password_change(body: dict) -> None:
@@ -77,10 +78,12 @@ def require_credentials(verified: bool) -> None:
 
 
 def check_preferences(body: dict) -> dict:
-    if (set(body) != set(PREFERENCE_DEFAULTS) or body.get('theme') not in ('system', 'light', 'dark')
+    if (body.keys() - {'high_contrast'} != PREFERENCE_DEFAULTS.keys() or body.get('theme') not in ('system', 'light', 'dark')
             or body.get('text_size') not in ('normal', 'large')):
         fail('PREFERENCES_INVALID')
     if any(type(body.get(key)) is not bool for key in ('reduce_motion', 'notifications_enabled')):
+        fail('PREFERENCES_INVALID')
+    if 'high_contrast' in body and type(body['high_contrast']) is not bool:
         fail('PREFERENCES_INVALID')
     return body
 

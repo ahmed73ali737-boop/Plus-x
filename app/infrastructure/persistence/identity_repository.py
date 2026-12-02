@@ -1,7 +1,9 @@
 """Accounts: users, login sessions, phone principals, preferences and inbox."""
 from __future__ import annotations
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import case, cast, delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.domain.values import now
 from app.infrastructure.persistence.account_request_tables import request_workflows
@@ -69,6 +71,14 @@ class SqlIdentityRepository:
     def add_session(self, tx, row):
         tx.execute(insert(sessions).values(**row))
 
+    def extend_live_session(self, tx, token_hash, at, deadline):
+        # Concurrent signals can arrive out of order. Never shorten or resurrect the session.
+        result = tx.execute(update(sessions).where(sessions.c.token_hash == token_hash,
+                                                    sessions.c.expires_at > at)
+                            .values(expires_at=case((sessions.c.expires_at < deadline, deadline),
+                                                    else_=sessions.c.expires_at)))
+        return result.rowcount == 1
+
     def delete_session(self, tx, token_hash):
         tx.execute(delete(sessions).where(sessions.c.token_hash == token_hash))
 
@@ -127,11 +137,15 @@ class SqlIdentityRepository:
         return tx.execute(select(preferences.c.config).where(preferences.c.user_id == user_id)).scalar_one_or_none()
 
     def save_preferences(self, tx, user_id, config):
-        exists = tx.execute(select(preferences.c.user_id).where(preferences.c.user_id == user_id)).first()
-        if exists:
-            tx.execute(update(preferences).where(preferences.c.user_id == user_id).values(config=config))
+        # Older clients send only the original four fields. Merge atomically so
+        # their saves cannot clear newer accessibility settings or race an insert.
+        if tx.dialect.name == 'postgresql':
+            stmt = postgres_insert(preferences).values(user_id=user_id, config=config)
+            merged = cast(preferences.c.config, JSONB).op('||')(cast(stmt.excluded.config, JSONB))
         else:
-            tx.execute(insert(preferences).values(user_id=user_id, config=config))
+            stmt = sqlite_insert(preferences).values(user_id=user_id, config=config)
+            merged = func.json_patch(preferences.c.config, stmt.excluded.config)
+        tx.execute(stmt.on_conflict_do_update(index_elements=[preferences.c.user_id], set_={'config': merged}))
 
     def inbox(self, tx, user_id, limit=100):
         query = (select(notifications.c.id, notifications.c.title, notifications.c.body,

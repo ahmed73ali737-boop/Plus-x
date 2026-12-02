@@ -222,6 +222,26 @@ def test_operator_can_create_phone_staff_and_reset_only_in_scope(system):
     assert client.post('/api/admin/users/' + platform_user + '/password/reset', json={}).status_code == 403
 
 
+def test_denied_admin_recovery_is_generic_audited_and_has_no_effect(system):
+    app, client = system
+    with TestClient(app) as target:
+        platform = admin(target, app)['user']['id']
+        actor = login_as(client, app.state.seed_credentials[1])['user']['id']
+        denied = []
+        for user_id in [platform, 'unknown-private-account-id']:
+            response = client.post(f'/api/admin/users/{user_id}/password/reset', json={})
+            denied.append((response.status_code, response.json()))
+        assert denied == [(403, {'detail': 'FORBIDDEN_SCOPE'})] * 2
+        assert target.get('/api/auth/me').json()['user']['id'] == platform
+        assert target.get('/api/account/notifications').json()['items'] == []
+    with app.state.engine.connect() as conn:
+        events = conn.execute(select(audit).where(audit.c.action == 'admin_password_reset_denied')).mappings().all()
+        assert len(events) == 2
+        assert all(e['user_id'] == actor and e['site_id'] is None
+                   and e['details'] == {'reason': 'FORBIDDEN_SCOPE'} for e in events)
+        assert conn.execute(select(audit.c.id).where(audit.c.action == 'admin_password_reset')).first() is None
+
+
 def test_concurrent_registration_creates_exactly_one_phone_account(system):
     app, _ = system
     def attempt(_):

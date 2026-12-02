@@ -13,14 +13,14 @@ from app.application import phone_verification_service as phone_verification
 from app.application.phone_accounts import account_phone
 from app.core.security import hash_password
 from app.domain import Conflict, Forbidden, fail
-from app.domain.accounts import check_registration_passwords
+from app.domain.accounts import SESSION_MAX_SECONDS, check_registration_passwords
 
 SESSION_COOKIE = 'px_session'
-SESSION_MAX_AGE = 28800
+SESSION_MAX_AGE = SESSION_MAX_SECONDS
 
 
-def session_response(app, tx, user):
-    token, body = accounts.open_session(tx, user)
+def session_response(app, tx, user, idle_seconds):
+    token, body = accounts.open_session(tx, user, idle_seconds)
     response = JSONResponse(body)
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=app.state.cookie_secure,
                         samesite='strict', max_age=SESSION_MAX_AGE, path='/')
@@ -33,7 +33,7 @@ def _signed_out(body: dict) -> JSONResponse:
     return response
 
 
-def install_session_routes(app, engine, identify, dummy_hash: str):
+def install_session_routes(app, engine, identify, dummy_hash: str, idle_seconds: int):
     """Login, current account, logout, session summary and password change."""
     install_error_handlers(app)
 
@@ -41,13 +41,21 @@ def install_session_routes(app, engine, identify, dummy_hash: str):
     def login(body: dict, request: Request):
         with engine.begin() as tx:
             user = accounts.authenticate(tx, body, dummy_hash)
-            return session_response(app, tx, user)
+            return session_response(app, tx, user, idle_seconds)
 
     @app.get('/api/auth/me')
     def me(request: Request):
         with engine.connect() as tx:
             user, session = identify(request, tx)
             return accounts.current_account(tx, user, session)
+
+    @app.post('/api/auth/activity')
+    def session_activity(request: Request):
+        """Record foreground interaction for the current session, within its absolute lifetime."""
+        with engine.begin() as tx:
+            _, session = identify(request, tx, True)
+            accounts.record_session_activity(tx, session)
+        return {'ok': True}
 
     @app.post('/api/auth/logout')
     def logout(request: Request):

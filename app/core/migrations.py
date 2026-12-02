@@ -29,6 +29,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/020_self_certificate_export_snapshots.sql",
     ROOT / "ops/021_self_certificate_owner_chain.sql",
     ROOT / "ops/022_self_certificate_model_operations.sql",
+    ROOT / "ops/023_session_idle_timeout.sql",
 )
 
 
