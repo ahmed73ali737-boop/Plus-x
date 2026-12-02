@@ -52,8 +52,8 @@ def install_session_routes(app, engine, identify, dummy_hash: str):
     @app.post('/api/auth/logout')
     def logout(request: Request):
         with engine.begin() as tx:
-            _, session = identify(request, tx, True)
-            accounts.logout(tx, session)
+            user, session = identify(request, tx, True)
+            accounts.logout(tx, user, session)
         return _signed_out({'ok': True})
 
     @app.get('/api/auth/sessions')

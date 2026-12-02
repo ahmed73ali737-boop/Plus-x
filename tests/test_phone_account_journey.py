@@ -169,7 +169,14 @@ def test_administrator_recovery_revokes_sessions_forces_change_and_never_uses_ot
     assert auth['user']['must_change_password'] is True
     assert client.post('/api/auth/password', json={'current': temporary, 'password': PASSWORD, 'confirmation': PASSWORD}).status_code == 200
     assert client.get('/api/auth/me').status_code == 401
+    login_as(client, {'phone': PHONE, 'password': PASSWORD})
+    messages = client.get('/api/account/notifications').json()['items']
+    alerts = [item for item in messages if item['title'] == 'تنبيه أمني: إعادة تعيين كلمة المرور']
+    assert len(alerts) == 1 and temporary not in str(alerts) and PASSWORD not in str(alerts)
+    assert client.post('/api/auth/logout').status_code == 200
     with app.state.engine.connect() as conn:
+        signed_out = conn.execute(select(audit).where(audit.c.action == 'logout', audit.c.user_id == target)).mappings().all()
+        assert signed_out and all(row['details'] == {} for row in signed_out)
         record = conn.execute(select(audit).where(audit.c.action == 'admin_password_reset')).mappings().one()
         assert record['details'] == {'target_user_id': target}
         assert temporary not in str(record)

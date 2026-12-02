@@ -107,6 +107,12 @@ def main():
                     page.get_by_role('button', name='تسجيل الدخول', exact=True).click()
                     page.wait_for_url(base + '/account')
                     mark('administrator_reset_forces_password_change_and_relogin_without_otp')
+                    page.locator('.preferences-launcher').click()
+                    dialog = page.get_by_role('dialog')
+                    dialog.get_by_role('heading', name='تنبيه أمني: إعادة تعيين كلمة المرور', exact=True).wait_for()
+                    assert reset.json()['temporary_password'] not in dialog.inner_text()
+                    dialog.get_by_role('button', name='إغلاق الإعدادات', exact=True).click()
+                    mark('recovered_account_sees_private_password_reset_alert')
                     suspended = staff.patch('/api/admin/users/' + target, json={'active': False})
                     suspended.raise_for_status()
                     assert context.request.get(base + '/api/auth/me').status == 401
