@@ -14,6 +14,7 @@ from contextlib import AbstractContextManager
 from typing import Any, Protocol
 
 from app.application.tenant_service_settings_port import TenantServiceSettingsRepository
+from app.application.tenant_faq_port import FaqRepository
 from app.domain.gate import GateTransition, GuestPresence
 
 Tx = Any  # an open unit of work; opaque to the application layer
@@ -109,7 +110,9 @@ class AdmissionRepository(Protocol):
     def mark_import_committed(self, tx: Tx, import_id: str) -> None: ...
 
 
-class DeviceRepository(Protocol):
+from app.application.device_acceptance_port import DeviceAcceptanceRepository
+
+class DeviceRepository(DeviceAcceptanceRepository, Protocol):
     def binding(self, tx: Tx, device_id: str) -> Row | None: ...
     def bind(self, tx: Tx, device_id: str, tenant_id: str | None, event_id: str | None) -> None: ...
     def add(self, tx: Tx, row: Row) -> None: ...
@@ -434,6 +437,7 @@ class TenantSupportRepository(Protocol):
 
 from app.application.tenant_billing_ports import BillingRepository
 from app.application.tenant_chat_port import TenantChatRepository
+from app.application.tenant_chat_file_port import TenantChatFileRepository
 
 
 class TenantAuditExportsRepository(Protocol):
@@ -456,6 +460,7 @@ class TenantClosureRepository(Protocol):
 
 
 class Persistence:
+    faq: FaqRepository
     """Registry of the adapters installed by the composition root.
 
     Attribute annotations document each port; lookups fail loudly when the
@@ -469,6 +474,7 @@ class Persistence:
     tenant_closure: TenantClosureRepository
     tenant_audit_exports: TenantAuditExportsRepository
     tenant_chat: TenantChatRepository
+    tenant_chat_files: TenantChatFileRepository
     tenant_support: TenantSupportRepository
     tenants: TenantRepository
     sites: SiteRepository

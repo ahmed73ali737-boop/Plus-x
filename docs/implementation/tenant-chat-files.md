@@ -3,7 +3,7 @@
 Composition: import `tenant_chat_file_tables` alongside chat tables; install
 `SqlTenantChatFiles` as `persistence.tenant_chat_files`, and annotate it with
 `TenantChatFileRepository`. Register `install_tenant_chat_file_routes(app, engine,
-identify, lambda: PrivateChatArtifacts(chat_root))` before the static fallback.
+identify, lambda: PrivateChatArtifacts(chat_root), validate_payload)` before the static fallback.
 Register migration `041_tenant_chat_files.sql`. Configure a dedicated private
 `PX_CHAT_FILES_DIR` outside web/public media, separate from audit exports. The root
 should use a persistent local volume owned by the application account, mode 0700.

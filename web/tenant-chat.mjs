@@ -87,11 +87,8 @@ export async function tenantChatPage(main,id,userId){
     const creation=h('section',{class:'access-form'},h('h2',{},'محادثة جديدة'),name.node,...members.map(m=>h('label',{},m.input,m.name)));
     let roomKey=newRequestKey();creation.addEventListener('input',()=>{roomKey=newRequestKey();});
     creation.append(button('إنشاء المحادثة',async()=>{try{if(!name.input.reportValidity())return;await api(base+'/chat/rooms',{name:name.input.value,participant_ids:members.filter(m=>m.input.checked).map(m=>m.id),request_key:roomKey});roomKey=newRequestKey();await list();}catch(e){status.textContent=msg(e);}}));main.append(creation);
-    const channels=await api(base+'/channels'),section=h('section',{class:'access-form'},h('h2',{},'قنوات الإرسال'),h('p',{},'إعداد القناة لا يثبت التسليم. مزود الإرسال غير مفعل حاليًا؛ لا تدخل مفاتيح أو أسرارًا في مرجع المزود.'));
-    for(const [channel,label] of [['email','البريد'],['sms','الرسائل النصية'],['whatsapp','واتساب']]){
-      const existing=channels.channels.find(c=>c.channel===channel),ref=field('مرجع مزود '+label,'text',existing?.provider_ref||''),enabled=h('input',{type:'checkbox',checked:!!existing?.enabled});
-      section.append(h('div',{},h('h3',{},label),ref.node,h('label',{},enabled,'تجهيز الإرسال لهذه القناة'),button('حفظ '+label,async()=>{try{await api(base+'/channels/'+channel,{enabled:enabled.checked,provider_ref:ref.input.value||null},'PUT');status.textContent='حُفظ إعداد القناة؛ التسليم يحتاج مزودًا مفعّلًا.';}catch(e){status.textContent=msg(e);}},'btn secondary')));
-    }main.append(section);
+
   }
+  main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/channel-operations'},'القنوات وموافقة الإشعارات'));
   await list();const timer=setInterval(()=>{if(!main.isConnected){clearInterval(timer);clearRoom();return;}if(document.visibilityState==='visible')poll();},3000);window.addEventListener('pagehide',()=>{clearInterval(timer);clearRoom();},{once:true});
 }

@@ -46,6 +46,11 @@ MIGRATION_PATHS = (
     ROOT / "ops/037_tenant_closure.sql",
     ROOT / "ops/038_device_tenant_bindings.sql",
     ROOT / "ops/039_tenant_service_settings.sql",
+    ROOT / "ops/040_tenant_channel_operations.sql",
+    ROOT / "ops/041_tenant_chat_files.sql",
+    ROOT / "ops/042_device_operational_acceptance.sql",
+    ROOT / "ops/043_tenant_faq.sql",
+
 )
 
 

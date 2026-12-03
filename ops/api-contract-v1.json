@@ -71,6 +71,27 @@
   "/api/account/tenants/{tenant_id}/billing/{action}": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/channel-operations": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/configuration/{channel}": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/dispatch": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/intents/{ident}": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/intents/{ident}/attempts": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/preferences": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/preferences/{channel}": [
+    "put"
+  ],
   "/api/account/tenants/{tenant_id}/channels": [
     "get"
   ],
@@ -84,7 +105,16 @@
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/files": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/files/{file_id}": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/files": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/participants/{user_id}": [
@@ -94,6 +124,9 @@
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/read": [
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/search": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/closure": [
     "get",
     "post"
@@ -102,6 +135,18 @@
     "put"
   ],
   "/api/account/tenants/{tenant_id}/closure/reopen": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/faqs": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/faqs/draft": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/faqs/manage": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/faqs/publish": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/invitations": [
@@ -258,6 +303,15 @@
   "/api/admin/events/{event_id}/permissions": [
     "get"
   ],
+  "/api/admin/faqs": [
+    "get"
+  ],
+  "/api/admin/faqs/draft": [
+    "put"
+  ],
+  "/api/admin/faqs/publish": [
+    "post"
+  ],
   "/api/admin/integrations/messaging": [
     "get",
     "put"
@@ -326,6 +380,15 @@
   ],
   "/api/admin/sites/{sid}/devices/{did}": [
     "patch"
+  ],
+  "/api/admin/sites/{sid}/devices/{did}/acceptance": [
+    "put"
+  ],
+  "/api/admin/sites/{sid}/devices/{did}/operations": [
+    "get"
+  ],
+  "/api/admin/sites/{sid}/devices/{did}/rotate-token": [
+    "post"
   ],
   "/api/admin/sites/{sid}/export": [
     "get"
@@ -487,6 +550,9 @@
   "/api/public/events/{event_slug}/registration": [
     "get",
     "post"
+  ],
+  "/api/public/faqs": [
+    "get"
   ],
   "/api/public/invitations/{token}": [
     "get"

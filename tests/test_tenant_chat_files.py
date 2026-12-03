@@ -12,10 +12,11 @@ def app(base_app,tmp_path):
     from app.application.ports import persistence
     from app.infrastructure.persistence.tenant_chat_file_repository import SqlTenantChatFiles
     from app.infrastructure.persistence.tenant_chat_file_tables import files
-    from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts
+    from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts, validate_payload
+    import app.infrastructure.tenant_chat_artifacts as storage
     files.create(base_app.state.engine,checkfirst=True)
     persistence.install(tenant_chat_files=SqlTenantChatFiles())
-    install_tenant_chat_file_routes(base_app,base_app.state.engine,identify_request,lambda:PrivateChatArtifacts(tmp_path/'chat-files'))
+    install_tenant_chat_file_routes(base_app,base_app.state.engine,identify_request,lambda:PrivateChatArtifacts(tmp_path/'chat-files'),lambda data,mime:storage.validate_payload(data,mime))
     # Static fallback must remain last, just as in the production composition root.
     routes=base_app.router.routes
     added=routes[-4:]
@@ -90,7 +91,7 @@ def test_payload_limits_author_binding_and_search_paging(actors,app):
 
 def test_storage_refuses_symlinks_tampering_and_bounds(tmp_path):
     import hashlib
-    from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts
+    from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts, validate_payload
     from app.domain.errors import Unavailable
     target=tmp_path/'target';target.mkdir(mode=0o700)
     link=tmp_path/'link';link.symlink_to(target,target_is_directory=True)
@@ -109,7 +110,7 @@ def test_storage_refuses_symlinks_tampering_and_bounds(tmp_path):
 
 
 def test_upload_rechecks_after_payload_and_retry_does_not_write_twice(actors,app,tmp_path,monkeypatch):
-    import app.api.tenant_chat_file_routes as routes
+    import app.infrastructure.tenant_chat_artifacts as routes
     (_, _),(owner,oid),(member,mid),_=actors
     base=space(owner);join(owner,member,base);path=room(owner,base,[mid])
     mid_record=member.post(path+'/messages',json={'body':'attachment','request_key':uuid4().hex}).json()['id']

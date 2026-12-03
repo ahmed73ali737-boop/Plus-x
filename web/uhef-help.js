@@ -23,6 +23,10 @@
   function screenOf(loc, hint) {
     hint = hint || {}; if (hint.error) return 'app.error';
     const path = loc.pathname || '/', parts = path.split('/').filter(Boolean);
+    if (path === '/help') return 'public.faq';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/faqs')) return 'account.faq';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/channel-operations')) return 'account.channels';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/chat')) return 'account.chat';
     if (path === '/plans') return 'public.plans';
     if (path.startsWith('/account/tenants/') && path.endsWith('/service-settings')) return 'account.service_settings';
     if (path.startsWith('/account/tenants/') && path.endsWith('/audit')) return 'account.audit';

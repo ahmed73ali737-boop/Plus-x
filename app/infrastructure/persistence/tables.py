@@ -321,3 +321,7 @@ from app.infrastructure.persistence import tenant_billing_tables as _tenant_bill
 from app.infrastructure.persistence import tenant_audit_export_tables as _tenant_audit_export_tables
 
 from app.infrastructure.persistence import tenant_service_settings_tables as _tenant_service_settings_tables
+
+from app.infrastructure.persistence import tenant_faq_tables as _tenant_faq_tables
+
+from app.infrastructure.persistence import tenant_chat_file_tables as _tenant_chat_file_tables

@@ -7,13 +7,12 @@ from app.application.tenants import require_tenant_member
 from app.domain.tenants import require_active
 from app.domain.errors import InvalidInput
 from app.domain.tenant_chat_files import MAX_SIZE, metadata
-from app.infrastructure.tenant_chat_artifacts import validate_payload
 
 BASE='/api/account/tenants/{tenant_id}/chat/rooms/{room_id}'
 PRIVATE={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 
 
-def install_tenant_chat_file_routes(app,engine,identify,artifacts_factory):
+def install_tenant_chat_file_routes(app,engine,identify,artifacts_factory,validate_payload):
     def access(tx,request,tid,rid,write=False):
         user,_=identify(request,tx,write)
         tenant=require_tenant_member(tx,user,tid,lock=True)

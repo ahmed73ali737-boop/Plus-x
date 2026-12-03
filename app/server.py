@@ -160,6 +160,8 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_admission_access_routes(app, engine, identify=identify)
     install_account_routes(app, engine, identify=identify)
     install_tenant_routes(app, engine, identify)
+    from app.api.tenant_faq_routes import install_tenant_faq_routes
+    install_tenant_faq_routes(app,engine,identify)
     from app.api.tenant_service_settings_routes import install_tenant_service_settings_routes
     install_tenant_service_settings_routes(app, engine, identify)
     from app.api.tenant_ownership_setup_routes import install_tenant_ownership_setup_routes
@@ -169,6 +171,19 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_tenant_closure_routes(app,engine,identify)
     from app.api.tenant_chat_routes import install_tenant_chat_routes
     install_tenant_chat_routes(app,engine,identify)
+    from app.api.tenant_channel_routes import install_tenant_channel_routes
+    from app.infrastructure.persistence.tenant_channel_repository import SqlTenantChannels
+    from app.infrastructure.tenant_channel_relay import RelayRegistry
+    install_tenant_channel_routes(app,engine,identify,SqlTenantChannels(),RelayRegistry.from_env())
+    from app.api.tenant_chat_file_routes import install_tenant_chat_file_routes
+    from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts, validate_payload
+    chat_root=Path(os.environ.get('PX_CHAT_FILES_DIR',str(media_dir.parent/'tenant-chat-private'))).absolute()
+    for public_root in (media_dir.resolve(),(ROOT/'web').resolve()):
+        if chat_root.resolve().is_relative_to(public_root):
+            raise ValueError('CHAT_FILES_ROOT_MUST_BE_PRIVATE')
+    install_tenant_chat_file_routes(app,engine,identify,lambda:PrivateChatArtifacts(chat_root),validate_payload)
+    from app.api.device_acceptance_routes import install_device_acceptance_routes
+    install_device_acceptance_routes(app,engine,identify)
     from app.api.tenant_billing_routes import install_tenant_billing_routes
     install_tenant_billing_routes(app,engine,identify)
     from app.api.tenant_audit_export_routes import install_tenant_audit_export_routes
