@@ -20,7 +20,7 @@ test('worker ignores other mounts, APIs and mutations; media fallback is scoped'
 test('transformed scanner accepts mounted QR, rejects sibling paths and foreign origin',async()=>{
  const context=vm.createContext({URL,location:{origin:'https://host'},navigator:{onLine:true}});
  const module=new vm.SourceTextModule(await read('guest.mjs'),{context});
- await module.link(spec=>new vm.SyntheticModule(spec==='./ui.mjs'?['h','root','api','field','selectField','check','button','toast','brand']:['get','put','del','all','bundle','status','activate'],function(){},{context}));
+ await module.link(spec=>new vm.SyntheticModule(spec==='./ui.mjs'?['h','root','api','field','selectField','check','button','toast','brand','eventConsentNotice']:['get','put','del','all','bundle','status','activate'],function(){},{context}));
  await module.evaluate();const parse=module.namespace.parseGuestNumber,n='G-'+'A1'.repeat(15);
  assert.equal(parse('https://host/plusx/e/demo/guest/'+n),n);
  for(const path of ['https://host/other/e/demo/guest/','https://evil/plusx/e/demo/guest/','https://host/plusx-other/e/demo/guest/'])assert.equal(parse(path+n),'');

@@ -248,3 +248,17 @@ def require_discoverable(visibility: str) -> None:
     """Private events are concealed as missing sites."""
     if visibility == 'private':
         fail('SITE_NOT_FOUND', NotFound)
+
+
+NOTICE_FIELDS = ('privacy', 'privacy_en', 'terms_ar', 'terms_en')
+
+
+def require_notice_version(version, latest):
+    if type(version) is not int or not 1 <= version <= latest:
+        fail('PUBLISHED_NOTICE_VERSION_INVALID')
+
+
+def notice_receipt(version, published):
+    if not published or not any(published['config'].get(key) for key in NOTICE_FIELDS):
+        fail('PUBLISHED_NOTICE_VERSION_INVALID')
+    return {'notice_version': version}

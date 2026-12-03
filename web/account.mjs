@@ -1,4 +1,4 @@
-import {api,h,field,button,modal,setCSRF} from './ui.mjs';
+import {api,h,field,button,modal,msg,setCSRF} from './ui.mjs';
 
 export function revokeOtherSessionsButton(sessionStatus){
   return button('إنهاء جلساتي الأخرى',async()=>{
@@ -33,12 +33,66 @@ export function validatePasswords(pair,current){
 }
 
 export function openRecovery(){
-  modal('نسيت كلمة المرور',h('div',{},h('p',{class:'notice'},'راجع مسؤول المنصة أو جهتك لاستعادة الحساب. سيصدر المسؤول كلمة مرور مؤقتة، وتغيّرها عند أول دخول.'),h('p',{class:'muted'},'لا ترسل كلمة مرورك الحالية لأي شخص. إدخال رقم الهاتف وحده لا يغيّر كلمة المرور.'),h('a',{href:'/',class:'btn secondary'},'بيانات التواصل في الموقع')));
+  modal('نسيت كلمة المرور',h('div',{},h('p',{class:'notice'},'راجع مسؤول المنصة أو جهتك لاستعادة الحساب. بعد التحقق من هويتك، يسلّمك المسؤول رابطًا خاصًا لتعيين كلمة مرور جديدة.'),h('p',{class:'muted'},'لا ترسل كلمة مرورك الحالية لأي شخص. إدخال رقم الهاتف وحده لا يغيّر كلمة المرور.'),h('a',{href:'/',class:'btn secondary'},'بيانات التواصل في الموقع')));
 }
 
 export async function resetManagedPassword(userId){
-  if(!confirm('سيتم إنهاء جلسات هذا الحساب وإصدار كلمة مرور مؤقتة جديدة. هل تريد المتابعة؟'))return;
-  const result=await api('/api/admin/users/'+encodeURIComponent(userId)+'/password/reset',{});
-  const secret=field('كلمة المرور المؤقتة','text',result.temporary_password,{readonly:true,dir:'ltr',autocomplete:'off'});
-  modal('استعادة الحساب من الإدارة',h('div',{},h('p',{class:'notice'},'تظهر الكلمة مرة واحدة هنا. سلّمها لصاحب الحساب عبر قناة آمنة؛ يجب تغييرها عند أول دخول.'),secret.node));
+  if(!confirm('هل تحققت من هوية صاحب الحساب عبر قناة موثوقة؟ بالموافقة تصدر رابط استعادة وتبطل كلمة المرور والجلسات الحالية.'))return;
+  let result;
+  try{
+    result=await api('/api/admin/users/'+encodeURIComponent(userId)+'/password/reset',{identity_checked:true});
+  }catch(error){
+    if(!(error instanceof TypeError || error.name==='AbortError' || error.status>=500))throw error;
+    const body=h('div',{},h('p',{role:'alert'},'تعذر تأكيد إصدار الرابط. ربما أُبطلت كلمة المرور والجلسات السابقة. عند عودة الاتصال يمكنك إصدار رابط بديل لنفس الحساب. إصدار البديل يبطل الرابط السابق.'));
+    const dialog=modal('لم يصل رابط الاستعادة',body);
+    body.append(button('إصدار رابط بديل',async()=>{dialog.close();await resetManagedPassword(userId);}));
+    return;
+  }
+  const link=new URL('/account/recover',location.origin);
+  link.hash=result.recovery_token;
+  const secret=field('رابط الاستعادة الخاص','text',link.href,{readonly:true,dir:'ltr',autocomplete:'off'});
+  modal('استعادة الحساب من الإدارة',h('div',{},h('p',{class:'notice'},'سلّم الرابط لصاحب الحساب عبر القناة الموثوقة. يظهر هنا مرة واحدة ويُستخدم مرة واحدة.'),
+    h('p',{},'ينتهي في '+new Date(result.expires_at).toLocaleString('ar-YE')),secret.node));
+}
+
+export function securityHistoryButton(){
+  return button('عرض سجل أمان حسابي',async()=>{
+    let events=[];
+    const labels={login:'تسجيل الدخول',logout:'تسجيل الخروج',password_changed:'تغيير كلمة المرور',
+      phone_login_added:'إضافة رقم للدخول',account_recovery_completed:'اكتمال استعادة الحساب',sessions_revoked_all:'إنهاء جميع الجلسات',
+      sessions_revoked_others:'إنهاء الجلسات الأخرى'};
+    const filter=field('بحث في آخر 50 عملية','search');
+    const rows=h('ul',{'aria-live':'polite'});
+    const normalize=value=>value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)%16)).replace(/[\u200e\u200f\u061c]/g,'').trim();
+    function render(){
+      const query=normalize(filter.input.value);
+      const matches=events.map(event=>{
+        const at=new Date(event.at);
+        const label=labels[event.action];
+        return {label,stamp:event.at,date:Number.isNaN(at.getTime())?event.at:at.toLocaleString('ar')};
+      }).filter(event=>event.label&&normalize(event.label+' '+event.date+' '+event.stamp.slice(0,10)).includes(query));
+      rows.replaceChildren(...matches.map(event=>h('li',{},event.label+' · ',h('time',{datetime:event.stamp},event.date))));
+      if(!matches.length)rows.append(h('li',{},'لا توجد عمليات مطابقة.'));
+    }
+    filter.input.addEventListener('input',render);
+    const content=h('div');
+    const dialog=modal('سجل أمان حسابي',content);
+    async function load(){
+      content.replaceChildren(h('p',{role:'status'},'جارٍ تحميل سجل الأمان…'));
+      try{
+        const response=await api('/api/account/security-history');
+        if(!dialog.open)return;
+        events=response.events;
+        render();
+        content.replaceChildren(filter.node,rows);
+        filter.input.focus();
+      }catch(error){
+        if(!dialog.open)return;
+        const recover=error.status===401?h('a',{href:'/admin',class:'btn'},'تسجيل الدخول'):button('إعادة المحاولة',load);
+        content.replaceChildren(h('p',{role:'alert'},msg(error)),recover);
+        recover.focus();
+      }
+    }
+    await load();
+  },'btn secondary');
 }

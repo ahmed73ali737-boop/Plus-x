@@ -221,7 +221,7 @@ class Invitation:
         response = body.get('response')
         if response not in ('accepted', 'declined'):
             fail('RSVP_RESPONSE_INVALID')
-        if body.get('consent') is not True:
+        if response == 'accepted' and body.get('consent') is not True:
             fail('GUEST_CONSENT_REQUIRED')
         companions = integer(body.get('companions', 0), 0, invitation['max_companions'], 'COMPANIONS_INVALID')
         days = day_list(body.get('days', []))
@@ -240,7 +240,7 @@ class Invitation:
             return None
         return {
             'response': response, 'companions': companions, 'days': days, 'answers': answers,
-            'consent_at': now(), 'revision': invitation['revision'] + 1, 'updated_at': now(),
+            'consent_at': now() if response == 'accepted' else invitation.get('consent_at'), 'revision': invitation['revision'] + 1, 'updated_at': now(),
             'reviewed_at': None, 'reviewed_by': None,
         }
 

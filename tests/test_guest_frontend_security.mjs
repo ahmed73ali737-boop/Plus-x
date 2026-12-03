@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
 
 const source=await readFile(new URL('../web/guest.mjs',import.meta.url),'utf8');
 const number='G-'+'A1'.repeat(15);
@@ -11,9 +12,9 @@ async function runtime(){
   const records=new Map();
   const key=(store,id)=>store+':'+id;
   const offline={get:async(store,id)=>records.get(key(store,id)),put:async(store,value)=>records.set(key(store,value.id),value),del:async(store,id)=>records.delete(key(store,id)),all:async store=>[...records].filter(([k])=>k.startsWith(store+':')).map(([,v])=>v),bundle:()=>{throw Error('public bundle must not be used for device context');},status:async()=>({}),activate:()=>{}};
-  const ui={h:()=>({}),root:{},api:()=>{},field:()=>{},selectField:()=>{},check:()=>{},button:()=>{},toast:()=>{},brand:()=>{}};
+  const ui={eventConsentNotice:()=>null,h:()=>({}),root:{},api:()=>{},field:()=>{},selectField:()=>{},check:()=>{},button:()=>{},toast:()=>{},brand:()=>{}};
   let handler=async()=>{throw TypeError('offline');};
-  const context=vm.createContext({URL,Date,console,location:{origin:'https://test.example'},navigator:{onLine:true},fetch:(...args)=>handler(...args)});
+  const context=vm.createContext({URL,Date,console,crypto:webcrypto,TextEncoder,location:{origin:'https://test.example'},navigator:{onLine:true},fetch:(...args)=>handler(...args)});
   const module=new vm.SourceTextModule(source,{context});
   await module.link(specifier=>{const exports=specifier==='./ui.mjs'?ui:offline;return new vm.SyntheticModule(Object.keys(exports),function(){for(const [name,value]of Object.entries(exports))this.setExport(name,value);},{context});});
   await module.evaluate();
@@ -110,4 +111,26 @@ test('P05-T04 malformed manifest fails closed instead of trusting cache',async()
   setFetch(async()=>({ok:true,json:async()=>({...goodManifest(),guests:'corrupt'})}));
   assert.equal((await api.loadManifest('event-a','token-a')).blocked,true);
   assert.equal(await offline.get('guest_manifests','event-a'),undefined);
+});
+
+test('sync retains legacy and differently paired scans; only original credential submits its own',async()=>{
+  const {api,offline,setFetch}=await runtime();
+  const binding=await api.deviceQueueBinding('original-device');
+  assert.notEqual(binding,'original-device');
+  for(const [id,device_binding] of [['first',binding],['legacy',undefined],['other',await api.deviceQueueBinding('other-device')]]){
+    await offline.put('checkin_outbox',{id,event_id:'event-a',device_binding,status:'pending',payload:{scan_id:id}});
+  }
+  let requests=0;
+  setFetch(async(path,options)=>{
+    requests++;
+    assert.equal(options.headers['X-PulseX-Device-Token'],'original-device');
+    assert.deepEqual(JSON.parse(options.body).items,[{scan_id:'first'}]);
+    return {ok:true,json:async()=>({receipts:[{scan_id:'first',status:'accepted'}]})};
+  });
+  const result=await api.syncCheckins('event-a','original-device');
+  assert.equal(result.synced,1);assert.equal(result.pending,2);assert.equal(result.held,2);
+  assert.equal((await api.syncCheckins('event-a','original-device')).held,2);
+  assert.equal(requests,1);
+  assert.ok(await offline.get('checkin_outbox','legacy'));
+  assert.ok(await offline.get('checkin_outbox','other'));
 });

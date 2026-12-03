@@ -107,3 +107,20 @@ def test_invalid_telemetry_is_rejected_without_scope_changes(conn):
             heartbeat(conn, 'device-secret', body)
         assert http_status(exc.value) == 422
     assert authenticate_device(conn, 'device-secret')['metadata_json'] == {'checkpoints': ['vip']}
+
+
+def test_quarantine_is_reversible_but_retirement_requires_new_enrollment(conn):
+    device_id = make_device(conn)
+    update_device(conn, device_id, status='disabled')
+    with pytest.raises(DomainError):
+        heartbeat(conn, 'device-secret', {})
+    update_device(conn, device_id, status='active')
+    assert heartbeat(conn, 'device-secret', {})['id'] == device_id
+    update_device(conn, device_id, status='retired')
+    update_device(conn, device_id, status='retired')
+    for state in ('active', 'disabled'):
+        with pytest.raises(DomainError) as denied:
+            update_device(conn, device_id, status=state)
+        assert http_status(denied.value) == 409
+    with pytest.raises(DomainError):
+        authenticate_device(conn, 'device-secret')

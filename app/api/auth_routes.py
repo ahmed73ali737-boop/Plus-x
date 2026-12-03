@@ -167,11 +167,16 @@ def install_auth_routes(app, engine, identify):
         fail('RECOVERY_REQUIRES_ADMIN', Forbidden)
 
     @app.post('/api/admin/users/{user_id}/password/reset')
-    def admin_reset(user_id: str, request: Request):
+    def admin_reset(user_id: str, request: Request, body: dict):
         with engine.begin() as tx:
             actor, _ = identify(request, tx, True)
-            temporary = accounts.admin_reset_password(tx, actor, user_id)
-        return {'temporary_password': temporary, 'must_change_password': True, 'shown_once': True}
+            return accounts.admin_reset_password(tx, actor, user_id, body.get('identity_checked'))
+
+    @app.post('/api/auth/recovery/complete')
+    def complete_recovery(body: dict):
+        with engine.begin() as tx:
+            accounts.complete_recovery(tx, body)
+        return {'ok': True, 'login_required': True}
 
     @app.get('/api/admin/users')
     def lookup_user(phone: str, request: Request):

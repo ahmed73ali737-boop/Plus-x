@@ -108,6 +108,11 @@ def main():
                     organizer = next(row for row in accounts if row['email'] == 'organizer@pulsex.test')
                     auth = ok(staff.post('/api/auth/login', json={'email': organizer['email'], 'password': organizer['password']}))
                     staff.headers.update({'X-CSRF': auth['csrf'], 'Origin': base})
+                    site_path = '/api/admin/sites/event-demo'
+                    site = ok(staff.get(site_path))
+                    site['draft'].update(privacy_en='QA event privacy notice', terms_en='QA event terms')
+                    ok(staff.put(site_path, json={'draft_rev': site['draft_rev'], 'config': site['draft']}))
+                    ok(staff.post(site_path + '/publish', json={'draft_rev': ok(staff.get(site_path))['draft_rev']}))
                     path = '/api/admin/events/event-demo'
                     day = datetime.now(ZoneInfo('Asia/Aden')).date().isoformat()
                     policy = ok(staff.put(path + '/admission-policy', json={
@@ -143,6 +148,14 @@ def main():
                             report['failure_body'] = mobile.locator('body').inner_text()
                             mobile.screenshot(path=str(QA / 'failure-mobile.png'), full_page=True)
                             raise
+                        published_notice = ok(staff.get('/api/public/invitations/' + token))['event']['published_notice']
+                        mobile.locator('details.event-consent-notice summary').click()
+                        expect(mobile.locator('details.event-consent-notice')).to_contain_text(published_notice['privacy'])
+                        expect(mobile.locator('details.event-consent-notice [lang=en]').first).to_contain_text('QA event privacy notice')
+                        expect(mobile.locator('details.event-consent-notice')).to_contain_text('QA event terms')
+                        expect(mobile.locator('details.event-consent-notice summary')).to_contain_text(str(published_notice['version']))
+                        assert not mobile.get_by_label('أوافق على استخدام بياناتي لتنظيم الدعوة والحضور.', exact=True).is_checked()
+                        mark('published_invitation_notice_visible_before_optional_rsvp')
                         assert mobile.locator('img.inv-qr').count() == 0
                         assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                         mark('private_invitation_mobile_page_no_overflow_or_premature_qr')

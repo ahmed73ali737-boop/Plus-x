@@ -63,6 +63,12 @@ try:
 
         # Guest self-registration: same normalized phone must resolve to one stable guest number.
         page.goto(URL+"/e/demo/guest")
+        published = page.request.get(URL + "/api/public/site/demo").json()
+        page.locator("details.event-consent-notice summary").click()
+        expect(page.locator("details.event-consent-notice")).to_contain_text(published["config"]["privacy"])
+        expect(page.locator("details.event-consent-notice summary")).to_contain_text(str(published["version"]))
+        assert not page.locator(".guest-register-card input[type=checkbox]").is_checked()
+        mark("published_event_notice_precedes_unchecked_guest_consent")
         page.get_by_label("رقم الهاتف",exact=True).fill("0777 500 600")
         page.get_by_label("الاسم — اختياري",exact=True).fill("زائر تجربة")
         page.get_by_label("الجهة / الشركة — اختياري",exact=True).fill("فريق الاختبار")
@@ -197,6 +203,20 @@ try:
         assert sync_state['accepted']>=1 and sync_state['pending']==0 and sync_state['outbox']==0, sync_state
         page.get_by_text("تمت المزامنة",exact=False).first.wait_for()
         mark("offline_checkin_synced_after_reconnect")
+
+        # Legacy/unattributed work stays in IndexedDB for staff reconciliation.
+        await_binding=page.evaluate("""async()=>{const m=await import('/assets/offline.mjs');
+          const g=await import('/assets/guest.mjs');
+          const token=(await m.get('bundles','device-auth')).data.token;
+          const item={id:'legacy-checkin',event_id:'event-demo',status:'pending',payload:{scan_id:'legacy-checkin'}};
+          await m.put('checkin_outbox',item);
+          const result=await g.syncCheckins('event-demo', token);
+          return result.held===1 && !!(await m.get('checkin_outbox',item.id)) &&
+            !(await m.get('checkin_receipts',item.id));}""")
+        assert await_binding
+        page.get_by_role("button",name="مزامنة الآن",exact=True).click()
+        page.get_by_text("يحتاج مطابقة الجهاز الأصلي",exact=False).first.wait_for()
+        mark("legacy_queue_held_for_reconciliation")
 
         page.get_by_label("وضع المسح",exact=True).select_option("entry")
         page.get_by_role("button",name="بحث / فتح",exact=True).click()

@@ -1,5 +1,5 @@
 import {newRequestKey,api,brand,button,field,h,msg,root,setCSRF} from './ui.mjs';
-import {openRecovery,passwordPair,validatePasswords,revokeAllSessionsButton,revokeOtherSessionsButton} from './account.mjs';
+import {openRecovery,passwordPair,validatePasswords,revokeAllSessionsButton,revokeOtherSessionsButton,securityHistoryButton} from './account.mjs';
 
 export async function accountPage(){
   document.documentElement.dir='rtl';document.documentElement.lang='ar';
@@ -7,6 +7,7 @@ export async function accountPage(){
   if(!document.querySelector('link[data-access-style]'))document.head.append(h('link',{rel:'stylesheet',href:'/assets/access.css','data-access-style':'true'}));
   const main=h('main',{class:'access-shell account-shell',id:'main-content'});
   root.replaceChildren(h('header',{class:'access-header'},brand(),h('a',{href:'/',class:'text-btn'},'تصفح الفعاليات')),main);
+  if(location.pathname==='/account/recover')return recoveryPage(main);
   if(location.pathname==='/account/invite')return platformInvitePage(main);
   if(location.pathname==='/account/request')return requestPage(main);
   if(location.pathname==='/account/signup')return signup(main);
@@ -54,7 +55,7 @@ function profile(main,user){
   });
   const sessionStatus=h('p',{role:'status'});
   main.append(form,h('section',{class:'access-form'},h('h2',{},'أمان الجلسات'),
-    revokeOtherSessionsButton(sessionStatus),revokeAllSessionsButton(),sessionStatus));
+    revokeOtherSessionsButton(sessionStatus),revokeAllSessionsButton(),securityHistoryButton(),sessionStatus));
   if(!user.phone){
     const phone=field('رقم الهاتف للدخول','tel','',{required:true,inputmode:'tel',autocomplete:'tel',dir:'ltr'}),password=field('كلمة مرور الحساب الحالية','password','',{required:true,autocomplete:'current-password'}),output=h('p',{role:'status','aria-live':'polite'});
     const link=h('form',{class:'access-form'},h('h2',{},'الدخول برقم الهاتف'),h('p',{class:'muted'},'أضف رقمك لحسابك الحالي. يبقى حسابك وصلاحياتك كما هما، ويُطلب الدخول من جديد.'),phone.node,password.node,output,h('button',{type:'submit',class:'btn'},'ربط الهاتف بحسابي'));
@@ -92,4 +93,43 @@ async function platformInvitePage(main){
     if(invite.submitted){location.href='/account/request#'+encodeURIComponent(token);return;}
     form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!form.reportValidity())return;busy=true;submit.disabled=true;try{validatePasswords(pair);const r=await api('/api/account-invites/accept',{invitation_token:token,password:pair.password.input.value,confirmation:pair.confirmation.input.value});pair.password.input.value='';pair.confirmation.input.value='';location.href='/account/request#'+encodeURIComponent(r.tracking_token);}catch(error){status.textContent=msg(error);}finally{busy=false;submit.disabled=false;}});main.append(form);
   }catch(e){status.textContent=msg(e);}
+}
+
+function recoveryPage(main){
+  let token=location.hash.slice(1);
+  history.replaceState(null,'',location.pathname);
+  const loginLink=()=>h('a',{href:'/admin',class:'btn secondary'},'تسجيل الدخول');
+  main.append(h('h1',{},'استعادة حسابي'));
+  if(!/^[A-Za-z0-9_-]{43}$/.test(token)){
+    main.append(h('p',{role:'alert'},'رابط الاستعادة غير صالح. راجع المسؤول للحصول على رابط جديد.'),loginLink());
+    return;
+  }
+  const pair=passwordPair(),status=h('p',{role:'status','aria-live':'polite'});
+  const submit=h('button',{type:'submit',class:'btn'},'حفظ كلمة المرور الجديدة');
+  const form=h('form',{class:'access-form'},pair.node,status,submit);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(submit.disabled || !form.reportValidity())return;
+    submit.disabled=true;
+    try{
+      validatePasswords(pair);
+      status.replaceChildren();
+      await api('/api/auth/recovery/complete',{token,password:pair.password.input.value,confirmation:pair.confirmation.input.value});
+      token='';
+      form.replaceChildren(h('p',{role:'status'},'حُفظت كلمة المرور الجديدة. سجّل الدخول بها.'),
+        loginLink());
+    }catch(error){
+      if(error.status===403 && error.message==='RECOVERY_UNAVAILABLE'){
+        token='';
+        form.reset();
+        form.replaceChildren(h('p',{role:'alert'},msg(error)),loginLink(),button('كيفية طلب رابط جديد',openRecovery,'btn secondary'));
+      }else if(error instanceof TypeError || error.name==='AbortError' || error.status>=500){
+        status.replaceChildren('تعذر تأكيد حفظ كلمة المرور. عند عودة الاتصال جرّب تسجيل الدخول بكلمة المرور الجديدة. إذا تعذر الدخول، أعد المحاولة من هذه الصفحة أو اطلب رابطًا جديدًا. ',loginLink());
+      }else{
+        status.textContent=msg(error);
+      }
+    }
+    finally{submit.disabled=false;}
+  });
+  main.append(form);
 }

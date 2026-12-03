@@ -3,6 +3,7 @@ from fastapi import Request
 
 from app.api.errors import install_error_handlers
 from app.application import account_service as accounts
+from app.application.audit_service import personal_security_activity
 from app.domain.accounts import PREFERENCE_DEFAULTS, check_preferences
 
 DEFAULTS = PREFERENCE_DEFAULTS
@@ -10,6 +11,12 @@ DEFAULTS = PREFERENCE_DEFAULTS
 
 def install_account_routes(app, engine, *, identify):
     install_error_handlers(app)
+
+    @app.get('/api/account/security-history')
+    def security_history(request: Request):
+        with engine.connect() as tx:
+            user, _ = identify(request, tx)
+            return {'events': personal_security_activity(tx, user)}
 
     @app.get('/api/account/preferences')
     def get_preferences(request: Request):

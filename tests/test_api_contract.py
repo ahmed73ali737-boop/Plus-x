@@ -10,6 +10,10 @@ def test_api_contract_snapshot_and_operation_ids():
     current={path:sorted(m for m in item if m in methods) for path,item in sorted(schema['paths'].items())}
     expected=json.loads((ROOT/'ops/api-contract-v1.json').read_text(encoding='utf-8'))
     assert current==expected
+    published=json.loads((ROOT/'ops/openapi.generated.json').read_text(encoding='utf-8'))
+    assert set(published['paths'])==set(schema['paths'])
+    for path, operations in schema['paths'].items():
+        assert published['paths'][path]==operations, path
     ops=[item[m]['operationId'] for item in schema['paths'].values() for m in item if m in methods]
     assert len(ops)==len(set(ops)) and len(ops)>=40
 

@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from app.api.errors import install_error_handlers
 from app.application.access import require_event_permission
 from app.application.device_service import authenticate_gate_device
-from app.application.event_lookup import event_by_id_or_slug
+from app.application.event_lookup import consent_notice_receipt, event_by_id_or_slug
 from app.application.event_visibility import require_public_event
 from app.application.guest_desk import require_event_kind, require_open_public_registration, staff_guest_list, staff_register
 from app.application.guest_gate_service import (
@@ -24,6 +24,7 @@ from app.application.guest_gate_service import (
 )
 from app.application.guest_service import event_guest_by_number, register_guest
 from app.application.invitation_service import get_policy
+from app.application.ports import persistence
 from app.domain import fail, text
 from app.domain.gate import checkpoint_key, device_checkpoint_allowed, scan_mode
 from app.domain.guests import guest_qr_payload, public_guest_view, require_active_pass
@@ -64,12 +65,21 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                 "offline_edge_recommended":True,
             }
 
+    def register_public_guest(conn, event, body):
+        guest = register_guest(conn, event, body)
+        if guest['event_registration_created']:
+            receipt = consent_notice_receipt(conn, event, body)
+            if receipt:
+                registration = persistence.guests.registration(conn, event['id'], guest['id'])
+                log(conn, None, event['id'], 'guest_registration_consent', {'registration_id': registration['id'], **receipt})
+        return guest
+
     @app.post("/api/public/events/{event_slug}/guests/register")
     def guest_register(event_slug: str, body: dict):
         with engine.begin() as c:
             event=event_by_slug(c,event_slug)
             require_open_public_registration(c,event)
-            guest=register_guest(c,event,body)
+            guest=register_public_guest(c,event,body)
             if not guest["verified"]:
                 return {
                     "status":"verification_required",
@@ -103,7 +113,7 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                     # rolling back the savepoint removes *all* of its writes while
                     # allowing accepted siblings in the same batch to commit.
                     with c.begin_nested():
-                        guest=register_guest(c,event,item)
+                        guest=register_public_guest(c,event,item)
                         if guest["verified"]:
                             receipt={
                                 "client_id":client_id,
@@ -260,7 +270,7 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
             fail("CHECKIN_BATCH_1_TO_100")
         receipts=[]
         with engine.begin() as c:
-            device=authenticate_gate_device(c,raw,event_id)
+            device=authenticate_gate_device(c,raw,event_id,for_update=True)
             event=gate_event(c,event_id)
             for item in items:
                 try:

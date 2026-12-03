@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, insert, select, update
 
 from app.core.security import digest
-from app.db import assignments, sessions, users, sites
+from app.db import assignments, audit, sessions, users, sites
 from app.domain import now
 from app.invitations_db import invitations, invitation_imports
 from app.server import create_app
@@ -101,10 +101,16 @@ def test_reception_cannot_self_approve_and_denied_request_rolls_back(api):
     app, admin, _ = api
     body = {'name': 'Synthetic onsite', 'phone': '777881003', 'consent': True, 'approve': True}
     with crew(app, 'reception') as reception:
+        notice = reception.get(BASE + '/on-site-registration').json()['event']['published_notice']
+        body['notice_version'] = notice['version']
         denied = reception.post(BASE + '/on-site-registration', json=body)
         assert denied.status_code == 403 and denied.json()['detail'] == 'FORBIDDEN_EVENT_PERMISSION'
         assert admin.get(BASE + '/invitations').json()['invitations'] == []
         accepted = reception.post(BASE + '/on-site-registration', json={**body, 'approve': False})
+        with app.state.engine.connect() as conn:
+            receipt = conn.execute(select(audit).where(audit.c.action == 'onsite_registration')).mappings().one()
+            assert receipt['site_id'] == 'event-demo' and receipt['user_id']
+            assert receipt['details']['notice_version'] == notice['version']
         assert accepted.status_code == 200, accepted.text
         assert accepted.json()['invitation']['status'] == 'pending_approval'
         assert 'guest_number' not in accepted.json()
