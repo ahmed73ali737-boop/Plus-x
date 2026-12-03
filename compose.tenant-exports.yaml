@@ -1,0 +1,25 @@
+# Explicit optional worker: docker compose -f compose.yaml -f compose.tenant-exports.yaml ...
+services:
+  app:
+    environment:
+      PX_TENANT_EXPORT_ROOT: /app/data/tenant-audit-private
+  tenant-audit-export-worker:
+    build:
+      context: .
+      dockerfile: ops/Dockerfile
+      args:
+        PULSEX_SOURCE_SHA: ${PULSEX_SOURCE_SHA:-unrecorded}
+    entrypoint: ["python", "tools/tenant_audit_export_worker.py"]
+    command: ["--artifact-root", "/app/data/tenant-audit-private", "--loop", "--cleanup-expired"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://pulsex:${POSTGRES_PASSWORD}@postgres:5432/pulsex
+      REQUIRE_POSTGRES: "true"
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 150s
+    healthcheck:
+      disable: true
