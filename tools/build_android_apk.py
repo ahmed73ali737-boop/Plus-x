@@ -15,9 +15,46 @@ import subprocess
 import zipfile
 import xml.etree.ElementTree as ET
 import urllib.request
+import urllib.error
+import time
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
+
+def download_verified_dependency(url, destination, expected_hash):
+    if destination.exists():
+        if hashlib.sha256(destination.read_bytes()).hexdigest() != expected_hash:
+            raise RuntimeError("ZXING_DEPENDENCY_HASH_MISMATCH")
+        return
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                content = response.read(1024 * 1024 + 1)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
+    if len(content) > 1024 * 1024 or hashlib.sha256(content).hexdigest() != expected_hash:
+        raise RuntimeError("ZXING_DEPENDENCY_HASH_MISMATCH")
+    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temporary:
+        staged = Path(temporary.name)
+        try:
+            temporary.write(content)
+            temporary.flush()
+        except BaseException:
+            staged.unlink(missing_ok=True)
+            raise
+    try:
+        staged.replace(destination)
+    finally:
+        staged.unlink(missing_ok=True)
+
 
 def main():
     sdk = Path(os.environ["ANDROID_HOME"])
@@ -28,11 +65,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     decoder = out / "zxing-core-3.5.3.jar"
     decoder_hash = "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82"
-    if not decoder.exists():
-        with urllib.request.urlopen("https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar", timeout=60) as response:
-            decoder.write_bytes(response.read(1024 * 1024))
-    if hashlib.sha256(decoder.read_bytes()).hexdigest() != decoder_hash:
-        raise RuntimeError("ZXING_DEPENDENCY_HASH_MISMATCH")
+    download_verified_dependency(
+        "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar",
+        decoder, decoder_hash)
     gen, classes, dex = [out / x for x in ("generated", "classes", "dex")]
     for directory in (gen, classes, dex):
         if directory.exists(): shutil.rmtree(directory)
