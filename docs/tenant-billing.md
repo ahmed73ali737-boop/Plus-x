@@ -42,3 +42,16 @@ fallback routes. Run migration `034_tenant_billing.sql` on existing PostgreSQL.
 
 Tests accept `PX_BILLING_TEST_DATABASE_URL` or `PX_TENANT_TEST_DATABASE_URL` and
 create/drop an isolated schema. They do not start a database service.
+
+Published feature flags now gate new event-scoped certificate templates, direct
+and batch issuance, invitation creation/import/approval/token rotation, guest-list
+creation, public invitation registration, metrics, and attendance report exports.
+Event-bound self-certificate links/resumption and issuance acceptance are gated;
+personal certificate models/assets and historical downloads remain available.
+Existing certificate/invitation reads, revocation/rejection/declines, admission
+using already-issued passes, raw recovery exports, and tenant audit exports are
+not feature-gated. Changing a catalog draft/published version does not change a
+contract until the owner explicitly switches its pinned version. Disabled flags,
+future or expired periods, and pending/cancelled contracts deny new feature work.
+The status response includes derived `effective_status` without changing the
+persisted contract revision as time passes.

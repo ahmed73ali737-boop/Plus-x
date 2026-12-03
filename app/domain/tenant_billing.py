@@ -72,3 +72,25 @@ def require_plan_period(data, plan):
     check(year<=9999,'BILLING_PERIOD_INVALID')
     day=min(start.day,calendar.monthrange(year,month)[1])
     check(start.replace(year=year,month=month,day=day).isoformat()==data['period_end'],'BILLING_PERIOD_INTERVAL_MISMATCH')
+
+
+def require_feature(subscription, feature, at):
+    from app.domain.errors import Forbidden
+    check(feature in ('certificates','invitations','reports'),'PLAN_FEATURE_INVALID')
+    if subscription is None:
+        return  # Explicit unsubscribed/unmetered compatibility.
+    check(subscription['status']=='active' and subscription['period_start']<=at<subscription['period_end'],
+          'SUBSCRIPTION_INACTIVE',Forbidden)
+    check(subscription['features'].get(feature) is True,'TENANT_FEATURE_DISABLED',Forbidden)
+
+
+def effective_status(subscription,at):
+    if subscription is None:
+        return 'unsubscribed'
+    if subscription['status']!='active':
+        return subscription['status']
+    if at<subscription['period_start']:
+        return 'not_started'
+    if at>=subscription['period_end']:
+        return 'expired'
+    return 'active'

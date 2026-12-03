@@ -66,6 +66,8 @@ def require_event(tx, user, event_id):
     principal = live_principal(tx, user)
     event = require_found(_store().event(tx, event_id), 'FORBIDDEN', Forbidden)
     require_resource_scope(tx, principal, 'event', event_id)
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, 'event', event_id, 'certificates')
     if authorization.has_direct_event_authority(principal['role'], principal['scope_id'], event_id):
         return event
     if _manager_assignments(tx, principal['id'], event_id):

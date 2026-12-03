@@ -67,6 +67,8 @@ def validate_submission(tx, body: dict) -> dict:
 
 
 def build_metrics(tx, site, aggregate=False) -> dict:
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, site['kind'], site['id'], 'reports')
     entries = persistence.submissions.for_metrics(tx, site, aggregate)
     return metrics.build_metrics(entries, persistence.sites.version_configs(tx), now())
 

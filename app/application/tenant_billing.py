@@ -13,7 +13,7 @@ from app.domain.values import now, new_id
 def status(tx,user,tenant_id):
     require_tenant_owner(tx,user,tenant_id)
     subscription=persistence.tenant_billing.get(tx,tenant_id)
-    return {'subscription':subscription,'metering':'contract' if subscription else 'unsubscribed_unmetered',
+    return {'subscription':subscription,'effective_status':rules.effective_status(subscription,now()),'metering':'contract' if subscription else 'unsubscribed_unmetered',
             'usage':{resource:persistence.tenant_billing.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')},
             'invoices':persistence.tenant_billing.invoices(tx,tenant_id),'payments':ports.payments.capability}
 
@@ -135,3 +135,27 @@ def baseline(tx,tenant_id):
     if subscription:
         for resource,limit in subscription['limits'].items():
             rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
+
+
+def require_feature(tx,tenant_id,feature):
+    """Gate new capability use, preserving historical reads and revocations."""
+    ownership=persistence.tenants.lock_owner(tx,tenant_id)
+    rules.check(ownership is not None,'TENANT_NOT_FOUND',NotFound)
+    require_active(ownership)
+    rules.require_feature(persistence.tenant_billing.get(tx,tenant_id),feature,now())
+
+
+def lock_resource_tenant(tx,kind,resource_id):
+    """Acquire tenant before invitation policy/import locks, including RSVP declines."""
+    from app.application.access import resource_tenant
+    tenant_id=resource_tenant(tx,kind,resource_id)
+    if tenant_id is not None:
+        persistence.tenants.lock_owner(tx,tenant_id)
+    return tenant_id
+
+
+def require_resource_feature(tx,kind,resource_id,feature):
+    from app.application.access import resource_tenant
+    tenant_id=resource_tenant(tx,kind,resource_id)
+    if tenant_id is not None:
+        require_feature(tx,tenant_id,feature)

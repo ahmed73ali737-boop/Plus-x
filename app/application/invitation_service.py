@@ -6,6 +6,8 @@ app.domain.admission (AdmissionPolicy, Invitation, Entitlement).
 """
 from __future__ import annotations
 
+from app.application.tenant_billing import require_resource_feature, lock_resource_tenant
+
 import base64
 import csv
 import io
@@ -125,6 +127,7 @@ def clean_invitation(tx, event_id, body):
 
 
 def create_invitation(tx, event_id, body):
+    require_resource_feature(tx, 'event', event_id, 'invitations')
     lock_policy(tx, event_id)
     values = clean_invitation(tx, event_id, body)
     require_new_invitation(_admission().invitation_with_phone_exists(tx, event_id, values['phone']))
@@ -153,6 +156,7 @@ def _block_pass(tx, invitation, status):
 
 
 def _approve(tx, event, invitation, policy, reviewer=None):
+    require_resource_feature(tx, 'event', event['id'], 'invitations')
     reserved = {item['date']: reserved_people(tx, event['id'], item['date'], invitation['id'])
                 for item in policy['days'] if item['date'] in invitation['days'] and item['capacity']}
     Invitation.check_capacity(invitation, policy, reserved)
@@ -174,6 +178,7 @@ def _approve(tx, event, invitation, policy, reviewer=None):
 
 
 def respond(tx, event, token, body):
+    lock_resource_tenant(tx, 'event', event['id'])
     require_invitation_of_event(by_token(tx, token), event['id'])
     policy = lock_policy(tx, event['id'])
     invitation = by_token(tx, token)
@@ -195,6 +200,8 @@ def respond(tx, event, token, body):
 
 
 def review(tx, event, invitation_id, decision, reviewer, revision):
+    if decision == 'approve':
+        require_resource_feature(tx, 'event', event['id'], 'invitations')
     policy = lock_policy(tx, event['id'])
     invitation = get_invitation(tx, event['id'], invitation_id)
     Invitation.check_review(invitation, decision, revision)
@@ -219,6 +226,7 @@ def revoke(tx, event_id, invitation_id):
 
 
 def rotate(tx, event_id, invitation_id):
+    require_resource_feature(tx, 'event', event_id, 'invitations')
     lock_policy(tx, event_id)
     invitation = get_invitation(tx, event_id, invitation_id)
     require_active(invitation)
@@ -309,6 +317,7 @@ def list_guest_lists(tx, event_id):
 
 
 def create_guest_list(tx, event_id, body):
+    require_resource_feature(tx, 'event', event_id, 'invitations')
     require_active_event(tx, event_id)
     row = {'id': new_id(), 'event_id': event_id, 'name': text(body.get('name'), 160, True), 'created_at': now()}
     require_new_guest_list(_admission().add_guest_list_if_absent(tx, row))
@@ -329,6 +338,7 @@ def invitation_overview(tx, event, origin):
 
 
 def preview_import(tx, event_id, user, body):
+    require_resource_feature(tx, 'event', event_id, 'invitations')
     raw = parse_guest_file(text(body.get('filename'), 200, True), body.get('content_base64'))
     rows, errors, seen = [], [], set()
     for index, item in enumerate(raw, 2):
@@ -353,6 +363,7 @@ def preview_import(tx, event_id, user, body):
 
 def commit_import(tx, event_id, user, import_id):
     """Create every previewed invitation; returns (preview id, [(row, token), ...])."""
+    require_resource_feature(tx, 'event', event_id, 'invitations')
     preview = _admission().lock_import(tx, text(import_id, 64, True), event_id, user['id'])
     GuestImport.require_committable(preview, datetime.now(timezone.utc))
     created = [create_invitation(tx, event_id, row) for row in preview['rows']]
@@ -364,6 +375,7 @@ def register_publicly(tx, event, body):
     """Public self-registration; returns (invitation, token) or None when verification is required."""
     from app.domain.guests import DEFAULT_COUNTRY_CODE, normalize_phone
 
+    require_resource_feature(tx, 'event', event['id'], 'invitations')
     lock_policy(tx, event['id'])
     policy = assert_public_registration(tx, event['id'])
     phone = normalize_phone(body.get('phone'), body.get('country_code') or DEFAULT_COUNTRY_CODE)
