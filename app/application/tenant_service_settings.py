@@ -16,7 +16,7 @@ def detail(tx, user, tenant_id):
         'currencies': sorted(CURRENCIES),
         'writable': tenant['state'] == 'active' and not (closed and closed['closed_at']),
         'readiness': {'manual_reconciliation': 'available_to_authorized_admin',
-            'external_payment': 'not_verified_or_active', 'channel_delivery': 'unconfigured_adapter'}}
+            'external_payment': 'not_verified_or_active', 'channel_delivery': 'see_channel_operations'}}
 
 
 def update(tx, user, tenant_id, body):

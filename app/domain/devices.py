@@ -151,3 +151,8 @@ def require_device_tenant_active(active):
 def require_device_event_tenant(tenant_id, event_tenant_id):
     if tenant_id != event_tenant_id:
         fail('DEVICE_TENANT_SCOPE', Unauthenticated)
+
+
+def require_current_device_token(device, token_hash):
+    if device['token_hash'] != token_hash:
+        fail('DEVICE_TOKEN_INVALID', Unauthenticated)

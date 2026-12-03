@@ -31,8 +31,10 @@ export async function tenantPage(main){
         await directory(main);
       }else if(path.length===1){
         await detail(main,path[0],me.user.id);
-      }else if(path.length===2 && ['chat','billing','exports','service-settings'].includes(path[1])){
+      }else if(path.length===2 && ['chat','billing','exports','service-settings','faqs','channel-operations'].includes(path[1])){
         if(path[1]==='service-settings'){const {tenantServiceSettingsPage}=await import('./tenant-service-settings.mjs');await tenantServiceSettingsPage(main,path[0]);}
+        if(path[1]==='channel-operations'){const {tenantChannelOperationsPage}=await import('./tenant-channel-operations.mjs');await tenantChannelOperationsPage(main,path[0]);}
+        if(path[1]==='faqs'){const {tenantFaqPage}=await import('./tenant-faq.mjs');await tenantFaqPage(main,path[0]);}
         if(path[1]==='chat'){const {tenantChatPage}=await import('./tenant-chat.mjs');await tenantChatPage(main,path[0],me.user.id);}
         if(path[1]==='billing'){const {tenantBillingPage}=await import('./tenant-billing.mjs');await tenantBillingPage(main,path[0]);}
         if(path[1]==='exports'){const {tenantExportsPage}=await import('./tenant-exports.mjs');await tenantExportsPage(main,path[0]);}
@@ -94,7 +96,7 @@ async function detail(main,id,viewer){
   const overview=h('section',{class:'access-form'},actionLink(base,'جميع المساحات'),h('h1',{},data.tenant.name),
     h('p',{},owner?'أنت مالك المساحة.':'أنت عضو في المساحة.'),
     h('p',{},'تدير هنا عضويات المساحة وخدماتها. ربط الموارد القديمة يتطلب خريطة ملكية صريحة وترحيلًا معتمدًا.'),
-    actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'));
+    actionLink(tenantLink(id)+'/channel-operations','القنوات وموافقة الإشعارات'),actionLink(tenantLink(id)+'/faqs','الأسئلة الشائعة'),actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'));
   const roster=h('section',{class:'access-form'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
   for(const member of data.members){
     const row=h('div',{},h('span',{},member.name+' · '+(member.role==='owner'?'مالك':'عضو')));

@@ -9,6 +9,7 @@ const K = JSON.parse(readFileSync(new URL('../web/uhef-knowledge.json', import.m
 const loc = pathname => ({pathname, hash: ''});
 
 const cases = [
+  ['/help','public.faq'], ['/account/tenants/example/faqs','account.faq'], ['/account/tenants/example/channel-operations','account.channels'], ['/account/tenants/example/chat','account.chat'],
   ['/', 'public.platform'], ['/anything', 'public.platform'], ['/e/demo', 'public.event'], ['/e/demo/p/agency-01', 'public.agency'],
   ['/e/demo/guest', 'guest.register'], ['/e/demo/guest/G-1234', 'guest.pass'], ['/e/demo/scan', 'gate.scan'], ['/e/demo/register', 'invite.register'],
   ['/invite/tok', 'invite.rsvp'], ['/live/demo', 'live.wall'], ['/certificate/tok', 'cert.access'], ['/verify/certificate/S1', 'cert.verify'],

@@ -30,14 +30,7 @@ export async function tenantServiceSettingsPage(main,id){
     h('p',{},'التسوية اليدوية متاحة للمسؤول المخول فقط. إعداد مزود خارجي يسجل رغبتك ولا يفعّل الدفع أو ينشئ صفحة دفع.'),
     h('p',{},'أدخل معرفات ومراجع فقط، ولا تدخل أسرارًا أو مفاتيح وصول. مرجع الاعتماد اسم يشير إلى سر محفوظ خارج هذه الشاشة ولا يُقرأ أو يُتحقق منه هنا.'),
     h('p',{},'العملة المطلوبة لا تعدل عملة الخطط والعقود والفواتير المسجلة. مدة الاحتفاظ تُحفظ قبل الإغلاق ولا تمنح إذنًا لحذف البيانات.'),status,form);
-  const channels=await api(base+'/channels'),section=h('section',{class:'access-form'},h('h2',{},'قنوات الإرسال'),h('p',{},'هذه إعدادات تجهيز فقط. محول الإرسال غير مهيأ ولا يوجد ضمان تسليم. لا تدخل أسرارًا في مرجع المزود.'));
-  for(const [channel,label] of [['email','البريد الإلكتروني'],['sms','الرسائل النصية'],['whatsapp','واتساب']]){
-    const existing=channels.channels.find(c=>c.channel===channel),ref=field('مرجع مزود '+label,'text',existing?.provider_ref||'',{maxlength:64,pattern:'[a-z][a-z0-9_-]{0,63}'}),enabled=h('input',{type:'checkbox',checked:!!existing?.enabled});
-    const part=h('form',{},h('h3',{},label),ref.node,h('label',{},enabled,'تجهيز القناة'),h('button',{type:'submit',class:'btn secondary'},'حفظ '+label));
-    part.addEventListener('submit',async e=>{e.preventDefault();try{await api(base+'/channels/'+channel,{enabled:enabled.checked,provider_ref:ref.input.value||null},'PUT');status.textContent='حُفظ إعداد القناة. محول الإرسال غير مهيأ.';}catch(e){status.textContent=msg(e);}});
-    section.append(part);
-  }
-  main.append(section);
+  main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/channel-operations'},'إعداد القنوات ومتابعة الإشعارات'));
   if(!data.writable){
     status.textContent='الإعدادات للقراءة فقط لأن المساحة معلقة أو مغلقة.';
     for(const input of main.querySelectorAll('input,select,button'))input.disabled=true;

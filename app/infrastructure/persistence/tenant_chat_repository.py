@@ -1,3 +1,4 @@
+from app.infrastructure.persistence import tenant_channel_tables  # register additive ledger
 from sqlalchemy import select, insert, update, delete, and_, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -36,6 +37,8 @@ class SqlTenantChat:
                 where=participants.c.joined_at!=stamp))
 
     def remove_participant(self, tx, tid, rid, uid):
+        from app.infrastructure.persistence.tenant_channel_repository import SqlTenantChannels
+        SqlTenantChannels().revoke_participant(tx, tid, rid, uid)
         tx.execute(delete(participants).where(participants.c.tenant_id==tid,participants.c.room_id==rid,participants.c.user_id==uid))
 
     def participants(self, tx, tid, rid):
@@ -72,6 +75,8 @@ class SqlTenantChat:
 
     def enqueue(self, tx, values):
         tx.execute(insert(outbox).values(**values))
+        from app.infrastructure.persistence.tenant_channel_repository import SqlTenantChannels
+        SqlTenantChannels().enqueue(tx, values)
 
     def claim(self, tx, ident, token, at, until):
         # Recheck enabled configuration and active tenant before each attempt.
