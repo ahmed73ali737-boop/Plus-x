@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Query, Request
-from app.application import tenants, tenant_audit
+from fastapi.responses import Response
+from app.application import tenants, tenant_audit, tenant_audit_export
 from app.application.ports import persistence
 
 
@@ -70,6 +71,20 @@ def install_tenant_routes(app, engine, identify):
         with engine.connect() as tx:
             user,_ = identify(request,tx)
             return tenant_audit.activity(tx,user,tenant_id,limit,action,actor_id,before_at,before_id)
+
+    @router.get('/{tenant_id}/audit/export')
+    def export_tenant_activity(tenant_id:str, request:Request,
+                              action:str|None=Query(None,max_length=80),
+                              actor_id:str|None=Query(None,max_length=64)):
+        payload = tenant_audit_export.prepare(engine, lambda tx:identify(request,tx)[0],
+                                              tenant_id,action,actor_id)
+        # Check fresh session/account/ownership after the preparation snapshot closes.
+        with engine.connect() as tx:
+            user,_ = identify(request,tx)
+            tenants.require_tenant_owner(tx,user,tenant_id)
+        return Response(payload,media_type='application/json',headers={
+            'Content-Disposition':'attachment; filename="tenant-audit.json"',
+            'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff'})
 
     @router.post('/{tenant_id}/ownership-transfers')
     def propose_ownership_transfer(tenant_id:str,body:dict,request:Request):

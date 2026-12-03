@@ -42,3 +42,8 @@ def safe_details(action, details):
         if valid:
             result[key] = value
     return result
+
+
+def require_export_size(size, maximum):
+    if size > maximum:
+        fail('TENANT_AUDIT_EXPORT_TOO_LARGE')
