@@ -118,7 +118,7 @@ def test_organization_participations_respect_viewing_authority(app):
 def test_postgres_revocation_serializes_before_link_authorization(app):
     """A committed revocation wins even when linking began while its row was locked."""
     if app.state.engine.dialect.name != 'postgresql':
-        pytest.skip('requires PX_TENANT_TEST_DATABASE_URL PostgreSQL')
+        pytest.skip('requires disposable PostgreSQL test database')
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
     from time import monotonic
@@ -162,3 +162,18 @@ def test_postgres_revocation_serializes_before_link_authorization(app):
             assert blocked, 'link authorization did not wait for membership revocation lock'
         assert future.result(timeout=5) == 'ORGANIZATION_NOT_FOUND'
     assert counts(app) == before
+
+
+@pytest.mark.parametrize('role', ['owner', 'admin'])
+def test_organization_authority_does_not_grant_other_event(app, role):
+    platform, _ = login(app, 0)
+    organizer, uid = login(app, 1)
+    oid = organization(platform)
+    add_membership(app, uid, oid, role, 'active')
+    event = platform.post('/api/admin/sites', json={'parent_id':'platform', 'kind':'event', 'slug':'unauthorized-event', 'title':'Other'}).json()['id']
+    before = counts(app)
+    assert link(organizer, oid, event).status_code == 403
+    assert counts(app)[:2] == before[:2]
+    with app.state.engine.connect() as tx:
+        assert tx.scalar(select(func.count()).select_from(audit).where(audit.c.action == 'participation_added')) == 0
+        assert tx.scalar(select(func.count()).select_from(audit).where(audit.c.action == 'scope_denied')) == 1
