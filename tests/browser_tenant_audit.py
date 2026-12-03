@@ -35,8 +35,23 @@ def main():
                 page.get_by_role('link',name='سجل نشاط المساحة',exact=True).click()
                 expect(page.get_by_role('heading',name='سجل نشاط المساحة',exact=True)).to_be_visible()
                 expect(page.get_by_role('status')).to_contain_text('30')
+                attempted=[]
+                def fail_next(route):
+                    attempted.append(route.request.url)
+                    route.abort('failed')
+                page.route('**/audit?*',fail_next,times=1)
                 page.get_by_role('button',name='الصفحة التالية',exact=True).click()
+                retry=page.get_by_role('button',name='إعادة محاولة تحميل الصفحة',exact=True)
+                expect(retry).to_be_visible()
+                expect(page.get_by_role('button',name='تنزيل الصفحة المعروضة JSON',exact=True)).to_be_disabled()
+                expect(page.get_by_role('button',name='الصفحة السابقة',exact=True)).to_be_disabled()
+                assert len(attempted)==1 and 'before_at=' in attempted[0] and 'before_id=' in attempted[0]
+                with page.expect_request(lambda request:'/audit?' in request.url) as retried:
+                    retry.click()
+                assert retried.value.url==attempted[0]
                 expect(page.get_by_role('status')).to_contain_text('3')
+                expect(retry).to_be_hidden()
+                expect(page.get_by_role('button',name='تنزيل الصفحة المعروضة JSON',exact=True)).to_be_enabled()
                 page.get_by_role('button',name='الصفحة السابقة',exact=True).click()
                 expect(page.get_by_role('status')).to_contain_text('30')
                 page.get_by_label('نوع النشاط',exact=True).select_option('tenant_created')
@@ -53,7 +68,7 @@ def main():
                 denied.goto(url+'/audit')
                 expect(denied.get_by_role('alert')).to_be_visible()
                 expect(denied.get_by_role('button',name='تنزيل الصفحة المعروضة JSON',exact=True)).to_have_count(0)
-                print('PASS Chromium tenant audit owner navigation, keyset pages, action filter, current-page JSON export and member denial')
+                print('PASS Chromium tenant audit owner navigation, keyset pages with failed-next-page exact-cursor retry, action filter, current-page JSON export and member denial')
             finally:
                 browser.close()
 

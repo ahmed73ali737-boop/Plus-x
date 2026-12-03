@@ -18,7 +18,9 @@ export async function tenantAuditPage(main,id){
   const list=h('section',{'aria-label':'أنشطة المساحة'});
   const form=h('form',{},h('label',{for:'audit-action'},'نوع النشاط'),select,actor.node,
     h('button',{type:'submit',class:'btn'},'تطبيق المرشحات'));
-  let cursor=null, history=[], data=null, filters={}, busy=false;
+  let cursor=null, history=[], data=null, filters={}, busy=false, retryRequest=null;
+  const retry=button('إعادة محاولة تحميل الصفحة',()=>load(...retryRequest));
+  retry.hidden=true;
   const previous=button('الصفحة السابقة',()=>load(history.at(-1),true));
   const next=button('الصفحة التالية',()=>load(data.next_cursor));
   const download=button('تنزيل الصفحة المعروضة JSON',()=>{
@@ -27,17 +29,17 @@ export async function tenantAuditPage(main,id){
     const link=h('a',{href:url,download:'tenant-audit-page.json'});
     document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
-  async function load(target=null,back=false,reset=false){
+  async function load(target=null,back=false,reset=false,requestFilters={...filters}){
     if(busy)return;
-    busy=true;previous.disabled=next.disabled=download.disabled=true;
+    busy=true;retry.hidden=true;retryRequest=null;previous.disabled=next.disabled=download.disabled=true;
     status.textContent='جارٍ تحميل الأنشطة…';list.replaceChildren();data=null;
     try{
-      const query=new URLSearchParams({...filters,...(target||{}),limit:'30'});
+      const query=new URLSearchParams({...requestFilters,...(target||{}),limit:'30'});
       const result=await api(base+'/audit?'+query);
       if(reset)history=[];
       else if(back)history.pop();
       else if(target)history.push(cursor);
-      cursor=target;data=result;
+      cursor=target;data=result;filters=requestFilters;
       for(const event of data.events){
         list.append(h('article',{},h('h2',{},actions[event.action]),
           h('p',{},new Date(event.at).toLocaleString('ar-YE')),
@@ -45,7 +47,10 @@ export async function tenantAuditPage(main,id){
           h('pre',{dir:'ltr'},JSON.stringify(event.details,null,2))));
       }
       status.textContent=data.events.length?'عدد الأنشطة في الصفحة: '+data.events.length:'لا توجد أنشطة مطابقة.';
-    }catch(error){status.textContent=msg(error);}
+    }catch(error){
+      status.textContent=msg(error);
+      retryRequest=[target,back,reset,requestFilters];retry.hidden=false;
+    }
     finally{busy=false;previous.disabled=!data||!history.length;next.disabled=!data?.next_cursor;download.disabled=!data;}
   }
   form.addEventListener('submit',event=>{
@@ -58,6 +63,6 @@ export async function tenantAuditPage(main,id){
     h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),
     h('h1',{},'سجل نشاط المساحة'),h('p',{},detail.tenant.name),
     h('p',{},'يعرض هذا السجل بيانات النشاط فقط. التنزيل يضم الصفحة المعروضة فقط، وليس السجل الكامل. لا يحدد هذا العرض مدة الاحتفاظ بالسجلات.'),
-    form,status,list,h('nav',{'aria-label':'صفحات سجل النشاط'},previous,next),download));
+    form,status,retry,list,h('nav',{'aria-label':'صفحات سجل النشاط'},previous,next),download));
   await load();
 }
