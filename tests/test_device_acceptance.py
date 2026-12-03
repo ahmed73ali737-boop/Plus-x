@@ -93,3 +93,23 @@ def test_fingerprint_conflict_rotation_and_reset_stale_evidence(setup):
     assert report['acceptance']['status']=='stale'
     reset=ops.record(tx,user,'a',did,{**body(report),'request_key':'reset-evidence-key','reset':True})
     assert reset['acceptance']['status']=='not_recorded'
+
+@pytest.mark.parametrize('for_update',[False,True])
+@pytest.mark.parametrize('change',['rotation','disabled','shift'])
+def test_auth_reloads_after_tenant_authorization_wait(setup,monkeypatch,for_update,change):
+    from app.application.ports import persistence
+    from app.core.security import digest
+    tx,user,did=setup
+    original=device_service._site_binding
+    def authorize_after_change(tx,site_id):
+        binding=original(tx,site_id)
+        # Simulate a concurrent update becoming visible while tenant authority
+        # was awaited, after the first by-token lookup returned an older row.
+        values={'rotation':{'token_hash':digest('replacement')},
+                'disabled':{'status':'disabled'},
+                'shift':{'metadata_json':{'valid_until':'2026-12-03T11:00:00+00:00'}}}[change]
+        persistence.devices.update(tx,did,values)
+        return binding
+    monkeypatch.setattr(device_service,'_site_binding',authorize_after_change)
+    with pytest.raises(DomainError,match='DEVICE_SHIFT_INACTIVE' if change=='shift' else 'DEVICE_TOKEN_INVALID'):
+        device_service.authenticate_device(tx,'old-secret',for_update=for_update)
