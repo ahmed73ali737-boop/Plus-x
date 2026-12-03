@@ -144,6 +144,20 @@ def main():
                         ap.reload();panel(ap)
                         expect(ap.get_by_label('المظهر',exact=True)).to_have_value('dark')
                         expect(ap.get_by_label('تباين عالٍ')).to_be_checked()
+                    with scenario('network_failure_preserves_accessibility_and_does_not_open_guest_settings'):
+                        ap.route('**/api/auth/me',lambda route:route.abort())
+                        ap.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                        ap.locator('.preferences-launcher').click()
+                        failed=ap.get_by_role('dialog',name='إعدادات التطبيق')
+                        expect(failed.get_by_role('alert')).to_be_visible()
+                        expect(failed.get_by_role('button',name='حفظ الإعدادات')).to_have_count(0)
+                        expect(ap.locator('html')).to_have_attribute('data-appearance','dark')
+                        expect(ap.locator('html')).to_have_attribute('data-high-contrast','true')
+                        failed.get_by_role('button',name='إغلاق وإعادة المحاولة').click()
+                        ap.unroute('**/api/auth/me')
+                        ap.locator('.preferences-launcher').click()
+                        expect(ap.get_by_role('dialog').get_by_label('المظهر',exact=True)).to_have_value('dark')
+                        ap.get_by_role('button',name='إغلاق الإعدادات',exact=True).click()
                     with scenario('non_platform_inbox_has_no_sender_form_and_defaults_are_isolated'):
                         expect(rp.get_by_label('تباين عالٍ')).not_to_be_checked()
                         assert rp.get_by_label('رقم الهاتف أو بريد حساب قديم',exact=True).count()==0
