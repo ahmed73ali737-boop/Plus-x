@@ -50,3 +50,31 @@ def require_removal_authority(role, self_removal):
 def require_removed(count):
     if not count:
         fail('TENANT_MEMBER_NOT_FOUND', NotFound)
+
+
+def transfer_fields(body):
+    _, key = creation_fields({'name':'transfer','request_key':body.get('request_key')})
+    target = text(body.get('target_user_id'),64,True)
+    return target,key
+
+
+def require_transfer(row):
+    if not row:
+        fail('TENANT_TRANSFER_NOT_FOUND',NotFound)
+    return row
+
+
+def transfer_conflict(condition):
+    if condition:
+        fail('TENANT_TRANSFER_CONFLICT',Conflict)
+
+
+def require_nominee(row, uid):
+    if row['to_user_id'] != uid:
+        fail('TENANT_TRANSFER_NOMINEE_REQUIRED',Forbidden)
+
+
+def transfer_view(row, at):
+    status = ('accepted' if row['accepted_at'] else 'cancelled' if row['cancelled_at']
+              else 'expired' if row['expires_at'] <= at else 'pending')
+    return {**{k:row[k] for k in ('id','from_user_id','to_user_id','expires_at')},'status':status}

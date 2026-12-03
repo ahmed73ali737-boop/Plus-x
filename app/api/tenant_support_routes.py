@@ -10,7 +10,7 @@ BASE='/api/account/tenants/{tenant_id}/support'
 def install_tenant_support_routes(app,engine,identify):
     def access(tx,request,tenant_id,write=False):
         user,_=identify(request,tx,write)
-        return require_tenant_member(tx,user,tenant_id),user['id']
+        return require_tenant_member(tx,user,tenant_id,lock=write),user['id']
 
     @app.get(BASE)
     def support_list(tenant_id:str,request:Request,offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100),
