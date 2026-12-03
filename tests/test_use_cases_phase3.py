@@ -89,7 +89,7 @@ def visit(**values):
 def collection(restore_ports):
     sites = FakeSites(site())
     sites.add_version(None, 'event', 1, default_config('event', 'event'), 't')
-    fakes = dict(sites=sites, submissions=FakeSubmissions(), admission=FakeAdmission())
+    fakes = dict(sites=sites, submissions=FakeSubmissions(), admission=FakeAdmission(), access=FakeAccess())
     install(**fakes)
     return fakes
 

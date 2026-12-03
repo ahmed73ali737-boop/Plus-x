@@ -138,3 +138,43 @@ def test_v2_invalid_participant_input_rejected_before_any_request_or_job(policy)
         with pytest.raises(DomainError):parse_participant_input({**payload,**replacement})
     assert policy.execute(select(func.count()).select_from(requests)).scalar_one()==0
     assert policy.execute(select(func.count()).select_from(jobs)).scalar_one()==0
+
+
+def test_mapped_event_requires_tenant_membership_before_certificate_authority(policy):
+    from sqlalchemy import delete
+    from app.infrastructure.persistence.tenant_tables import tenants, tenant_ownerships, tenant_memberships
+    from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships, resource_cutover
+    from app.application.self_certificate_access import require_library
+    policy.execute(insert(tenants).values(id='tenant-a',owner_user_id='organizer',request_key='a'*32,
+        name='Event tenant',created_at='2026-12-03'))
+    policy.execute(insert(tenant_ownerships).values(tenant_id='tenant-a',user_id='organizer',revision=1))
+    policy.execute(insert(tenant_memberships).values(tenant_id='tenant-a',user_id='organizer',joined_at='2026-12-03'))
+    policy.execute(insert(resource_ownerships).values(kind='event',resource_id='ev-a',tenant_id='tenant-a'))
+    policy.execute(insert(resource_cutover).values(id='active',snapshot_plan_sha256='a'*64,
+        plan_sha256='b'*64,applied_at='2026-12-03'))
+    # Platform/direct role and organization ownership cannot bypass the boundary.
+    for actor in ('platform','manager'):
+        assert ids(policy,actor)==set()
+        with pytest.raises(DomainError) as exc:
+            require_event(policy,{'id':actor},'ev-a')
+        assert http_status(exc.value)==403
+        assert not owner_can_accept(policy,actor,'ev-a')
+        assert require_library(policy,{'id':actor})['id']==actor
+        assert require_owner(policy,{'id':actor},actor)['id']==actor
+    assert ids(policy,'organizer')=={'ev-a'}
+    assert owner_can_accept(policy,'organizer','ev-a')
+    # Unmapped operational events fail closed once cutover is active.
+    assert not owner_can_accept(policy,'platform','ev-b')
+    policy.execute(insert(tenant_memberships).values(tenant_id='tenant-a',user_id='platform',joined_at='2026-12-03'))
+    assert owner_can_accept(policy,'platform','ev-a')
+    policy.execute(delete(tenant_memberships).where(tenant_memberships.c.user_id=='platform'))
+    assert not owner_can_accept(policy,'platform','ev-a')
+    # Lifecycle closure uses the same suspended ownership state as suspension.
+    policy.execute(update(tenant_ownerships).where(tenant_ownerships.c.tenant_id=='tenant-a').values(state='suspended'))
+    assert ids(policy,'organizer')==set()
+    assert not owner_can_accept(policy,'organizer','ev-a')
+    with pytest.raises(DomainError):
+        require_event(policy,{'id':'organizer'},'ev-a')
+    # Personal certificate management and historical owner reads are independent.
+    assert require_library(policy,{'id':'organizer'})['id']=='organizer'
+    assert require_capability(policy,{'id':'organizer'},'requests.export')['id']=='organizer'
