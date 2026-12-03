@@ -151,9 +151,7 @@ def _approve(tx, event, invitation, policy, reviewer=None):
     reserved = {item['date']: reserved_people(tx, event['id'], item['date'], invitation['id'])
                 for item in policy['days'] if item['date'] in invitation['days'] and item['capacity']}
     Invitation.check_capacity(invitation, policy, reserved)
-    profile = {'phone': invitation['phone'], 'consent': True}
-    if not persistence.guests.find_id_by_phone(tx, invitation['phone']):
-        profile['name'] = invitation['name']
+    profile = {'phone': invitation['phone'], 'consent': True, 'name': invitation['name']}
     guest = register_guest(tx, event, profile, allow_profile_update=True)
     registration = persistence.guests.registration(tx, event['id'], guest['id'])
     persistence.guests.update_registration(tx, registration['id'], {

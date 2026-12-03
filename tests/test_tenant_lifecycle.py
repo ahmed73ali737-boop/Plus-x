@@ -161,7 +161,7 @@ def test_raw_030_upgrade_twice_preserves_suspension(tmp_path):
 
 def test_lifecycle_migration_is_registered():
     from app.core.migrations import MIGRATION_PATHS
-    assert MIGRATION_PATHS[-1].name == '031_tenant_lifecycle.sql'
+    assert '031_tenant_lifecycle.sql' in {path.name for path in MIGRATION_PATHS}
 
 
 def test_waiting_write_rechecks_committed_suspension(app):

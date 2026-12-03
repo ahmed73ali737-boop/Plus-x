@@ -11,7 +11,8 @@ from app.infrastructure.persistence.tables import event_guests, guests
 
 def _joined():
     return (select(
-        guests,
+        *[column for column in guests.c if column.name not in ('name', 'job_title', 'organization')],
+        event_guests.c.name, event_guests.c.job_title, event_guests.c.organization,
         event_guests.c.id.label('event_guest_id'),
         event_guests.c.status.label('event_guest_status'),
         event_guests.c.guest_type,

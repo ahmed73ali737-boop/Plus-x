@@ -406,3 +406,16 @@ def test_invitation_published_notice_receipts_and_consent_free_decline(notice_ev
         assert len(responses) == 2 and all(r['invitation_id'] == invitation['id'] for r in responses)
         assert [r.get('notice_version') for r in sorted(responses, key=lambda r: r['revision'])] == [None, version]
         assert rows('public_registration_requested')[0]['notice_version'] == version
+
+
+def test_invitation_name_belongs_to_its_event_even_for_existing_identity(store):
+    from app.application.guest_service import register_guest, list_event_guests
+    engine, ev = store
+    other = {**ev, 'id': 'event-b', 'slug': 'event-b'}
+    with engine.begin() as conn:
+        register_guest(conn, ev, {'phone': '777123456', 'consent': True, 'name': 'Alpha'})
+        policy(conn, other)
+        row, token = create(conn, other, name='Beta')
+        accept(conn, other, token)
+        assert list_event_guests(conn, other['id'])[0]['name'] == 'Beta'
+        assert list_event_guests(conn, ev['id'])[0]['name'] == 'Alpha'

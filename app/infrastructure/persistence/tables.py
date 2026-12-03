@@ -139,6 +139,9 @@ Index('px_guests_phone_hash',guests.c.phone_hash)
 Index('px_guests_guest_number',guests.c.guest_number)
 
 event_guests=Table('px_event_guests',metadata,
+    Column('name',String(160),nullable=False,server_default=''),
+    Column('job_title',String(160),nullable=False,server_default=''),
+    Column('organization',String(200),nullable=False,server_default=''),
     Column('id',String(64),primary_key=True),
     Column('event_id',String(64),ForeignKey('px_sites.id'),nullable=False),
     Column('guest_id',String(64),ForeignKey('px_guests.id'),nullable=False),
@@ -263,6 +266,8 @@ def ensure_compat_schema(engine):
         if 'must_change_password' not in cols:
             with engine.begin() as c:
                 c.execute(sa_text('ALTER TABLE px_users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0'))
+    from app.infrastructure.persistence.guest_profile_schema import ensure_sqlite_guest_profiles
+    ensure_sqlite_guest_profiles(engine)
     if 'px_event_guests' in insp.get_table_names():
         cols={c['name'] for c in insp.get_columns('px_event_guests')}
         if 'pass_token_hash' not in cols:
