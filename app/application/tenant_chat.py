@@ -1,0 +1,94 @@
+import hashlib
+import json
+from app.application.ports import persistence
+from app.application.tenants import require_tenant_member
+from app.domain import tenant_chat as rules
+from app.domain.tenants import require_owner
+from app.domain.values import new_id, now
+
+
+def view(row, fields):
+    return {k:row[k] for k in fields.split()}
+
+
+def list_rooms(tx, tenant, uid, offset, limit):
+    rows=persistence.tenant_chat.rooms(tx,tenant['id'],uid,offset,limit+1)
+    return {'rooms':[view(r,'id name sequence created_at') for r in rows[:limit]],'has_more':len(rows)>limit}
+
+
+def create(tx, tenant, uid, body):
+    require_owner(tenant)
+    name,ids,key=rules.text(body.get('name'),160),rules.participants(body),rules.key(body)
+    stamps={}
+    for target in ids:
+        require_tenant_member(tx,{'id':target},tenant['id'])
+        stamps[target]=persistence.tenants.membership_stamp(tx,tenant['id'],target)
+    fingerprint=hashlib.sha256(json.dumps([name,ids]).encode()).hexdigest()
+    row,added=persistence.tenant_chat.create(tx,dict(id=new_id(),tenant_id=tenant['id'],creator_id=uid,name=name,
+        request_key=key,request_hash=fingerprint,created_at=now(),sequence=0))
+    rules.same(row['request_hash'],fingerprint)
+    if added:
+        for target,stamp in stamps.items():
+            persistence.tenant_chat.add_participant(tx,tenant['id'],row['id'],target,stamp)
+    return {'id':row['id']}
+
+
+def detail(tx, tenant, uid, rid, after, limit):
+    store=persistence.tenant_chat
+    row=rules.found(store.room(tx,tenant['id'],rid,uid))
+    rules.sequence(after,row['sequence'])
+    rows=store.messages(tx,tenant['id'],rid,after,limit+1)
+    page=rows[:limit]
+    return {'room':view(row,'id name sequence created_at'),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
+        'messages':[view(x,'id author_id sequence body created_at') for x in page],
+        'next_cursor':page[-1]['sequence'] if page else after,'has_more':len(rows)>limit,'transport':'polling'}
+
+
+def send(tx, tenant, uid, rid, body):
+    store=persistence.tenant_chat
+    row=rules.found(store.room(tx,tenant['id'],rid,uid))
+    key,content=rules.key(body),rules.text(body.get('body'),5000)
+    existing=store.replay(tx,tenant['id'],rid,uid,key)
+    if existing:
+        rules.same(existing['body'],content)
+        return view(existing,'id sequence')
+    rules.message_capacity(row)
+    ident,at=new_id(),now()
+    seq=store.send(tx,dict(id=ident,tenant_id=tenant['id'],room_id=rid,author_id=uid,body=content,request_key=key,created_at=at))
+    for ch in store.channels(tx,tenant['id']):
+        if ch['enabled']:
+            store.enqueue(tx,dict(id=new_id(),tenant_id=tenant['id'],message_id=ident,channel=ch['channel'],
+                provider_ref=ch['provider_ref'],created_at=at,available_at=at))
+    return {'id':ident,'sequence':seq}
+
+
+def participant(tx, tenant, rid, target, remove=False):
+    require_owner(tenant)
+    store=persistence.tenant_chat
+    rules.found(store.room(tx,tenant['id'],rid))
+    if remove:
+        store.remove_participant(tx,tenant['id'],rid,target)
+    else:
+        rules.participant_capacity(store.participants(tx,tenant['id'],rid),target)
+        require_tenant_member(tx,{'id':target},tenant['id'])
+        store.add_participant(tx,tenant['id'],rid,target,persistence.tenants.membership_stamp(tx,tenant['id'],target))
+    return {'ok':True}
+
+
+def read(tx, tenant, uid, rid, body):
+    row=rules.found(persistence.tenant_chat.room(tx,tenant['id'],rid,uid))
+    seq=rules.sequence(body.get('sequence'),row['sequence'])
+    return {'last_read_sequence':persistence.tenant_chat.read(tx,tenant['id'],rid,uid,seq)}
+
+
+def list_channels(tx, tenant):
+    require_owner(tenant)
+    return {'channels':[view(x,'channel enabled provider_ref') for x in persistence.tenant_chat.channels(tx,tenant['id'])],
+            'delivery':'unconfigured_adapter'}
+
+
+def configure(tx, tenant, name, body):
+    require_owner(tenant)
+    enabled,ref=rules.channel(name,body)
+    persistence.tenant_chat.configure(tx,tenant['id'],name,enabled,ref)
+    return list_channels(tx,tenant)

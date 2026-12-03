@@ -1,0 +1,62 @@
+"""Tenant conversation and delivery validation; no provider credentials belong here."""
+import re
+from app.domain.errors import InvalidInput, NotFound, Conflict
+
+
+def text(value, limit):
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        raise InvalidInput('CHAT_TEXT_INVALID')
+    return value.strip()
+
+
+def key(body):
+    value = body.get('request_key')
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,96}', value):
+        raise InvalidInput('CHAT_REQUEST_KEY_INVALID')
+    return value
+
+
+def found(row):
+    if row is None:
+        raise NotFound('CHAT_ROOM_NOT_FOUND')
+    return row
+
+
+def same(a, b):
+    if a != b:
+        raise Conflict('CHAT_REPLAY_CONFLICT')
+
+
+def participants(body):
+    ids = body.get('participant_ids')
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 100 or any(not isinstance(x, str) or not 1 <= len(x) <= 64 for x in ids):
+        raise InvalidInput('CHAT_PARTICIPANTS_INVALID')
+    return sorted(set(ids))
+
+
+def sequence(value, maximum):
+    if type(value) is not int or not 0 <= value <= maximum:
+        raise InvalidInput('CHAT_SEQUENCE_INVALID')
+    return value
+
+
+def channel(name, body):
+    ref = body.get('provider_ref')
+    if name not in ('email', 'sms', 'whatsapp') or type(body.get('enabled')) is not bool:
+        raise InvalidInput('CHANNEL_INVALID')
+    # References identify separately provisioned adapters, never credentials or URLs.
+    if ref is not None and (not isinstance(ref, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', ref)):
+        raise InvalidInput('CHANNEL_REFERENCE_INVALID')
+    if set(body) - {'enabled', 'provider_ref'} or (body['enabled'] and ref is None):
+        raise InvalidInput('CHANNEL_CONFIGURATION_INVALID')
+    return body['enabled'], ref
+
+
+def participant_capacity(rows, target):
+    if len(rows) >= 100 and target not in {r['user_id'] for r in rows}:
+        raise Conflict('CHAT_PARTICIPANT_LIMIT')
+
+
+def message_capacity(row):
+    if row['sequence'] >= 2147483647:
+        raise Conflict('CHAT_MESSAGE_LIMIT')
