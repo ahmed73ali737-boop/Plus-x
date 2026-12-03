@@ -13,7 +13,7 @@ const cases = [
   ['/e/demo/guest', 'guest.register'], ['/e/demo/guest/G-1234', 'guest.pass'], ['/e/demo/scan', 'gate.scan'], ['/e/demo/register', 'invite.register'],
   ['/invite/tok', 'invite.rsvp'], ['/live/demo', 'live.wall'], ['/certificate/tok', 'cert.access'], ['/verify/certificate/S1', 'cert.verify'],
   ['/certificates', 'selfcert.admin'], ['/certificates/request/t', 'selfcert.request'], ['/certificates/receive/t', 'selfcert.receive'], ['/certificates/verify/t', 'selfcert.verify'],
-  ['/start', 'access.start'], ['/account', 'account.profile'], ['/account/signup', 'account.signup'], ['/account/request', 'account.request'], ['/account/invite', 'account.invite'],
+  ['/start', 'access.start'], ['/account', 'account.profile'], ['/account/recover', 'account.recover'], ['/account/signup', 'account.signup'], ['/account/request', 'account.request'], ['/account/invite', 'account.invite'],
   ['/admin', 'admin.login'],
 ];
 for (const [path, key] of cases) { assert.equal(H.screenOf(loc(path)), key, path); assert.ok(K.screens[key], key + ' documented'); }

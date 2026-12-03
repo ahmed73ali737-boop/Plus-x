@@ -36,9 +36,9 @@ def test_platform_creates_event_then_organizer_account(tmp_path):
     eid=created.json()['id']
     r=c.post(f'/api/admin/sites/{eid}/users',json={'name':'مدير الفعالية','email':'event11@organizer.test'})
     assert r.status_code==200 and r.json()['requested_role']=='organizer' and r.json()['status']=='pending'
-    approved=approve_request(app,r.json(),reset=True)
+    approve_request(app,r.json(),recover_with='EventEleven-Password!')
     c2=TestClient(app)
-    lr=c2.post('/api/auth/login',json={'email':'event11@organizer.test','password':approved['temporary_password']})
+    lr=c2.post('/api/auth/login',json={'email':'event11@organizer.test','password':'EventEleven-Password!'})
     assert lr.status_code==200 and lr.json()['user']['scope_id']==eid
 
 
@@ -62,9 +62,9 @@ def test_non_account_person_can_exist_and_account_can_be_added_later(tmp_path):
     assert next(x for x in listed if x['id']==pid)['user_id'] is None
     created=c.post(f'/api/admin/organizations/{oid}/people/{pid}/account',json={'role':'editor'})
     assert created.status_code==200 and created.json()['status']=='pending'
-    approved_person=approve_request(app,created.json(),reset=True)
+    approve_request(app,created.json(),recover_with='Sara-Personal-Password!')
     c2=TestClient(app)
-    lr=c2.post('/api/auth/login',json={'email':'sara@people.test','password':approved_person['temporary_password']})
+    lr=c2.post('/api/auth/login',json={'email':'sara@people.test','password':'Sara-Personal-Password!'})
     assert lr.status_code==200
     with app.state.engine.connect() as db:
         person=db.execute(select(organization_people).where(organization_people.c.id==pid)).mappings().first()
@@ -117,14 +117,11 @@ def test_kiosk_two_visitors_use_separate_sessions_and_count_as_kiosk_sessions(tm
 def test_suspended_participation_revokes_member_site_management_but_not_public_interaction(tmp_path):
     app,c=boot(tmp_path); login(c,app,'admin@pulsex.test')
     user=c.post('/api/admin/organizations/org-01/users',json={'name':'محرر تجريبي','email':'suspend@org.test','role':'editor'}).json()
-    user=approve_request(app,user,reset=True)
+    approve_request(app,user,recover_with='SuspendPass123!')
     org=next(x for x in c.get('/api/admin/organizations').json()['organizations'] if x['id']=='org-01')
     part=org['participations'][0]
     assert c.patch('/api/admin/participations/'+part['id'],json={'status':'suspended'}).status_code==200
-    c2=TestClient(app); lr=c2.post('/api/auth/login',json={'email':'suspend@org.test','password':user['temporary_password']}); assert lr.status_code==200
-    c2.headers.update({'X-CSRF':lr.json()['csrf'],'Origin':'http://testserver'})
-    assert c2.get('/api/admin/sites/agency-01').status_code==428
-    assert c2.post('/api/auth/password',json={'current':user['temporary_password'],'password':'SuspendPass123!'}).status_code==200
+    c2=TestClient(app)
     lr2=c2.post('/api/auth/login',json={'email':'suspend@org.test','password':'SuspendPass123!'}); assert lr2.status_code==200
     c2.headers.update({'X-CSRF':lr2.json()['csrf'],'Origin':'http://testserver'})
     assert c2.get('/api/admin/sites/agency-01').status_code==403

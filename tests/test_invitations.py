@@ -337,3 +337,72 @@ def test_forged_invitation_metadata_cannot_consume_another_guests_quota(store):
         with pytest.raises(DomainError, match='ENTITLEMENT_GUEST_SCOPE'):
             svc.consume_entitlement(conn, ev, forged, {'scan_id': 'forged'})
         assert conn.execute(select(entitlements.c.consumed)).scalar_one() == 0
+
+
+
+@pytest.fixture
+def notice_event(tmp_path):
+    from app.server import create_app
+
+    app = create_app('sqlite:///' + str(tmp_path / 'notice.sqlite'), origin='http://testserver', seed_demo=True)
+    with TestClient(app) as staff:
+        owner = next(a for a in app.state.seed_credentials if a['role'] == 'platform')
+        login = staff.post('/api/auth/login', json={'email': owner['email'], 'password': owner['password']})
+        staff.headers.update({'X-CSRF': login.json()['csrf'], 'Origin': 'http://testserver'})
+        path = '/api/admin/sites/event-demo'
+        site = staff.get(path).json()
+        config = {**site['draft'], 'privacy': 'بيان اختباري', 'privacy_en': 'Published privacy', 'terms_en': 'Published terms'}
+        staff.put(path, json={'draft_rev': site['draft_rev'], 'config': config}).raise_for_status()
+        staff.post(path + '/publish', json={'draft_rev': staff.get(path).json()['draft_rev']}).raise_for_status()
+        site = staff.get(path).json()
+        staff.put(path, json={'draft_rev': site['draft_rev'], 'config': {**config, 'privacy': 'unpublished-draft'}}).raise_for_status()
+    with TestClient(app) as public:
+        yield app.state.engine, public, site['published_version']
+
+
+def test_guest_registration_consent_links_actual_published_version(notice_event):
+    from app.db import audit
+
+    engine, public, version = notice_event
+    url = '/api/public/events/demo/guests'
+    body = {'phone': '777110001', 'consent': True, 'notice_version': version}
+    invalid = public.post(url + '/register', json={**body, 'notice_version': version + 1})
+    assert invalid.status_code == 422 and invalid.json()['detail'] == 'PUBLISHED_NOTICE_VERSION_INVALID'
+    assert public.post(url + '/register', json=body).json()['event_registration_created']
+    assert public.post(url + '/register', json=body).json()['verification_required']
+    offline = {**body, 'phone': '777110002', 'client_id': 'offline', 'notice_version': version - 1}
+    assert public.post(url + '/sync', json={'items': [offline]}).json()['receipts'][0]['status'] == 'accepted'
+    with engine.connect() as conn:
+        rows = conn.execute(select(audit.c.details).where(audit.c.site_id == 'event-demo',
+                            audit.c.action == 'guest_registration_consent')).scalars().all()
+    assert len({r['registration_id'] for r in rows}) == 2
+    assert all(set(r) == {'registration_id', 'notice_version'} for r in rows)
+    assert sorted(r['notice_version'] for r in rows) == [version - 1, version]
+
+
+def test_invitation_published_notice_receipts_and_consent_free_decline(notice_event):
+    from app.db import audit
+
+    engine, public, version = notice_event
+    with engine.begin() as conn:
+        svc.save_policy(conn, 'event-demo', {'enabled': True, 'visibility': 'public', 'days': []})
+        invitation, token = svc.create_invitation(conn, 'event-demo', {'name': 'Guest', 'phone': '777110003'})
+    invitation_url = '/api/public/invitations/' + token
+    registration_url = '/api/public/events/demo/registration'
+    notice = public.get(invitation_url).json()['event']['published_notice']
+    assert notice['version'] == version and notice['privacy'] == 'بيان اختباري'
+    assert notice['privacy_en'] == 'Published privacy' and notice['terms_en'] == 'Published terms'
+    assert public.get(registration_url).json()['event']['published_notice'] == notice
+    public.post(invitation_url + '/rsvp', json={'response': 'declined'}).raise_for_status()
+    with engine.connect() as conn:
+        assert conn.execute(select(invitations.c.consent_at).where(invitations.c.id == invitation['id'])).scalar_one() is None
+    accepted = {'response': 'accepted', 'days': [], 'consent': True, 'notice_version': version}
+    public.post(invitation_url + '/rsvp', json=accepted).raise_for_status()
+    public.post(registration_url, json={**accepted, 'phone': '777110004', 'name': 'Visitor'}).raise_for_status()
+    with engine.connect() as conn:
+        def rows(action):
+            return conn.execute(select(audit.c.details).where(audit.c.site_id == 'event-demo', audit.c.action == action)).scalars().all()
+        responses = rows('invitation_rsvp')
+        assert len(responses) == 2 and all(r['invitation_id'] == invitation['id'] for r in responses)
+        assert [r.get('notice_version') for r in sorted(responses, key=lambda r: r['revision'])] == [None, version]
+        assert rows('public_registration_requested')[0]['notice_version'] == version

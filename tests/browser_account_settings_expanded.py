@@ -93,10 +93,47 @@ def main():
                         p.goto(base+'/admin');p.locator('#admin-nav').wait_for()
                         return ctx,p,csrf
                     ac,ap,ac_csrf=login_context(admin);rc,rp,rc_csrf=login_context(recipient)
+                    with scenario('organization_creation_opens_first_party_owner_request'):
+                        ap.locator('#admin-nav').get_by_role('button',name='المؤسسات والمشاركات').click()
+                        ap.get_by_label('اسم المؤسسة',exact=True).fill('Synthetic Plus-x Org')
+                        ap.get_by_label('رمز المؤسسة بالإنجليزية').fill('synthetic-plusx-org')
+                        ap.get_by_label('فتح طلب حساب مالك بعد إنشاء المؤسسة').check()
+                        ap.get_by_role('button',name='إنشاء المؤسسة',exact=True).click()
+                        owner = ap.get_by_role('dialog', name='إضافة مستخدم إلى Synthetic Plus-x Org')
+                        expect(owner.get_by_label('دوره داخل المؤسسة')).to_have_value('owner')
+                        expect(owner.get_by_role('button',name='طلب حساب / ربط عضوية')).to_be_visible()
+                        owner.get_by_role('button',name='×').click()
                     def panel(p):
                         p.locator('#admin-nav').get_by_role('button',name='الإعدادات والإشعارات',exact=True).click()
                         p.get_by_role('heading',name='صندوق الإشعارات',exact=True).wait_for()
                     panel(ap);panel(rp)
+                    with scenario('signed_in_account_can_search_its_private_security_history'):
+                        ap.get_by_role('button',name='عرض سجل أمان حسابي').click()
+                        history=ap.get_by_role('dialog',name='سجل أمان حسابي')
+                        expect(history.locator('li').first).to_contain_text('تسجيل الدخول')
+                        history.get_by_role('searchbox').fill('لا-نتائج')
+                        expect(history.get_by_text('لا توجد عمليات مطابقة.')).to_be_visible()
+                        history.get_by_role('searchbox').fill('دخول')
+                        expect(history.locator('time').first).to_be_visible()
+                        history.get_by_role('button',name='×').click()
+                    with scenario('private_history_network_retry_arabic_iso_date_and_expired_session'):
+                        history_url='**/api/account/security-history'
+                        ap.route(history_url,lambda route:route.abort('failed'),times=1)
+                        ap.get_by_role('button',name='عرض سجل أمان حسابي').click()
+                        history=ap.get_by_role('dialog',name='سجل أمان حسابي')
+                        retry=history.get_by_role('button',name='إعادة المحاولة')
+                        expect(retry).to_be_focused()
+                        retry.press('Enter')
+                        stamp=history.locator('time').first.get_attribute('datetime')[:10]
+                        history.get_by_role('searchbox').fill(stamp.translate(str.maketrans('0123456789','٠١٢٣٤٥٦٧٨٩')))
+                        expect(history.locator('time').first).to_be_visible()
+                        history.get_by_role('button',name='×').press('Enter')
+                        expect(history).to_have_count(0)
+                        ap.route(history_url,lambda route:route.fulfill(status=401,json={'detail':'AUTH_REQUIRED'}),times=1)
+                        ap.get_by_role('button',name='عرض سجل أمان حسابي').click()
+                        expect(history.get_by_role('link',name='تسجيل الدخول')).to_be_focused()
+                        expect(history.locator('time')).to_have_count(0)
+                        ap.keyboard.press('Escape')
                     with scenario('account_settings_saved_server_side_and_survive_reload'):
                         ap.get_by_label('المظهر',exact=True).select_option('dark')
                         ap.get_by_label('حجم النص',exact=True).select_option('large')
@@ -158,6 +195,16 @@ def main():
                         saved=rp.evaluate("JSON.parse(localStorage.getItem('eventna-guest-preferences-v2'))")
                         assert saved is None
                         rp.unroute('**/api/account/preferences');panel(rp)
+                    with scenario('failed_initial_read_cannot_overwrite_saved_preferences'):
+                        before=rc.request.get(base+'/api/account/preferences').json()
+                        rp.route('**/api/account/preferences',lambda route:route.abort())
+                        panel(rp)
+                        expect(rp.get_by_role('button',name='حفظ الإعدادات',exact=True)).to_have_count(0)
+                        expect(rp.get_by_role('button',name='عرض سجل أمان حسابي')).to_be_visible()
+                        rp.unroute('**/api/account/preferences')
+                        rp.get_by_role('button',name='إعادة تحميل التفضيلات').click()
+                        expect(rp.get_by_label('إظهار تنبيهات الرسائل الجديدة')).not_to_be_checked()
+                        assert rc.request.get(base+'/api/account/preferences').json()==before
                     with scenario('inbox_network_failure_has_retry_and_recovers'):
                         rp.route('**/api/account/notifications',lambda route:route.abort())
                         rp.locator('#admin-nav').get_by_role('button',name='الإعدادات والإشعارات',exact=True).click()

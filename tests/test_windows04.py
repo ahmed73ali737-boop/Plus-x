@@ -123,14 +123,8 @@ def test_platform_can_add_permanent_user_to_org(env):
     app,c=env; login(c,app,0)
     r=c.post('/api/admin/organizations/org-01/users',json={'name':'عضو جديد','email':'member@example.test','role':'analyst'})
     assert r.status_code==200 and r.json()['status']=='pending'
-    approved=approve_request(app,r.json(),reset=True)
+    approve_request(app,r.json(),recover_with='NewSecurePass123!')
     c2=TestClient(app)
-    l=c2.post('/api/auth/login',json={'email':'member@example.test','password':approved['temporary_password']})
-    assert l.status_code==200 and l.json()['user']['must_change_password'] is True
-    csrf=l.json()['csrf']; c2.headers.update({'X-CSRF':csrf,'Origin':'http://testserver'})
-    assert c2.get('/api/admin/sites').status_code==428
-    changed=c2.post('/api/auth/password',json={'current':approved['temporary_password'],'password':'NewSecurePass123!'})
-    assert changed.status_code==200
     l2=c2.post('/api/auth/login',json={'email':'member@example.test','password':'NewSecurePass123!'})
     assert l2.status_code==200 and l2.json()['user']['must_change_password'] is False
     c2.headers.update({'X-CSRF':l2.json()['csrf'],'Origin':'http://testserver'})

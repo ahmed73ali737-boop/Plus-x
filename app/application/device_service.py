@@ -58,7 +58,7 @@ def site_device(tx, site_id: str, device_id: str) -> dict:
 
 def update_device(tx, device_id: str, *, status=None, name=None, app_version=None, metadata_json=None):
     device = require_device(persistence.devices.get(tx, device_id, for_update=True))
-    values = device_changes(status=status, name=name, app_version=app_version, metadata_json=metadata_json)
+    values = device_changes(current_status=device['status'], status=status, name=name, app_version=app_version, metadata_json=metadata_json)
     persistence.devices.update(tx, device_id, values)
     return {**device, **values}
 
@@ -69,8 +69,8 @@ def authenticate_device(tx, raw_token: str, *, for_update: bool = False):
     return require_usable(device, access.now())
 
 
-def authenticate_gate_device(tx, raw_token: str, event_id: str):
-    return require_gate_device(authenticate_device(tx, raw_token), event_id)
+def authenticate_gate_device(tx, raw_token: str, event_id: str, *, for_update: bool = False):
+    return require_gate_device(authenticate_device(tx, raw_token, for_update=for_update), event_id)
 
 
 def heartbeat(tx, raw_token: str, body: dict):

@@ -229,3 +229,21 @@ def test_concurrent_first_preference_saves_do_not_return_internal_server_error(a
         if coordinated:event.remove(engine,'before_cursor_execute',before_insert)
     assert statuses==[200,200],f'Concurrent valid first saves must both succeed; received {statuses}'
     assert account.clients['platform'].get('/api/account/preferences').json()['theme'] in ('light','dark')
+
+def test_security_history_is_private_ordered_bounded_and_omits_details(account):
+    from app.db import audit
+    from sqlalchemy import insert
+    client = account.clients['organizer']
+    uid = client.get('/api/auth/me').json()['user']['id']
+    foreign = account.clients['agency'].get('/api/auth/me').json()['user']['id']
+    with account.app.state.engine.begin() as tx:
+        for index in range(54):
+            tx.execute(insert(audit).values(id=f'history-{index}',user_id=foreign if index==52 else uid,
+                action='unrelated' if index==53 else 'logout',at=f'2099-01-01T10:00:{index:02}+00:00',
+                details={'private':'withheld'}))
+    url='/api/account/security-history'
+    assert account.anonymous.get(url).status_code==401
+    events=client.get(url,params={'user_id':foreign}).json()['events']
+    assert len(events)==50 and events[0]=={'action':'logout','at':'2099-01-01T10:00:51+00:00'}
+    assert events[-1]['at']=='2099-01-01T10:00:02+00:00'
+    assert all(set(row)=={'at','action'} for row in events)

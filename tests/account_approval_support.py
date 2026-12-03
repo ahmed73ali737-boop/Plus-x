@@ -18,7 +18,7 @@ def prepare_review_admin(app):
             c.execute(insert(users).values(id='approval-review-admin',email=REVIEWER['email'],name='Independent test reviewer',role='platform',scope_id='platform',password_hash=hash_password(REVIEWER['password']),active=1,must_change_password=0))
 
 
-def approve_request(app, pending, *, reset=False, password=PASSWORD):
+def approve_request(app, pending, *, recover_with=None, password=PASSWORD):
     assert pending['status']=='pending' and 'temporary_password' not in pending
     with app.state.engine.connect() as c:
         email=c.scalar(select(users.c.email).where(users.c.id==pending['supervisor_id']))
@@ -33,16 +33,19 @@ def approve_request(app, pending, *, reset=False, password=PASSWORD):
         if result['setup_required']:
             setup=staff.post('/api/account-requests/password',json={'tracking_token':pending['tracking_token'],'password':password,'confirmation':password})
             assert setup.status_code==200,setup.text
-        if reset:
-            reset_result=staff.post('/api/admin/users/'+result['user_id']+'/password/reset',json={})
+        if recover_with:
+            reset_result=staff.post('/api/admin/users/'+result['user_id']+'/password/reset',json={'identity_checked':True})
             # A scoped owner can approve editor memberships but cannot reset login
             # passwords. Use the pre-approved platform authority for that test step.
             if reset_result.status_code==403:
                 credentials=next(x for x in app.state.seed_credentials if x['role']=='platform')
                 auth=staff.post('/api/auth/login',json=credentials);staff.headers['X-CSRF']=auth.json()['csrf']
-                reset_result=staff.post('/api/admin/users/'+result['user_id']+'/password/reset',json={})
+                reset_result=staff.post('/api/admin/users/'+result['user_id']+'/password/reset',json={'identity_checked':True})
             assert reset_result.status_code==200,reset_result.text
-            result['temporary_password']=reset_result.json()['temporary_password']
+            with TestClient(app) as recipient:
+                recovered=recipient.post('/api/auth/recovery/complete',json={
+                    'token':reset_result.json()['recovery_token'],'password':recover_with,'confirmation':recover_with})
+                assert recovered.status_code==200,recovered.text
         return result
     finally:staff.close()
 

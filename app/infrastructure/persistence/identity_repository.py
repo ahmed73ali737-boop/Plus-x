@@ -1,7 +1,7 @@
 """Accounts: users, login sessions, phone principals, preferences and inbox."""
 from __future__ import annotations
 
-from sqlalchemy import case, cast, delete, func, insert, select, update
+from sqlalchemy import case, cast, delete, literal, func, insert, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -47,7 +47,10 @@ class SqlIdentityRepository:
         return set(tx.execute(query).scalars())
 
     def set_active(self, tx, user_id, active: bool):
-        tx.execute(update(users).where(users.c.id == user_id).values(active=1 if active else 0))
+        values = {'active': int(bool(active))}
+        if not active:
+            values.update(recovery_digest=None, recovery_expires_at=None)
+        tx.execute(update(users).where(users.c.id == user_id).values(**values))
 
     def cancel_account_setup(self, tx, user_id):
         tx.execute(update(request_workflows).where(request_workflows.c.user_id == user_id)
@@ -57,19 +60,38 @@ class SqlIdentityRepository:
         """Compare-and-set on the current hash of an active user."""
         result = tx.execute(update(users).where(users.c.id == user_id, users.c.password_hash == expected_hash,
                                                 users.c.active == 1)
-                            .values(password_hash=new_hash, must_change_password=0))
+                            .values(password_hash=new_hash, must_change_password=0, recovery_digest=None, recovery_expires_at=None))
         return result.rowcount == 1
 
-    def set_temporary_password(self, tx, user_id, password_hash):
-        tx.execute(update(users).where(users.c.id == user_id)
-                   .values(password_hash=password_hash, must_change_password=1))
+    def issue_recovery(self, tx, user_id, locked_hash, recovery_digest, expires):
+        result = tx.execute(update(users).where(users.c.id == user_id, users.c.active == 1)
+                            .values(password_hash=locked_hash, recovery_digest=recovery_digest,
+                                    recovery_expires_at=expires))
+        return result.rowcount == 1
+
+    def recovery_target(self, tx, recovery_digest, at):
+        return _one(tx, select(users).where(users.c.recovery_digest == recovery_digest,
+                                             users.c.recovery_expires_at > at, users.c.active == 1))
+
+    def consume_recovery(self, tx, user_id, recovery_digest, password_hash, at):
+        result = tx.execute(update(users).where(users.c.id == user_id, users.c.active == 1,
+                                                users.c.recovery_digest == recovery_digest,
+                                                users.c.recovery_expires_at > at)
+                            .values(password_hash=password_hash, must_change_password=0,
+                                    recovery_digest=None, recovery_expires_at=None))
+        return result.rowcount == 1
 
     # Sessions -------------------------------------------------------------
     def session(self, tx, token_hash):
         return _one(tx, select(sessions).where(sessions.c.token_hash == token_hash))
 
-    def add_session(self, tx, row):
-        tx.execute(insert(sessions).values(**row))
+    def add_session(self, tx, row, expected_hash):
+        # Serialize issuance with concurrent credential changes on the same account.
+        source = (select(*(literal(value) for value in row.values())).select_from(users)
+                  .where(users.c.id == row['user_id'], users.c.password_hash == expected_hash, users.c.active == 1)
+                  .with_for_update())
+        statement = insert(sessions).from_select(list(row), source).returning(sessions.c.token_hash)
+        return tx.execute(statement).scalar_one_or_none() is not None
 
     def extend_live_session(self, tx, token_hash, at, deadline):
         # Concurrent signals can arrive out of order. Never shorten or resurrect the session.

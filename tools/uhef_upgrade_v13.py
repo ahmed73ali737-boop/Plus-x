@@ -30,6 +30,7 @@ SCREEN_ROLES = {
     'public.event': ['visitor', 'guest', 'agency_staff'],
     'public.agency': ['visitor', 'guest'],
     'access.start': ['visitor', 'guest'],
+    'account.recover': list(ROLES),
     'account.profile': ['guest', 'agency_staff', 'agency_admin', 'event_organizer'],
     'account.signup': ['visitor'],
     'account.invite': ['agency_admin', 'event_organizer'],

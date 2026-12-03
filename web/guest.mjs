@@ -1,4 +1,4 @@
-import {h,root,api,field,selectField,check,button,toast,brand} from './ui.mjs';
+import {h,root,api,field,selectField,check,button,toast,brand,eventConsentNotice} from './ui.mjs';
 import {bundle,get,put,del,all,status as offlineStatus,activate} from './offline.mjs';
 
 function cleanLocalPhone(raw,countryCode='+967'){
@@ -16,11 +16,13 @@ function cleanLocalPhone(raw,countryCode='+967'){
   if(!/^\d{8,15}$/.test(digits))throw new Error('أدخل رقم هاتف صحيحًا مع رمز الدولة.');
   return '+'+digits;
 }
-async function localPhoneFingerprint(phone){
-  if(!crypto?.subtle)throw new Error('التسجيل دون اتصال يحتاج متصفحًا آمنًا يدعم Web Crypto.');
-  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(phone));
+async function localFingerprint(value){
+  if(!crypto?.subtle)throw new Error('التخزين المحلي يحتاج متصفحًا آمنًا يدعم Web Crypto.');
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
   return [...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
+const localPhoneFingerprint=localFingerprint;
+export function deviceQueueBinding(token){return localFingerprint('gate-queue-v1:'+token);}
 function newProvisionalNumber(){
   const hex=crypto.randomUUID().replace(/-/g,'').toUpperCase();
   return 'P-'+hex.slice(0,4)+'-'+hex.slice(4,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16);
@@ -101,7 +103,7 @@ async function registerGuestOfflineFirst(slug,values){
   const pending=(await all('guest_outbox')).find(x=>x.slug===slug&&x.local_id===id&&x.status==='pending');
   if(!pending){
     const client_id=crypto.randomUUID();
-    await put('guest_outbox',{id:client_id,slug,local_id:id,phone_key:phoneKey,status:'pending',body:{client_id,phone,country_code:values.country_code,name:local.name,job_title:local.job_title,organization:local.organization,pass_token:local.pass_token,consent:true}});
+    await put('guest_outbox',{id:client_id,slug,local_id:id,phone_key:phoneKey,status:'pending',body:{client_id,phone,country_code:values.country_code,name:local.name,job_title:local.job_title,organization:local.organization,pass_token:local.pass_token,consent:true,notice_version:values.notice_version}});
   }
   await syncGuestRegistrations(slug);
   const reconciled=await get('guests',id);
@@ -190,10 +192,11 @@ export async function guestPage(slug,number=''){
   const name=field('الاسم — اختياري','text','',{autocomplete:'name',maxlength:160});
   const org=field('الجهة / الشركة — اختياري','text','',{maxlength:200});
   const job=field('المسمى الوظيفي — اختياري','text','',{maxlength:160});
+  const notice=eventConsentNotice(page.config,page.version);
   const consent=check('أوافق على استخدام رقم الهاتف لإنشاء هوية زائر فريدة ومنع التسجيل المكرر.');
-  const form=h('form',{class:'guest-register-card card',onsubmit:async e=>{e.preventDefault();if(!consent.input.checked){toast('الموافقة مطلوبة لإنشاء بطاقة مرتبطة بالهاتف.',true);return;}const submit=e.currentTarget.querySelector('button[type=submit]');submit.disabled=true;try{const g=await registerGuestOfflineFirst(slug,{country_code:country.input.value,phone:phone.input.value,name:name.input.value.trim(),organization:org.input.value.trim(),job_title:job.input.value.trim()});history.replaceState({},'', '/e/'+slug+'/guest/'+g.guest_number);await renderPass(page,slug,g);}catch(err){toast(err.message||String(err),true);submit.disabled=false;}}},
+  const form=h('form',{class:'guest-register-card card',onsubmit:async e=>{e.preventDefault();if(!consent.input.checked){toast('الموافقة مطلوبة لإنشاء بطاقة مرتبطة بالهاتف.',true);return;}const submit=e.currentTarget.querySelector('button[type=submit]');submit.disabled=true;try{const g=await registerGuestOfflineFirst(slug,{notice_version:notice?page.version:undefined,country_code:country.input.value,phone:phone.input.value,name:name.input.value.trim(),organization:org.input.value.trim(),job_title:job.input.value.trim()});history.replaceState({},'', '/e/'+slug+'/guest/'+g.guest_number);await renderPass(page,slug,g);}catch(err){toast(err.message||String(err),true);submit.disabled=false;}}},
     h('span',{class:'eyebrow'},'ONE PHONE · ONE GUEST'),h('h1',{},'بطاقتك للفعالية'),h('p',{class:'lead'},'أدخل رقم هاتفك مرة واحدة. لن ننشئ سجلًا ثانيًا للهاتف نفسه؛ وعلى جهازك الأصلي ستفتح بطاقتك نفسها، بينما جهاز جديد يحتاج إثبات البطاقة أو مساعدة المنظم.'),
-    h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,consent.node,
+    h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,notice,consent.node,
     h('p',{class:'muted small'},navigator.onLine?'سيتم التحقق من عدم التكرار وإثبات ملكية البطاقة على هذا الجهاز.':'أنت دون اتصال: سنحفظ طلبًا محليًا مؤقتًا، ولا يصدر QR نهائي إلا بعد المصالحة مع خادم الفعالية.'),
     h('button',{type:'submit',class:'btn guest-submit'},'إنشاء / فتح بطاقة الزائر'));
   host.append(form,h('section',{class:'guest-side'},h('div',{class:'guest-orbit'},h('span',{},'QR'),h('small',{},'SCAN · ENTER · ENGAGE')),h('h2',{},'الدخول أسرع. التجربة تستمر.'),h('p',{},'البطاقة تعمل مع المسح عند البوابة، وربط التفاعلات، والاستبيانات، والتصويت، والمتابعة داخل الفعالية.')));
@@ -265,13 +268,18 @@ export async function gateContext(slug,token){
   }
 }
 let checkinSyncing=null;
-async function syncCheckins(eventId,token){
+export async function syncCheckins(eventId,token){
   if(checkinSyncing)return checkinSyncing;
   checkinSyncing=(async()=>{
     const pending=()=>all('checkin_outbox').then(xs=>xs.filter(x=>x.event_id===eventId&&x.status==='pending'));
     if(!token)return{synced:0,pending:(await pending()).length,error:'DEVICE_NOT_PAIRED'};
     if(!navigator.onLine)return{synced:0,pending:(await pending()).length,offline:true};
-    const items=(await pending()).slice(0,100);if(!items.length)return{synced:0,pending:0};
+    const queued=await pending();
+    const binding=await deviceQueueBinding(token);
+    const owned=queued.filter(item=>item.device_binding===binding);
+    const held=queued.length-owned.length;
+    const items=owned.slice(0,100);
+    if(!items.length)return{synced:0,pending:held,held};
     try{
       const r=await fetch('/api/device/events/'+encodeURIComponent(eventId)+'/guest-checkins',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-PulseX-Device-Token':token},body:JSON.stringify({items:items.map(x=>x.payload)})});
       if(!r.ok){if([401,403].includes(r.status)){await del('guest_manifests',eventId);return{synced:0,pending:(await pending()).length,error:'MANIFEST_HTTP_'+r.status,authorization_failed:true};}throw new Error('CHECKIN_SYNC_'+r.status);}
@@ -291,7 +299,7 @@ async function syncCheckins(eventId,token){
           await put('checkin_outbox',{...item,status:'rejected',error:rc.error||rc.reason||rc.status});
         }
       }
-      return{synced,rejected,pending:(await pending()).length,receipts:out.receipts||[]};
+      return{synced,rejected,held,pending:(await pending()).length,receipts:out.receipts||[]};
     }catch(e){return{synced:0,pending:(await pending()).length,error:String(e?.message||e)};}
   })();
   try{return await checkinSyncing;}finally{checkinSyncing=null;}
@@ -405,7 +413,7 @@ export async function scanPage(slug){
   async function refreshSync(notify=false){
     const out=await syncCheckins(page.id,token);
     if(out.authorization_failed){manifest=emptyManifest(page.id,out.error);await del('bundles','gate-context:'+slug);}
-    syncState.textContent=out.pending?'معلّق: '+out.pending:out.error?'المزامنة تحتاج اتصال':'تمت المزامنة';
+    syncState.textContent=out.held?'معلّق: '+out.pending+' · يحتاج مطابقة الجهاز الأصلي: '+out.held:out.pending?'معلّق: '+out.pending:out.error?'المزامنة تحتاج اتصال':'تمت المزامنة';
     if(notify)toast(out.pending?'ما زالت '+out.pending+' حركة محفوظة محليًا.':'تمت مزامنة حركات البوابة.');
     await refreshPreflight();return out;
   }
@@ -461,13 +469,19 @@ export async function scanPage(slug){
       if(!managed&&policy.anti_passback!==false&&selectedMode==='entry'&&latest.state==='inside'){toast('الزائر داخل الفعالية بالفعل. استخدم «تحقق فقط» أو «خروج».',true);feedback(false);return;}
       if(policy.anti_passback!==false&&selectedMode==='exit'&&latest.state!=='inside'){toast('الزائر خارج الفعالية بالفعل.',true);feedback(false);return;}
       if(selectedMode==='entry'&&policy.allow_reentry===false&&latest.last_direction==='exit'){toast('سياسة الفعالية لا تسمح بإعادة الدخول بعد الخروج.',true);feedback(false);return;}
-      const pending=(await all('checkin_outbox')).find(x=>x.event_id===page.id&&x.status==='pending'&&x.payload.guest_number===g.guest_number&&x.payload.mode===selectedMode);
+      const binding=await deviceQueueBinding(token);
+      const matching=(await all('checkin_outbox')).filter(x=>x.event_id===page.id&&x.status==='pending'&&x.payload?.guest_number===g.guest_number&&x.payload.mode===selectedMode);
+      if(matching.some(item=>item.device_binding!==binding)){
+        toast('توجد حركة معلّقة لهذا الزائر تحتاج مطابقة الجهاز الأصلي قبل تسجيل حركة أخرى.',true);
+        return;
+      }
+      const pending=matching[0];
       if(serial!==showSerial)return;
       const scan_id=pending?.id||pendingScanId||crypto.randomUUID(),point=checkpoint.input.value;pendingScanId=scan_id;
       const previous={state:latest.state||'outside',last_direction:latest.last_direction||'',last_checkpoint:latest.last_checkpoint||''};
       const scannedOffline=!navigator.onLine||manifest.offline||!!admission.offline;
       if(managed&&scannedOffline){toast(reasonText('ADMISSION_ONLINE_REQUIRED'),true);return;}
-      if(!pending)await put('checkin_outbox',{id:scan_id,event_id:page.id,status:'pending',previous_presence:previous,payload:{scan_id,guest_number:g.guest_number,mode:selectedMode,direction:selectedMode,checkpoint:point,quantity:count,client_time:new Date().toISOString(),offline_scan:scannedOffline,manifest_generated_at:manifest.generated_at,access_policy_version:manifest.access_policy_version||''}});
+      if(!pending)await put('checkin_outbox',{id:scan_id,event_id:page.id,device_binding:binding,status:'pending',previous_presence:previous,payload:{scan_id,guest_number:g.guest_number,mode:selectedMode,direction:selectedMode,checkpoint:point,quantity:count,client_time:new Date().toISOString(),offline_scan:scannedOffline,manifest_generated_at:manifest.generated_at,access_policy_version:manifest.access_policy_version||''}});
       if(!managed)await put('gate_presence',{id:gatePresenceKey(page.id,g.guest_number),event_id:page.id,guest_number:g.guest_number,state:selectedMode==='entry'?'inside':'outside',last_direction:selectedMode,last_checkpoint:point,updated_at:new Date().toISOString(),source:'local-pending'});
       const out=await refreshSync(false),receipt=await get('checkin_receipts',scan_id),label=selectedMode==='exit'?'الخروج':'الدخول';
       if(receipt?.status==='already_inside'||receipt?.status==='already_outside'){toast(receipt.status==='already_inside'?'لم تُسجل حركة جديدة: الزائر داخل الفعالية بالفعل.':'لم تُسجل حركة جديدة: الزائر خارج الفعالية بالفعل.',true);feedback(false);return;}

@@ -5,7 +5,7 @@ import math
 from datetime import datetime
 
 from app.domain.authorization import active_window
-from app.domain.errors import Forbidden, NotFound, Unauthenticated, fail
+from app.domain.errors import Conflict, Forbidden, NotFound, Unauthenticated, fail
 from app.domain.values import CODE, stamp, text
 
 DEVICE_TYPES = ('kiosk', 'tablet', 'display', 'operator')
@@ -42,11 +42,13 @@ def device_type(value) -> str:
     return value
 
 
-def device_changes(*, status=None, name=None, app_version=None, metadata_json=None) -> dict:
+def device_changes(*, current_status=None, status=None, name=None, app_version=None, metadata_json=None) -> dict:
     values = {}
     if status is not None:
         if status not in DEVICE_STATUSES:
             fail('DEVICE_STATUS_INVALID')
+        if current_status == 'retired' and status != 'retired':
+            fail('DEVICE_RETIRED', Conflict)
         values['status'] = status
     if name is not None:
         values['name'] = text(name, 160, True)

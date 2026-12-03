@@ -67,7 +67,7 @@ def install_security_middleware(app, public_origin: str, *, allow_local_loopback
         if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-PulseX-API-Version"] = "1"
-        if path.startswith(('/certificate/', '/verify/certificate/', '/api/public/certificates/', '/certificates', '/api/self-certificates', '/api/public/self-certificates')):
+        if path == '/account/recover' or path.startswith(('/certificate/', '/verify/certificate/', '/api/public/certificates/', '/certificates', '/api/self-certificates', '/api/public/self-certificates')):
             response.headers['Cache-Control'] = 'no-store'
             response.headers['Referrer-Policy'] = 'no-referrer'
             response.headers['X-Robots-Tag'] = 'noindex, nofollow'
@@ -116,7 +116,7 @@ def install_security_middleware(app, public_origin: str, *, allow_local_loopback
                 else "account-read"
                 if path in ("/api/account-requests/status", "/api/account-invites/inspect")
                 else "account-write"
-                if path.startswith("/api/account-requests/") or path.startswith("/api/account-invites/")
+                if path.startswith(("/api/account-requests/", "/api/account-invites/")) or (path.startswith("/api/admin/users/") and path.endswith("/password/reset"))
                 else "guest"
                 if path.startswith("/api/public/events/") and "/guests" in path
                 else "certificate-render"

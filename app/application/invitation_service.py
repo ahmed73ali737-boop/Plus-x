@@ -238,6 +238,7 @@ def staff_view(invitation):
 def event_view(event):
     config = event.get('draft') or {}
     return {'id': event['id'], 'slug': event['slug'], 'title': config.get('title') or event['slug'],
+            **({'published_notice': event['published_notice']} if 'published_notice' in event else {}),
             **{key: config.get(key) or '' for key in ('start', 'end', 'location', 'description')}}
 
 

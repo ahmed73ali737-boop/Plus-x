@@ -79,3 +79,9 @@ class DenialAuditWriter:
             with self.lock:
                 self.failures += 1
             logging.getLogger(__name__).warning('Denial audit persistence failed')
+
+
+def personal_security_activity(tx, user):
+    actions = ('login', 'logout', 'password_changed', 'phone_login_added',
+               'sessions_revoked_all', 'sessions_revoked_others', 'account_recovery_completed')
+    return persistence.audit.account_activity(tx, user['id'], actions, 50)

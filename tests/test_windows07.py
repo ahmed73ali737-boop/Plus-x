@@ -78,7 +78,8 @@ def test_user_disable_revokes_login(client,app):
     login(client,app,1)
     made=client.post('/api/admin/sites/agency-08/users',json={'email':'disable-me@sample.test','name':'Disable Me'})
     assert made.status_code==200,made.text
-    pw=approve_request(app,made.json(),reset=True)['temporary_password']
+    pw='Recovered-Staff-Password-2026!'
+    approve_request(app,made.json(),recover_with=pw)
     users=client.get('/api/admin/sites/agency-08/users').json()['users']
     uid=next(x for x in users if x['email']=='disable-me@sample.test')['id']
     assert client.patch(f'/api/admin/sites/agency-08/users/{uid}',json={'active':False}).json()['sessions_revoked'] is True

@@ -152,34 +152,58 @@ def test_self_password_change_revokes_every_session(system):
         assert client.post('/api/auth/login', json={'phone': PHONE, 'password': 'Changed-By-Me-2026!'}).status_code == 200
 
 
-def test_administrator_recovery_revokes_sessions_forces_change_and_never_uses_otp(system):
+def test_assisted_recovery_requires_staff_acknowledgment_and_single_use(system):
+    from app.core.security import digest
+    from app.application.account_service import open_session
+    from app.domain import Unauthenticated
     app, client = system
-    data = register_approved(app,client,phone=PHONE,password=PASSWORD)
-    target = data['user']['id']
+    data = register_approved(app, client, phone=PHONE, password=PASSWORD)
+    user_id = data['user']['id']
+    with app.state.engine.connect() as db:
+        prior = dict(db.execute(select(users).where(users.c.id==user_id)).mappings().one())
+    issue = '/api/admin/users/'+user_id+'/password/reset'
+    consume = '/api/auth/recovery/complete'
     with TestClient(app) as staff:
-        assert staff.post('/api/admin/users/' + target + '/password/reset', json={}).status_code == 401
         admin(staff, app)
-        lookup = staff.get('/api/admin/users', params={'phone': '777123456'}).json()
-        assert lookup['users'][0]['id'] == target
-        reset = staff.post('/api/admin/users/' + target + '/password/reset', json={})
-        assert reset.status_code == 200, reset.text
-        temporary = reset.json()['temporary_password']
+        assert staff.post(issue, json={}).status_code == 422
+        assert staff.post(issue, json={'identity_checked': True}, headers={'X-CSRF':'wrong'}).status_code == 403
+        assert client.get('/api/auth/me').is_success
+        issued = staff.post(issue, json={'identity_checked': True})
+        assert issued.is_success and 'temporary_password' not in issued.json()
+        token = issued.json()['recovery_token']
+        replacement = staff.post(issue, json={'identity_checked': True}).json()['recovery_token']
+    # A login that verified the previous hash before staff committed cannot create a late session.
+    with pytest.raises(Unauthenticated), app.state.engine.begin() as db:
+        open_session(db,prior)
+    new_password = 'Recovered-By-Owner-2026!'
+    def body(secret):
+        return {'token':secret, 'password':new_password, 'confirmation':new_password}
     assert client.get('/api/auth/me').status_code == 401
-    auth = login_as(client, {'phone': PHONE, 'password': temporary})
-    assert auth['user']['must_change_password'] is True
-    assert client.post('/api/auth/password', json={'current': temporary, 'password': PASSWORD, 'confirmation': PASSWORD}).status_code == 200
+    assert client.post('/api/auth/login',json={'phone': PHONE,'password': PASSWORD}).status_code == 401
+    with app.state.engine.connect() as db:
+        row = db.execute(select(users).where(users.c.id==user_id)).mappings().one()
+        assert row['recovery_digest'] == digest(replacement) and replacement not in str(row)
+        records=db.execute(select(audit).where(audit.c.action=='admin_password_reset')).mappings().all()
+        assert len(records)==2 and replacement not in str(records)
+        assert all(record['details']=={'target_user_id':user_id,'staff_identity_check_acknowledged':True}
+                   for record in records)
+    assert client.post(consume, json=body(token)).status_code == 403
+    assert client.post(consume, json=body(replacement),headers={'Origin':'https://unrelated.invalid'}).status_code == 403
+    assert client.post(consume,json={**body(replacement),'confirmation':'mismatch'}).status_code == 422
+    def redeem(_):
+        with TestClient(app) as recipient:
+            return recipient.post(consume,json=body(replacement)).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(redeem,range(2))) == [200,403]
+    assert client.post(consume, json=body(replacement)).status_code == 403
     assert client.get('/api/auth/me').status_code == 401
-    login_as(client, {'phone': PHONE, 'password': PASSWORD})
-    messages = client.get('/api/account/notifications').json()['items']
-    alerts = [item for item in messages if item['title'] == 'تنبيه أمني: إعادة تعيين كلمة المرور']
-    assert len(alerts) == 1 and temporary not in str(alerts) and PASSWORD not in str(alerts)
-    assert client.post('/api/auth/logout').status_code == 200
-    with app.state.engine.connect() as conn:
-        signed_out = conn.execute(select(audit).where(audit.c.action == 'logout', audit.c.user_id == target)).mappings().all()
-        assert signed_out and all(row['details'] == {} for row in signed_out)
-        record = conn.execute(select(audit).where(audit.c.action == 'admin_password_reset')).mappings().one()
-        assert record['details'] == {'target_user_id': target}
-        assert temporary not in str(record)
+    login_as(client,{'phone':PHONE,'password':new_password})
+    alerts=client.get('/api/account/notifications').json()['items']
+    assert alerts and replacement not in str(alerts) and new_password not in str(alerts)
+    assert client.post('/api/auth/logout').is_success
+    with app.state.engine.connect() as db:
+        signed_out = db.execute(select(audit).where(audit.c.action=='logout',audit.c.user_id==user_id)).mappings().all()
+        assert signed_out and all(row['details']=={} for row in signed_out)
 
 
 def test_suspended_user_cannot_login_or_reset(system):
@@ -218,7 +242,7 @@ def test_operator_can_create_phone_staff_and_reset_only_in_scope(system):
     user = next(row for row in client.get('/api/admin/sites/agency-01/users').json()['users'] if row['phone'] == PHONE)
     assert user['email'] is None
     login_as(client, app.state.seed_credentials[1])
-    assert client.post('/api/admin/users/' + user['id'] + '/password/reset', json={}).status_code == 200
+    assert client.post('/api/admin/users/' + user['id'] + '/password/reset', json={'identity_checked':True}).status_code == 200
     assert client.post('/api/admin/users/' + platform_user + '/password/reset', json={}).status_code == 403
 
 
@@ -371,3 +395,19 @@ def test_registered_phone_user_receives_private_admin_notifications_and_saves_pr
     message = client.get('/api/account/notifications').json()['items'][0]
     assert message['body'] == 'Private phone account message'
     assert client.post('/api/account/notifications/'+message['id']+'/read',json={}).status_code == 200
+
+def test_expiry_and_suspension_permanently_invalidate_assisted_recovery(system):
+    app, client = system
+    user_id = register_approved(app,client,phone=PHONE,password=PASSWORD)['user']['id']
+    admin(client, app)
+    issue = '/api/admin/users/'+user_id+'/password/reset'
+    complete = '/api/auth/recovery/complete'
+    for expired in (True, False):
+        token = client.post(issue,json={'identity_checked':True}).json()['recovery_token']
+        if expired:
+            with app.state.engine.begin() as db:
+                db.execute(update(users).where(users.c.id==user_id).values(recovery_expires_at='2000-01-01T00:00:00+00:00'))
+        else:
+            for active in (False,True):
+                assert client.patch('/api/admin/users/'+user_id,json={'active':active}).is_success
+        assert client.post(complete,json={'token':token,'password':PASSWORD,'confirmation':PASSWORD}).json()=={'detail':'RECOVERY_UNAVAILABLE'}

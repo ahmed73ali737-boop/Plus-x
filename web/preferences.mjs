@@ -1,4 +1,4 @@
-import {revokeOtherSessionsButton} from './account.mjs';
+import {revokeOtherSessionsButton,securityHistoryButton} from './account.mjs';
 import {h,api,button,selectField,check,modal,setCSRF} from './ui.mjs';
 const defaults={theme:'system',text_size:'normal',reduce_motion:false,high_contrast:false,notifications_enabled:true};
 const guestKey='eventna-guest-preferences-v2';
@@ -20,24 +20,36 @@ function applyGuestPreferences(){
   apply();
 }
 export async function preferencePanel(host,{authenticated=false,user=null}={}){
-  const state=h('p',{role:'status','aria-live':'polite'});
-  if(authenticated){config={...defaults};apply();try{config=await api('/api/account/preferences');apply();}catch{state.textContent='تعذر تحميل إعدادات الحساب. أعد المحاولة عند عودة الاتصال.';}}
-  else applyGuestPreferences();
-  const theme=selectField('المظهر',[['system','حسب الجهاز'],['light','فاتح'],['dark','داكن']],config.theme);
-  const size=selectField('حجم النص',[['normal','عادي'],['large','كبير']],config.text_size);
-  const motion=check('تقليل الحركة والمؤثرات',config.reduce_motion);
-  const contrast=check('تباين عالٍ',config.high_contrast===true);
-  const enabled=check('إظهار تنبيهات الرسائل الجديدة',config.notifications_enabled);
-  const save=button('حفظ الإعدادات',async()=>{
-    const next={theme:theme.input.value,text_size:size.input.value,reduce_motion:motion.input.checked,high_contrast:contrast.input.checked,notifications_enabled:enabled.input.checked};
-    if(authenticated)await api('/api/account/preferences',next,'PUT');
-    if(!authenticated){try{localStorage.setItem(guestKey,JSON.stringify(next));}catch{}}
-    config=next;apply();state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
-  });
-  host.append(h('section',{class:'card preference-card'},h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,contrast.node,motion.node,enabled.node,save,state));
+  const card=h('section',{class:'card preference-card'});
+  host.append(card);
+  async function loadPreferences(){
+    const state=h('p',{role:'status','aria-live':'polite'});
+    if(authenticated){
+      try{
+        config=await api('/api/account/preferences');
+        apply();
+      }catch{
+        card.replaceChildren(h('h2',{},'على راحتك'),h('p',{role:'alert'},'تعذر تحميل إعدادات الحساب.'),button('إعادة تحميل التفضيلات',loadPreferences));
+        return;
+      }
+    }else applyGuestPreferences();
+    const theme=selectField('المظهر',[['system','حسب الجهاز'],['light','فاتح'],['dark','داكن']],config.theme);
+    const size=selectField('حجم النص',[['normal','عادي'],['large','كبير']],config.text_size);
+    const motion=check('تقليل الحركة والمؤثرات',config.reduce_motion);
+    const contrast=check('تباين عالٍ',config.high_contrast===true);
+    const enabled=check('إظهار تنبيهات الرسائل الجديدة',config.notifications_enabled);
+    const save=button('حفظ الإعدادات',async()=>{
+      const next={theme:theme.input.value,text_size:size.input.value,reduce_motion:motion.input.checked,high_contrast:contrast.input.checked,notifications_enabled:enabled.input.checked};
+      if(authenticated)await api('/api/account/preferences',next,'PUT');
+      if(!authenticated){try{localStorage.setItem(guestKey,JSON.stringify(next));}catch{}}
+      config=next;apply();state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
+    });
+    card.replaceChildren(h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,contrast.node,motion.node,enabled.node,save,state);
+  }
+  await loadPreferences();
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
   const sessionStatus=h('p',{role:'status'});
-  host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),revokeOtherSessionsButton(sessionStatus),sessionStatus));
+  host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),revokeOtherSessionsButton(sessionStatus),securityHistoryButton(),sessionStatus));
   const inbox=h('section',{class:'card preference-card','aria-label':'صندوق الإشعارات'});host.append(inbox);
   async function refresh(){
     const result=await api('/api/account/notifications');

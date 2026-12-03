@@ -3,6 +3,7 @@ preferences and the in-app inbox. Phone input never proves ownership.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 from app.application.access import require_scope
@@ -14,7 +15,6 @@ from app.core.security import (
     hash_password,
     new_csrf_token,
     new_session_token,
-    new_temporary_password,
     verify_password,
 )
 from app.domain import DomainError, Forbidden, NotFound, Unauthenticated, now, text
@@ -48,7 +48,7 @@ def open_session(tx, user, idle_seconds=SESSION_MAX_SECONDS) -> tuple[str, dict]
         'absolute_expires_at': absolute,
         'idle_timeout_seconds': idle_seconds,
     }
-    persistence.identity.add_session(tx, session)
+    require_credentials(persistence.identity.add_session(tx, session, user['password_hash']))
     write_audit(tx, user, user['scope_id'], 'login')
     return token, current_account(tx, user, session)
 
@@ -135,7 +135,7 @@ def add_phone_login(tx, user, phone: str, current_password) -> None:
     write_audit(tx, user, user['scope_id'], 'phone_login_added')
 
 
-def admin_reset_password(tx, actor, user_id: str) -> str:
+def admin_reset_password(tx, actor, user_id: str, identity_checked) -> dict:
     try:
         require_reset_authority(actor)
         target = require_known_user(persistence.identity.user(tx, user_id, for_update=True))
@@ -149,17 +149,41 @@ def admin_reset_password(tx, actor, user_id: str) -> str:
         # after rollback and only receives the authenticated actor and fixed code.
         raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden, action='admin_password_reset_denied', user=actor) from None
     require_reset_target(actor, target)
-    temporary = new_temporary_password()
-    persistence.identity.set_temporary_password(tx, user_id, hash_password(temporary))
+    if identity_checked is not True:
+        raise DomainError('RECOVERY_IDENTITY_CHECK_REQUIRED')
+    token = new_session_token()
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+    # Disable the previous password immediately without issuing a login credential.
+    if not persistence.identity.issue_recovery(tx, user_id, hash_password(new_session_token()), digest(token), expires):
+        raise Forbidden('RECOVERY_UNAVAILABLE')
+    persistence.identity.cancel_account_setup(tx, user_id)
     persistence.identity.delete_sessions_of(tx, user_id)
     persistence.identity.add_notification(tx, {
         'id': new_id(), 'user_id': user_id, 'sender_id': actor['id'],
         'title': 'تنبيه أمني: إعادة تعيين كلمة المرور',
-        'body': 'أعاد مسؤول مخوّل تعيين كلمة مرور حسابك وأنهى جلساتك السابقة. إذا لم تطلب ذلك، تواصل مع إدارة المنصة.',
+        'body': 'أصدر مسؤول مخوّل رابط استعادة لحسابك وأنهى جلساتك السابقة. إذا لم تطلب ذلك، تواصل مع إدارة المنصة.',
         'created_at': now(),
     })
-    write_audit(tx, actor, target['scope_id'], 'admin_password_reset', {'target_user_id': user_id})
-    return temporary
+    write_audit(tx, actor, target['scope_id'], 'admin_password_reset',
+                {'target_user_id': user_id, 'staff_identity_check_acknowledged': True})
+    return {'recovery_token': token, 'expires_at': expires}
+
+
+def complete_recovery(tx, body):
+    token = body.get('token')
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+        raise Forbidden('RECOVERY_UNAVAILABLE')
+    recovery_digest = digest(token)
+    target = persistence.identity.recovery_target(tx, recovery_digest, now())
+    if not target:
+        raise Forbidden('RECOVERY_UNAVAILABLE')
+    if body.get('confirmation') != body.get('password'):
+        raise DomainError('PASSWORD_CONFIRMATION_MISMATCH')
+    password_hash = hash_password(body.get('password'))
+    if not persistence.identity.consume_recovery(tx, target['id'], recovery_digest, password_hash, now()):
+        raise Forbidden('RECOVERY_UNAVAILABLE')
+    persistence.identity.delete_sessions_of(tx, target['id'])
+    write_audit(tx, target, target['scope_id'], 'account_recovery_completed')
 
 
 def lookup_by_phone(tx, actor, phone) -> list[dict]:

@@ -27,6 +27,9 @@
     "get",
     "put"
   ],
+  "/api/account/security-history": [
+    "get"
+  ],
   "/api/admin/account-requests": [
     "get"
   ],
@@ -261,6 +264,9 @@
     "post"
   ],
   "/api/auth/phone/verify/start": [
+    "post"
+  ],
+  "/api/auth/recovery/complete": [
     "post"
   ],
   "/api/auth/register": [

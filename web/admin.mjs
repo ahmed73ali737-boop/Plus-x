@@ -170,9 +170,10 @@ async function devicesTab(){
   function devicePolicy(keys,start,end,old={}){const meta={...old};const values=keys.split(',').map(x=>x.trim()).filter(Boolean);if(values.length)meta.checkpoints=values;else delete meta.checkpoints;meta.valid_from=localInputToISO(start)||null;meta.valid_until=localInputToISO(end)||null;return meta;}
   const list=h('div',{class:'record-list'});
   for(const d of x.devices){
-    const status=selectField('الحالة',[['active','نشط'],['disabled','موقوف'],['retired','متقاعد']],d.status);
+    const status=selectField('الحالة',[['active','نشط'],['disabled','موقوف مؤقتًا'],['retired','مسحوب نهائيًا']],d.status);
+    status.input.disabled=d.status==='retired';
     const keys=field('البوابات المسموحة','text',(d.metadata_json?.checkpoints||[]).join(', ')),start=field('بداية الصلاحية','datetime-local',isoToLocalInput(d.metadata_json?.valid_from||'')),end=field('نهاية الصلاحية','datetime-local',isoToLocalInput(d.metadata_json?.valid_until||''));
-    list.append(h('div',{class:'card mini'},h('div',{class:'between'},h('strong',{},d.name),h('span',{class:'tag'},d.device_type)),h('p',{class:'muted small'},`آخر ظهور: ${d.last_seen_at||'لم يتصل'} · آخر مزامنة: ${d.last_sync_at||'—'} · معلّق: ${d.pending_count||0}`),status.node,keys.node,start.node,end.node,button('حفظ الحالة',async()=>{await api('/api/admin/sites/'+current.id+'/devices/'+d.id,{status:status.input.value,metadata:devicePolicy(keys.input.value,start.input.value,end.input.value,d.metadata_json)},'PATCH');toast('تم تحديث الطرفية.');await renderTab();},'btn secondary')));
+    list.append(h('div',{class:'card mini'},h('div',{class:'between'},h('strong',{},d.name),h('span',{class:'tag'},d.device_type)),h('p',{class:'muted small'},`آخر ظهور: ${d.last_seen_at||'لم يتصل'} · آخر مزامنة: ${d.last_sync_at||'—'} · معلّق: ${d.pending_count||0}`),status.node,keys.node,start.node,end.node,button('حفظ الحالة',async()=>{if(status.input.value==='retired'&&d.status!=='retired'&&!confirm('هل تريد سحب صلاحية هذه الطرفية نهائيًا؟ سيتطلب أي استخدام لاحق تسجيل جهاز جديد.'))return;await api('/api/admin/sites/'+current.id+'/devices/'+d.id,{status:status.input.value,metadata:devicePolicy(keys.input.value,start.input.value,end.input.value,d.metadata_json)},'PATCH');toast('تم تحديث الطرفية.');await renderTab();},'btn secondary')));
   }
   host.append(h('p',{class:'lead'},'سجل الأكشاك والتابلت وشاشات العرض. رمز الجهاز يظهر مرة واحدة عند الإنشاء ولا يُخزن كنص صريح.'),h('div',{class:'card form-card'},h('h3',{},'إضافة طرفية'),name.node,type.node,checkpointKeys.node,shiftStart.node,shiftEnd.node,button('إنشاء وربط الطرفية',async()=>{const r=await api('/api/admin/sites/'+current.id+'/devices',{name:name.input.value,device_type:type.input.value,metadata:devicePolicy(checkpointKeys.input.value,shiftStart.input.value,shiftEnd.input.value)});result.replaceChildren(h('div',{class:'notice'},'احفظ رمز الجهاز الآن؛ لن يظهر مرة أخرى.',h('code',{},r.device_token),h('div',{class:'actions'},button('ربط هذا المتصفح بهذه الطرفية',async ev=>{const b=ev.currentTarget;b.disabled=true;try{const gate=current.kind==='event'&&type.input.value==='operator';const paired=await saveDeviceToken(r.device_token,gate?current.id:'');const suffix=Number.isInteger(paired?.prepared_guests)?' · تم تجهيز '+paired.prepared_guests+' زائر محليًا.':'';b.textContent=gate?'تم ربط بوابة المسح':'تم ربط الطرفية';toast(gate?'تم ربط بوابة المشغل وتجهيزها للمسح.'+suffix:'تم ربط الطرفية. هذا النوع لا يحصل على دليل زوار البوابة.');if(gate&&!result.querySelector('.open-linked-scanner'))result.append(h('a',{class:'btn open-linked-scanner',href:'/e/'+current.slug+'/scan'},'فتح بوابة الدخول الآن'));}catch(e){b.disabled=false;throw e;}},'btn secondary'),button('تم الحفظ — حدّث القائمة',async()=>await renderTab(),'text-btn'))));}),result),h('h3',{},'الطرفيات'),list);
 }
@@ -257,7 +258,7 @@ async function users(){
 async function organizationsTab(){
   const data=await api('/api/admin/organizations');
   if(user.role==='agency')host.append(h('div',{class:'notice small'},'هذه المؤسسة دائمة عبر الفعاليات. يمكنك مراجعة بياناتها وأعضائها بحسب صلاحيتك، بينما إضافة مشاركة جديدة تعتمد على المنظم أو مدير المنصة.'));const wrap=h('div');host.append(h('p',{class:'lead'},'المؤسسة كيان دائم، والمشاركة في الفعالية علاقة مؤقتة. حساب المؤسسة لا يُعاد إنشاؤه في كل معرض.'),wrap);
-  function inviteOrgUser(o){const name=field('اسم المستخدم'),phone=field('رقم الهاتف','tel','',{required:true,maxlength:40,dir:'ltr'}),role=selectField('دوره داخل المؤسسة',[['owner','مالك'],['admin','مدير'],['editor','محرر'],['analyst','محلل']],'admin'),result=h('div');const body=h('div',{},h('p',{class:'muted'},'العضوية دائمة في المؤسسة. الوصول للفعاليات يعتمد على مشاركات المؤسسة النشطة.'),name.node,phone.node,role.node,result);let requestKey=newRequestKey();body.addEventListener('input',()=>{requestKey=newRequestKey();});const d=modal('إضافة مستخدم إلى '+o.name,body);body.append(button('طلب حساب / ربط عضوية',async()=>{const r=await api('/api/admin/organizations/'+o.id+'/users',{name:name.input.value,phone:phone.input.value,role:role.input.value,request_key:requestKey});requestKey=newRequestKey();result.replaceChildren(accountRequestReceipt(r));}));}
+  function inviteOrgUser(o,initialRole='admin'){const name=field('اسم المستخدم'),phone=field('رقم الهاتف','tel','',{required:true,maxlength:40,dir:'ltr'}),role=selectField('دوره داخل المؤسسة',[['owner','مالك'],['admin','مدير'],['editor','محرر'],['analyst','محلل']],initialRole),result=h('div');const body=h('div',{},h('p',{class:'muted'},'العضوية دائمة في المؤسسة. الوصول للفعاليات يعتمد على مشاركات المؤسسة النشطة.'),name.node,phone.node,role.node,result);let requestKey=newRequestKey();body.addEventListener('input',()=>{requestKey=newRequestKey();});const d=modal('إضافة مستخدم إلى '+o.name,body);body.append(button('طلب حساب / ربط عضوية',async()=>{const r=await api('/api/admin/organizations/'+o.id+'/users',{name:name.input.value,phone:phone.input.value,role:role.input.value,request_key:requestKey});requestKey=newRequestKey();result.replaceChildren(accountRequestReceipt(r));}));}
   async function showPeople(o){
     const x=await api('/api/admin/organizations/'+o.id+'/people');const list=h('div',{class:'record-list'});
     for(const p of x.people){list.append(h('div',{class:'card mini'},h('div',{class:'between'},h('div',{},h('strong',{},p.name),h('p',{class:'muted'},[p.job_title,p.email,p.phone].filter(Boolean).join(' · '))),h('span',{class:'tag'},p.user_id?'له حساب':'بدون حساب')),h('small',{class:'muted'},'يمكنه المشاركة كزائر في الاستبيان والتقييم دون حساب. الحساب مطلوب فقط لإدارة المحتوى.'),o.can_request_account&&!p.user_id&&(p.phone||p.email)?button('طلب حساب إدارة لهذا الشخص',async()=>{const r=await api('/api/admin/organizations/'+o.id+'/people/'+p.id+'/account',{role:'editor',request_key:p.requestKey||(p.requestKey=newRequestKey())});p.requestKey=newRequestKey();modal('طلب حساب الشخص',accountRequestReceipt(r));await showPeople(o);},'btn secondary'):null));}
@@ -272,7 +273,17 @@ async function organizationsTab(){
     const available=data.organizations.filter(o=>!o.participations.some(p=>p.event_id===current.id));
     if(available.length){const org=selectField('مؤسسة موجودة',available.map(o=>[o.id,o.name]),available[0].id),ptype=selectField('نوع المشاركة',[['exhibitor','عارض'],['sponsor','راعٍ'],['partner','شريك'],['speaker','متحدث/جهة'],['media','إعلام']], 'exhibitor'),booth=field('الجناح — اختياري');host.append(h('div',{class:'card form-card'},h('h3',{},'ربط مؤسسة موجودة بهذه الفعالية'),h('p',{class:'muted'},'ينشئ مشاركة مؤقتة وصفحة للفعالية دون تكرار المؤسسة أو حساباتها.'),org.node,ptype.node,booth.node,button('إضافة المشاركة',async()=>{await api('/api/admin/events/'+current.id+'/participations',{organization_id:org.input.value,participation_type:ptype.input.value,booth:booth.input.value});toast('تم ربط المؤسسة بالفعالية.');await loadSites();})))}
   }
-  if(['platform','organizer'].includes(user.role)){const name=field('اسم المؤسسة'),slug=field('رمز المؤسسة بالإنجليزية'),booth=field('رقم الجناح — اختياري'),desc=field('نبذة المؤسسة','textarea'),acct=check('إنشاء حساب تحكم للمؤسسة الآن',false),uname=field('اسم المستخدم'),uphone=field('رقم هاتف المستخدم','tel','',{maxlength:40,dir:'ltr'});host.append(h('div',{class:'card form-card'},h('h3',{},'إنشاء مؤسسة دائمة'),h('p',{class:'muted'},'يمكن أن تكون جهة للعرض فقط بلا حساب، أو تنشئ لها حساب تحكم الآن، أو تضيف المستخدم لاحقًا من أعضاء المؤسسة.'),name.node,slug.node,booth.node,desc.node,acct.node,uname.node,uphone.node,button('إنشاء المؤسسة'+(user.role==='organizer'?' وربطها بالفعالية الحالية':''),async()=>{if(acct.input.checked&&!uphone.input.value.trim())throw new Error('PHONE_REQUIRED');const o=await api('/api/admin/organizations',{name:name.input.value,slug:slug.input.value,booth:booth.input.value,description:desc.input.value,participation_type:'exhibitor'});if(acct.input.checked){const r=await api('/api/admin/organizations/'+o.id+'/users',{name:uname.input.value||name.input.value,phone:uphone.input.value,role:'owner'});if(r.temporary_password)modal('بيانات الحساب المؤقتة',h('div',{},h('p',{},'سلّم البيانات لصاحب الجهة عبر قناة آمنة. يجب تغيير كلمة المرور بعد أول دخول.'),h('code',{},r.email),h('code',{},r.temporary_password)));}toast('تم إنشاء المؤسسة.');await loadSites();}))) }
+  if(['platform','organizer'].includes(user.role)){
+    const name=field('اسم المؤسسة'),slug=field('رمز المؤسسة بالإنجليزية'),booth=field('رقم الجناح — اختياري');
+    const desc=field('نبذة عن المؤسسة','textarea'),requestOwner=check('فتح طلب حساب مالك بعد إنشاء المؤسسة',false);
+    host.append(h('div',{class:'card form-card'},h('h3',{},'إنشاء مؤسسة دائمة'),name.node,slug.node,booth.node,desc.node,requestOwner.node,
+      button('إنشاء المؤسسة'+(user.role==='organizer'?' وربطها بالفعالية الحالية':''),async()=>{
+        const org=await api('/api/admin/organizations',{name:name.input.value,slug:slug.input.value,booth:booth.input.value,description:desc.input.value,participation_type:'exhibitor'});
+        toast('تم إنشاء المؤسسة.');
+        if(requestOwner.input.checked)inviteOrgUser(org,'owner');
+        await loadSites();
+      })));
+  }
 }
 async function guestsTab(){
   if(current.kind!=='event'){host.append(h('div',{class:'notice'},'إدارة الزوار متاحة من مساحة الفعالية نفسها.'));return;}
@@ -362,7 +373,26 @@ function settings(){
   host.append(h('a',{href:'/account',class:'btn secondary'},'حسابي ورقم الهاتف'));
   if(user.role==='platform'){
     const phone=field('رقم هاتف صاحب الحساب','tel','',{required:true,inputmode:'tel',dir:'ltr'}),result=h('div',{role:'status','aria-live':'polite'});
-    host.append(h('section',{class:'card form-card'},h('h3',{},'مساعدة مستخدم في استعادة حسابه'),phone.node,button('البحث عن الحساب',async()=>{if(!phone.input.reportValidity())return;const data=await api('/api/admin/users?phone='+encodeURIComponent(phone.input.value));result.replaceChildren(...data.users.map(u=>h('div',{},h('strong',{},u.name),h('p',{dir:'ltr'},u.phone),button('إصدار كلمة مرور مؤقتة',()=>resetManagedPassword(u.id),'btn secondary'),button(u.active?'إيقاف الحساب':'تفعيل الحساب',async()=>{await api('/api/admin/users/'+encodeURIComponent(u.id),{active:!u.active},'PATCH');result.replaceChildren(h('p',{class:'notice'},u.active?'تم إيقاف الحساب وإنهاء جلساته. أعد البحث لتحديث القائمة.':'تم تفعيل الحساب. أعد البحث لتحديث القائمة.'));},'text-btn'))));if(!data.users.length)result.textContent='لا يوجد حساب بهذا الرقم.';}),result));
+    let searchRevision=0;
+    phone.input.addEventListener('input',()=>{searchRevision++;result.replaceChildren();});
+    const search=button('البحث عن الحساب',async()=>{
+      if(!phone.input.reportValidity())return;
+      const revision=++searchRevision;
+      result.replaceChildren();
+      const data=await api('/api/admin/users?phone='+encodeURIComponent(phone.input.value));
+      if(revision!==searchRevision)return;
+      for(const account of data.users){
+        const changeStatus=button(account.active?'إيقاف الحساب':'تفعيل الحساب',async()=>{
+          await api('/api/admin/users/'+encodeURIComponent(account.id),{active:!account.active},'PATCH');
+          if(revision!==searchRevision)return;
+          result.replaceChildren(h('p',{class:'notice'},account.active?'تم إيقاف الحساب وإنهاء جلساته. أعد البحث لتحديث القائمة.':'تم تفعيل الحساب. أعد البحث لتحديث القائمة.'));
+        },'text-btn');
+        result.append(h('div',{},h('strong',{},account.name),h('p',{dir:'ltr'},account.phone),
+          button('إصدار رابط استعادة',()=>resetManagedPassword(account.id),'btn secondary'),changeStatus));
+      }
+      if(!data.users.length)result.textContent='لا يوجد حساب بهذا الرقم.';
+    });
+    host.append(h('section',{class:'card form-card'},h('h3',{},'مساعدة مستخدم في استعادة حسابه'),phone.node,search,result));
   }
   const preferenceHost=h('div',{});host.append(preferenceHost);preferencePanel(preferenceHost,{authenticated:true,user}).catch(e=>toast(msg(e),true));
   host.append(

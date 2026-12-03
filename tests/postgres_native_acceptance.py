@@ -111,6 +111,21 @@ statuses=[status for _,status in gate_results]
 ok('concurrent_gate_single_entry',statuses.count('accepted')==1 and statuses.count('already_inside')==7)
 with engine.connect() as con:
     ok('concurrent_gate_one_checkin_row',con.execute(text("select count(*) from px_guest_checkins where guest_number=:n"),{'n':gate_guest['guest_number']}).scalar_one()==1)
+device_url='/api/admin/sites/event-demo/devices/'+gate.json()['id']
+headers={'X-PulseX-Device-Token':gate_token}
+for state in ('disabled', 'active', 'retired'):
+    response=c.patch(device_url,json={'status':state})
+    assert response.status_code==200
+    expected=200 if state=='active' else 401
+    assert c.get('/api/device/events/event-demo/guest-manifest',headers=headers).status_code==expected
+    assert c.post('/api/device/heartbeat',headers=headers,json={}).status_code==expected
+ok('quarantined_and_retired_device_denied_manifest_and_heartbeat')
+ok('retired_device_cannot_reactivate',c.patch(device_url,json={'status':'active'}).status_code==409)
+late=c.post('/api/device/events/event-demo/guest-checkins',headers=headers,json={'items':[{
+    'scan_id':'retired-queue-scan','guest_number':gate_guest['guest_number'],'direction':'exit','checkpoint':'main'}]})
+with engine.connect() as con:
+    ok('retired_device_denied_pending_scan_without_ledger_write',late.status_code==401 and
+       con.execute(text("select count(*) from px_guest_checkins where id='retired-queue-scan'")).scalar_one()==0)
 report={'status':'passed','checks':checks,'database':'PostgreSQL','warning':'Application scope isolation was exercised; PostgreSQL RLS policies are not claimed by this script.'}
 (ROOT/'qa/postgres-native-acceptance.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 print(json.dumps(report,indent=2))

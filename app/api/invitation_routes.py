@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import Request
 from app.application import invitation_service as svc
 from app.application.access import require_scope
-from app.application.event_lookup import event_by_id_or_slug, published_event
+from app.application.event_lookup import consent_notice_receipt, event_by_id_or_slug, published_event
 from app.domain import fail, NotFound, Conflict
 from app.api.errors import install_error_handlers
 
@@ -104,7 +104,8 @@ def install_invitation_routes(app, engine, public_origin, identify, log, authori
     def onsite_registration_config(event_id: str, request: Request):
         with engine.connect() as conn:
             _, ev = permission(conn, request, event_id, 'guests.register')
-            return {'event': svc.event_view(ev), 'policy': svc.get_policy(conn, event_id)}
+            display_event = published_event(conn, ev) if ev['published_version'] else ev
+            return {'event': svc.event_view(display_event), 'policy': svc.get_policy(conn, event_id)}
 
     @app.post('/api/admin/events/{event_id}/on-site-registration')
     def onsite_registration(event_id: str, body: dict, request: Request):
@@ -117,7 +118,8 @@ def install_invitation_routes(app, engine, public_origin, identify, log, authori
             if row['status'] == 'pending_approval' and body.get('approve') is True:
                 permission(conn, request, event_id, 'invitations.review', True)
                 row = svc.review(conn, ev, row['id'], 'approve', user['id'], row['revision'])
-            log(conn, user, event_id, 'onsite_registration', {'invitation_id': row['id'], 'status': row['status']})
+            receipt = consent_notice_receipt(conn, ev, body)
+            log(conn, user, event_id, 'onsite_registration', {'invitation_id': row['id'], 'status': row['status'], **receipt})
             return {**svc.public_view(conn, ev, row, public_origin), 'token': token, 'invitation_url': f'{public_origin.rstrip("/")}/invite/{token}'}
 
     @app.get('/api/public/invitations/{token}')
@@ -131,8 +133,9 @@ def install_invitation_routes(app, engine, public_origin, identify, log, authori
         with engine.begin() as conn:
             row = svc.by_token(conn, token)
             ev = published_event(conn, event_by_id_or_slug(conn, event_id=row['event_id']))
+            receipt = consent_notice_receipt(conn, ev, body) if body.get('response') == 'accepted' else {}
             row = svc.respond(conn, ev, token, body)
-            log(conn, {'id': None}, ev['id'], 'invitation_rsvp', {'invitation_id': row['id'], 'status': row['status'], 'revision': row['revision']})
+            log(conn, {'id': None}, ev['id'], 'invitation_rsvp', {'invitation_id': row['id'], 'status': row['status'], 'revision': row['revision'], **receipt})
             return svc.public_view(conn, ev, row, public_origin)
 
     @app.get('/api/public/events/{event_slug}/registration')
@@ -149,5 +152,6 @@ def install_invitation_routes(app, engine, public_origin, identify, log, authori
             registered = svc.register_publicly(conn, ev, body)
             if registered is None: return {'status': 'verification_required', 'verification_required': True}
             row, token = registered
-            log(conn, {'id': None}, ev['id'], 'public_registration_requested', {'invitation_id': row['id'], 'status': row['status']})
+            receipt = consent_notice_receipt(conn, ev, body)
+            log(conn, {'id': None}, ev['id'], 'public_registration_requested', {'invitation_id': row['id'], 'status': row['status'], **receipt})
             return {**svc.public_view(conn, ev, row, public_origin), 'token': token, 'invitation_url': f'{public_origin.rstrip("/")}/invite/{token}'}
