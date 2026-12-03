@@ -1,0 +1,137 @@
+"""Transactional subscriptions and quota leases. All mutations share tenant lock."""
+from app.application import tenant_billing_ports as ports
+from app.application.ports import persistence
+from app.application.tenants import require_tenant_owner
+from app.application.audit_service import write_audit
+from app.domain import tenant_billing as rules
+from app.domain.tenants import require_active
+from app.domain.accounts import require_platform
+from app.domain.errors import NotFound
+from app.domain.values import now, new_id
+
+
+def status(tx,user,tenant_id):
+    require_tenant_owner(tx,user,tenant_id)
+    subscription=ports.repository.get(tx,tenant_id)
+    return {'subscription':subscription,'metering':'contract' if subscription else 'unsubscribed_unmetered',
+            'usage':{resource:ports.repository.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')},
+            'invoices':ports.repository.invoices(tx,tenant_id),'payments':ports.payments.capability}
+
+
+def mutate(tx,user,tenant_id,action,body):
+    tenant=require_tenant_owner(tx,user,tenant_id,lock=True)
+    require_active(tenant)
+    data=rules.fields(action,body)
+    fingerprint={'action':action,**data}
+    store=ports.repository
+    receipt=store.receipt(tx,tenant_id,data['request_key'])
+    if receipt:
+        rules.check(receipt['request']==fingerprint,'BILLING_IDEMPOTENCY_CONFLICT')
+        return receipt['response']
+    current=store.get(tx,tenant_id)
+    rules.transition(current,action,data)
+    if action=='renew':
+        rules.check(current['period_end']<=now(),'BILLING_RENEWAL_NOT_DUE')
+    invoice=None
+    if action=='cancel':
+        subscription={**current,'status':'cancelled','revision':current['revision']+1}
+    else:
+        plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
+        rules.check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
+        definition=plan['definition']
+        rules.require_plan_period(data,definition)
+        if current is None:
+            store.seed_usage(tx,tenant_id)
+        for resource,limit in definition['limits'].items():
+            rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
+        subscription={key:data[key] for key in ('plan_code','version','period_start','period_end')}
+        subscription.update(revision=data['revision']+1,limits=definition['limits'],features=definition['features'],
+                            status='active' if definition['price']['amount_minor']==0 else 'pending')
+        invoice=dict(id=new_id(),tenant_id=tenant_id,subscription_revision=subscription['revision'],
+                     plan_code=data['plan_code'],plan_version=data['version'],
+                     period_start=data['period_start'],period_end=data['period_end'],
+                     **definition['price'],status='settled' if definition['price']['amount_minor']==0 else 'open',
+                     created_at=now(),settlement='zero_price' if definition['price']['amount_minor']==0 else None)
+        subscription['invoice_id']=invoice['id']
+    # Superseded or cancelled pending invoices cannot later activate a contract.
+    for previous in store.invoices(tx,tenant_id):
+        if previous['status']=='open':
+            store.save_invoice(tx,{**previous,'status':'void'})
+    if invoice:
+        store.save_invoice(tx,invoice)
+    store.save(tx,tenant_id,subscription)
+    response={'subscription':subscription,'invoice':invoice}
+    store.add_receipt(tx,tenant_id,data['request_key'],{'request':fingerprint,'response':response})
+    write_audit(tx,user,None,'tenant_subscription_'+action,{'tenant_id':tenant_id,'revision':subscription['revision']})
+    return response
+
+
+def reconcile(tx,actor,tenant_id,invoice_id,body):
+    """Platform-attested manual settlement; never presented as provider verification."""
+    require_platform(actor)
+    rules.check(persistence.tenants.lock_owner(tx,tenant_id) is not None,'TENANT_NOT_FOUND',NotFound)
+    request_key=rules.key(body.get('request_key'))
+    reference=rules.key(body.get('reference'))
+    rules.check(type(body.get('amount_minor')) is int,'BILLING_AMOUNT_INVALID')
+    fingerprint={'action':'manual_reconciliation','invoice_id':invoice_id,'reference':reference,
+                 'amount_minor':body['amount_minor'],'currency':body.get('currency')}
+    store=ports.repository
+    receipt=store.receipt(tx,tenant_id,'manual:'+request_key)
+    if receipt:
+        rules.check(receipt['request']==fingerprint,'BILLING_IDEMPOTENCY_CONFLICT')
+        return receipt['response']
+    invoice=store.invoice(tx,tenant_id,invoice_id)
+    rules.check(invoice is not None,'INVOICE_NOT_FOUND',NotFound)
+    rules.check(invoice['status']=='open','INVOICE_NOT_OPEN')
+    rules.check(invoice['amount_minor']==body['amount_minor'] and invoice['currency']==body.get('currency'),'PAYMENT_AMOUNT_MISMATCH')
+    current=store.get(tx,tenant_id)
+    rules.check(current and current['status']=='pending' and current['invoice_id']==invoice_id,'BILLING_STATE_CONFLICT')
+    rules.check(store.claim_settlement(tx,reference,invoice_id),'PAYMENT_REFERENCE_ALREADY_USED')
+    invoice={**invoice,'status':'settled','settlement':'manual_platform_attestation','reference':reference,'settled_at':now()}
+    current={**current,'status':'active','revision':current['revision']+1}
+    store.save_invoice(tx,invoice)
+    store.save(tx,tenant_id,current)
+    response={'subscription':current,'invoice':invoice}
+    store.add_receipt(tx,tenant_id,'manual:'+request_key,{'request':fingerprint,'response':response})
+    write_audit(tx,actor,None,'tenant_invoice_manually_reconciled',
+                {'tenant_id':tenant_id,'invoice_id':invoice_id,'reference':reference,'amount_minor':invoice['amount_minor'],'currency':invoice['currency']})
+    return response
+
+
+def reserve(tx,tenant_id,resource,key):
+    """Call after authorization, in the SAME transaction as actual creation.
+
+    Unsubscribed legacy tenants are unmetered. Their existing resources are
+    baselined at enrollment. Rollback rolls back both ledger and creation.
+    """
+    ownership=persistence.tenants.lock_owner(tx,tenant_id)
+    rules.check(ownership is not None,'TENANT_NOT_FOUND',NotFound)
+    require_active(ownership)
+    rules.key(key)
+    rules.check(resource in ('users','sites','devices'),'QUOTA_RESOURCE_INVALID')
+    store=ports.repository
+    subscription=store.get(tx,tenant_id)
+    if subscription is None:
+        return
+    if store.reserved(tx,tenant_id,resource,key):
+        return
+    rules.require_capacity(subscription,resource,store.usage(tx,tenant_id,resource),now())
+    store.reserve(tx,tenant_id,resource,key)
+
+
+def release(tx,tenant_id,resource,key):
+    """Call in the same authorized transaction as deletion; repeat-safe."""
+    persistence.tenants.lock_owner(tx,tenant_id)
+    rules.check(resource in ('users','sites','devices'),'QUOTA_RESOURCE_INVALID')
+    ports.repository.release(tx,tenant_id,resource,rules.key(key))
+
+
+def baseline(tx,tenant_id):
+    """After an explicit inventory cutover, atomically account existing resources."""
+    rules.check(persistence.tenants.lock_owner(tx,tenant_id) is not None,'TENANT_NOT_FOUND',NotFound)
+    store=ports.repository
+    store.seed_usage(tx,tenant_id)
+    subscription=store.get(tx,tenant_id)
+    if subscription:
+        for resource,limit in subscription['limits'].items():
+            rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
