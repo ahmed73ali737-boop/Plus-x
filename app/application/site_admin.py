@@ -419,7 +419,8 @@ def audit_entries(tx, user, site_id: str | None, limit: int) -> list[dict]:
         require_scope(tx, user, site_id)
         return persistence.audit.recent(tx, limit, site_id=site_id)
     manageable = [site['id'] for site in persistence.sites.list_all(tx) if can_manage(tx, user, site)]
-    return persistence.audit.recent(tx, limit, site_ids=manageable or ['__none__'])
+    return persistence.audit.recent(tx, limit, site_ids=manageable,
+        unscoped_actions=('login_failed', 'scope_denied') if user['role'] == 'platform' else ())
 
 
 def raw_submissions(tx, user, site_id: str) -> list[dict]:

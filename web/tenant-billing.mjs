@@ -4,8 +4,8 @@ function periodEnd(start,interval){const d=new Date(start),day=d.getUTCDate();d.
 export async function tenantBillingPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id)+'/billing',data=await api(base),s=data.subscription,status=h('p',{role:'status'});
   const refresh=()=>tenantBillingPage(main,id),summary=h('section',{class:'access-form'},h('h1',{},'الاشتراك والفواتير'));
-  const states={active:'نشط',pending:'بانتظار المصالحة',cancelled:'ملغى'};
-  summary.append(h('p',{},s?(states[s.status]||s.status)+' · '+s.plan_code+' · إصدار '+s.version:'لا يوجد عقد اشتراك؛ الاستخدام الحالي غير مقيد بحصة باقة.'),h('p',{},'التحصيل الآلي غير مفعّل. تسوية الفواتير المدفوعة تحتاج مراجعة مالية من إدارة المنصة؛ لا تُعد الفاتورة إثبات دفع.'),status);
+  const states={active:'نشط',pending:'بانتظار المصالحة',cancelled:'ملغى',expired:'منتهي',not_started:'لم تبدأ الفترة'};
+  summary.append(h('p',{},s?(states[data.effective_status||s.status]||s.status)+' · '+s.plan_code+' · إصدار '+s.version:'لا يوجد عقد اشتراك؛ الاستخدام الحالي غير مقيد بحصة باقة.'),h('p',{},'التحصيل الآلي غير مفعّل. تسوية الفواتير المدفوعة تحتاج مراجعة مالية من إدارة المنصة؛ لا تُعد الفاتورة إثبات دفع.'),status);
   if(s)summary.append(h('p',{},new Date(s.period_start).toLocaleString('ar')+' — '+new Date(s.period_end).toLocaleString('ar')));
   for(const [key,label] of [['users','الأعضاء'],['sites','المواقع'],['devices','الأجهزة']])summary.append(h('p',{},label+': '+(data.usage[key]||0)+' / '+(s?.limits[key]??'غير محدد')));
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),summary);

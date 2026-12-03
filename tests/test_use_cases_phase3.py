@@ -306,7 +306,7 @@ def test_event_lookup_and_visibility_conceal_what_the_public_may_not_see(restore
             return self.config
 
     policy = Policy()
-    install(sites=sites, admission=policy)
+    install(sites=sites, admission=policy, access=FakeAccess())
     assert event_lookup.event_by_id_or_slug(None, 'event')['id'] == 'event'
     with pytest.raises(NotFound, match='EVENT_NOT_FOUND'):
         event_lookup.event_by_id_or_slug(None, 'agency')

@@ -22,11 +22,12 @@
 - Closure cannot be bypassed by old resume endpoint; retention dates do not silently authorize destruction.
 
 ## Tasks
-- [ ] Resource ownership: migration033, mapping receipt/expected digest, access/site/account gates, positive and cross-tenant HTTP tests.
-- [ ] Device/public isolation: migration038 bindings, event ownership guard on anonymous/token/device flows, revoke/suspend tests.
-- [ ] Billing: migration034, immutable contract, invoices/manual reconciliation, quota ledger integrated with member/site/device operations; native concurrency/replay tests.
-- [ ] Chat/channels: migration035, participant rooms, polling cursor, read receipts, private configuration and transactional outbox; no external delivery claim.
-- [ ] Export: migration036, queued private streaming artifact, worker leases/fencing, cancel/retry/expiry and authenticated download; fixed snapshot tests.
-- [ ] Lifecycle: migration037, owner closure/reopen, explicit retention interval and legal hold; enforce closed state at existing resume path, preserve recovery/read access.
-- [ ] Integration: wire repositories/routes/table metadata, Arabic UI, API snapshots, browser journeys, native PostgreSQL and full Docker.
-- [ ] Independent review and fixes, update detailed remaining work with exact unactivated provider/production dependencies, push and merge expected head.
+- [x] Resource ownership: migration033, mapping receipt/expected digest, access/site/account gates, positive and cross-tenant HTTP tests.
+- [x] Device/public isolation: migration038 bindings, event ownership guard on anonymous/token/device flows, revoke/suspend tests.
+- [x] Billing: migration034, immutable contract, invoices/manual reconciliation, quota ledger integrated with member/site/device operations; native concurrency/replay tests.
+- [x] Chat/channels: migration035, participant rooms, polling cursor, read receipts, private configuration and transactional outbox; no external delivery claim.
+- [x] Export: migration036, queued private streaming artifact, worker leases/fencing, cancel/retry/expiry and authenticated download; fixed snapshot tests.
+- [x] Lifecycle: migration037, owner closure/reopen, explicit retention interval and legal hold; enforce closed state at existing resume path, preserve recovery/read access.
+- [x] Integration: wire repositories/routes/table metadata, Arabic UI, API snapshots, browser journeys, native PostgreSQL and full Docker.
+- [x] Independent review and fixes; detailed remaining work records unactivated provider/production dependencies.
+- Publication: authorized expected-head push/merge follows the verified candidate; GitHub PR is the authoritative merge record.
