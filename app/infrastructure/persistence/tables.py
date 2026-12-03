@@ -295,3 +295,9 @@ from app.infrastructure.persistence import account_request_tables as _account_re
 
 # Independent account-owned self-service certificate register.
 from app.infrastructure.persistence import self_certificate_tables as _self_certificate_tables  # noqa: E402,F401
+
+from app.infrastructure.persistence import tenant_tables as _tenant_tables  # noqa: E402,F401
+
+from app.infrastructure.persistence import plan_catalog_tables as _plan_catalog_tables  # noqa: E402,F401
+
+from app.infrastructure.persistence import tenant_support_tables as _tenant_support_tables  # noqa: E402,F401

@@ -1,0 +1,74 @@
+import {api, button, check, field, h, selectField, toast} from './ui.mjs';
+
+const base='/api/admin/commercial/plans';
+const limits={sites:'المواقع', devices:'الأجهزة', users:'المستخدمون'};
+const features={certificates:'الشهادات', invitations:'الدعوات', reports:'التقارير'};
+
+export async function planCatalog(host, selected=''){
+  const catalog=await api(base);
+  const row=catalog.plans.find(plan=>plan.code===selected);
+  const draft=row?.draft;
+  const heading=h('h1',{},'دليل الباقات');
+  const chooser=selectField('الباقة',[['','إنشاء باقة جديدة'],...catalog.plans.map(plan=>[plan.code,plan.draft.name+' · '+plan.code])],row?.code);
+  chooser.input.addEventListener('change',()=>planCatalog(host,chooser.input.value).catch(e=>toast(e.message,true)));
+  const code=field('رمز الباقة','text',row?.code,{required:true,pattern:'[a-z0-9][a-z0-9-]{0,47}',maxlength:48,disabled:!!row,dir:'ltr'});
+  const name=field('اسم الباقة','text',draft?.name,{required:true,maxlength:160});
+  const interval=selectField('فترة السعر',[['','اختر الفترة'],['month','شهري'],['year','سنوي']],draft?.price.interval);
+  const currency=selectField('عملة السعر',[['','اختر العملة'],...Object.keys(catalog.currencies)],draft?.price.currency);
+  interval.input.required=true;
+  currency.input.required=true;
+  const amount=field('السعر بأصغر وحدة نقدية','text',draft?.price.amount_minor,{required:true,pattern:'[0-9]+',inputmode:'numeric',dir:'ltr'});
+  const hint=h('p',{class:'muted small'});
+  function updateUnit(){
+    hint.textContent=currency.input.value?'كل وحدة من '+currency.input.value+' تساوي '+(10**catalog.currencies[currency.input.value])+' من الوحدات الصغرى.':'';
+  }
+  currency.input.addEventListener('change',updateUnit);
+  updateUnit();
+  const quotas=Object.fromEntries(Object.keys(limits).map(key=>[key,field('حد '+limits[key],'number',draft?.limits[key],{min:0,max:2147483647,step:1})]));
+  const flags=Object.fromEntries(catalog.features.map(key=>[key,check(features[key],draft?.features[key])]));
+  const save=h('button',{type:'submit',class:'btn'},'حفظ مسودة الباقة');
+  const form=h('form',{class:'card form-card'},code.node,name.node,currency.node,amount.node,hint,interval.node,
+    h('h3',{},'حدود الباقة'),h('p',{class:'muted small'},'اترك الحد فارغًا لعدد غير محدود.'),
+    Object.values(quotas).map(x=>x.node),h('h3',{},'الميزات المضمّنة'),Object.values(flags).map(x=>x.node),save);
+  function lockEditor(){
+    const controls=[chooser.input,...form.elements].filter(input=>!input.disabled);
+    for(const input of controls)input.disabled=true;
+    return ()=>{for(const input of controls)input.disabled=false;};
+  }
+  const history=row?(await api(base+'/'+encodeURIComponent(row.code)+'/versions')).versions:[];
+  const publish=button('نشر المسودة المحفوظة',async()=>{
+    const unlock=lockEditor();
+    try{
+      await api(base+'/'+encodeURIComponent(row.code)+'/publish',{revision:row.revision});
+      await planCatalog(host,row.code);toast('نُشر إصدار الباقة.');
+    }finally{unlock();}
+  });
+  publish.disabled=!row||history.some(x=>x.source_revision===row.revision);
+  form.addEventListener('input',()=>{publish.disabled=true;});
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(save.disabled||!form.reportValidity())return;
+    const minor=Number(amount.input.value);
+    if(!Number.isSafeInteger(minor)){toast('السعر يتجاوز حد الأعداد الصحيحة المدعومة.',true);return;}
+    const definition={name:name.input.value,price:{interval:interval.input.value,currency:currency.input.value,amount_minor:minor},
+      limits:Object.fromEntries(Object.entries(quotas).map(([key,x])=>[key,x.input.value===''?null:Number(x.input.value)])),
+      features:Object.fromEntries(Object.entries(flags).map(([key,x])=>[key,x.input.checked]))};
+    const unlock=lockEditor();
+    try{
+      const saved=await api(base+'/'+encodeURIComponent(code.input.value),{revision:row?.revision??0,definition},'PUT');
+      await planCatalog(host,saved.code);toast('حُفظت مسودة الباقة.');
+    }catch(e){
+      toast(e.status===409?'تغيرت المسودة في جلسة أخرى. أعد تحميل الباقة قبل الحفظ.':e.message,true);
+    }finally{unlock();}
+  });
+  host.replaceChildren(heading,h('p',{class:'notice'},'نشر سعر في الدليل يحفظ إصدارًا ثابتًا. تفعيل اشتراك المستأجر وتحصيل المبلغ عمليتان منفصلتان.'),chooser.node,form);
+  if(row)host.append(publish,h('h2',{},'الإصدارات المنشورة'));
+  for(const version of history){
+    const snapshot=version.definition,p=snapshot.price;
+    host.append(h('details',{class:'card mini'},h('summary',{},'الإصدار '+version.version+' · '+snapshot.name),
+      h('p',{},p.amount_minor+' '+p.currency+' بالوحدات الصغرى · '+(p.interval==='month'?'شهري':'سنوي')),
+      h('p',{},Object.entries(snapshot.limits).map(([key,v])=>limits[key]+' '+(v??'غير محدود')).join(' · ')),
+      h('p',{},Object.keys(features).filter(key=>snapshot.features[key]).map(key=>features[key]).join(' · ')||'لا توجد ميزات اختيارية'),
+      h('time',{datetime:version.published_at},new Date(version.published_at).toLocaleString('ar'))));
+  }
+}

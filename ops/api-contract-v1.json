@@ -30,6 +30,39 @@
   "/api/account/security-history": [
     "get"
   ],
+  "/api/account/tenants": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/invitations/accept": [
+    "post"
+  ],
+  "/api/account/tenants/invitations/inspect": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/invitations": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/invitations/{invite_id}": [
+    "delete"
+  ],
+  "/api/account/tenants/{tenant_id}/members/{user_id}": [
+    "delete"
+  ],
+  "/api/account/tenants/{tenant_id}/support": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/support/{ticket_id}": [
+    "get",
+    "patch"
+  ],
+  "/api/account/tenants/{tenant_id}/support/{ticket_id}/messages": [
+    "post"
+  ],
   "/api/admin/account-requests": [
     "get"
   ],
@@ -43,6 +76,21 @@
     "get"
   ],
   "/api/admin/audit": [
+    "get"
+  ],
+  "/api/admin/commercial/plans": [
+    "get"
+  ],
+  "/api/admin/commercial/plans/{code}": [
+    "put"
+  ],
+  "/api/admin/commercial/plans/{code}/publish": [
+    "post"
+  ],
+  "/api/admin/commercial/plans/{code}/versions": [
+    "get"
+  ],
+  "/api/admin/commercial/plans/{code}/versions/{version}": [
     "get"
   ],
   "/api/admin/events/{event_id}/admission-policy": [

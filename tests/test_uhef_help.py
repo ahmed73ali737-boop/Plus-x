@@ -31,7 +31,9 @@ APP_ROUTES = [
     (":'platform'", 'public.platform'),
     ("class:'error-page'", 'app.error'),
 ]
-EXTRA = {'guest.pass': ("guestPage(parts[1],parts[3]||'')", 'app.mjs'),
+EXTRA = {'account.support': ("path[1]==='support'", 'tenants.mjs'),
+         'account.tenants': ("location.pathname.startsWith('/account/tenants/')", 'account-page.mjs'),
+         'guest.pass': ("guestPage(parts[1],parts[3]||'')", 'app.mjs'),
          'admin.password': ('function forcePasswordChange', 'admin.mjs')}
 
 
