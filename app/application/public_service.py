@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timezone
 
-from app.application.access import get_site, resource_active
+from app.application.access import get_site, resource_active, resource_tenant
 from app.application.event_visibility import require_active_event
 from app.domain import fail
 from app.domain.errors import NotFound
@@ -44,7 +44,8 @@ def _public_events(tx) -> list[dict]:
 def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, authorized_event_id: str | None = None):
     event_id = event_id_for_site(tx, site)
     require_active_event(tx, event_id)
-    if site['kind'] == 'agency' and not resource_active(tx, 'agency', site['id']):
+    if site['kind'] == 'agency' and (not resource_active(tx, 'agency', site['id'])
+            or resource_tenant(tx, 'agency', site['id']) != resource_tenant(tx, 'event', event_id)):
         fail('SITE_NOT_FOUND', NotFound)
     # The internal invitation endpoint may pass this only after validating the
     # invitation credential. Public routes must never forward a client parameter.
@@ -67,7 +68,8 @@ def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, au
         participations.setdefault(participation['agency_site_id'], participation)
     children = [_child_card(child, participations.get(child['id']))
                 for child in persistence.sites.published_agency_children(tx, parent_id)
-                if resource_active(tx, 'agency', child['id'])]
+                if resource_active(tx, 'agency', child['id'])
+                and resource_tenant(tx, 'agency', child['id']) == resource_tenant(tx, 'event', parent_id)]
     events = _public_events(tx) if site['kind'] == 'platform' else []
     return {
         'id': site['id'], 'slug': site['slug'], 'kind': site['kind'], 'event_id': site['event_id'],
