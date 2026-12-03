@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import Query, Request
 from app.application import tenant_support as support
 from app.application.tenants import require_tenant_member
+from app.domain.tenants import require_active
 
 BASE='/api/account/tenants/{tenant_id}/support'
 
@@ -10,7 +11,10 @@ BASE='/api/account/tenants/{tenant_id}/support'
 def install_tenant_support_routes(app,engine,identify):
     def access(tx,request,tenant_id,write=False):
         user,_=identify(request,tx,write)
-        return require_tenant_member(tx,user,tenant_id,lock=write),user['id']
+        tenant = require_tenant_member(tx,user,tenant_id,lock=write)
+        if write:
+            require_active(tenant)
+        return tenant,user['id']
 
     @app.get(BASE)
     def support_list(tenant_id:str,request:Request,offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100),

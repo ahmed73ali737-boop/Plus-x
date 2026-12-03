@@ -36,6 +36,12 @@ def install_tenant_routes(app, engine, identify):
             user,_ = identify(request,tx)
             return tenants.detail(tx,user,tenant_id)
 
+    @router.post('/{tenant_id}/lifecycle')
+    def change_tenant_lifecycle(tenant_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_ = identify(request,tx,True)
+            return tenants.lifecycle(tx,user,tenant_id,body)
+
     @router.post('/{tenant_id}/invitations')
     def invite_to_tenant(tenant_id:str,request:Request):
         with engine.begin() as tx:

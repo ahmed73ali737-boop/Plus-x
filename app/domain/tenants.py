@@ -78,3 +78,24 @@ def transfer_view(row, at):
     status = ('accepted' if row['accepted_at'] else 'cancelled' if row['cancelled_at']
               else 'expired' if row['expires_at'] <= at else 'pending')
     return {**{k:row[k] for k in ('id','from_user_id','to_user_id','expires_at')},'status':status}
+
+
+def require_active(tenant):
+    if tenant['state'] != 'active':
+        fail('TENANT_SUSPENDED', Forbidden)
+
+
+def lifecycle_fields(body):
+    state, revision = body.get('state'), body.get('revision')
+    if state not in ('active', 'suspended') or type(revision) is not int or not 1 <= revision <= 2147483647:
+        fail('TENANT_STATE_INVALID')
+    return state, revision
+
+
+def lifecycle_change(tenant, state, revision):
+    current = tenant['state_revision']
+    if tenant['state'] == state and revision in (current, current - 1):
+        return False
+    if revision != current:
+        fail('TENANT_STATE_REVISION_CONFLICT', Conflict)
+    return True

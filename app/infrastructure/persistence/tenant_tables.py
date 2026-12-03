@@ -33,6 +33,10 @@ tenant_ownerships = Table('px_tenant_ownerships', metadata,
     Column('tenant_id', String(64), ForeignKey('px_tenants.id'), primary_key=True),
     Column('user_id', String(64), ForeignKey('px_users.id'), nullable=False),
     Column('revision', Integer, nullable=False),
+    Column('state', String(16), nullable=False, server_default='active'),
+    Column('state_revision', Integer, nullable=False, server_default='1'),
+    CheckConstraint("state IN ('active','suspended')", name='px_tenant_state'),
+    CheckConstraint('state_revision > 0', name='px_tenant_state_revision'),
     CheckConstraint('revision > 0', name='px_tenant_owner_revision'))
 
 tenant_ownership_transfers = Table('px_tenant_ownership_transfers', metadata,
@@ -58,6 +62,11 @@ def ensure_sqlite_ownership_schema(engine):
         return
     # Insert missing rows only: restarting must never reset a transferred owner.
     with engine.begin() as tx:
+        columns = {row[1] for row in tx.exec_driver_sql('PRAGMA table_info(px_tenant_ownerships)')}
+        if 'state' not in columns:
+            tx.exec_driver_sql("ALTER TABLE px_tenant_ownerships ADD COLUMN state VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (state IN ('active','suspended'))")
+        if 'state_revision' not in columns:
+            tx.exec_driver_sql('ALTER TABLE px_tenant_ownerships ADD COLUMN state_revision INTEGER NOT NULL DEFAULT 1 CHECK (state_revision > 0)')
         tx.exec_driver_sql('INSERT INTO px_tenant_ownerships (tenant_id,user_id,revision) '
                           'SELECT id,owner_user_id,1 FROM px_tenants WHERE true '
                           'ON CONFLICT (tenant_id) DO NOTHING')

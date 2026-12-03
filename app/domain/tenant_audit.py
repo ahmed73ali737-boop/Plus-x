@@ -2,6 +2,8 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    'tenant_suspended': ('tenant_id','revision'),
+    'tenant_resumed': ('tenant_id','revision'),
     'tenant_ownership_proposed': ('tenant_id','transfer_id','from_user_id','to_user_id'),
     'tenant_ownership_accepted': ('tenant_id','transfer_id','from_user_id','to_user_id'),
     'tenant_ownership_cancelled': ('tenant_id','transfer_id'),
