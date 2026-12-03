@@ -3,7 +3,7 @@ export async function tenantChannelOperationsPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id),path=base+'/channel-operations';
   const account=await api(base),owner=account.tenant.role==='owner',status=h('p',{role:'status'}),prefs=h('section',{class:'access-form'}),panel=h('section',{class:'access-form'});
   const labels={email:'البريد الإلكتروني',sms:'الرسائل النصية',whatsapp:'واتساب'};
-  const states={pending:'بانتظار الإرسال',claimed:'محاولة جارية',accepted:'قبله المزود — لا يثبت وصوله',unknown:'النتيجة غير معروفة',dead_letter:'توقفت المحاولات؛ النتيجة غير معروفة',cancelled:'ملغى',rejected:'رفضه المزود',unconfigured:'المزود غير مجهز'};
+  const states={empty:'لا توجد إشعارات متاحة',lease_lost:'انتهت مهلة المحاولة؛ راجع السجل قبل إعادة الإرسال',pending:'بانتظار الإرسال',claimed:'محاولة جارية',accepted:'قبله المزود — لا يثبت وصوله',unknown:'النتيجة غير معروفة',dead_letter:'توقفت المحاولات؛ النتيجة غير معروفة',cancelled:'ملغى',rejected:'رفضه المزود',unconfigured:'المزود غير مجهز'};
   let offset=0,busy=false;
   async function run(fn){if(busy)return;busy=true;status.textContent='';try{await fn();if(!status.textContent)status.textContent='تم تحديث العملية.';}catch(e){status.textContent=msg(e);}finally{busy=false;}}
   async function preferences(){
@@ -21,7 +21,7 @@ export async function tenantChannelOperationsPage(main,id){
       panel.append(h('div',{},h('h3',{},label),ref.node,h('label',{},enabled,'تفعيل الإشعارات الجديدة'),button('حفظ الإعداد',()=>run(async()=>{await api(path+'/configuration/'+channel,{enabled:enabled.checked,provider_ref:ref.input.value||null},'PUT');await refresh();}))));
     }
     const confirm=h('input',{type:'checkbox'});
-    panel.append(h('label',{},confirm,'أوافق على إرسال إشعار خارجي واحد الآن'),button('تنفيذ الإرسال',()=>run(async()=>{if(!confirm.checked)throw new Error('أكد الإرسال أولًا');const result=await api(path+'/dispatch',{confirm_send:true});await refresh();status.textContent=states[result.status]||'لا توجد إشعارات متاحة';})));
+    panel.append(h('label',{},confirm,'أوافق على إرسال إشعار خارجي واحد الآن'),button('تنفيذ الإرسال',()=>run(async()=>{if(!confirm.checked)throw new Error('أكد الإرسال أولًا');const result=await api(path+'/dispatch',{confirm_send:true});await refresh();status.textContent=states[result.status]||'تعذر تحديد نتيجة الإرسال؛ راجع السجل';})));
     if(!data.intents.length)panel.append(h('p',{},'لا توجد إشعارات في هذه الصفحة.'));
     for(const item of data.intents){
       const history=h('div',{}),entry=h('article',{class:'card'},h('strong',{},labels[item.channel]+' — '+(states[item.state]||item.state)),h('p',{},'المستلم: '+item.user_id+' · المحاولات: '+item.attempts),h('small',{},item.message_id),history);
