@@ -3,7 +3,7 @@ from sqlalchemy import select, insert, update, and_, or_
 from app.infrastructure.persistence.tenant_channel_tables import consents, intents, attempts
 from app.infrastructure.persistence.tenant_chat_tables import messages, participants, channels, outbox
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as owners
-from app.infrastructure.persistence.tables import users, user_phones
+from app.infrastructure.persistence.tables import users, user_phones, phone_verifications
 from app.infrastructure.persistence.tenant_chat_repository import SqlTenantChat
 from app.domain.values import new_id, now
 
@@ -61,6 +61,9 @@ class SqlTenantChannels:
         return tx.execute(q).rowcount==1
 
     def claim(self, tx, tid):
+        # Lock ordering matches dispatch and tenant mutations: owner, then intent.
+        # A reclaim cannot pass an in-flight transport holding this tenant lock.
+        tx.execute(select(owners.c.tenant_id).where(owners.c.tenant_id==tid).with_for_update()).first()
         at=now()
         tx.execute(update(intents).where(intents.c.tenant_id==tid,intents.c.state=='claimed',
             intents.c.lease_until<=at,intents.c.attempts>=MAX_ATTEMPTS).values(state='dead_letter',lease_token=None,lease_until=None))
@@ -83,8 +86,10 @@ class SqlTenantChannels:
         # Same owner lock as all tenant writes; held through bounded transport to order revocation.
         owner=tx.execute(select(owners).where(owners.c.tenant_id==row['tenant_id']).with_for_update()).mappings().first()
         if not owner or owner['state']!='active': return None
-        current=tx.execute(select(intents.c.state,intents.c.lease_token).where(intents.c.id==row['id'])).mappings().one()
-        if current['state']!='claimed' or current['lease_token']!=row['lease_token']: return None
+        current=tx.execute(select(intents.c.state,intents.c.lease_token,intents.c.lease_until).where(
+            intents.c.id==row['id']).with_for_update()).mappings().one()
+        if (current['state']!='claimed' or current['lease_token']!=row['lease_token'] or
+                current['lease_until'] is None or current['lease_until']<=now()): return None
         config=tx.execute(select(channels).where(channels.c.tenant_id==row['tenant_id'],channels.c.channel==row['channel'])).mappings().first()
         if not config or not config['enabled'] or config['provider_ref']!=row['provider_ref']: return None
         q=select(users.c.email).select_from(participants).join(members,and_(members.c.tenant_id==participants.c.tenant_id,
@@ -97,7 +102,11 @@ class SqlTenantChannels:
         if email is None: return None
         if row['channel']=='email':
             return email if registry.verified_emails.get(row['user_id'])==email else None
-        return tx.execute(select(user_phones.c.phone).where(user_phones.c.user_id==row['user_id'])).scalar_one_or_none()
+        proof=select(phone_verifications.c.id).where(
+            phone_verifications.c.user_id==user_phones.c.user_id,
+            phone_verifications.c.phone==user_phones.c.phone,
+            phone_verifications.c.verified_at.is_not(None)).exists()
+        return tx.execute(select(user_phones.c.phone).where(user_phones.c.user_id==row['user_id'],proof)).scalar_one_or_none()
 
     def finish(self, tx, row, outcome):
         at=now(); state=outcome

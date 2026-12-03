@@ -31,7 +31,9 @@ HTTP results produce `unknown`, never delivery success.
 addresses. Existing account emails have no email verification ledger, so the
 operator must verify control before provisioning this mapping. Without it email
 notifications are excluded. SMS/WhatsApp destinations are derived exclusively
-from the account's verified `px_user_phones` binding. The recipient can only
+from the account's `px_user_phones` binding, and require a matching user/phone
+`px_phone_verifications` record with non-null `verified_at`. A binding alone
+never proves phone ownership. The recipient can only
 change their own channel consent; no destination field exists in these APIs.
 
 ## Request and acknowledgement
@@ -69,7 +71,8 @@ through the bounded transport call, serializing tenant/member/consent changes.
 Room removal and consent changes cancel old work; rejoining or opting back in
 never revives it. The author receives no notification for their own message.
 
-Claims last 30 seconds; immutable intent IDs are reused after lost acknowledgements.
+Claims and transport use a consistent owner-then-intent row lock order; live
+lease/token authority is checked after acquiring those locks. Claims last 30 seconds; immutable intent IDs are reused after lost acknowledgements.
 Attempts are durable before calling the relay. Unknown outcomes use exponential
 backoff and a total limit of five attempts, then `dead_letter`. Manual retry does
 not reset that cap and cannot retry accepted/cancelled work. Expired final claims

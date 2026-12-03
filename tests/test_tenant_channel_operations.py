@@ -117,3 +117,51 @@ def test_current_configuration_and_member_generation(actors,app,relay):
     send(owner,path)
     assert owner.post(op+'/dispatch',json={'confirm_send':True}).json()['status']=='empty'
     assert relay.calls==[]
+
+@pytest.mark.parametrize('channel',['sms','whatsapp'])
+def test_phone_binding_requires_matching_completed_verification(actors,app,relay,channel):
+    from sqlalchemy import insert, delete
+    from app.infrastructure.persistence.tables import user_phones, phone_verifications
+    owner,member,mid,base,path=prepare(actors,app,relay);op=base+'/channel-operations'
+    assert owner.put(op+'/configuration/email',json={'enabled':False,'provider_ref':None}).is_success
+    assert owner.put(op+'/configuration/'+channel,json={'enabled':True,'provider_ref':'relay'}).is_success
+    assert member.put(op+'/preferences/'+channel,json={'enabled':True}).is_success
+    phone='+966500000123'
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(user_phones).values(user_id=mid,phone=phone,created_at='2026-12-03'))
+    send(owner,path)
+    assert owner.post(op+'/dispatch',json={'confirm_send':True}).json()['status']=='cancelled'
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(phone_verifications).values(id='incomplete',user_id=mid,phone=phone,verification_id='test',created_at='2026-12-03',verified_at=None))
+        tx.execute(insert(phone_verifications).values(id='different-phone',user_id=mid,phone='+966500000124',verification_id='test2',created_at='2026-12-03',verified_at='2026-12-03'))
+    send(owner,path)
+    assert owner.post(op+'/dispatch',json={'confirm_send':True}).json()['status']=='cancelled'
+    assert relay.calls==[]
+    with app.state.engine.begin() as tx:
+        tx.execute(update(phone_verifications).where(phone_verifications.c.id=='incomplete').values(verified_at='2026-12-03'))
+    send(owner,path)
+    assert owner.post(op+'/dispatch',json={'confirm_send':True}).json()['status']=='accepted'
+    assert relay.calls[-1][1]==phone
+    send(owner,path)
+    with app.state.engine.begin() as tx:
+        tx.execute(delete(phone_verifications).where(phone_verifications.c.id=='incomplete'))
+    assert owner.post(op+'/dispatch',json={'confirm_send':True}).json()['status']=='cancelled'
+    assert len(relay.calls)==1
+
+
+def test_expired_and_replaced_claim_cannot_authorize_transport(actors,app,relay):
+    owner,member,mid,base,path=prepare(actors,app,relay);send(owner,path)
+    store=SqlTenantChannels();tid=base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        row=store.claim(tx,tid)
+    with app.state.engine.begin() as tx:
+        assert store.authorized_destination(tx,row,relay)==relay.verified_emails[mid]
+        tx.execute(update(intents).where(intents.c.id==row['id']).values(lease_until='2000'))
+        assert store.authorized_destination(tx,row,relay) is None
+        assert store.finish(tx,row,'accepted')=='lease_lost'
+    with app.state.engine.begin() as tx:
+        replacement=store.claim(tx,tid)
+        assert replacement['lease_token']!=row['lease_token']
+        assert store.authorized_destination(tx,row,relay) is None
+        assert store.authorized_destination(tx,replacement,relay)==relay.verified_emails[mid]
+    assert relay.calls==[]
