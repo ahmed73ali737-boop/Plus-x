@@ -7,6 +7,10 @@ export async function accountPage(){
   if(!document.querySelector('link[data-access-style]'))document.head.append(h('link',{rel:'stylesheet',href:'/assets/access.css','data-access-style':'true'}));
   const main=h('main',{class:'access-shell account-shell',id:'main-content'});
   root.replaceChildren(h('header',{class:'access-header'},brand(),h('a',{href:'/',class:'text-btn'},'تصفح الفعاليات')),main);
+  if(location.pathname==='/account/tenants' || location.pathname.startsWith('/account/tenants/')){
+    const {tenantPage}=await import('./tenants.mjs');
+    return tenantPage(main);
+  }
   if(location.pathname==='/account/recover')return recoveryPage(main);
   if(location.pathname==='/account/invite')return platformInvitePage(main);
   if(location.pathname==='/account/request')return requestPage(main);
@@ -45,6 +49,7 @@ function signup(main){
 
 function profile(main,user){
   main.append(h('section',{class:'access-hero'},h('span',{class:'access-kicker'},'مرحبًا بك'),h('h1',{},user.name),h('p',{dir:'ltr'},user.phone||user.email||''),h('div',{class:'access-hero-actions'},h('a',{href:'/',class:'btn'},'استكشف الفعاليات'),user.management_access?h('a',{href:'/admin',class:'btn secondary'},'مساحة الإدارة'):h('a',{href:'/start#account',class:'btn secondary'},'طلب مساحة لجهتي'),button('تسجيل الخروج',async()=>{await api('/api/auth/logout',{});setCSRF('');location.href='/admin';},'text-btn'))));
+  main.append(h('a',{href:'/account/tenants',class:'btn secondary'},'مساحات العمل'));
   const current=field('كلمة المرور الحالية','password','',{required:true,autocomplete:'current-password',maxlength:256}),pair=passwordPair(),status=h('p',{role:'status','aria-live':'polite'}),submit=h('button',{type:'submit',class:'btn'},'حفظ كلمة المرور');
   const form=h('form',{class:'access-form'},h('h2',{},'أمان حسابي'),h('p',{class:'muted'},'تغيير كلمة المرور ينهي الجلسات على جميع الأجهزة. بعدها تدخل بالكلمة الجديدة.'),current.node,pair.node,status,submit,button('نسيت كلمة المرور',openRecovery,'text-btn'));
   let busy=false;

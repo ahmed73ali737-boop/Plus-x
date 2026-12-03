@@ -31,6 +31,9 @@ MIGRATION_PATHS = (
     ROOT / "ops/022_self_certificate_model_operations.sql",
     ROOT / "ops/023_session_idle_timeout.sql",
     ROOT / "ops/024_assisted_account_recovery.sql",
+    ROOT / "ops/025_tenant_spaces.sql",
+    ROOT / "ops/026_commercial_plan_catalog.sql",
+    ROOT / "ops/027_tenant_support.sql",
 )
 
 

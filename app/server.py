@@ -25,6 +25,8 @@ from tools.production_gate import assert_production_ready
 
 from .api.account_request_routes import install_account_request_routes
 from .api.account_routes import install_account_routes
+from .api.tenant_routes import install_tenant_routes
+from .api.tenant_support_routes import install_tenant_support_routes
 from .api.admission_access_routes import install_admission_access_routes
 from .api.auth_routes import install_auth_routes, install_session_routes
 from .api.certificate_routes import install_certificate_routes
@@ -32,6 +34,7 @@ from .api.errors import error_response, install_error_handlers
 from .api.guest_routes import install_guest_routes
 from .api.invitation_routes import install_invitation_routes
 from .api.middleware import install_security_middleware
+from .api.plan_catalog_routes import install_plan_catalog_routes
 from .api.public_routes import install_public_routes
 from .api.routers.downloads import create_download_router
 from .api.routers.health import create_health_router
@@ -156,9 +159,12 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_invitation_routes(app, engine, public_origin, identify=identify, log=log, authorize=require_event_permission)
     install_admission_access_routes(app, engine, identify=identify)
     install_account_routes(app, engine, identify=identify)
+    install_tenant_routes(app, engine, identify)
+    install_tenant_support_routes(app, engine, identify)
     install_certificate_routes(app, engine, public_origin, identify=identify, log=log)
     install_self_certificate_routes(app, engine, settings, identify, log)
     install_session_routes(app, engine, identify, dummy, settings.session_idle_seconds)
+    install_plan_catalog_routes(app, engine, identify)
     install_public_routes(app, engine, public_origin)
     install_site_admin_routes(app, engine, public_origin, identify, shared_mode=shared_mode,
                               shared_authorizer=shared_authorizer, canon=canon)

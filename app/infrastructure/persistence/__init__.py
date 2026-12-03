@@ -8,6 +8,8 @@ from __future__ import annotations
 
 def install_sql_persistence() -> None:
     from app.application.ports import persistence
+    from app.infrastructure.persistence.tenant_support_repository import SqlTenantSupport
+    from app.infrastructure.persistence.plan_catalog_repository import SqlPlanCatalog
     from app.infrastructure.channel_gateway import ChannelGatewayPhoneVerifier
     from app.infrastructure.persistence.integration_settings_repository import SqlIntegrationSettings
     from app.infrastructure.persistence.access_repository import SqlAccessRepository
@@ -25,10 +27,14 @@ def install_sql_persistence() -> None:
     from app.infrastructure.persistence.guest_repository import SqlGuestRepository
     from app.infrastructure.persistence.site_repository import SqlSiteRepository
     from app.infrastructure.persistence.transactions import SqlTransactions
+    from app.infrastructure.persistence.tenant_repository import SqlTenantRepository
 
     persistence.install(
         transactions=SqlTransactions(),
+        tenant_support=SqlTenantSupport(),
+        plan_catalog=SqlPlanCatalog(),
         sites=SqlSiteRepository(),
+        tenants=SqlTenantRepository(),
         guests=SqlGuestRepository(),
         presence=SqlPresenceRepository(),
         checkins=SqlCheckinLog(),

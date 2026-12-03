@@ -25,6 +25,8 @@
     const path = loc.pathname || '/', parts = path.split('/').filter(Boolean);
     if (path === '/certificates') return 'selfcert.admin';
     if (path.startsWith('/certificates/')) return ['request', 'receive', 'verify'].includes(parts[1]) && parts.length === 3 ? 'selfcert.' + parts[1] : 'app.error';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/support')) return 'account.support';
+    if (path === '/account/tenants' || path.startsWith('/account/tenants/')) return 'account.tenants';
     if (path === '/account' || path.startsWith('/account/')) return ({ '/account/recover': 'account.recover', '/account/invite': 'account.invite', '/account/request': 'account.request', '/account/signup': 'account.signup', '/account/login': 'admin.login' })[path] || 'account.profile';
     if (path === '/start') return 'access.start';
     if (path === '/admin' || path.startsWith('/admin/')) return 'admin.' + (hint.admin || 'login');

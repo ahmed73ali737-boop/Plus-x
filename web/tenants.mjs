@@ -1,0 +1,121 @@
+import {api,button,field,h,modal,msg,newRequestKey,setCSRF} from './ui.mjs';
+
+const base='/account/tenants';
+const endpoint='/api/account/tenants';
+const tenantLink=id=>base+'/'+encodeURIComponent(id);
+const actionLink=(href,label)=>h('a',{href,class:'text-btn'},label);
+
+export async function tenantPage(main){
+  const path=location.pathname.slice(base.length).split('/').filter(Boolean);
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  let token=fragment.get('join');
+  if(location.hash)history.replaceState(null,'',location.pathname);
+  document.title='مساحات العمل | إيفنتنا';
+  async function draw(){
+    main.replaceChildren();
+    try{
+      const me=await api('/api/auth/me');
+      if(me.user.must_change_password){location.replace('/admin');return;}
+      setCSRF(me.csrf,me.idle_timeout_seconds);
+      if(token!==null){
+        const preview=await api(endpoint+'/invitations/inspect',{token});
+        main.append(h('section',{class:'access-form'},h('h1',{},'دعوة إلى مساحة عمل'),h('p',{},preview.name),
+          button('قبول الدعوة والانضمام',async()=>{
+            const tenant=await api(endpoint+'/invitations/accept',{token});
+            token=null;location.replace(tenantLink(tenant.id));
+          }),actionLink(base,'العودة إلى مساحاتي')));
+      }else if(path.length===0){
+        await directory(main);
+      }else if(path.length===1){
+        await detail(main,path[0],me.user.id);
+      }else if(path.length===2 && path[1]==='support'){
+        const {tenantSupportPage}=await import('./tenant-support.mjs');
+        await tenantSupportPage(path[0]);
+      }else{
+        main.append(h('p',{role:'alert'},'تعذر العثور على الصفحة.'),actionLink(base,'مساحات العمل'));
+      }
+    }catch(error){
+      if(error.status===401 && token!==null){
+        main.append(h('section',{class:'access-form'},h('h1',{},'دعوة إلى مساحة عمل'),
+          h('p',{},'سجّل الدخول في نافذة جديدة، ثم عد إلى هذه الصفحة لمراجعة الدعوة.'),
+          h('a',{href:'/admin',target:'_blank',rel:'noopener noreferrer',class:'btn'},'تسجيل الدخول'),
+          button('متابعة بعد تسجيل الدخول',draw)));
+      }else if(error.status===401){
+        location.replace('/admin');
+      }else{
+        main.replaceChildren(h('p',{role:'alert'},msg(error)),button('إعادة المحاولة',draw),actionLink(base,'مساحات العمل'));
+      }
+    }
+  }
+  await draw();
+}
+
+async function directory(main){
+  const result=await api(endpoint);
+  const list=h('section',{class:'access-form'},h('h1',{},'مساحات العمل'));
+  for(const tenant of result.tenants){
+    list.append(h('p',{},actionLink(tenantLink(tenant.id),tenant.name),' · ',tenant.role==='owner'?'مالك':'عضو'));
+  }
+  if(!result.tenants.length)list.append(h('p',{},'لا توجد مساحات مرتبطة بحسابك بعد.'));
+  const name=field('اسم المساحة','text','',{required:true,maxlength:160});
+  const create=h('button',{type:'submit',class:'btn'},'إنشاء مساحة');
+  const status=h('p',{role:'status'});
+  const form=h('form',{class:'access-form'},h('h2',{},'مساحة جديدة'),name.node,create,status);
+  let requestKey=newRequestKey();
+  name.input.addEventListener('input',()=>{requestKey=newRequestKey();});
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(create.disabled || !form.reportValidity())return;
+    create.disabled=true;name.input.disabled=true;
+    try{
+      const tenant=await api(endpoint,{name:name.input.value.trim(),request_key:requestKey});
+      location.assign(tenantLink(tenant.id));
+    }catch(error){status.textContent=msg(error);}
+    finally{create.disabled=false;name.input.disabled=false;}
+  });
+  main.append(list,form,actionLink('/account','حسابي'));
+}
+
+async function detail(main,id,viewer){
+  const url=endpoint+'/'+encodeURIComponent(id);
+  const data=await api(url);
+  const owner=data.tenant.role==='owner';
+  const overview=h('section',{class:'access-form'},actionLink(base,'جميع المساحات'),h('h1',{},data.tenant.name),
+    h('p',{},owner?'أنت مالك المساحة.':'أنت عضو في المساحة.'),
+    h('p',{},'تدير هنا عضوية المساحة. لم تُربط الجهات والفعاليات القائمة بهذه المساحة.'),
+    actionLink(tenantLink(id)+'/support','دعم المساحة'));
+  const roster=h('section',{class:'access-form'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
+  for(const member of data.members){
+    const row=h('div',{},h('span',{},member.name+' · '+(member.role==='owner'?'مالك':'عضو')));
+    if(member.role!=='owner'){
+      const self=viewer===member.user_id;
+      row.append(button(self?'مغادرة المساحة':'إزالة العضو',async()=>{
+        if(!confirm(self?'هل ترغب في مغادرة هذه المساحة؟':'هل تريد إزالة هذا العضو من المساحة؟'))return;
+        await api(url+'/members/'+encodeURIComponent(member.user_id),undefined,'DELETE');
+        if(self)location.replace(base);else await detail(main,id,viewer);
+      },'text-btn'));
+    }
+    roster.append(row);
+  }
+  main.replaceChildren(overview,roster);
+  if(!owner)return;
+  const invitations=h('section',{class:'access-form'},h('h2',{},'دعوات الانضمام'),
+    h('p',{},'من يستلم الرابط ويسجّل الدخول يستطيع الانضمام. كل رابط صالح لمرة واحدة لمدة 24 ساعة.'));
+  invitations.append(button('إنشاء رابط دعوة',async()=>{
+    const invite=await api(url+'/invitations',{});
+    const link=new URL(base,location.origin);
+    link.hash=new URLSearchParams({join:invite.token}).toString();
+    const secret=field('رابط الدعوة الخاص','text',link.href,{readonly:true,dir:'ltr',autocomplete:'off'});
+    modal('تسليم الدعوة',h('div',{},h('p',{},'انسخ الرابط الآن وأرسله للشخص المقصود.'),secret.node));
+    await detail(main,id,viewer);
+  }));
+  for(const invite of data.invitations){
+    invitations.append(h('p',{},'تنتهي '+new Date(invite.expires_at).toLocaleString('ar-YE')+' ',
+      button('إبطال الدعوة',async()=>{
+        if(!confirm('هل تريد إبطال هذا الرابط؟'))return;
+        await api(url+'/invitations/'+encodeURIComponent(invite.id),undefined,'DELETE');
+        await detail(main,id,viewer);
+      },'text-btn')));
+  }
+  main.append(invitations);
+}
