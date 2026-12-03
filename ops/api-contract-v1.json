@@ -63,6 +63,9 @@
   "/api/account/tenants/{tenant_id}/support/{ticket_id}/messages": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/support/{ticket_id}/rating": [
+    "post"
+  ],
   "/api/admin/account-requests": [
     "get"
   ],

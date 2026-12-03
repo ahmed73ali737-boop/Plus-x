@@ -35,6 +35,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/026_commercial_plan_catalog.sql",
     ROOT / "ops/027_tenant_support.sql",
     ROOT / "ops/028_tenant_support_triage.sql",
+    ROOT / "ops/029_tenant_support_ratings.sql",
 )
 
 

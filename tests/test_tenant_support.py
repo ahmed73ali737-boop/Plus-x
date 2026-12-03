@@ -204,6 +204,9 @@ def test_upgrade_from_027_preserves_ticket_and_history(tmp_path):
         with engine.begin() as tx:
             if native:
                 tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
+            for _ in range(2):
+                execute_script(tx,(root/'ops/029_tenant_support_ratings.sql').read_text())
+            assert tx.execute(text('SELECT count(*) FROM px_tenant_support_ratings')).scalar_one()==0
             assert tx.execute(text("SELECT subject,priority,due_at FROM px_tenant_support_tickets")).one()==('Legacy','normal',None)
             assert tx.execute(text("SELECT to_state,to_priority,to_due_at FROM px_tenant_support_events")).one()==('open',None,None)
     finally:
@@ -211,3 +214,41 @@ def test_upgrade_from_027_preserves_ticket_and_history(tmp_path):
             with engine.begin() as tx:
                 tx.exec_driver_sql('DROP SCHEMA IF EXISTS '+schema+' CASCADE')
         engine.dispose()
+
+
+def test_requester_rating_is_private_immutable_retry_safe_and_retained(actors):
+    (other,_),(owner,_),(requester,requester_id),(agent,agent_id)=actors
+    path=space(owner)
+    for person in (requester,agent):
+        join(owner,person,path)
+    ticket=path+'/support/'+requester.post(path+'/support',json={
+        'kind':'request','subject':'Rating','body':'Help','request_key':uuid4().hex}).json()['id']
+    payload={'revision':1,'score':5,'comment':'Helpful'}
+    assert requester.post(ticket+'/rating',json=payload).status_code==409
+    assert owner.patch(ticket,json={'revision':1,'state':'closed','assignee_id':agent_id}).is_success
+    payload['revision']=2
+    for person in (owner,agent):
+        assert person.post(ticket+'/rating',json=payload).status_code==403
+    assert other.post(ticket+'/rating',json=payload).status_code==404
+    assert requester.post(ticket+'/rating',json=payload,headers={'X-CSRF':'wrong'}).status_code==403
+    assert requester.post(ticket+'/rating',json={**payload,'revision':1}).status_code==409
+    for invalid in (0,6,True,3.5,'5',None):
+        assert requester.post(ticket+'/rating',json={**payload,'score':invalid}).status_code==422
+    assert requester.post(ticket+'/rating',json={**payload,'comment':'x'*1001}).status_code==422
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda _:requester.post(ticket+'/rating',json=payload),range(2)))
+    assert all(r.is_success for r in results) and results[0].json()==results[1].json()
+    rating=results[0].json()['rating']
+    assert rating['score']==5 and rating['author_id']==requester_id and rating['ticket_revision']==2
+    assert agent.get(ticket).json()['rating']==rating
+    assert requester.post(ticket+'/rating',json={**payload,'score':4}).status_code==409
+    other_space=space(other)
+    join(other,requester,other_space)
+    assert requester.post(other_space+'/support/'+ticket.rsplit('/',1)[-1]+'/rating',json=payload).status_code==404
+    assert owner.patch(ticket,json={'revision':2,'state':'open'}).is_success
+    assert requester.post(ticket+'/rating',json=payload).json()['rating']==rating
+    assert requester.get(ticket).json()['rating']==rating
+    assert owner.delete(path+'/members/'+requester_id).is_success
+    assert requester.get(ticket).status_code==404
+    assert requester.post(ticket+'/rating',json=payload).status_code==404
+    assert owner.get(ticket).json()['rating']==rating

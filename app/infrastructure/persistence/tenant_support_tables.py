@@ -63,3 +63,14 @@ def ensure_sqlite_triage_schema(engine):
                     tx.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}')
         if inspector.has_table(tickets.name):
             tx.exec_driver_sql('CREATE INDEX IF NOT EXISTS px_support_tenant_due ON px_tenant_support_tickets (tenant_id,due_at)')
+
+
+ratings = Table('px_tenant_support_ratings', metadata,
+    Column('ticket_id', String(64), primary_key=True),
+    Column('tenant_id', String(64), nullable=False),
+    Column('author_id', String(64), ForeignKey('px_users.id'), nullable=False),
+    Column('ticket_revision', Integer, nullable=False),
+    Column('score', Integer, nullable=False), Column('comment', String(1000), nullable=False),
+    Column('created_at', String(64), nullable=False),
+    ForeignKeyConstraint(['tenant_id','ticket_id'],['px_tenant_support_tickets.tenant_id','px_tenant_support_tickets.id']),
+    CheckConstraint('score >= 1 AND score <= 5'), CheckConstraint('ticket_revision > 0'))
