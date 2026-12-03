@@ -89,3 +89,26 @@ def require_assignment_membership(stamp):
     if stamp is None:
         raise NotFound('TENANT_NOT_FOUND')
     return stamp
+
+
+def rating_input(row, uid, body):
+    if row['requester_id'] != uid:
+        raise Forbidden('SUPPORT_REQUESTER_REQUIRED')
+    score, comment = body.get('score'), body.get('comment', '')
+    if type(score) is not int or not 1 <= score <= 5:
+        raise InvalidInput('SUPPORT_RATING_INVALID')
+    if not isinstance(comment, str) or len(comment.strip()) > 1000:
+        raise InvalidInput('SUPPORT_RATING_COMMENT_INVALID')
+    return score, comment.strip()
+
+
+def allow_rating(row, body):
+    if row['state'] != 'closed':
+        raise Conflict('SUPPORT_RATING_REQUIRES_CLOSED')
+    if type(body.get('revision')) is not int or body['revision'] != row['revision']:
+        raise Conflict('SUPPORT_REVISION_CONFLICT')
+
+
+def check_rating_replay(row, score, comment):
+    if row['score'] != score or row['comment'] != comment:
+        raise Conflict('SUPPORT_RATING_ALREADY_RECORDED')

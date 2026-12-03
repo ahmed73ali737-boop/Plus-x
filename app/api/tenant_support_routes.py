@@ -43,3 +43,9 @@ def install_tenant_support_routes(app,engine,identify):
         with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id,True)
             return support.triage(tx,tenant,uid,ticket_id,body)
+
+    @app.post(BASE+'/{ticket_id}/rating')
+    def support_rate(tenant_id:str,ticket_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            return support.rate(tx,tenant,uid,ticket_id,body)

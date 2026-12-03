@@ -2,7 +2,7 @@ from sqlalchemy import and_, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members
-from app.infrastructure.persistence.tenant_support_tables import tickets, messages, events
+from app.infrastructure.persistence.tenant_support_tables import tickets, messages, events, ratings
 
 
 class SqlTenantSupport:
@@ -62,3 +62,12 @@ class SqlTenantSupport:
 
     def update(self, tx, tenant_id, ident, values):
         tx.execute(update(tickets).where(tickets.c.tenant_id==tenant_id,tickets.c.id==ident).values(**values))
+
+    def rating(self, tx, tenant_id, ident):
+        return tx.execute(select(ratings).where(ratings.c.tenant_id==tenant_id,
+                          ratings.c.ticket_id==ident)).mappings().first()
+
+    def add_rating(self, tx, values):
+        dialect_insert = postgres_insert if tx.dialect.name=='postgresql' else sqlite_insert
+        tx.execute(dialect_insert(ratings).values(**values).on_conflict_do_nothing(index_elements=['ticket_id']))
+        return self.rating(tx,values['tenant_id'],values['ticket_id'])

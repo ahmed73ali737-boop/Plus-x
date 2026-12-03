@@ -9,7 +9,10 @@ function deadlineLabel(ticket){
   return (ticket.overdue?'متأخرة منذ ':'موعد المتابعة ')+date.toLocaleString('ar');
 }
 const options=labels=>Object.entries(labels).map(([value,label])=>[value,label]);
-const errors={SUPPORT_TICKET_CLOSED:'المحادثة مغلقة. يمكن لمالك المساحة إعادة فتحها.',
+const errors={SUPPORT_RATING_ALREADY_RECORDED:'سبق تسجيل تقييم مختلف لهذه التذكرة. حدّث المحادثة لعرضه.',
+  SUPPORT_RATING_REQUIRES_CLOSED:'يمكن تقييم الخدمة بعد إغلاق التذكرة. حدّث المحادثة.',
+  SUPPORT_REQUESTER_REQUIRED:'التقييم متاح لصاحب الطلب فقط.',
+  SUPPORT_TICKET_CLOSED:'المحادثة مغلقة. يمكن لمالك المساحة إعادة فتحها.',
   SUPPORT_REVISION_CONFLICT:'تغيّرت التذكرة. حدّث المحادثة قبل تعديلها.',
   SUPPORT_REQUEST_KEY_CONFLICT:'تعارض الطلب مع محاولة سابقة. حدّث المحادثة قبل إعادة الإرسال.'};
 
@@ -110,6 +113,21 @@ export async function tenantSupportPage(tenantId){
         const payload={body:body.input.value};
         await api(dest+'/messages',{...payload,request_key:await request.key(payload)});await open(id,offset);request.clear();
       }));
+    }
+    if(view.rating){
+      content.append(h('section',{'aria-label':'تقييم الخدمة المسجل'},h('h3',{},'تقييم الخدمة'),
+        h('p',{},view.rating.score+' / 5'),h('p',{style:'white-space:pre-wrap'},view.rating.comment),
+        h('p',{},'تقييم محفوظ عند إغلاق سابق للتذكرة؛ لا يتغير عند إعادة فتحها.'),
+        h('time',{datetime:view.rating.created_at},new Date(view.rating.created_at).toLocaleString('ar'))));
+    }else if(ticket.state==='closed' && ticket.requester_id===account.user.id){
+      const score=selectField('درجة تقييم الخدمة',[['','اختر الدرجة'],['1','1 — ضعيفة جدًا'],['2','2 — ضعيفة'],['3','3 — مقبولة'],['4','4 — جيدة'],['5','5 — ممتازة']],'');
+      score.input.required=true;
+      const comment=field('تعليق التقييم (اختياري)','textarea','',{maxlength:1000});
+      content.append(h('h3',{},'تقييم الخدمة'),h('p',{},'تقييم واحد لكل تذكرة، لا يمكن تعديله بعد الإرسال.'),
+        submit('إرسال التقييم',[score.node,comment.node],async()=>{
+          await api(dest+'/rating',{revision:ticket.revision,score:Number(score.input.value),comment:comment.input.value});
+          await open(id,offset);
+        }));
     }
     if(space.tenant.role==='owner'){
       const state=selectField('حالة التذكرة',options(states),ticket.state);
