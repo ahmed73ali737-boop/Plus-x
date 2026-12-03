@@ -1,8 +1,11 @@
 from uuid import uuid4
+import os
 import pytest
 from test_tenant_ownership import app as base_app
 from tests.test_tenant_support import actors, space, join
 from tests.test_tenant_chat import room
+
+pytestmark = pytest.mark.skipif(os.name != 'posix', reason='POSIX permission bits')
 
 
 @pytest.fixture
