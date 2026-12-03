@@ -1,7 +1,7 @@
 -- Durable per-recipient notification operations; additive, no transport activation.
 BEGIN;
 
-CREATE TABLE px_channel_consents (
+CREATE TABLE IF NOT EXISTS px_channel_consents (
 	tenant_id VARCHAR(64) NOT NULL, 
 	user_id VARCHAR(64) NOT NULL, 
 	channel VARCHAR(16) NOT NULL, 
@@ -16,7 +16,7 @@ CREATE TABLE px_channel_consents (
 
 ;
 
-CREATE TABLE px_channel_intents (
+CREATE TABLE IF NOT EXISTS px_channel_intents (
 	id VARCHAR(64) NOT NULL, 
 	outbox_id VARCHAR(64) NOT NULL, 
 	tenant_id VARCHAR(64) NOT NULL, 
@@ -41,9 +41,9 @@ CREATE TABLE px_channel_intents (
 )
 
 ;
-CREATE INDEX px_channel_intents_queue ON px_channel_intents (tenant_id, state, available_at);
+CREATE INDEX IF NOT EXISTS px_channel_intents_queue ON px_channel_intents (tenant_id, state, available_at);
 
-CREATE TABLE px_channel_attempts (
+CREATE TABLE IF NOT EXISTS px_channel_attempts (
 	id VARCHAR(64) NOT NULL, 
 	intent_id VARCHAR(64) NOT NULL, 
 	number INTEGER NOT NULL, 
