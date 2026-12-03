@@ -7,6 +7,7 @@ import os
 
 from app.application.audit_service import new_id
 from app.application.ports import persistence
+from app.application.event_visibility import require_active_event
 from app.core.security import digest, new_session_token
 from app.domain import now
 from app.domain.guests import (
@@ -78,6 +79,7 @@ def _find_or_create_guest(tx, request: GuestRegistration) -> tuple[dict, bool]:
 
 def register_guest(tx, event: dict, body: dict, *, allow_profile_update: bool = False,
                    allow_guest_type: bool = False) -> dict:
+    require_active_event(tx, event['id'])
     request = GuestRegistration(event, body, allow_guest_type=allow_guest_type)
     guests = persistence.guests
     guest, created = _find_or_create_guest(tx, request)
@@ -140,6 +142,7 @@ def register_guest(tx, event: dict, body: dict, *, allow_profile_update: bool = 
 
 
 def event_guest_by_number(tx, event_id: str, guest_number: str):
+    require_active_event(tx, event_id)
     number = pass_lookup_number(guest_number)
     if number is None:
         return None
@@ -148,5 +151,6 @@ def event_guest_by_number(tx, event_id: str, guest_number: str):
 
 
 def list_event_guests(tx, event_id: str) -> list[dict]:
+    require_active_event(tx, event_id)
     return [staff_guest_view(event_guest_view(row)) for row in persistence.guests.for_event(tx, event_id)]
 

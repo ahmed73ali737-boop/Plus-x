@@ -30,3 +30,12 @@ class SqlDeviceRepository:
 
     def update(self, tx, device_id, values):
         tx.execute(update(devices).where(devices.c.id == device_id).values(**values))
+
+    def binding(self, tx, device_id):
+        from app.infrastructure.persistence.device_tenant_tables import device_tenant_bindings as bindings
+        row = tx.execute(select(bindings).where(bindings.c.device_id == device_id)).mappings().first()
+        return dict(row) if row else None
+
+    def bind(self, tx, device_id, tenant_id, event_id):
+        from app.infrastructure.persistence.device_tenant_tables import device_tenant_bindings as bindings
+        tx.execute(insert(bindings).values(device_id=device_id, tenant_id=tenant_id, event_id=event_id))

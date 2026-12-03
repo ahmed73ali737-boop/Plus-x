@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from app.application.audit_service import new_id
 from app.application.guest_service import register_guest
 from app.application.ports import persistence
+from app.application.event_visibility import require_active_event
 from app.core.security import digest, new_session_token
 from app.domain import fail, now, text
 from app.domain.admission import (
@@ -62,10 +63,12 @@ def _admission():
 
 
 def get_policy(tx, event_id):
+    require_active_event(tx, event_id)
     return policy_from_record(_admission().policy_record(tx, event_id))
 
 
 def lock_policy(tx, event_id):
+    require_active_event(tx, event_id)
     _admission().lock_policy(tx, event_id)
     return get_policy(tx, event_id)
 
@@ -137,7 +140,9 @@ def get_invitation(tx, event_id, invitation_id):
 
 def by_token(tx, token):
     require_token_shape(token)
-    return require_invitation(_admission().invitation_by_token_hash(tx, digest(token)))
+    invitation = require_invitation(_admission().invitation_by_token_hash(tx, digest(token)))
+    require_active_event(tx, invitation['event_id'])
+    return invitation
 
 
 def _block_pass(tx, invitation, status):
@@ -241,6 +246,7 @@ def event_view(event):
 
 
 def public_view(tx, event, invitation, origin):
+    require_active_event(tx, event['id'])
     fields = ('name', 'status', 'response', 'max_companions', 'companions', 'days', 'allowed_days', 'revision')
     result = {'invitation': {key: invitation[key] for key in fields}, 'event': event_view(event),
               'policy': get_policy(tx, event['id'])}
@@ -254,6 +260,7 @@ def public_view(tx, event, invitation, origin):
 
 
 def entitlement_status(tx, event, guest, body=None):
+    require_active_event(tx, event['id'])
     body = body or {}
     invitation_id = (guest.get('metadata_json') or {}).get('invitation_id')
     if not invitation_id:
@@ -275,6 +282,7 @@ def admission_use(tx, scan_id):
 
 
 def consume_entitlement(tx, event, guest, body):
+    require_active_event(tx, event['id'])
     # Shared lifecycle lock prevents changing/rotating an entitlement while a
     # gate commits consumption. The gate takes this before presence locks.
     if (guest.get('metadata_json') or {}).get('invitation_id'):
@@ -301,6 +309,7 @@ def list_guest_lists(tx, event_id):
 
 
 def create_guest_list(tx, event_id, body):
+    require_active_event(tx, event_id)
     row = {'id': new_id(), 'event_id': event_id, 'name': text(body.get('name'), 160, True), 'created_at': now()}
     require_new_guest_list(_admission().add_guest_list_if_absent(tx, row))
     return row

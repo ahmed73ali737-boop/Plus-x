@@ -7,6 +7,16 @@ a guessed event ID, a phone number, or a login cookie as an invitation.
 from __future__ import annotations
 
 from app.application.ports import persistence
+from app.application import access
+from app.domain import fail
+from app.domain.errors import NotFound
+
+
+def require_active_event(tx, event_id):
+    if event_id and not access.resource_active(tx, "event", event_id):
+        fail("EVENT_NOT_FOUND", NotFound)
+    return event_id
+
 from app.domain.sites import require_discoverable, require_site, visibility_from_policy
 
 
@@ -28,10 +38,11 @@ def get_visibility(tx, event_id: str | None) -> str:
 
 def is_public_event(tx, event_id: str | None) -> bool:
     """True only for discoverable events; unlisted must not enter a listing."""
-    return get_visibility(tx, event_id) == 'public'
+    return (not event_id or access.resource_active(tx, 'event', event_id)) and get_visibility(tx, event_id) == 'public'
 
 
 def require_public_event(tx, event_id: str | None):
     """Allow public/unlisted direct access; conceal private event existence."""
+    require_active_event(tx, event_id)
     require_discoverable(get_visibility(tx, event_id))
     return event_id
