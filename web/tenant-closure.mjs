@@ -10,8 +10,8 @@ export function closurePanel(id,data,refresh){
     panel.append(h('p',{},'الاحتفاظ حتى: '+new Date(row.retain_until).toLocaleString('ar')),
       button('إعادة فتح المساحة',()=>act('/reopen',{revision:row.revision})));
   }else{
-    const days=field('مدة الاحتفاظ بعد الإغلاق بالأيام','number','',{min:1,max:36500,required:true});
-    panel.append(days.node,button('إغلاق المساحة مع حفظ البيانات',async()=>{
+    const days=field('مدة الاحتفاظ بعد الإغلاق بالأيام','number',data.service_settings?.default_retention_days??'',{min:1,max:36500,required:true});
+    panel.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/service-settings'},'إعداد مدة الاحتفاظ الافتراضية والخدمات'),days.node,button('إغلاق المساحة مع حفظ البيانات',async()=>{
       if(!days.input.reportValidity()||!confirm('تأكيد إغلاق المساحة وتعليق عملياتها مع حفظ البيانات؟'))return;
       await act('',{revision:row.revision,retention_days:Number(days.input.value)});
     }));

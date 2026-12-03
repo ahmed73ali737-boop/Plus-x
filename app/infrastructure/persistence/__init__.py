@@ -37,7 +37,10 @@ def install_sql_persistence() -> None:
 
     from app.infrastructure.persistence.tenant_audit_export_repository import SqlTenantAuditExports
 
+    from app.infrastructure.persistence.tenant_service_settings_repository import SqlTenantServiceSettings
+
     persistence.install(
+        tenant_service_settings=SqlTenantServiceSettings(),
         tenant_audit_exports=SqlTenantAuditExports(),
         tenant_billing=SqlTenantBilling(),
         tenant_chat=SqlTenantChat(),

@@ -32,7 +32,8 @@ APP_ROUTES = [
     (":'platform'", 'public.platform'),
     ("class:'error-page'", 'app.error'),
 ]
-EXTRA = {'account.audit': ("path[1]==='audit'", 'tenants.mjs'),
+EXTRA = {'account.service_settings': ("path[1]==='service-settings'", 'tenants.mjs'),
+         'account.audit': ("path[1]==='audit'", 'tenants.mjs'),
          'account.support': ("path[1]==='support'", 'tenants.mjs'),
          'account.tenants': ("location.pathname.startsWith('/account/tenants/')", 'account-page.mjs'),
          'guest.pass': ("guestPage(parts[1],parts[3]||'')", 'app.mjs'),

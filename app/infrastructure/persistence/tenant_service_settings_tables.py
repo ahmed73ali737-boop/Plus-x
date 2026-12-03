@@ -1,0 +1,17 @@
+from sqlalchemy import Column, ForeignKey, Integer, String, Table, CheckConstraint
+from app.infrastructure.persistence.tables import metadata
+
+service_settings = Table('px_tenant_service_settings', metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
+    Column('revision',Integer,nullable=False),
+    Column('payment_mode',String(24),nullable=False),
+    Column('provider_id',String(64)), Column('credential_ref',String(64)),
+    Column('desired_currency',String(3),nullable=False),
+    Column('default_retention_days',Integer,nullable=False),
+    CheckConstraint('revision > 0',name='px_service_revision'),
+    CheckConstraint("payment_mode IN ('manual','external_draft')",name='px_service_mode'),
+    CheckConstraint('default_retention_days BETWEEN 1 AND 36500',name='px_service_days'))
+service_settings_receipts = Table('px_tenant_service_settings_receipts', metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
+    Column('request_key',String(140),primary_key=True),
+    Column('fingerprint',String(64),nullable=False), Column('revision',Integer,nullable=False))

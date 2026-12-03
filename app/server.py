@@ -160,6 +160,11 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_admission_access_routes(app, engine, identify=identify)
     install_account_routes(app, engine, identify=identify)
     install_tenant_routes(app, engine, identify)
+    from app.api.tenant_service_settings_routes import install_tenant_service_settings_routes
+    install_tenant_service_settings_routes(app, engine, identify)
+    from app.api.tenant_ownership_setup_routes import install_tenant_ownership_setup_routes
+    from app.infrastructure.persistence.tenant_ownership_setup_repository import SqlTenantOwnershipSetup
+    install_tenant_ownership_setup_routes(app, engine, identify, SqlTenantOwnershipSetup())
     from app.api.tenant_closure_routes import install_tenant_closure_routes
     install_tenant_closure_routes(app,engine,identify)
     from app.api.tenant_chat_routes import install_tenant_chat_routes

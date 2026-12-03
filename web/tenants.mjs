@@ -31,7 +31,8 @@ export async function tenantPage(main){
         await directory(main);
       }else if(path.length===1){
         await detail(main,path[0],me.user.id);
-      }else if(path.length===2 && ['chat','billing','exports'].includes(path[1])){
+      }else if(path.length===2 && ['chat','billing','exports','service-settings'].includes(path[1])){
+        if(path[1]==='service-settings'){const {tenantServiceSettingsPage}=await import('./tenant-service-settings.mjs');await tenantServiceSettingsPage(main,path[0]);}
         if(path[1]==='chat'){const {tenantChatPage}=await import('./tenant-chat.mjs');await tenantChatPage(main,path[0],me.user.id);}
         if(path[1]==='billing'){const {tenantBillingPage}=await import('./tenant-billing.mjs');await tenantBillingPage(main,path[0]);}
         if(path[1]==='exports'){const {tenantExportsPage}=await import('./tenant-exports.mjs');await tenantExportsPage(main,path[0]);}
@@ -112,6 +113,7 @@ async function detail(main,id,viewer){
   if(ownership)main.append(ownership);
   if(!owner)return;
   main.append(closurePanel(id,data,()=>detail(main,id,viewer)));
+  overview.append(actionLink(tenantLink(id)+'/service-settings','إعدادات الخدمات والاحتفاظ'));
   overview.append(actionLink(tenantLink(id)+'/billing','الاشتراك والفواتير'),actionLink(tenantLink(id)+'/exports','التصدير الكبير'));
   overview.append(actionLink(tenantLink(id)+'/audit','سجل نشاط المساحة'));
   const invitations=h('section',{class:'access-form'},h('h2',{},'دعوات الانضمام'),
