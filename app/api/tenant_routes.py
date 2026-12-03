@@ -65,4 +65,24 @@ def install_tenant_routes(app, engine, identify):
             user,_ = identify(request,tx)
             return tenant_audit.activity(tx,user,tenant_id,limit,action,actor_id,before_at,before_id)
 
+    @router.post('/{tenant_id}/ownership-transfers')
+    def propose_ownership_transfer(tenant_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_ = identify(request,tx,True)
+            return tenants.propose_transfer(tx,user,tenant_id,body)
+
+    @router.post('/{tenant_id}/ownership-transfers/{transfer_id}/accept')
+    def accept_ownership_transfer(tenant_id:str,transfer_id:str,request:Request):
+        with engine.begin() as tx:
+            user,_ = identify(request,tx,True)
+            tenants.accept_transfer(tx,user,tenant_id,transfer_id)
+            return {'ok':True}
+
+    @router.delete('/{tenant_id}/ownership-transfers/{transfer_id}')
+    def cancel_ownership_transfer(tenant_id:str,transfer_id:str,request:Request):
+        with engine.begin() as tx:
+            user,_ = identify(request,tx,True)
+            tenants.cancel_transfer(tx,user,tenant_id,transfer_id)
+            return {'ok':True}
+
     app.include_router(router)

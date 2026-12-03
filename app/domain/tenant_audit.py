@@ -2,6 +2,9 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    'tenant_ownership_proposed': ('tenant_id','transfer_id','from_user_id','to_user_id'),
+    'tenant_ownership_accepted': ('tenant_id','transfer_id','from_user_id','to_user_id'),
+    'tenant_ownership_cancelled': ('tenant_id','transfer_id'),
     'tenant_created': ('tenant_id',),
     'tenant_invitation_created': ('tenant_id', 'invitation_id'),
     'tenant_invitation_accepted': ('tenant_id',),

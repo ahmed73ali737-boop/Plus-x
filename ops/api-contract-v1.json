@@ -55,6 +55,15 @@
   "/api/account/tenants/{tenant_id}/members/{user_id}": [
     "delete"
   ],
+  "/api/account/tenants/{tenant_id}/ownership-transfers": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/ownership-transfers/{transfer_id}": [
+    "delete"
+  ],
+  "/api/account/tenants/{tenant_id}/ownership-transfers/{transfer_id}/accept": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/support": [
     "get",
     "post"
