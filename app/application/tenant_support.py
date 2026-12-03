@@ -1,3 +1,4 @@
+from app.application.audit_service import write_audit
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_member
 from app.domain import tenant_support as rules
@@ -45,6 +46,7 @@ def create(tx,tenant,uid,body):
                                   body=message,request_key='initial',created_at=at))
         store.add_event(tx,dict(id=new_id(),tenant_id=tenant['id'],ticket_id=row['id'],actor_id=uid,
                                 revision=1,to_priority='normal',from_state=None,to_state='open',from_assignee=None,to_assignee=None,at=at))
+        write_audit(tx,{'id':uid},None,'tenant_support_created',dict(tenant_id=tenant['id'],ticket_id=row['id'],kind=row['kind'],revision=1))
     return {'id':row['id']}
 
 
@@ -61,6 +63,7 @@ def reply(tx,tenant,uid,ident,body):
     store.add_message(tx,dict(id=message_id,tenant_id=tenant['id'],ticket_id=ident,author_id=uid,
                               body=content,request_key=key,created_at=at))
     store.update(tx,tenant['id'],ident,{'updated_at':at})
+    write_audit(tx,{'id':uid},None,'tenant_support_replied',dict(tenant_id=tenant['id'],ticket_id=ident,message_id=message_id))
     return {'id':message_id}
 
 
@@ -81,6 +84,7 @@ def triage(tx,tenant,uid,ident,body):
         store.add_event(tx,dict(id=new_id(),tenant_id=tenant['id'],ticket_id=ident,actor_id=uid,revision=rev,
                                 from_priority=row['priority'],to_priority=priority,from_due_at=row['due_at'],to_due_at=due,
                                 from_state=row['state'],to_state=state,from_assignee=row['assignee_id'],to_assignee=assignee,at=at))
+        write_audit(tx,{'id':uid},None,'tenant_support_triaged',dict(tenant_id=tenant['id'],ticket_id=ident,revision=rev))
     return {'ticket':ticket_view(store.ticket(tx,tenant,uid,ident),utc_timestamp())}
 
 
@@ -93,7 +97,9 @@ def rate(tx,tenant,uid,ident,body):
         rules.check_rating_replay(existing,score,comment)
         return {'rating':fields(existing,RATING_FIELDS)}
     rules.allow_rating(row,body)
-    saved=store.add_rating(tx,dict(tenant_id=tenant['id'],ticket_id=ident,author_id=uid,
+    saved,added=store.add_rating(tx,dict(tenant_id=tenant['id'],ticket_id=ident,author_id=uid,
                                  ticket_revision=row['revision'],score=score,comment=comment,created_at=now()))
     rules.check_rating_replay(saved,score,comment)
+    if added:
+        write_audit(tx,{'id':uid},None,'tenant_support_rated',dict(tenant_id=tenant['id'],ticket_id=ident,revision=row['revision'],score=score))
     return {'rating':fields(saved,RATING_FIELDS)}

@@ -28,6 +28,9 @@ export async function tenantPage(main){
         await directory(main);
       }else if(path.length===1){
         await detail(main,path[0],me.user.id);
+      }else if(path.length===2 && path[1]==='audit'){
+        const {tenantAuditPage}=await import('./tenant-audit.mjs');
+        await tenantAuditPage(main,path[0]);
       }else if(path.length===2 && path[1]==='support'){
         const {tenantSupportPage}=await import('./tenant-support.mjs');
         await tenantSupportPage(path[0]);
@@ -99,6 +102,7 @@ async function detail(main,id,viewer){
   }
   main.replaceChildren(overview,roster);
   if(!owner)return;
+  overview.append(actionLink(tenantLink(id)+'/audit','سجل نشاط المساحة'));
   const invitations=h('section',{class:'access-form'},h('h2',{},'دعوات الانضمام'),
     h('p',{},'من يستلم الرابط ويسجّل الدخول يستطيع الانضمام. كل رابط صالح لمرة واحدة لمدة 24 ساعة.'));
   invitations.append(button('إنشاء رابط دعوة',async()=>{

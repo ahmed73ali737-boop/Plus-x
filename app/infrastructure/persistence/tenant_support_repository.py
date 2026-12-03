@@ -69,5 +69,6 @@ class SqlTenantSupport:
 
     def add_rating(self, tx, values):
         dialect_insert = postgres_insert if tx.dialect.name=='postgresql' else sqlite_insert
-        tx.execute(dialect_insert(ratings).values(**values).on_conflict_do_nothing(index_elements=['ticket_id']))
-        return self.rating(tx,values['tenant_id'],values['ticket_id'])
+        added = tx.execute(dialect_insert(ratings).values(**values).on_conflict_do_nothing(
+            index_elements=['ticket_id']).returning(ratings.c.ticket_id)).scalar_one_or_none() is not None
+        return self.rating(tx,values['tenant_id'],values['ticket_id']), added
