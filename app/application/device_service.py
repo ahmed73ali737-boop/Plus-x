@@ -16,7 +16,7 @@ from app.domain.devices import (
     heartbeat_values,
     require_device,
     require_device_of_site,
-    require_device_token,
+    require_device_token, require_current_device_token,
     require_gate_device,
     require_usable,
     validate_device_metadata,
@@ -77,6 +77,8 @@ def update_device(tx, device_id: str, *, status=None, name=None, app_version=Non
         elif device['status'] == 'active':
             release(tx, tenant_id, 'devices', device_id)
     persistence.devices.update(tx, device_id, values)
+    if any(device.get(key) != value for key, value in values.items()):
+        persistence.devices.invalidate_acceptance(tx, device_id)
     return {**device, **values}
 
 
@@ -89,6 +91,8 @@ def authenticate_device(tx, raw_token: str, *, for_update: bool = False):
         # Tenant ownership locks precede device locks on every mutation path.
         device = require_usable(require_device_of_site(
             persistence.devices.get(tx, device['id'], for_update=True), device['site_id']), access.now())
+    # A rotation may have committed after the initial token lookup.
+    require_current_device_token(device, digest(raw_token))
     require_device_tenant_binding(persistence.devices.binding(tx, device['id']), tenant_id, event_id)
     return device
 

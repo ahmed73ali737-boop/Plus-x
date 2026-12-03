@@ -6,7 +6,10 @@ from sqlalchemy import insert, select, update
 from app.infrastructure.persistence.tables import devices
 
 
-class SqlDeviceRepository:
+from app.infrastructure.persistence.device_acceptance_repository import SqlDeviceAcceptance
+
+
+class SqlDeviceRepository(SqlDeviceAcceptance):
     def add(self, tx, row):
         tx.execute(insert(devices).values(**row))
 
