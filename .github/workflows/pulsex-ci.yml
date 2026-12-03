@@ -364,7 +364,7 @@ jobs:
       - name: Record and verify exact checkout identity
         run: python tools/build_provenance.py snapshot --output qa/ci/postgres-native/baseline.json --verify-ci --profile qa-postgres --job-id postgres-native
       - name: Remove only generated evidence from previous checkouts
-        run: python -c "from pathlib import Path; import shutil; targets=['qa/ci/postgres-native/junit.xml', 'qa/ci/postgres-native/source-locks.json', 'qa/ci/postgres-native/bundle', 'qa/postgres-invitations-acceptance.json']; [(shutil.rmtree(p) if p.is_dir() else p.unlink()) for p in map(Path,targets) if p.exists()]"
+        run: python -c "from pathlib import Path; import shutil; targets=['qa/ci/postgres-native/junit.xml', 'qa/ci/postgres-native/source-locks.json', 'qa/ci/postgres-native/bundle', 'qa/postgres-invitations-acceptance.json', 'qa/tenant-platform/postgres-junit.xml']; [(shutil.rmtree(p) if p.is_dir() else p.unlink()) for p in map(Path,targets) if p.exists()]"
       - name: Verify SHA256 observability source lock before dependencies
         run: python tools/verify_shared_observability.py
       - name: Verify Git blob consolidation source lock before dependencies
@@ -387,6 +387,13 @@ jobs:
         env:
           PX_ACCOUNT_REQUEST_TEST_DATABASE_URL: ${{ env.PX_POSTGRES_TEST_URL }}
         run: python -m pytest -q tests/test_account_requests_model.py tests/test_account_approval.py --junitxml=qa/account-requests/postgres-junit.xml
+      - name: Verify tenant membership, catalog, support and ownership audit on PostgreSQL
+        env:
+          PX_TENANT_TEST_DATABASE_URL: ${{ env.PX_POSTGRES_TEST_URL }}
+          PX_SUPPORT_TEST_DATABASE_URL: ${{ env.PX_POSTGRES_TEST_URL }}
+          PX_CATALOG_TEST_URL: ${{ env.PX_POSTGRES_TEST_URL }}
+          PX_ALLOW_CATALOG_TEST_DATABASE: 'YES'
+        run: python -m pytest -q tests/test_tenants.py tests/test_commercial_plan_catalog.py tests/test_tenant_support.py tests/test_tenant_ownership_audit.py --junitxml=qa/tenant-platform/postgres-junit.xml
       - name: Run PostgreSQL application-path capacity smoke
         run: python tests/postgres_capacity_smoke.py
       - name: Upload PostgreSQL QA artifact
@@ -400,10 +407,11 @@ jobs:
             qa/postgres-capacity-smoke.json
             qa/phone-accounts/postgres-junit.xml
             qa/account-requests/postgres-junit.xml
+            qa/tenant-platform/postgres-junit.xml
           if-no-files-found: ignore
       - name: Seal exact-source evidence even when a required check fails
         if: always()
-        run: python tools/build_provenance.py snapshot --baseline qa/ci/postgres-native/baseline.json --output qa/ci/postgres-native/bundle/provenance.json --verify-ci --profile qa-postgres --job-id postgres-native --job-status '${{ job.status }}' --probe-postgres --evidence 'qa/ci/postgres-native/source-locks.json' --evidence 'qa/postgres-invitations-acceptance.json' --require-pass 'qa/ci/postgres-native/source-locks.json' --require-pass 'qa/postgres-invitations-acceptance.json' --evidence 'qa/phone-accounts/postgres-junit.xml' --require-pass 'qa/phone-accounts/postgres-junit.xml' --evidence 'qa/account-requests/postgres-junit.xml' --require-pass 'qa/account-requests/postgres-junit.xml'
+        run: python tools/build_provenance.py snapshot --baseline qa/ci/postgres-native/baseline.json --output qa/ci/postgres-native/bundle/provenance.json --verify-ci --profile qa-postgres --job-id postgres-native --job-status '${{ job.status }}' --probe-postgres --evidence 'qa/ci/postgres-native/source-locks.json' --evidence 'qa/postgres-invitations-acceptance.json' --require-pass 'qa/ci/postgres-native/source-locks.json' --require-pass 'qa/postgres-invitations-acceptance.json' --evidence 'qa/phone-accounts/postgres-junit.xml' --require-pass 'qa/phone-accounts/postgres-junit.xml' --evidence 'qa/account-requests/postgres-junit.xml' --require-pass 'qa/account-requests/postgres-junit.xml' --evidence 'qa/tenant-platform/postgres-junit.xml' --require-pass 'qa/tenant-platform/postgres-junit.xml'
       - name: Upload same-run source and acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
