@@ -5,6 +5,7 @@ Direct phone/password signup. No OTP or unauthenticated password resets.
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.api.account_request_expiry import account_request_expiry
 from app.api.errors import install_error_handlers
 from app.application import account_requests as account_request_service
 from app.application import account_service as accounts
@@ -137,7 +138,7 @@ def install_auth_routes(app, engine, identify):
             user, _ = identify(request, tx, True)
             return messaging_settings.test(tx, user)
 
-    @app.post('/api/auth/register')
+    @app.post('/api/auth/register', dependencies=[account_request_expiry(engine)])
     def register(body: dict):
         phone = account_phone(body.get('phone'))
         check_registration_passwords(body)

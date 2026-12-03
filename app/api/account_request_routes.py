@@ -1,6 +1,7 @@
 """Thin HTTP boundary for scoped reviews and applicant capability links."""
 from fastapi import Request
 
+from app.api.account_request_expiry import account_request_expiry
 from app.api.errors import install_error_handlers
 from app.application import account_requests as service
 from app.application.audit_service import write_audit
@@ -20,11 +21,11 @@ def install_account_request_routes(app, engine, identify):
     def inspect_invite(body: dict):
         with engine.connect() as conn:return service.inspect_platform_invite(conn,body.get('invitation_token'))
 
-    @app.post('/api/account-invites/accept')
+    @app.post('/api/account-invites/accept', dependencies=[account_request_expiry(engine)])
     def accept_invite(body: dict):
         with engine.begin() as conn:return service.accept_platform_invite(conn,body.get('invitation_token'),body)
 
-    @app.post('/api/admin/platform-account-requests')
+    @app.post('/api/admin/platform-account-requests', dependencies=[account_request_expiry(engine)])
     def platform_request(body: dict, request: Request):
         with engine.begin() as conn:
             actor,_=identify(request,conn,True)
@@ -37,7 +38,7 @@ def install_account_request_routes(app, engine, identify):
             actor,_=identify(request,conn,True)
             return service.renew_setup(conn,actor,rid)
 
-    @app.get('/api/admin/account-requests')
+    @app.get('/api/admin/account-requests', dependencies=[account_request_expiry(engine)])
     def list_requests(request: Request, status: str | None = None, scope_id: str | None = None):
         if status not in (None,'pending','approved','rejected','expired','cancelled'):fail('REQUEST_STATUS_INVALID')
         with engine.begin() as conn:
@@ -58,11 +59,11 @@ def install_account_request_routes(app, engine, identify):
                     write_audit(conn,actor,None,'account_request_review_denied',{'request_id':rid[:64]})
             raise
 
-    @app.post('/api/account-requests/status')
+    @app.post('/api/account-requests/status', dependencies=[account_request_expiry(engine)])
     def status(body: dict):
         with engine.begin() as conn:return service.status(conn,body.get('tracking_token'))
 
-    @app.post('/api/account-requests/cancel')
+    @app.post('/api/account-requests/cancel', dependencies=[account_request_expiry(engine)])
     def cancel(body: dict):
         with engine.begin() as conn:return service.cancel(conn,body.get('tracking_token'))
 

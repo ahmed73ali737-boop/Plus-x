@@ -9,6 +9,7 @@ import secrets
 from fastapi import Request
 from fastapi.responses import Response
 
+from app.api.account_request_expiry import account_request_expiry
 from app.api.errors import install_error_handlers
 from app.application import account_service as accounts
 from app.application import site_admin
@@ -91,7 +92,7 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
             user, _ = identify(request, tx)
             return site_admin.site_users(tx, user, sid)
 
-    @app.post('/api/admin/sites/{sid}/users')
+    @app.post('/api/admin/sites/{sid}/users', dependencies=[account_request_expiry(engine)])
     def add_user(sid: str, body: dict, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
@@ -182,13 +183,13 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
             user, _ = identify(request, tx, True)
             return site_admin.update_person(tx, user, oid, pid, body)
 
-    @app.post('/api/admin/organizations/{oid}/people/{pid}/account')
+    @app.post('/api/admin/organizations/{oid}/people/{pid}/account', dependencies=[account_request_expiry(engine)])
     def create_person_account(oid: str, pid: str, body: dict, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return site_admin.request_person_account(tx, user, oid, pid, body)
 
-    @app.post('/api/admin/organizations/{oid}/users')
+    @app.post('/api/admin/organizations/{oid}/users', dependencies=[account_request_expiry(engine)])
     def add_organization_user(oid: str, body: dict, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
@@ -200,7 +201,7 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
             user, _ = identify(request, tx)
             return {'members': site_admin.organization_members(tx, user, oid)}
 
-    @app.patch('/api/admin/organizations/{oid}/members/{member_id}')
+    @app.patch('/api/admin/organizations/{oid}/members/{member_id}', dependencies=[account_request_expiry(engine)])
     def update_organization_member(oid: str, member_id: str, body: dict, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)

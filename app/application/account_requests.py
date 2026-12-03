@@ -74,6 +74,7 @@ def _close(tx, request_id, status, *, only_pending=False, **extra):
 
 
 def expire_pending(tx):
+    """Standalone maintenance transaction; never combine with scoped operations."""
     ids = _requests().expired_pending_ids(tx, now())
     for request_id in ids:
         _close(tx, request_id, 'expired', only_pending=True)
@@ -142,7 +143,6 @@ def check_submitter(tx, actor, record):
 def submit(tx, *, actor, body, purpose, scope_type, scope_id, role, membership_role=None,
            assignment_role=None, person_id=None, signup_id=None, access_id=None):
     requests_accepting(os.environ.get('ACCOUNT_REQUESTS_ACCEPTING', 'true'))
-    expire_pending(tx)
     email, phone = contact_identity(body, preserve_email=True)
     initial_target = find_contact_user(tx, email, phone)
     name = text(body.get('name') or body.get('contact_name') or (initial_target['name'] if initial_target else None),
@@ -211,7 +211,6 @@ def view(tx, record):
 
 
 def list_for_reviewer(tx, actor, status=None, scope_id=None):
-    expire_pending(tx)
     return [view(tx, record) for record in _requests().supervised_by(tx, actor['id'], status, scope_id)
             if authorized(tx, actor, record)]
 
@@ -325,12 +324,10 @@ def owned(tx, token, lock=False):
 
 
 def status(tx, token):
-    expire_pending(tx)
     return view(tx, owned(tx, token))
 
 
 def cancel(tx, token):
-    expire_pending(tx)
     record = owned(tx, token, True)
     if record['status'] != 'pending':
         return view(tx, record)
