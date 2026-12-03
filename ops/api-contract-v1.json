@@ -52,6 +52,9 @@
   "/api/account/tenants/{tenant_id}/invitations/{invite_id}": [
     "delete"
   ],
+  "/api/account/tenants/{tenant_id}/lifecycle": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/members/{user_id}": [
     "delete"
   ],

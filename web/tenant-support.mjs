@@ -9,7 +9,7 @@ function deadlineLabel(ticket){
   return (ticket.overdue?'متأخرة منذ ':'موعد المتابعة ')+date.toLocaleString('ar');
 }
 const options=labels=>Object.entries(labels).map(([value,label])=>[value,label]);
-const errors={SUPPORT_RATING_ALREADY_RECORDED:'سبق تسجيل تقييم مختلف لهذه التذكرة. حدّث المحادثة لعرضه.',
+const errors={TENANT_SUSPENDED:'المساحة معلقة مؤقتًا. يمكن قراءة البيانات؛ يلزم إعادة تفعيلها للكتابة.',SUPPORT_RATING_ALREADY_RECORDED:'سبق تسجيل تقييم مختلف لهذه التذكرة. حدّث المحادثة لعرضه.',
   SUPPORT_RATING_REQUIRES_CLOSED:'يمكن تقييم الخدمة بعد إغلاق التذكرة. حدّث المحادثة.',
   SUPPORT_REQUESTER_REQUIRED:'التقييم متاح لصاحب الطلب فقط.',
   SUPPORT_TICKET_CLOSED:'المحادثة مغلقة. يمكن لمالك المساحة إعادة فتحها.',
@@ -21,10 +21,17 @@ export async function tenantSupportPage(tenantId){
   const path='/api/account/tenants/'+encodeURIComponent(tenantId);
   const endpoint=path+'/support';
   const nav=h('a',{href:'/account/tenants/'+encodeURIComponent(tenantId)},'العودة إلى المساحة');
-  const [space,account]=await Promise.all([api(path),api('/api/auth/me')]);
+  let [space,account]=await Promise.all([api(path),api('/api/auth/me')]);
   const title=h('h1',{},'الدعم والمتابعة · '+space.tenant.name);
   const content=h('section',{class:'card'});
-  main.replaceChildren(nav,title,content);
+  const notice=h('p',{role:'note'});
+  const suspended=()=>space.tenant.state==='suspended';
+  async function refreshSpace(){
+    space=await api(path);
+    notice.textContent=suspended()?errors.TENANT_SUSPENDED:'';
+    notice.hidden=!suspended();
+  }
+  main.replaceChildren(nav,title,notice,content);
 
   // Keep the key after a lost acknowledgement. A changed draft is a new operation.
   function pendingOperation(operation){
@@ -59,6 +66,7 @@ export async function tenantSupportPage(tenantId){
   }
   let filters={};
   async function list(offset=0){
+    await refreshSpace();
     const params=new URLSearchParams({offset:String(offset),...filters});
     const view=await api(endpoint+'?'+params);
     const filterFields=[
@@ -78,7 +86,7 @@ export async function tenantSupportPage(tenantId){
       const added=await api(endpoint,{...payload,request_key:await request.key(payload)});
       await open(added.id);request.clear();
     });
-    content.replaceChildren(h('h2',{},'تذكرة جديدة'),create,h('h2',{},'التذاكر المتاحة لك'),filterForm);
+    content.replaceChildren(...(suspended()?[]:[h('h2',{},'تذكرة جديدة'),create]),h('h2',{},'التذاكر المتاحة لك'),filterForm);
     if(!view.tickets.length)content.append(h('p',{},'لا توجد تذاكر للعرض.'));
     for(const ticket of view.tickets){
       content.append(h('article',{},button(ticket.subject,()=>open(ticket.id),'btn secondary'),
@@ -90,7 +98,7 @@ export async function tenantSupportPage(tenantId){
   async function open(id,offset=0){
     const dest=endpoint+'/'+encodeURIComponent(id);
     let view;
-    try{view=await api(dest+'?offset='+offset);}catch(error){
+    try{await refreshSpace();view=await api(dest+'?offset='+offset);}catch(error){
       if(error.status===404 || error.status===403){
         content.replaceChildren(h('p',{role:'alert'},'هذه المحادثة غير متاحة لحسابك.'));
         return;
@@ -106,7 +114,7 @@ export async function tenantSupportPage(tenantId){
     if(offset)content.append(button('الرسائل السابقة',()=>open(id,Math.max(0,offset-50))));
     if(view.has_more)content.append(button('الرسائل التالية',()=>open(id,offset+50)));
     if(ticket.state==='closed')content.append(h('p',{},errors.SUPPORT_TICKET_CLOSED));
-    else{
+    else if(!suspended()){
       const body=field('نص الرد','textarea','',{required:true,maxlength:5000});
       const request=pendingOperation('reply:'+id);
       content.append(submit('إرسال الرد',[body.node],async()=>{
@@ -119,7 +127,7 @@ export async function tenantSupportPage(tenantId){
         h('p',{},view.rating.score+' / 5'),h('p',{style:'white-space:pre-wrap'},view.rating.comment),
         h('p',{},'تقييم محفوظ عند إغلاق سابق للتذكرة؛ لا يتغير عند إعادة فتحها.'),
         h('time',{datetime:view.rating.created_at},new Date(view.rating.created_at).toLocaleString('ar'))));
-    }else if(ticket.state==='closed' && ticket.requester_id===account.user.id){
+    }else if(!suspended() && ticket.state==='closed' && ticket.requester_id===account.user.id){
       const score=selectField('درجة تقييم الخدمة',[['','اختر الدرجة'],['1','1 — ضعيفة جدًا'],['2','2 — ضعيفة'],['3','3 — مقبولة'],['4','4 — جيدة'],['5','5 — ممتازة']],'');
       score.input.required=true;
       const comment=field('تعليق التقييم (اختياري)','textarea','',{maxlength:1000});
@@ -129,7 +137,7 @@ export async function tenantSupportPage(tenantId){
           await open(id,offset);
         }));
     }
-    if(space.tenant.role==='owner'){
+    if(space.tenant.role==='owner'&&!suspended()){
       const state=selectField('حالة التذكرة',options(states),ticket.state);
       const choices=[['','غير مسندة'],...space.members.map(m=>[m.user_id,m.name])];
       const assignee=selectField('المكلّف بالمتابعة',choices,ticket.assignee_id||'');

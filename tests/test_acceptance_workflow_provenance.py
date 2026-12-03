@@ -278,7 +278,7 @@ def test_tenant_postgres_exclusion_has_required_native_evidence(monkeypatch):
         assert nested(execution, variable) == '${{ env.PX_POSTGRES_TEST_URL }}'
     assert nested(execution, 'PX_ALLOW_CATALOG_TEST_DATABASE') == 'YES'
     command = field(execution, 'run')
-    for test in ('test_tenants.py', 'test_commercial_plan_catalog.py', 'test_tenant_support.py', 'test_tenant_audit.py', 'test_tenant_ownership.py'):
+    for test in ('test_tenants.py', 'test_commercial_plan_catalog.py', 'test_tenant_support.py', 'test_tenant_audit.py', 'test_tenant_ownership.py', 'test_tenant_lifecycle.py'):
         assert 'tests/' + test in command
     report = 'qa/tenant-platform/postgres-junit.xml'
     assert '--junitxml=' + report in command

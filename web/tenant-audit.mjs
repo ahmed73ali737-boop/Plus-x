@@ -1,6 +1,6 @@
 import {api,button,field,h,msg} from './ui.mjs';
 
-const actions={tenant_ownership_proposed:'ترشيح مالك جديد',tenant_ownership_accepted:'قبول نقل الملكية',tenant_ownership_cancelled:'إلغاء طلب نقل الملكية',tenant_created:'إنشاء المساحة',tenant_invitation_created:'إنشاء دعوة',tenant_invitation_accepted:'قبول دعوة',tenant_invitation_revoked:'إبطال دعوة',tenant_member_removed:'إزالة عضوية',tenant_support_created:'فتح طلب دعم',tenant_support_replied:'رد على طلب دعم',tenant_support_triaged:'تحديث طلب دعم',tenant_support_rated:'تقييم طلب دعم'};
+const actions={tenant_suspended:'تعليق المساحة',tenant_resumed:'إعادة تفعيل المساحة',tenant_ownership_proposed:'ترشيح مالك جديد',tenant_ownership_accepted:'قبول نقل الملكية',tenant_ownership_cancelled:'إلغاء طلب نقل الملكية',tenant_created:'إنشاء المساحة',tenant_invitation_created:'إنشاء دعوة',tenant_invitation_accepted:'قبول دعوة',tenant_invitation_revoked:'إبطال دعوة',tenant_member_removed:'إزالة عضوية',tenant_support_created:'فتح طلب دعم',tenant_support_replied:'رد على طلب دعم',tenant_support_triaged:'تحديث طلب دعم',tenant_support_rated:'تقييم طلب دعم'};
 
 export async function tenantAuditPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id);

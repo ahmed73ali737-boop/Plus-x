@@ -30,9 +30,10 @@ def test_lifecycle_authority_validation_replay_and_audit(app):
     assert change(owner,path,revision=1).status_code==409
     with app.state.engine.connect() as tx:
         rows=tx.execute(text("SELECT action,details FROM px_audit WHERE action IN ('tenant_suspended','tenant_resumed')")).all()
-    assert [r[0] for r in rows]==['tenant_suspended','tenant_resumed']
     import json
-    assert [json.loads(r[1]) for r in rows]==[{'tenant_id':path.split('/')[-1],'revision':2},{'tenant_id':path.split('/')[-1],'revision':3}]
+    events=sorted([(action,json.loads(details) if isinstance(details,str) else details) for action,details in rows],key=lambda event:event[1]['revision'])
+    assert [event[0] for event in events]==['tenant_suspended','tenant_resumed']
+    assert [event[1] for event in events]==[{'tenant_id':path.split('/')[-1],'revision':2},{'tenant_id':path.split('/')[-1],'revision':3}]
 
 
 def test_suspension_blocks_writes_preserves_reads_cleanup_and_other_tenants(app):
