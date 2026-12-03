@@ -90,3 +90,44 @@ def test_catalog_permissions_and_validation(system):
     for delta in [{'limits':{'sites':True,'devices':1,'users':4}}, {'features':{'unknown':True}},
                   {'features':{'certificates':1}}, {'limits':{}}, {'name':'x'*161}]:
         assert client.put(ROOT+'/bad',json={'revision':0,'definition':{**DEFINITION,**delta}}).status_code == 422
+
+
+PUBLIC = '/api/public/commercial/plans'
+
+
+def test_public_catalog_published_only_and_latest(system):
+    app, client = system
+    assert client.get(PUBLIC).json() == {'plans': [], 'next_after': None}
+    login(client, app)
+    client.put(ROOT+'/pilot', json={'revision':0, 'definition':DEFINITION})
+    assert client.get(PUBLIC).json()['plans'] == []
+    client.post(ROOT+'/pilot/publish', json={'revision':1})
+    client.put(ROOT+'/pilot', json={'revision':1, 'definition':{**DEFINITION, 'name':'Secret draft'}})
+    client.cookies.clear()
+    client.headers.clear()
+    item = client.get(PUBLIC).json()['plans'][0]
+    assert set(item) == {'plan_code','version','definition','published_at'}
+    assert item['definition']['name'] == 'Synthetic'
+    assert item['definition']['price']['minor_unit_exponent'] == 3
+    assert 'Secret' not in str(item) and 'source_revision' not in str(item)
+    login(client, app)
+    client.post(ROOT+'/pilot/publish', json={'revision':2})
+    items = client.get(PUBLIC).json()['plans']
+    assert len(items) == 1 and items[0]['version'] == 2
+    assert items[0]['definition']['name'] == 'Secret draft'
+
+
+def test_public_catalog_bounded_stable_pagination(system):
+    app, client = system
+    login(client, app)
+    for code in ['z-last','a-first','m-middle']:
+        client.put(ROOT+'/'+code, json={'revision':0,'definition':DEFINITION})
+        client.post(ROOT+'/'+code+'/publish', json={'revision':1})
+    first = client.get(PUBLIC+'?limit=2').json()
+    assert [p['plan_code'] for p in first['plans']] == ['a-first','m-middle']
+    assert first['next_after'] == 'm-middle'
+    final = client.get(PUBLIC+'?limit=2&after=m-middle').json()
+    assert [p['plan_code'] for p in final['plans']] == ['z-last']
+    assert final['next_after'] is None
+    for query in ['limit=0','limit=101','limit=-1','limit=wrong','after='+('x'*49)]:
+        assert client.get(PUBLIC+'?'+query).status_code == 422

@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Request
-from app.application import tenants
+from fastapi import APIRouter, Query, Request
+from app.application import tenants, tenant_audit
 from app.application.ports import persistence
 
 
@@ -55,5 +55,14 @@ def install_tenant_routes(app, engine, identify):
             user,_ = identify(request,tx,True)
             tenants.remove(tx,user,tenant_id,user_id)
             return {'ok':True}
+
+    @router.get('/{tenant_id}/audit')
+    def tenant_activity(tenant_id:str, request:Request, limit:int=Query(30,ge=1,le=100),
+                        action:str|None=Query(None,max_length=80), actor_id:str|None=Query(None,max_length=64),
+                        before_at:str|None=Query(None,min_length=1,max_length=64),
+                        before_id:str|None=Query(None,min_length=1,max_length=64)):
+        with engine.connect() as tx:
+            user,_ = identify(request,tx)
+            return tenant_audit.activity(tx,user,tenant_id,limit,action,actor_id,before_at,before_id)
 
     app.include_router(router)

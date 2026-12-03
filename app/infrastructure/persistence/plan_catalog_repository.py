@@ -6,6 +6,15 @@ from app.infrastructure.persistence.plan_catalog_tables import plans, versions
 
 
 class SqlPlanCatalog:
+    def published(self, tx, limit, after):
+        query = (select(versions.c.plan_code, versions.c.version, versions.c.definition,
+                        versions.c.published_at)
+                 .join(plans, (plans.c.code == versions.c.plan_code)
+                       & (plans.c.published_version == versions.c.version))
+                 .where(versions.c.plan_code > after)
+                 .order_by(versions.c.plan_code).limit(limit))
+        return tx.execute(query).mappings().all()
+
     def list(self, tx):
         return tx.execute(select(plans).order_by(plans.c.code)).mappings().all()
 

@@ -15,6 +15,7 @@ INPUT_KINDS = {'input', 'select', 'textarea', 'file'}
 
 # Each branch of the router in web/app.mjs, as source text that must still exist, and its screen.
 APP_ROUTES = [
+    ("location.pathname==='/plans'", 'public.plans'),
     ("location.pathname==='/certificates'", 'selfcert.admin'),
     ("location.pathname==='/account'", 'account.profile'),
     ("location.pathname==='/start'", 'access.start'),
@@ -31,7 +32,8 @@ APP_ROUTES = [
     (":'platform'", 'public.platform'),
     ("class:'error-page'", 'app.error'),
 ]
-EXTRA = {'account.support': ("path[1]==='support'", 'tenants.mjs'),
+EXTRA = {'account.audit': ("path[1]==='audit'", 'tenants.mjs'),
+         'account.support': ("path[1]==='support'", 'tenants.mjs'),
          'account.tenants': ("location.pathname.startsWith('/account/tenants/')", 'account-page.mjs'),
          'guest.pass': ("guestPage(parts[1],parts[3]||'')", 'app.mjs'),
          'admin.password': ('function forcePasswordChange', 'admin.mjs')}

@@ -1,4 +1,4 @@
-from fastapi import Request
+from fastapi import Query, Request
 
 from app.application import plan_catalog
 from app.application.ports import persistence
@@ -8,6 +8,12 @@ from app.domain.errors import NotFound, fail
 
 
 def install_plan_catalog_routes(app, engine, identify):
+    @app.get('/api/public/commercial/plans')
+    def public_catalog(limit: int = Query(20, ge=1, le=100),
+                       after: str = Query('', max_length=48, pattern=r'^[a-z0-9-]*$')):
+        with engine.connect() as tx:
+            return plan_catalog.public_catalog(tx, limit=limit, after=after)
+
     def platform(tx, request, *, mutation=False):
         actor, _ = identify(request, tx, mutation)
         require_platform(actor)

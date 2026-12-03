@@ -37,3 +37,23 @@ def publish(tx, actor, code, body):
     catalog.update(tx, code, published_version=version)
     write_audit(tx, actor, None, 'plan_published', {'code':code,'version':version})
     return snapshot
+
+
+def public_catalog(tx, *, limit=20, after=''):
+    """Published-only allowlist; draft and internal metadata never cross this boundary."""
+    rows = persistence.plan_catalog.published(tx, limit+1, after)
+    result = []
+    for row in rows[:limit]:
+        definition = row['definition']
+        result.append({
+            'plan_code': row['plan_code'], 'version': row['version'],
+            'published_at': row['published_at'],
+            'definition': {
+                'name': definition['name'],
+                'limits': {key: definition['limits'][key] for key in ('sites', 'devices', 'users')},
+                'features': {key: definition['features'][key] for key in ('certificates', 'invitations', 'reports')},
+                'price': {key: definition['price'][key] for key in
+                          ('amount_minor', 'currency', 'interval', 'minor_unit_exponent')},
+            },
+        })
+    return {'plans': result, 'next_after': result[-1]['plan_code'] if len(rows) > limit else None}
