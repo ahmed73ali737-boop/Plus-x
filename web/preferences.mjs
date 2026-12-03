@@ -1,5 +1,5 @@
 import {revokeOtherSessionsButton,securityHistoryButton} from './account.mjs';
-import {h,api,button,selectField,check,modal,setCSRF} from './ui.mjs';
+import {h,api,button,selectField,check,modal,msg,setCSRF} from './ui.mjs';
 const defaults={theme:'system',text_size:'normal',reduce_motion:false,high_contrast:false,notifications_enabled:true};
 const guestKey='eventna-guest-preferences-v2';
 function guestPreferences(){
@@ -76,7 +76,12 @@ export function installPreferences(){
     const host=h('div',{});const dialog=modal('إعدادات التطبيق',host);
     dialog.querySelector('header button')?.setAttribute('aria-label','إغلاق الإعدادات');
     let user=null;
-    try{const me=await api('/api/auth/me');if(!me.user.must_change_password){user=me.user;setCSRF(me.csrf,me.idle_timeout_seconds);}}catch{}
+    try{const me=await api('/api/auth/me');if(!me.user.must_change_password){user=me.user;setCSRF(me.csrf,me.idle_timeout_seconds);}}catch(error){
+      if(error.status!==401){
+        if(dialog.isConnected)host.append(h('p',{role:'alert'},msg(error)),button('إغلاق وإعادة المحاولة',()=>dialog.close()));
+        return;
+      }
+    }
     if(dialog.isConnected)await preferencePanel(host,{authenticated:!!user,user});
   },'btn secondary preferences-launcher');
   document.body.append(launcher);
@@ -92,7 +97,9 @@ export function installPreferences(){
       const unread=result.items.filter(item=>!item.read_at).length;
       launcher.textContent=unread?'الإشعارات ('+unread+') · الإعدادات':'المظهر والإشعارات';
       launcher.setAttribute('aria-label',unread?'لديك '+unread+' رسالة غير مقروءة. افتح الإعدادات':'المظهر والإشعارات');
-    }catch{owner=null;applyGuestPreferences();launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');}
+    }catch(error){
+      if(error.status===401 || error.message==='PASSWORD_CHANGE_REQUIRED'){owner=null;applyGuestPreferences();}
+      launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');}
   }
   refreshBadge();
   setInterval(refreshBadge,45000);
