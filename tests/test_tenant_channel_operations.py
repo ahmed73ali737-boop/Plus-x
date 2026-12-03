@@ -165,3 +165,55 @@ def test_expired_and_replaced_claim_cannot_authorize_transport(actors,app,relay)
         assert store.authorized_destination(tx,row,relay) is None
         assert store.authorized_destination(tx,replacement,relay)==relay.verified_emails[mid]
     assert relay.calls==[]
+    if app.state.engine.dialect.name=='postgresql':
+        assert_postgresql_transport_lock_order(app,relay,tid,mid,replacement)
+
+
+def assert_postgresql_transport_lock_order(app, relay, tid, uid, row):
+    """Exercise actual blocking on native PG; called by the portable lease test."""
+    from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue
+    from time import monotonic, sleep
+    from app.application.ports import persistence
+    store=SqlTenantChannels(); pids=Queue()
+
+    def contender(action):
+        with app.state.engine.begin() as tx:
+            tx.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
+            pids.put(tx.exec_driver_sql('SELECT pg_backend_pid()').scalar_one())
+            if action=='claim':
+                return store.claim(tx,tid)
+            # The same owner lock acquired by the consent endpoint's access check.
+            persistence.tenants.lock_owner(tx,tid)
+            store.consent(tx,tid,uid,'email',False)
+            return 'revoked'
+
+    with ThreadPoolExecutor(2) as pool:
+        futures=[]
+        try:
+            with app.state.engine.begin() as transport:
+                assert store.authorized_destination(transport,row,relay)==relay.verified_emails[uid]
+                # The authorized transaction remains open for the bounded transport.
+                futures=[pool.submit(contender,action) for action in ('claim','consent')]
+                backend_ids=[pids.get(timeout=2) for _ in futures]
+                deadline=monotonic()+3
+                blocked=set()
+                while monotonic()<deadline:
+                    with app.state.engine.connect() as inspect:
+                        blocked={r[0] for r in inspect.exec_driver_sql(
+                            'SELECT pid FROM pg_stat_activity WHERE pid IN (%s,%s) AND wait_event_type = %s',
+                            (*backend_ids,'Lock'))}
+                    if blocked==set(backend_ids): break
+                    sleep(.01)
+                assert blocked==set(backend_ids), 'claim and consent must both wait for active transport owner lock'
+                assert all(not f.done() for f in futures)
+                assert store.finish(transport,row,'accepted')=='accepted'
+            assert futures[0].result(timeout=5) is None
+            assert futures[1].result(timeout=5)=='revoked'
+            with app.state.engine.connect() as tx:
+                assert store.preferences(tx,tid,uid)==[{'channel':'email','enabled':False}]
+                assert tx.execute(select(intents.c.state).where(intents.c.id==row['id'])).scalar_one()=='accepted'
+        finally:
+            # The enclosing transaction always releases locks before executor teardown.
+            for future in futures:
+                future.result(timeout=6)
