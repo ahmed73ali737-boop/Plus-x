@@ -46,4 +46,4 @@ def staff_register(tx, event: dict, body: dict, public_origin: str) -> tuple[dic
     guest = register_guest(tx, event, {**body, 'consent': body.get('consent') is True},
                            allow_profile_update=True, allow_guest_type=True)
     view = {key: value for key, value in guest.items() if key not in SECRET_REGISTRATION_FIELDS}
-    return guest, {**view, 'qr_url': guest_qr_payload(event['slug'], guest['guest_number'], public_origin)}
+    return guest, {**view, 'created': guest['event_registration_created'], 'qr_url': guest_qr_payload(event['slug'], guest['guest_number'], public_origin)}

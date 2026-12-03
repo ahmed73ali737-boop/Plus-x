@@ -56,7 +56,9 @@ def test_same_phone_gets_independent_event_credentials_with_one_internal_identit
     with app.state.engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(guests)).scalar_one()==1
         stored=conn.execute(select(guests)).mappings().one()
-        assert stored["name"]=="Synthetic original attendee"
+        assert stored["name"] is None
+        assert conn.execute(select(event_guests.c.name).where(event_guests.c.pass_number == a["guest_number"])).scalar_one()=="Synthetic original attendee"
+        assert conn.execute(select(event_guests.c.name).where(event_guests.c.pass_number == b["guest_number"])).scalar_one()=="Unverified overwrite"
         assert stored["guest_number"] not in {a["guest_number"],b["guest_number"]}
         registrations=conn.execute(select(event_guests)).mappings().all()
         assert {row["pass_number"] for row in registrations}=={a["guest_number"],b["guest_number"]}

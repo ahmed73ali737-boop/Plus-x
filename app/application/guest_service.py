@@ -56,19 +56,17 @@ def backfill_event_pass_numbers(tx, event_id: str | None = None) -> int:
     return persistence.guests.backfill_pass_numbers(tx, event_id)
 
 
-def _find_or_create_guest(tx, request: GuestRegistration, allow_profile_update: bool) -> tuple[dict, bool]:
+def _find_or_create_guest(tx, request: GuestRegistration) -> tuple[dict, bool]:
     guests = persistence.guests
     p_hash = phone_hash(request.phone)
     g_number = guest_number_for_phone(request.phone)
     guest = guests.find_by_identity(tx, request.phone, p_hash, g_number)
     updated_at = now()
     if guest:
-        updates = {'updated_at': updated_at, **request.profile_updates(allow_profile_update)}
-        guests.update(tx, guest['id'], updates)
-        return {**guest, **updates}, False
+        return guest, False
     candidate = {
         'id': new_id(), 'phone_e164': request.phone, 'phone_hash': p_hash, 'guest_number': g_number,
-        **request.profile, 'updated_at': updated_at, 'status': 'active', 'created_at': now(),
+        'updated_at': updated_at, 'status': 'active', 'created_at': now(),
     }
     if guests.add_if_absent(tx, candidate):
         return candidate, True
@@ -82,7 +80,7 @@ def register_guest(tx, event: dict, body: dict, *, allow_profile_update: bool = 
                    allow_guest_type: bool = False) -> dict:
     request = GuestRegistration(event, body, allow_guest_type=allow_guest_type)
     guests = persistence.guests
-    guest, created = _find_or_create_guest(tx, request, allow_profile_update)
+    guest, created = _find_or_create_guest(tx, request)
 
     registration = guests.registration(tx, event['id'], guest['id'])
     registration_created = False
@@ -92,7 +90,7 @@ def register_guest(tx, event: dict, body: dict, *, allow_profile_update: bool = 
         issued_pass_token = request.supplied_pass_token or new_session_token()
         candidate = {
             'id': new_id(), 'event_id': event['id'], 'guest_id': guest['id'], 'status': 'registered',
-            'guest_type': request.guest_type, 'pass_number': new_event_pass_number(),
+            **request.profile, 'guest_type': request.guest_type, 'pass_number': new_event_pass_number(),
             'pass_token_hash': digest(issued_pass_token), 'metadata_json': request.metadata,
             'registered_at': now(), 'updated_at': now(),
         }
@@ -115,6 +113,12 @@ def register_guest(tx, event: dict, body: dict, *, allow_profile_update: bool = 
             guests.update_registration(tx, registration['id'], {'pass_token_hash': digest(issued_pass_token), 'updated_at': now()})
             registration = {**registration, 'pass_token_hash': digest(issued_pass_token), 'updated_at': now()}
             verified = True
+    if not registration_created and allow_profile_update:
+        updates = request.profile_updates(True)
+        if updates:
+            updates['updated_at'] = now()
+            guests.update_registration(tx, registration['id'], updates)
+            registration = {**registration, **updates}
     if allow_guest_type and request.guest_type != registration.get('guest_type'):
         guests.update_registration(tx, registration['id'], {'guest_type': request.guest_type, 'updated_at': now()})
         registration = {**registration, 'guest_type': request.guest_type, 'updated_at': now()}
@@ -123,9 +127,9 @@ def register_guest(tx, event: dict, body: dict, *, allow_profile_update: bool = 
         'id': guest['id'],
         'guest_number': pass_number,
         'phone': guest['phone_e164'],
-        'name': guest.get('name') or '',
-        'job_title': guest.get('job_title') or '',
-        'organization': guest.get('organization') or '',
+        'name': registration.get('name') or '',
+        'job_title': registration.get('job_title') or '',
+        'organization': registration.get('organization') or '',
         'status': registration['status'],
         'guest_type': registration.get('guest_type') or 'visitor',
         'created': created,
