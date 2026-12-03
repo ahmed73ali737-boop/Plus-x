@@ -278,7 +278,7 @@ def test_tenant_postgres_exclusion_has_required_native_evidence(monkeypatch):
         assert nested(execution, variable) == '${{ env.PX_POSTGRES_TEST_URL }}'
     assert nested(execution, 'PX_ALLOW_CATALOG_TEST_DATABASE') == 'YES'
     command = field(execution, 'run')
-    for test in ('test_tenants.py', 'test_commercial_plan_catalog.py', 'test_tenant_support.py', 'test_tenant_audit.py', 'test_tenant_ownership.py', 'test_tenant_lifecycle.py', 'test_tenant_audit_export.py', 'test_tenant_ownership_plan.py', 'test_guest_profile_isolation.py', 'test_guest_profile_http.py', 'test_organization_scope.py', 'test_resource_ownership.py', 'test_resource_lock_order.py', 'test_tenant_billing.py', 'test_tenant_chat.py', 'test_tenant_closure.py', 'test_tenant_operational_flows.py', 'test_tenant_audit_exports_async.py'):
+    for test in ('test_tenants.py', 'test_commercial_plan_catalog.py', 'test_tenant_support.py', 'test_tenant_audit.py', 'test_tenant_ownership.py', 'test_tenant_lifecycle.py', 'test_tenant_audit_export.py', 'test_tenant_ownership_plan.py', 'test_guest_profile_isolation.py', 'test_guest_profile_http.py', 'test_organization_scope.py', 'test_resource_ownership.py', 'test_resource_lock_order.py', 'test_account_request_expiry.py', 'test_tenant_billing.py', 'test_tenant_chat.py', 'test_tenant_closure.py', 'test_tenant_operational_flows.py', 'test_tenant_audit_exports_async.py'):
         assert 'tests/' + test in command
     report = 'qa/tenant-platform/postgres-junit.xml'
     assert '--junitxml=' + report in command

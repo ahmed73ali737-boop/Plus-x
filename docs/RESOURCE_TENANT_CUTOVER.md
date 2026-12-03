@@ -3,8 +3,8 @@
 Operational resources are assigned only by an operator-authored complete plan.
 No legacy ownership is inferred from creator, platform role, organizer role,
 organization membership, email, or current session. Deploy additive migrations
-033 and 038 and the complete application before applying a plan. Register 033 in
-`app/core/migrations.py` during integration. SQLite metadata creates both mapping
+033 and 038 and the complete application before applying a plan. Migrations 033–038 are registered in
+`app/core/migrations.py` in the integrated application. SQLite metadata creates both mapping
 and receipt tables; production uses the migration runner.
 
 Before the atomic cutover, existing unmapped resources retain their legacy scope

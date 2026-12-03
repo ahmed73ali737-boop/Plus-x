@@ -14,7 +14,7 @@ export async function tenantExportsPage(main,id){
         if(job.state==='complete')row.append(h('p',{},String(job.count)+' حدث · '+String(job.size_bytes)+' بايت'),h('a',{href:base+'/'+encodeURIComponent(job.id)+'/download',class:'btn'},'تنزيل الملف الخاص'));
         if(['queued','running'].includes(job.state))row.append(button('إلغاء المهمة',async()=>{await api(base+'/'+job.id+'/cancel',{});await refresh();},'btn secondary'));
         if(['failed','cancelled'].includes(job.state))row.append(button('إعادة التجهيز',async()=>{await api(base+'/'+job.id+'/retry',{});await refresh();},'btn secondary'));
-        if(job.error)row.append(h('p',{role:'alert'},job.error));rows.append(row);
+        if(job.error)row.append(h('p',{role:'alert'},msg(new Error(job.error))));rows.append(row);
       }
       status.textContent='';
     }catch(e){status.textContent=msg(e);}finally{busy=false;}

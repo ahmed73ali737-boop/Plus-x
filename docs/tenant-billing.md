@@ -35,8 +35,8 @@ subscription enrollment baselines existing membership and mapped inventory.
 `baseline(tx, tenant_id)` must run after explicit ownership cutover in the same
 transaction; it rejects over-quota inventory without partial application.
 
-Composition: import `tenant_billing_tables` before metadata creation; assign
-`tenant_billing_ports.repository = SqlTenantBilling()` at repository composition;
+Composition: import `tenant_billing_tables` before metadata creation; install
+`tenant_billing=SqlTenantBilling()` through the standard persistence port;
 install `install_tenant_billing_routes(app, engine, identify)` before static
 fallback routes. Run migration `034_tenant_billing.sql` on existing PostgreSQL.
 
