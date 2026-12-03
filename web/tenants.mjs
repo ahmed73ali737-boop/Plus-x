@@ -1,3 +1,4 @@
+import {ownershipPanel} from './tenant-ownership.mjs';
 import {api,button,field,h,modal,msg,newRequestKey,setCSRF} from './ui.mjs';
 
 const base='/account/tenants';
@@ -101,6 +102,8 @@ async function detail(main,id,viewer){
     roster.append(row);
   }
   main.replaceChildren(overview,roster);
+  const ownership=ownershipPanel(id,data,viewer,()=>detail(main,id,viewer));
+  if(ownership)main.append(ownership);
   if(!owner)return;
   overview.append(actionLink(tenantLink(id)+'/audit','سجل نشاط المساحة'));
   const invitations=h('section',{class:'access-form'},h('h2',{},'دعوات الانضمام'),
