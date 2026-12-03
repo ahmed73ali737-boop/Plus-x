@@ -43,6 +43,9 @@
   "/api/account/tenants/{tenant_id}": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/audit": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/invitations": [
     "post"
   ],
@@ -372,6 +375,9 @@
     "get"
   ],
   "/api/public/certificates/verify/{serial}": [
+    "get"
+  ],
+  "/api/public/commercial/plans": [
     "get"
   ],
   "/api/public/events/{event_slug}/guest-config": [

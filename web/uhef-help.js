@@ -23,6 +23,8 @@
   function screenOf(loc, hint) {
     hint = hint || {}; if (hint.error) return 'app.error';
     const path = loc.pathname || '/', parts = path.split('/').filter(Boolean);
+    if (path === '/plans') return 'public.plans';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/audit')) return 'account.audit';
     if (path === '/certificates') return 'selfcert.admin';
     if (path.startsWith('/certificates/')) return ['request', 'receive', 'verify'].includes(parts[1]) && parts.length === 3 ? 'selfcert.' + parts[1] : 'app.error';
     if (path.startsWith('/account/tenants/') && path.endsWith('/support')) return 'account.support';

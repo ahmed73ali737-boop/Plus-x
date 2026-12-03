@@ -10,7 +10,7 @@ OUT = ROOT / 'qa/uhef-help'
 KNOWLEDGE = json.loads((ROOT / 'web/uhef-knowledge.json').read_text(encoding='utf-8'))
 
 # Public screens: path, expected screen, header that must hold the button (None = floating).
-PUBLIC = [('/', 'public.platform', 'header.site-topbar'), ('/e/demo', 'public.event', 'header.site-topbar'),
+PUBLIC = [('/plans', 'public.plans', None), ('/', 'public.platform', 'header.site-topbar'), ('/e/demo', 'public.event', 'header.site-topbar'),
           ('/e/demo/p/agency-01', 'public.agency', 'header.site-topbar'), ('/e/demo/guest', 'guest.register', 'header.site-topbar'),
           ('/live/demo', 'live.wall', '.livewall-actions'), ('/start', 'access.start', 'header.access-header'),
           ('/account/signup', 'account.signup', 'header.access-header'), ('/admin', 'admin.login', None),

@@ -34,6 +34,9 @@ def main():
                 page.goto(url)
                 page.get_by_role('link',name='سجل نشاط المساحة',exact=True).click()
                 expect(page.get_by_role('heading',name='سجل نشاط المساحة',exact=True)).to_be_visible()
+                page.keyboard.press('F1')
+                expect(page.locator('dialog#uhef-dialog[open]')).to_have_attribute('data-screen','account.audit')
+                page.keyboard.press('Escape')
                 expect(page.get_by_role('status')).to_contain_text('30')
                 attempted=[]
                 def fail_next(route):
