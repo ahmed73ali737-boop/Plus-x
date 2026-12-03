@@ -268,3 +268,21 @@ def test_actual_workflow_seal_rejects_bad_or_missing_primary_report(name, bad_re
     result = json.loads((tmp_path / final.output).read_text())
     assert not result['verified']
     assert any(CASES[name][2][-1] in error for error in result['failures'])
+
+
+def test_tenant_postgres_exclusion_has_required_native_evidence(monkeypatch):
+    source = workflow('pulsex-ci.yml').split('  postgres-native:', 1)[1].split('  container-import:', 1)[0]
+    records = steps(source)
+    execution = next(step for step in records if 'tests/test_tenant_ownership_audit.py' in (field(step, 'run') or ''))
+    for variable in ('PX_TENANT_TEST_DATABASE_URL', 'PX_SUPPORT_TEST_DATABASE_URL', 'PX_CATALOG_TEST_URL'):
+        assert nested(execution, variable) == '${{ env.PX_POSTGRES_TEST_URL }}'
+    assert nested(execution, 'PX_ALLOW_CATALOG_TEST_DATABASE') == 'YES'
+    command = field(execution, 'run')
+    for test in ('test_tenants.py', 'test_commercial_plan_catalog.py', 'test_tenant_support.py'):
+        assert 'tests/' + test in command
+    report = 'qa/tenant-platform/postgres-junit.xml'
+    assert '--junitxml=' + report in command
+    seals = [cli_args(field(step, 'run'), monkeypatch) for step in records
+             if (field(step, 'run') or '').startswith('python tools/build_provenance.py snapshot ')]
+    assert report in seals[-1].require_pass and report in seals[-1].evidence
+    assert not field(execution, 'if') and not field(execution, 'continue-on-error')
