@@ -38,6 +38,17 @@ def main():
                 expect(page.locator('dialog#uhef-dialog[open]')).to_have_attribute('data-screen','account.audit')
                 page.keyboard.press('Escape')
                 expect(page.get_by_role('status')).to_contain_text('30')
+                full=page.get_by_role('button',name='تنزيل جميع النتائج المطابقة JSON',exact=True)
+                page.route('**/audit/export?*',lambda route:route.abort('failed'),times=1)
+                full.click()
+                expect(page.get_by_role('status')).not_to_contain_text('جارٍ إعداد')
+                expect(full).to_be_enabled()
+                with page.expect_download() as complete:
+                    full.click()
+                exported=json.loads(Path(complete.value.path()).read_text())
+                assert exported['scope']=='complete_filtered_snapshot' and exported['count']==33
+                assert len({event['id'] for event in exported['events']})==33
+                assert invite['token'] not in json.dumps(exported)
                 attempted=[]
                 def fail_next(route):
                     attempted.append(route.request.url)
@@ -66,12 +77,18 @@ def main():
                 assert payload['scope']=='current_displayed_page'
                 assert len(payload['events'])==1 and payload['events'][0]['action']=='tenant_created'
                 assert invite['token'] not in json.dumps(payload)
+                page.get_by_label('نوع النشاط',exact=True).select_option('tenant_invitation_created')
+                # Unapplied edits must not change the export's applied filters.
+                with page.expect_download() as filtered:
+                    full.click()
+                exported=json.loads(Path(filtered.value.path()).read_text())
+                assert exported['count']==1 and exported['filters']=={'action':'tenant_created'}
                 denied=member.new_page();denied.goto(url)
                 expect(denied.get_by_role('link',name='سجل نشاط المساحة',exact=True)).to_have_count(0)
                 denied.goto(url+'/audit')
                 expect(denied.get_by_role('alert')).to_be_visible()
                 expect(denied.get_by_role('button',name='تنزيل الصفحة المعروضة JSON',exact=True)).to_have_count(0)
-                print('PASS Chromium tenant audit owner navigation, keyset pages with failed-next-page exact-cursor retry, action filter, current-page JSON export and member denial')
+                print('PASS Chromium tenant audit owner navigation, keyset pages with failed-next-page exact-cursor retry, action filter, current-page and complete snapshot export with failed-download retry, applied filters and member denial')
             finally:
                 browser.close()
 

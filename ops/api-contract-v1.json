@@ -46,6 +46,9 @@
   "/api/account/tenants/{tenant_id}/audit": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/audit/export": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/invitations": [
     "post"
   ],

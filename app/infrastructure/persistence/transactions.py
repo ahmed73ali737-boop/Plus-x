@@ -7,6 +7,14 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 
 class SqlTransactions:
+    @contextmanager
+    def snapshot(self, engine):
+        with engine.connect() as conn:
+            if engine.dialect.name == 'postgresql':
+                conn = conn.execution_options(isolation_level='REPEATABLE READ')
+            with conn.begin():
+                yield conn
+
     def write(self, engine):
         return engine.begin()
 
