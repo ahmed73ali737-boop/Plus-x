@@ -5,10 +5,10 @@ from app.application import access
 from app.application.audit_service import new_id
 from app.application.ports import persistence
 from app.core.security import digest
-from app.domain import now, text, fail
-from app.domain.errors import Unauthenticated
+from app.domain import now, text
 from app.application.event_visibility import event_id_for_site, require_active_event
 from app.domain.devices import (
+    require_device_tenant_binding, require_device_site, require_device_tenant_active, require_device_event_tenant,
     DEVICE_STATUSES,
     DEVICE_TYPES,
     device_changes,
@@ -64,21 +64,32 @@ def site_device(tx, site_id: str, device_id: str) -> dict:
 
 
 def update_device(tx, device_id: str, *, status=None, name=None, app_version=None, metadata_json=None):
-    device = require_device(persistence.devices.get(tx, device_id, for_update=True))
+    initial = require_device(persistence.devices.get(tx, device_id))
+    tenant_id, event_id = _site_binding(tx, initial['site_id'])
+    device = require_device_of_site(persistence.devices.get(tx, device_id, for_update=True), initial['site_id'])
+    require_device_tenant_binding(persistence.devices.binding(tx, device_id), tenant_id, event_id)
     values = device_changes(current_status=device['status'], status=status, name=name, app_version=app_version, metadata_json=metadata_json)
+    new_status = values.get('status', device['status'])
+    if tenant_id and new_status != device['status']:
+        from app.application.tenant_billing import reserve, release
+        if new_status == 'active':
+            reserve(tx, tenant_id, 'devices', device_id)
+        elif device['status'] == 'active':
+            release(tx, tenant_id, 'devices', device_id)
     persistence.devices.update(tx, device_id, values)
     return {**device, **values}
 
 
 def authenticate_device(tx, raw_token: str, *, for_update: bool = False):
-    device = persistence.devices.by_token_hash(tx, digest(require_device_token(raw_token)), for_update=for_update)
+    device = persistence.devices.by_token_hash(tx, digest(require_device_token(raw_token)))
     # Shift windows use the same authorization clock as staff assignments.
     device = require_usable(device, access.now())
     tenant_id, event_id = _site_binding(tx, device['site_id'])
-    binding = persistence.devices.binding(tx, device['id'])
-    if ((not binding and tenant_id is not None) or
-            (binding and (binding['tenant_id'] != tenant_id or binding['event_id'] != event_id))):
-        fail('DEVICE_TENANT_SCOPE', Unauthenticated)
+    if for_update:
+        # Tenant ownership locks precede device locks on every mutation path.
+        device = require_usable(require_device_of_site(
+            persistence.devices.get(tx, device['id'], for_update=True), device['site_id']), access.now())
+    require_device_tenant_binding(persistence.devices.binding(tx, device['id']), tenant_id, event_id)
     return device
 
 
@@ -94,18 +105,15 @@ def heartbeat(tx, raw_token: str, body: dict):
 
 
 def _site_binding(tx, site_id):
-    site = persistence.sites.get(tx, site_id)
-    if not site:
-        fail('DEVICE_SITE_INVALID', Unauthenticated)
+    site = require_device_site(persistence.sites.get(tx, site_id))
     event_id = event_id_for_site(tx, site)
     require_active_event(tx, event_id)
     kind = site['kind']
     if kind in ('event', 'agency'):
-        if not access.resource_active(tx, kind, site_id):
-            fail('DEVICE_TENANT_INACTIVE', Unauthenticated)
+        require_device_tenant_active(access.resource_active(tx, kind, site_id))
         tenant_id = access.resource_tenant(tx, kind, site_id)
     else:
         tenant_id = None
-    if event_id and tenant_id != access.resource_tenant(tx, 'event', event_id):
-        fail('DEVICE_TENANT_SCOPE', Unauthenticated)
+    if event_id:
+        require_device_event_tenant(tenant_id, access.resource_tenant(tx, 'event', event_id))
     return tenant_id, event_id

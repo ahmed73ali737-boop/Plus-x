@@ -129,3 +129,25 @@ def require_device_token(raw_token) -> str:
     if not raw_token:
         fail('DEVICE_TOKEN_REQUIRED', Unauthenticated)
     return raw_token
+
+
+def require_device_tenant_binding(binding, tenant_id, event_id):
+    if ((not binding and tenant_id is not None) or
+            (binding and (binding['tenant_id'] != tenant_id or binding['event_id'] != event_id))):
+        fail('DEVICE_TENANT_SCOPE', Unauthenticated)
+
+
+def require_device_site(site):
+    if not site:
+        fail('DEVICE_SITE_INVALID', Unauthenticated)
+    return site
+
+
+def require_device_tenant_active(active):
+    if not active:
+        fail('DEVICE_TENANT_INACTIVE', Unauthenticated)
+
+
+def require_device_event_tenant(tenant_id, event_tenant_id):
+    if tenant_id != event_tenant_id:
+        fail('DEVICE_TENANT_SCOPE', Unauthenticated)

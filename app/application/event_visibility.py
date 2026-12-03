@@ -8,13 +8,12 @@ from __future__ import annotations
 
 from app.application.ports import persistence
 from app.application import access
-from app.domain import fail
-from app.domain.errors import NotFound
+from app.domain.sites import require_active_event_resource
 
 
 def require_active_event(tx, event_id):
-    if event_id and not access.resource_active(tx, "event", event_id):
-        fail("EVENT_NOT_FOUND", NotFound)
+    if event_id:
+        require_active_event_resource(access.resource_active(tx, "event", event_id))
     return event_id
 
 from app.domain.sites import require_discoverable, require_site, visibility_from_policy

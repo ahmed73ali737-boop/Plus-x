@@ -21,7 +21,7 @@ def scope(monkeypatch):
     monkeypatch.setattr(access, 'resource_active', lambda tx, kind, rid: rid in mapping and mapping[rid] not in suspended, raising=False)
     # Billing integration is verified by the billing suite; isolate this guard.
     import sys, types
-    monkeypatch.setitem(sys.modules, 'app.application.tenant_billing', types.SimpleNamespace(reserve=lambda *args: None))
+    monkeypatch.setitem(sys.modules, 'app.application.tenant_billing', types.SimpleNamespace(reserve=lambda *args: None, release=lambda *args: None))
     engine = make_engine('sqlite:///:memory:')
     metadata.create_all(engine)
     with engine.begin() as tx:
@@ -96,3 +96,39 @@ def test_same_phone_keeps_event_profiles_and_passes_separate(scope):
     assert guest_service.event_guest_by_number(tx, 'event-b', a['guest_number']) is None
     assert guest_service.event_guest_by_number(tx, 'event-a', a['guest_number'])['name'] == 'Alpha'
     assert guest_service.event_guest_by_number(tx, 'event-b', b['guest_number'])['name'] == 'Beta'
+
+
+def test_device_quota_follows_active_status_and_retirement_is_final(scope, monkeypatch):
+    tx, _, _ = scope
+    import sys
+    billing = sys.modules['app.application.tenant_billing']
+    calls = []
+    monkeypatch.setattr(billing, 'reserve', lambda tx, tenant, resource, key: calls.append(('reserve', tenant, resource, key)))
+    monkeypatch.setattr(billing, 'release', lambda tx, tenant, resource, key: calls.append(('release', tenant, resource, key)))
+    did = device_service.create_device(tx, 'event-a', 'Gate', 'operator', 'secret-a')
+    device_service.update_device(tx, did, status='disabled')
+    device_service.update_device(tx, did, status='active')
+    device_service.update_device(tx, did, status='retired')
+    with pytest.raises(DomainError, match='DEVICE_RETIRED'):
+        device_service.update_device(tx, did, status='active')
+    assert [call[0] for call in calls] == ['reserve', 'release', 'reserve', 'release']
+    assert all(call[1:] == ('tenant-a', 'devices', did) for call in calls)
+
+
+def test_heartbeat_and_admin_lock_tenant_before_device(scope, monkeypatch):
+    tx, _, _ = scope
+    did = device_service.create_device(tx, 'event-a', 'Gate', 'operator', 'secret-a')
+    from app.application.ports import persistence
+    original = persistence.devices.get
+    events = []
+    monkeypatch.setattr(access, 'resource_active', lambda *args: events.append('tenant') or True)
+    def get(tx, device_id, *, for_update=False):
+        if for_update:
+            events.append('device')
+        return original(tx, device_id, for_update=for_update)
+    monkeypatch.setattr(persistence.devices, 'get', get)
+    for operation in (lambda: device_service.heartbeat(tx, 'secret-a', {}),
+                      lambda: device_service.update_device(tx, did, name='Renamed')):
+        events.clear()
+        operation()
+        assert events.index('tenant') < events.index('device')

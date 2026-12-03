@@ -6,8 +6,7 @@ from datetime import datetime, timezone
 
 from app.application.access import get_site, resource_active, resource_tenant
 from app.application.event_visibility import require_active_event
-from app.domain import fail
-from app.domain.errors import NotFound
+from app.domain.sites import require_active_site_resource
 from app.application.event_visibility import event_id_for_site, is_public_event, require_public_event
 from app.application.ports import persistence
 from app.application.publishing import get_site_version
@@ -44,9 +43,9 @@ def _public_events(tx) -> list[dict]:
 def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, authorized_event_id: str | None = None):
     event_id = event_id_for_site(tx, site)
     require_active_event(tx, event_id)
-    if site['kind'] == 'agency' and (not resource_active(tx, 'agency', site['id'])
-            or resource_tenant(tx, 'agency', site['id']) != resource_tenant(tx, 'event', event_id)):
-        fail('SITE_NOT_FOUND', NotFound)
+    if site['kind'] == 'agency':
+        require_active_site_resource(resource_active(tx, 'agency', site['id'])
+            and resource_tenant(tx, 'agency', site['id']) == resource_tenant(tx, 'event', event_id))
     # The internal invitation endpoint may pass this only after validating the
     # invitation credential. Public routes must never forward a client parameter.
     if not draft and (not event_id or authorized_event_id != event_id):
