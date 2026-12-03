@@ -1,0 +1,89 @@
+from sqlalchemy import select, insert, update, delete, and_, or_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from app.infrastructure.persistence.tables import users
+from app.infrastructure.persistence.tenant_chat_tables import rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
+
+
+class SqlTenantChat:
+    def _insert(self, tx, table):
+        return (pg_insert if tx.dialect.name == 'postgresql' else sqlite_insert)(table)
+
+    def _participant(self, tenant_id, uid):
+        return select(participants.c.user_id).join(members,and_(members.c.tenant_id==participants.c.tenant_id,
+            members.c.user_id==participants.c.user_id,members.c.joined_at==participants.c.joined_at)).join(users,users.c.id==members.c.user_id).where(users.c.active==1,
+            participants.c.tenant_id==tenant_id,participants.c.room_id==rooms.c.id,participants.c.user_id==uid).exists()
+
+    def room(self, tx, tid, rid, uid=None):
+        q=select(rooms).where(rooms.c.tenant_id==tid,rooms.c.id==rid)
+        if uid is not None:
+            q=q.where(self._participant(tid,uid))
+        return tx.execute(q).mappings().first()
+
+    def rooms(self, tx, tid, uid, offset, limit):
+        return tx.execute(select(rooms).where(rooms.c.tenant_id==tid,self._participant(tid,uid)).order_by(
+            rooms.c.created_at,rooms.c.id).offset(offset).limit(limit)).mappings().all()
+
+    def create(self, tx, values):
+        keys=['tenant_id','creator_id','request_key']
+        added=tx.execute(self._insert(tx,rooms).values(**values).on_conflict_do_nothing(index_elements=keys).returning(rooms.c.id)).scalar_one_or_none()
+        return tx.execute(select(rooms).where(*(rooms.c[k]==values[k] for k in keys))).mappings().one(),bool(added)
+
+    def add_participant(self, tx, tid, rid, uid, stamp):
+        tx.execute(self._insert(tx,participants).values(tenant_id=tid,room_id=rid,user_id=uid,joined_at=stamp,last_read_sequence=0).
+            on_conflict_do_update(index_elements=['tenant_id','room_id','user_id'],set_={'joined_at':stamp,'last_read_sequence':0},
+                where=participants.c.joined_at!=stamp))
+
+    def remove_participant(self, tx, tid, rid, uid):
+        tx.execute(delete(participants).where(participants.c.tenant_id==tid,participants.c.room_id==rid,participants.c.user_id==uid))
+
+    def participants(self, tx, tid, rid):
+        return tx.execute(select(participants.c.user_id,participants.c.last_read_sequence).join(members,and_(
+            members.c.tenant_id==participants.c.tenant_id,members.c.user_id==participants.c.user_id,
+            members.c.joined_at==participants.c.joined_at)).join(users,users.c.id==members.c.user_id).where(users.c.active==1,participants.c.tenant_id==tid,participants.c.room_id==rid).
+            order_by(participants.c.user_id)).mappings().all()
+
+    def messages(self, tx, tid, rid, after, limit):
+        return tx.execute(select(messages).where(messages.c.tenant_id==tid,messages.c.room_id==rid,messages.c.sequence>after).
+            order_by(messages.c.sequence).limit(limit)).mappings().all()
+
+    def replay(self, tx, tid, rid, uid, key):
+        return tx.execute(select(messages).where(messages.c.tenant_id==tid,messages.c.room_id==rid,
+            messages.c.author_id==uid,messages.c.request_key==key)).mappings().first()
+
+    def send(self, tx, values):
+        seq=tx.execute(update(rooms).where(rooms.c.tenant_id==values['tenant_id'],rooms.c.id==values['room_id']).values(
+            sequence=rooms.c.sequence+1).returning(rooms.c.sequence)).scalar_one()
+        tx.execute(insert(messages).values(**values,sequence=seq))
+        return seq
+
+    def read(self, tx, tid, rid, uid, sequence):
+        scope=(participants.c.tenant_id==tid,participants.c.room_id==rid,participants.c.user_id==uid)
+        tx.execute(update(participants).where(*scope,participants.c.last_read_sequence<sequence).values(last_read_sequence=sequence))
+        return tx.execute(select(participants.c.last_read_sequence).where(*scope)).scalar_one()
+
+    def channels(self, tx, tid):
+        return tx.execute(select(channels).where(channels.c.tenant_id==tid).order_by(channels.c.channel)).mappings().all()
+
+    def configure(self, tx, tid, channel, enabled, ref):
+        tx.execute(self._insert(tx,channels).values(tenant_id=tid,channel=channel,enabled=enabled,provider_ref=ref).
+            on_conflict_do_update(index_elements=['tenant_id','channel'],set_={'enabled':enabled,'provider_ref':ref}))
+
+    def enqueue(self, tx, values):
+        tx.execute(insert(outbox).values(**values))
+
+    def claim(self, tx, ident, token, at, until):
+        # Recheck enabled configuration and active tenant before each attempt.
+        configured=select(channels.c.tenant_id).where(channels.c.tenant_id==outbox.c.tenant_id,
+            channels.c.channel==outbox.c.channel,channels.c.enabled.is_(True),channels.c.provider_ref==outbox.c.provider_ref).exists()
+        active=select(ownerships.c.tenant_id).where(ownerships.c.tenant_id==outbox.c.tenant_id,ownerships.c.state=='active').exists()
+        return tx.execute(update(outbox).where(outbox.c.id==ident,configured,active,outbox.c.available_at<=at,
+            or_(outbox.c.state=='pending',and_(outbox.c.state=='claimed',outbox.c.lease_until<=at))).values(
+            state='claimed',lease_token=token,lease_until=until,attempts=outbox.c.attempts+1).returning(outbox)).mappings().first()
+
+    def finish(self, tx, ident, token, at, retry_at=None):
+        values=dict(state='pending',available_at=retry_at,lease_token=None,lease_until=None) if retry_at else dict(
+            state='delivered',delivered_at=at,lease_token=None,lease_until=None)
+        return tx.execute(update(outbox).where(outbox.c.id==ident,outbox.c.state=='claimed',outbox.c.lease_token==token,
+            outbox.c.lease_until>at).values(**values)).rowcount==1

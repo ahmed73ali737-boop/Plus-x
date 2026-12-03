@@ -60,3 +60,57 @@ class SqlAccessRepository:
         query = select(event_participations.c.id).where(event_participations.c.organization_id == organization_id,
                                                         event_participations.c.event_id == event_id)
         return tx.execute(query).first() is not None
+
+    def resource_cutover_active(self, tx):
+        from app.infrastructure.persistence.resource_ownership_tables import resource_cutover
+        return tx.execute(select(resource_cutover.c.id)).first() is not None
+
+    def resource_tenant(self, tx, kind, resource_id):
+        from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as resources
+        return tx.execute(select(resources.c.tenant_id).where(resources.c.kind == kind,
+            resources.c.resource_id == resource_id)).scalar_one_or_none()
+
+    def tenant_resource_authority(self, tx, tenant_id, user_id=None):
+        from app.infrastructure.persistence.tenant_tables import tenant_ownerships, tenant_memberships
+        from app.infrastructure.persistence.tables import users
+        # Same first lock as tenant suspension/removal: mutation and revocation
+        # serialize before membership is observed, including the absence case.
+        owner = tx.execute(select(tenant_ownerships).where(
+            tenant_ownerships.c.tenant_id == tenant_id).with_for_update()).mappings().first()
+        if not owner or owner['state'] != 'active':
+            return False
+        if user_id is None:
+            return True
+        member = tx.execute(select(tenant_memberships.c.user_id).join(users,
+            users.c.id == tenant_memberships.c.user_id).where(
+            tenant_memberships.c.tenant_id == tenant_id, tenant_memberships.c.user_id == user_id,
+            users.c.active == 1).with_for_update(of=tenant_memberships)).first()
+        return member is not None
+
+    def bind_resource(self, tx, kind, resource_id, tenant_id):
+        from sqlalchemy import insert
+        from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships
+        tx.execute(insert(resource_ownerships).values(kind=kind,resource_id=resource_id,tenant_id=tenant_id))
+    def public_agency_ids(self, tx, event_id, agency_ids):
+        """Batch public projection: mapped children must share active event ownership."""
+        from sqlalchemy import or_, and_
+        from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as resources, resource_cutover
+        from app.infrastructure.persistence.tenant_tables import tenant_ownerships
+        agency_ids = set(agency_ids)
+        if not agency_ids:
+            return set()
+        rows = tx.execute(select(resources).where(or_(
+            and_(resources.c.kind == 'event', resources.c.resource_id == event_id),
+            and_(resources.c.kind == 'agency', resources.c.resource_id.in_(agency_ids)),
+        ))).mappings().all()
+        mapped = {(row['kind'], row['resource_id']): row['tenant_id'] for row in rows}
+        tenant_id = mapped.get(('event', event_id))
+        if tenant_id is None:
+            cutover = tx.execute(select(resource_cutover.c.id)).first() is not None
+            return set() if cutover else {rid for rid in agency_ids if ('agency', rid) not in mapped}
+        # Lock the same owner row as suspension; no per-child authorization reads.
+        owner = tx.execute(select(tenant_ownerships.c.state).where(
+            tenant_ownerships.c.tenant_id == tenant_id).with_for_update()).scalar_one_or_none()
+        if owner != 'active':
+            return set()
+        return {rid for rid in agency_ids if mapped.get(('agency', rid)) == tenant_id}

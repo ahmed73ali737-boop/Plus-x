@@ -32,6 +32,8 @@ def _table(body):
 
 
 def preview(tx, event_id, user_id, body):
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, 'event', event_id, 'certificates')
     values = _table(body)
     headers = imports.headers_of(values)
     mapping = body.get('mapping')
@@ -51,6 +53,8 @@ def preview(tx, event_id, user_id, body):
 
 
 def commit(tx, event_id, user_id, body):
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, 'event', event_id, 'certificates')
     row = IssuanceBatch.require_found(persistence.certificates.lock_import(tx, body.get('import_id'), event_id, user_id))
     if IssuanceBatch.is_replay(row):
         return {'import_id': row['id'], 'queued_count': len(row['rows']), 'replayed': True}

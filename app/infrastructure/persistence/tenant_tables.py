@@ -70,3 +70,6 @@ def ensure_sqlite_ownership_schema(engine):
         tx.exec_driver_sql('INSERT INTO px_tenant_ownerships (tenant_id,user_id,revision) '
                           'SELECT id,owner_user_id,1 FROM px_tenants WHERE true '
                           'ON CONFLICT (tenant_id) DO NOTHING')
+
+# Register ownership metadata with the existing tenant schema import.
+from app.infrastructure.persistence import resource_ownership_tables as _resource_ownership_tables  # noqa: E402,F401

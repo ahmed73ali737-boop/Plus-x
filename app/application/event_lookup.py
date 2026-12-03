@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 from app.application.ports import persistence
+from app.application.event_visibility import require_active_event
 from app.domain.sites import (NOTICE_FIELDS, notice_receipt, require_event_record,
                               require_notice_version, require_published_event)
 
 
 def event_by_id_or_slug(tx, event_id: str | None = None, slug: str | None = None) -> dict:
     event = persistence.sites.get(tx, event_id) if event_id else persistence.sites.event_by_slug(tx, slug)
-    return require_event_record(event)
+    event = require_event_record(event)
+    require_active_event(tx, event['id'])
+    return event
 
 
 def published_event(tx, event: dict) -> dict:

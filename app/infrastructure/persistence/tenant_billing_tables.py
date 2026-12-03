@@ -1,0 +1,20 @@
+from sqlalchemy import Column, ForeignKey, JSON, String, Table
+from app.infrastructure.persistence.tables import metadata
+
+subscriptions=Table('px_tenant_subscriptions',metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
+    Column('value',JSON,nullable=False))
+billing_receipts=Table('px_tenant_billing_receipts',metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
+    Column('request_key',String(160),primary_key=True),Column('value',JSON,nullable=False))
+invoices=Table('px_tenant_invoices',metadata,
+    Column('id',String(64),primary_key=True),
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),nullable=False,index=True),
+    Column('value',JSON,nullable=False))
+quota_reservations=Table('px_tenant_quota_reservations',metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
+    Column('resource',String(16),primary_key=True),Column('resource_key',String(160),primary_key=True))
+
+settlement_references=Table('px_tenant_settlement_references',metadata,
+    Column('reference',String(140),primary_key=True),
+    Column('invoice_id',String(64),ForeignKey('px_tenant_invoices.id'),nullable=False,unique=True))

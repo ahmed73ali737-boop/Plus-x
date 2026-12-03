@@ -1,6 +1,7 @@
 """HTTP adapter: scoped admission capabilities and time-bounded committee assignments."""
 from fastapi import Request
 
+from app.api.account_request_expiry import account_request_expiry
 from app.api.errors import install_error_handlers
 from app.application import committee_service
 from app.application.access import event_permissions, require_event_permission
@@ -28,7 +29,7 @@ def install_admission_access_routes(app, engine, identify):
             user, _ = identify(request, tx)
             return committee_service.committee(tx, user, event_id)
 
-    @app.post('/api/admin/events/{event_id}/committee')
+    @app.post('/api/admin/events/{event_id}/committee', dependencies=[account_request_expiry(engine)])
     def committee_assign(event_id: str, body: dict, request: Request):
         with engine.begin() as tx:
             actor, _ = identify(request, tx, True)

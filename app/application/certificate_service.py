@@ -35,6 +35,8 @@ def state(row):
 
 
 def create_template(tx, event_id, body):
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, 'event', event_id, 'certificates')
     row = {'id': new_id(), 'event_id': event_id, 'name': text(body.get('name'), 160, True),
            'design': normalize_design(body.get('design', default_design())), 'created_at': now()}
     persistence.certificates.add_template(tx, row)
@@ -50,6 +52,8 @@ def issue(tx, event_id, body):
     existing = persistence.certificates.by_request_key(tx, event_id, request.request_key)
     if existing:
         return dict(request.require_replay_of(existing)), None, False
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, 'event', event_id, 'certificates')
     request.require_future_expiry(datetime.now(timezone.utc))
     template = require_template(persistence.certificates.template(tx, event_id, request.template_id))
     token = secrets.token_urlsafe(32)

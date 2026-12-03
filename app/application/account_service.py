@@ -138,8 +138,17 @@ def add_phone_login(tx, user, phone: str, current_password) -> None:
 def admin_reset_password(tx, actor, user_id: str, identity_checked) -> dict:
     try:
         require_reset_authority(actor)
+        snapshot = require_known_user(persistence.identity.user(tx, user_id))
+        if actor['role'] != 'platform':
+            require_organizer_reset_scope(snapshot)
+            require_scope(tx, actor, snapshot['scope_id'])
         target = require_known_user(persistence.identity.user(tx, user_id, for_update=True))
         if actor['role'] != 'platform':
+            # Refuse scope drift rather than taking another owner's lock while
+            # already holding the target identity row.
+            if target['scope_id'] != snapshot['scope_id']:
+                raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden,
+                                    action='admin_password_reset_denied', user=actor)
             require_organizer_reset_scope(target)
             require_scope(tx, actor, target['scope_id'])
     except (Forbidden, NotFound, AuditedDenial):

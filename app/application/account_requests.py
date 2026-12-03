@@ -7,7 +7,8 @@ The rules live in app.domain.account_requests.
 import os
 import secrets
 
-from app.application.access import active_window, event_permissions, organization_visible
+from app.application.access import (active_window, event_permissions, organization_visible,
+    resource_allowed, resource_tenant, require_resource_scope, bind_resource)
 from app.application.audit_service import new_id, write_audit
 from app.application.phone_accounts import bind_phone, contact_identity, find_contact_user
 from app.application.ports import persistence
@@ -73,6 +74,7 @@ def _close(tx, request_id, status, *, only_pending=False, **extra):
 
 
 def expire_pending(tx):
+    """Standalone maintenance transaction; never combine with scoped operations."""
     ids = _requests().expired_pending_ids(tx, now())
     for request_id in ids:
         _close(tx, request_id, 'expired', only_pending=True)
@@ -81,6 +83,8 @@ def expire_pending(tx):
 
 
 def org_reviewer(tx, actor, organization_id, sensitive=False):
+    if not resource_allowed(tx, actor, 'organization', organization_id):
+        return False
     if actor['role'] == 'platform':
         return True
     if actor['role'] == 'organizer' and _requests().organizer_runs_organization(tx, organization_id, actor['scope_id']):
@@ -94,7 +98,7 @@ def authorized(tx, actor, record):
     if record['scope_type'] == 'organization':
         return org_reviewer(tx, actor, record['scope_id'], record.get('membership_role') in ('owner', 'admin'))
     site = persistence.sites.get(tx, record['scope_id'])
-    if not site:
+    if not site or not resource_allowed(tx, actor, site['kind'], site['id']):
         return False
     if record['requested_role'] in ('platform', 'organizer') or site['kind'] == 'platform':
         return actor['role'] == 'platform'
@@ -122,6 +126,12 @@ def check_submitter(tx, actor, record):
     if actor is None:
         return
     require_active_actor(actor)
+    if record['scope_type'] == 'organization':
+        require_resource_scope(tx, actor, 'organization', record['scope_id'])
+    else:
+        site = persistence.sites.get(tx, record['scope_id'])
+        if site:
+            require_resource_scope(tx, actor, site['kind'], site['id'])
     require_submitter_in_scope(submitter_in_scope(
         record['scope_type'],
         lambda: org_reviewer(tx, actor, record['scope_id'], False),
@@ -133,7 +143,6 @@ def check_submitter(tx, actor, record):
 def submit(tx, *, actor, body, purpose, scope_type, scope_id, role, membership_role=None,
            assignment_role=None, person_id=None, signup_id=None, access_id=None):
     requests_accepting(os.environ.get('ACCOUNT_REQUESTS_ACCEPTING', 'true'))
-    expire_pending(tx)
     email, phone = contact_identity(body, preserve_email=True)
     initial_target = find_contact_user(tx, email, phone)
     name = text(body.get('name') or body.get('contact_name') or (initial_target['name'] if initial_target else None),
@@ -202,7 +211,6 @@ def view(tx, record):
 
 
 def list_for_reviewer(tx, actor, status=None, scope_id=None):
-    expire_pending(tx)
     return [view(tx, record) for record in _requests().supervised_by(tx, actor['id'], status, scope_id)
             if authorized(tx, actor, record)]
 
@@ -218,6 +226,17 @@ def signup_entities(tx, record, workflow):
     organization, site, participation = new_signup_entities(record['id'], signup, new_id(), new_id(), new_id(), now())
     _requests().add_organization(tx, organization)
     _requests().add_site(tx, site)
+    tenant_id = resource_tenant(tx, 'event', signup['event_id']) if signup.get('event_id') else None
+    # Top-level legacy signup has no explicit reviewed tenant association.
+    # After cutover it cannot create unowned operational resources.
+    if tenant_id is None and persistence.access.resource_cutover_active(tx):
+        from app.domain.resource_ownership import require_owned_creation
+        require_owned_creation(tenant_id)
+    bind_resource(tx, 'organization', organization['id'], tenant_id)
+    bind_resource(tx, site['kind'], site['id'], tenant_id)
+    if tenant_id:
+        from app.application.tenant_billing import reserve
+        reserve(tx, tenant_id, 'sites', site['id'])
     if participation:
         _requests().add_participation(tx, participation)
     return site['id'], organization['id']
@@ -265,8 +284,15 @@ def _approve_identity(tx, record, workflow, request_id):
 
 
 def review(tx, actor, request_id, action, reason=None):
+    # Resource ownership precedes identity/request locks, matching site-scoped
+    # review and membership revocation. Never acquire a new tenant after locking
+    # an identity if the request's scope changed while waiting.
+    snapshot = _requests().request(tx, request_id)
+    require_supervision(_supervises(tx, actor, snapshot))
     actor = persistence.identity.user(tx, actor['id'], for_update=True)
     record = _requests().request(tx, request_id, for_update=True)
+    require_supervision(bool(record) and (record['scope_type'], record['scope_id']) ==
+                        (snapshot['scope_type'], snapshot['scope_id']))
     require_supervision(_supervises(tx, actor, record))
     workflow = context(tx, request_id)
     check_reviewer(actor, record, workflow, action)
@@ -298,12 +324,10 @@ def owned(tx, token, lock=False):
 
 
 def status(tx, token):
-    expire_pending(tx)
     return view(tx, owned(tx, token))
 
 
 def cancel(tx, token):
-    expire_pending(tx)
     record = owned(tx, token, True)
     if record['status'] != 'pending':
         return view(tx, record)
@@ -323,7 +347,11 @@ def setup_password(tx, token, body):
 
 
 def renew_setup(tx, actor, request_id):
+    snapshot = _requests().request(tx, request_id)
+    require_supervision(_supervises(tx, actor, snapshot))
     record = _requests().request(tx, request_id, for_update=True)
+    require_supervision(bool(record) and (record['scope_type'], record['scope_id']) ==
+                        (snapshot['scope_type'], snapshot['scope_id']))
     require_supervision(_supervises(tx, actor, record))
     workflow = context(tx, request_id)
     require_setup_renewable(record, workflow, persistence.identity.user(tx, workflow['user_id']), actor)

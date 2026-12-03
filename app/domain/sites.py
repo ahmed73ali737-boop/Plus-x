@@ -262,3 +262,13 @@ def notice_receipt(version, published):
     if not published or not any(published['config'].get(key) for key in NOTICE_FIELDS):
         fail('PUBLISHED_NOTICE_VERSION_INVALID')
     return {'notice_version': version}
+
+
+def require_active_event_resource(active):
+    if not active:
+        fail('EVENT_NOT_FOUND', NotFound)
+
+
+def require_active_site_resource(active):
+    if not active:
+        fail('SITE_NOT_FOUND', NotFound)

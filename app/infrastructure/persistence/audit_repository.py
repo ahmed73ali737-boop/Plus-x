@@ -10,12 +10,14 @@ class SqlAuditLog:
     def add(self, tx, row):
         tx.execute(insert(audit).values(**row))
 
-    def recent(self, tx, limit, *, site_id=None, site_ids=None):
+    def recent(self, tx, limit, *, site_id=None, site_ids=None, unscoped_actions=()):
         query = select(audit).order_by(audit.c.at.desc()).limit(limit)
         if site_id is not None:
             query = query.where(audit.c.site_id == site_id)
         elif site_ids is not None:
-            query = query.where(audit.c.site_id.in_(site_ids))
+            query = query.where(or_(audit.c.site_id.in_(site_ids), and_(
+                audit.c.site_id.is_(None), audit.c.action.in_(unscoped_actions),
+                audit.c.details['tenant_id'].as_string().is_(None))))
         return [dict(row) for row in tx.execute(query).mappings()]
 
     def account_activity(self, tx, user_id, actions, limit):

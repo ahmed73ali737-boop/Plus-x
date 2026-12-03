@@ -75,8 +75,13 @@ def state(tx,row,keys,origin):
     return result
 
 def lock_authority(tx,owner_id,event_id):
-    # Stable order; revocation/expiry and acceptance have an explicit authorization read point.
+    # Resource owner must precede the legacy user/org/assignment locks. Keep
+    # denial handling in the caller (public acceptance has its own error code).
+    from app.application.access import resource_active
+    resource_active(tx, 'event', event_id)
     persistence.self_certificates.lock_authority(tx,owner_id,event_id)
+    # Callers re-read live principal and event authority immediately afterwards.
+    # This also preserves event-independent personal library operations.
 
 normalize_phone = declared_phone
 

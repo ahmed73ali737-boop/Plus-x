@@ -1,0 +1,33 @@
+from sqlalchemy import Table, Column, String, Integer, Text, Boolean, ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index
+from app.infrastructure.persistence.tables import metadata
+
+rooms = Table('px_tenant_chat_rooms', metadata,
+    Column('id',String(64),primary_key=True), Column('tenant_id',String(64),ForeignKey('px_tenants.id'),nullable=False),
+    Column('name',String(160),nullable=False), Column('creator_id',String(64),ForeignKey('px_users.id'),nullable=False),
+    Column('request_key',String(96),nullable=False), Column('request_hash',String(64),nullable=False),
+    Column('sequence',Integer,nullable=False,server_default='0'), Column('created_at',String(64),nullable=False),
+    UniqueConstraint('tenant_id','id'), UniqueConstraint('tenant_id','creator_id','request_key'), CheckConstraint('sequence >= 0'))
+participants = Table('px_tenant_chat_participants', metadata,
+    Column('tenant_id',String(64),primary_key=True),Column('room_id',String(64),primary_key=True),
+    Column('user_id',String(64),ForeignKey('px_users.id'),primary_key=True),Column('joined_at',String(64),nullable=False),
+    Column('last_read_sequence',Integer,nullable=False,server_default='0'),
+    ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_rooms.tenant_id','px_tenant_chat_rooms.id']), CheckConstraint('last_read_sequence >= 0'))
+messages = Table('px_tenant_chat_messages', metadata,
+    Column('id',String(64),primary_key=True),Column('tenant_id',String(64),nullable=False),Column('room_id',String(64),nullable=False),
+    Column('author_id',String(64),ForeignKey('px_users.id'),nullable=False),Column('sequence',Integer,nullable=False),
+    Column('body',Text,nullable=False),Column('request_key',String(96),nullable=False),Column('created_at',String(64),nullable=False),
+    ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_rooms.tenant_id','px_tenant_chat_rooms.id']),
+    UniqueConstraint('room_id','sequence'),UniqueConstraint('room_id','author_id','request_key'),UniqueConstraint('tenant_id','id'),CheckConstraint('sequence > 0'))
+channels = Table('px_tenant_channels', metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),Column('channel',String(16),primary_key=True),
+    Column('enabled',Boolean,nullable=False),Column('provider_ref',String(64)),
+    CheckConstraint("channel IN ('email','sms','whatsapp')"))
+outbox = Table('px_tenant_channel_outbox', metadata,
+    Column('id',String(64),primary_key=True),Column('tenant_id',String(64),nullable=False),Column('message_id',String(64),nullable=False),
+    Column('channel',String(16),nullable=False),Column('provider_ref',String(64),nullable=False),
+    Column('state',String(16),nullable=False,server_default='pending'),Column('attempts',Integer,nullable=False,server_default='0'),
+    Column('lease_token',String(64)),Column('lease_until',String(64)),Column('available_at',String(64),nullable=False),
+    Column('created_at',String(64),nullable=False),Column('delivered_at',String(64)),
+    ForeignKeyConstraint(['tenant_id','message_id'],['px_tenant_chat_messages.tenant_id','px_tenant_chat_messages.id']),
+    UniqueConstraint('message_id','channel'),CheckConstraint("state IN ('pending','claimed','delivered')"))
+Index('px_chat_outbox_pending',outbox.c.state,outbox.c.available_at)

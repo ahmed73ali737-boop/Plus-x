@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import Request
 
+from app.api.account_request_expiry import account_request_expiry
 from app.api.errors import install_error_handlers
 from app.application import site_admin
 from app.application.collection_service import collect as collect_submissions
@@ -14,12 +15,12 @@ from app.domain import now
 def install_public_routes(app, engine, public_origin):
     install_error_handlers(app)
 
-    @app.post('/api/access-request')
+    @app.post('/api/access-request', dependencies=[account_request_expiry(engine)])
     def access_request(body: dict):
         with engine.begin() as tx:
             return site_admin.request_access(tx, body)
 
-    @app.post('/api/signup-request')
+    @app.post('/api/signup-request', dependencies=[account_request_expiry(engine)])
     def signup_request(body: dict):
         with engine.begin() as tx:
             return site_admin.request_signup(tx, body)

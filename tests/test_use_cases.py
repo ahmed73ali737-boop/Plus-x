@@ -125,6 +125,14 @@ class FakeAudit:
         self.rows.append(row)
 
 
+class FakeLegacyAccess:
+    def resource_tenant(self, tx, kind, resource_id):
+        return None
+
+    def resource_cutover_active(self, tx):
+        return False
+
+
 class FakeAdmission:
     """No managed admission policy (legacy public event)."""
 
@@ -141,7 +149,7 @@ def ports():
     event = {'id': 'event', 'kind': 'event', 'slug': 'expo', 'event_id': 'event', 'parent_id': 'platform',
              'draft': default_config('Expo', 'event'), 'draft_rev': 1, 'published_version': 0}
     fakes = dict(transactions=FakeTransactions(), sites=FakeSites(event), guests=FakeGuests(),
-                 presence=FakePresence(), checkins=FakeCheckins(), admission=FakeAdmission(), audit=FakeAudit())
+                 presence=FakePresence(), checkins=FakeCheckins(), admission=FakeAdmission(), audit=FakeAudit(), access=FakeLegacyAccess())
     persistence.install(**fakes)
     yield fakes
     persistence._adapters.clear()

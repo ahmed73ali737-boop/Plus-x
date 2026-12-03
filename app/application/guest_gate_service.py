@@ -269,6 +269,8 @@ def checkin_overview(tx, event_id: str) -> dict:
 
 def attendance_report(tx, event_id: str) -> tuple[list[dict], dict[str, dict]]:
     """Registered guests plus per-guest entry/exit statistics (for the CSV export)."""
+    from app.application.tenant_billing import require_resource_feature
+    require_resource_feature(tx, 'event', event_id, 'reports')
     guests = list_event_guests(tx, event_id)
     stats: dict[str, dict] = {}
     for scan in persistence.checkins.for_event(tx, event_id, newest_first=False):

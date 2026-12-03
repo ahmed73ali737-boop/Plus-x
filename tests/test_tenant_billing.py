@@ -1,0 +1,206 @@
+"""HTTP authorization and transactional billing invariants, SQLite or isolated PG schema."""
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+import os
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from app.server import create_app
+from app.api.tenant_billing_routes import install_tenant_billing_routes
+from app.application.auth_service import identify_request
+from app.application import tenant_billing as billing, tenant_billing_ports as ports
+from app.infrastructure.persistence.tenant_billing_repository import SqlTenantBilling
+from app.domain.errors import DomainError
+
+
+@pytest.fixture
+def system(tmp_path,monkeypatch):
+    monkeypatch.setattr(billing,'now',lambda: '2026-12-03T00:00:00+00:00')
+    native=os.environ.get('PX_BILLING_TEST_DATABASE_URL') or os.environ.get('PX_TENANT_TEST_DATABASE_URL')
+    admin=None
+    url='sqlite:///'+str(tmp_path/'billing.sqlite')
+    if native:
+        admin=create_engine(native)
+        schema='px_billing_qa_'+uuid4().hex
+        with admin.begin() as tx:
+            tx.exec_driver_sql('CREATE SCHEMA '+schema)
+        parsed=make_url(native)
+        url=parsed.set(query={**parsed.query,'options':'-csearch_path='+schema}).render_as_string(hide_password=False)
+    from app.application.ports import persistence
+    persistence.install(tenant_billing=SqlTenantBilling())
+    app=create_app(url,origin='http://testserver',seed_demo=True)
+    if not any(getattr(route,'path',None)=='/api/account/tenants/{tenant_id}/billing' for route in app.routes):
+        fallback=next(route for route in app.routes if getattr(route,'path',None)=='/{path:path}')
+        app.routes.remove(fallback)
+        install_tenant_billing_routes(app,app.state.engine,identify_request)
+        app.routes.append(fallback)
+    clients=[]
+    for index in range(3):
+        client=TestClient(app)
+        response=client.post('/api/auth/login',json=app.state.seed_credentials[index])
+        assert response.is_success,response.text
+        client.headers['X-CSRF']=response.json()['csrf']
+        clients.append(client)
+    try:
+        yield app,*clients
+    finally:
+        for client in clients:
+            client.close()
+        app.state.engine.dispose()
+        if admin:
+            with admin.begin() as tx:
+                tx.exec_driver_sql('DROP SCHEMA '+schema+' CASCADE')
+            admin.dispose()
+
+
+def setup(system,amount=0,limits=None):
+    app,admin,owner,other=system
+    definition={'name':'Pilot','limits':limits or {'sites':1,'devices':1,'users':2},'features':{},
+                'price':{'amount_minor':amount,'currency':'KWD','interval':'month'}}
+    assert admin.put('/api/admin/commercial/plans/pilot',json={'revision':0,'definition':definition}).is_success
+    assert admin.post('/api/admin/commercial/plans/pilot/publish',json={'revision':1}).is_success
+    tenant=owner.post('/api/account/tenants',json={'name':'Billing','request_key':uuid4().hex}).json()['id']
+    body={'request_key':'enrollment','revision':0,'plan_code':'pilot','version':1,
+          'period_start':'2026-12-01T00:00:00Z','period_end':'2027-01-01T00:00:00Z'}
+    return tenant,'/api/account/tenants/'+tenant+'/billing',body
+
+
+def test_paid_contract_auth_manual_reconciliation_and_immutable_price(system,monkeypatch):
+    app,admin,owner,other=system
+    tenant,path,body=setup(system,4150)
+    assert other.get(path).status_code==404
+    assert admin.get(path).status_code==404
+    assert owner.post(path+'/enroll',json=body,headers={'X-CSRF':'bad'}).status_code==403
+    enrolled=owner.post(path+'/enroll',json=body)
+    assert enrolled.is_success,enrolled.text
+    value=enrolled.json()
+    assert value['subscription']['status']=='pending'
+    assert value['invoice']['amount_minor']==4150 and value['invoice']['minor_unit_exponent']==3
+    assert owner.post(path+'/enroll',json=body).json()==value
+    assert owner.post(path+'/enroll',json={**body,'version':2}).status_code==409
+    with pytest.raises(DomainError,match='SUBSCRIPTION_INACTIVE'),app.state.engine.begin() as tx:
+        billing.reserve(tx,tenant,'sites','event')
+    invoice=value['invoice']['id']
+    reconcile='/api/admin/tenants/'+tenant+'/billing/invoices/'+invoice+'/reconcile'
+    payment={'request_key':'receipt-1','reference':'bank-statement-1','amount_minor':4150,'currency':'KWD'}
+    assert owner.post(reconcile,json=payment).status_code==403
+    assert admin.post(reconcile,json={**payment,'amount_minor':1}).status_code==409
+    settled=admin.post(reconcile,json=payment)
+    assert settled.is_success,settled.text
+    assert settled.json()['subscription']['revision']==2
+    assert settled.json()['invoice']['settlement']=='manual_platform_attestation'
+    assert admin.post(reconcile,json=payment).json()==settled.json()
+    assert admin.post(reconcile,json={**payment,'request_key':'different'}).status_code==409
+    assert owner.get(path).json()['payments']=={'provider':'unconfigured','checkout':False,'webhooks':False}
+    assert owner.post(path+'/cancel',json={'revision':1,'request_key':'stale'}).status_code==409
+    cancelled=owner.post(path+'/cancel',json={'revision':2,'request_key':'cancel'})
+    assert cancelled.json()['subscription']['status']=='cancelled'
+    assert owner.post(path+'/cancel',json={'revision':2,'request_key':'cancel'}).json()==cancelled.json()
+    assert owner.post(path+'/renew',json={**body,'revision':3,'request_key':'renew'}).status_code==409
+    early=owner.post(path+'/renew',json={**body,'revision':3,'request_key':'early',
+        'period_start':'2027-01-01T00:00:00Z','period_end':'2027-02-01T00:00:00Z'})
+    assert early.status_code==409 and early.json()['detail']=='BILLING_RENEWAL_NOT_DUE'
+    monkeypatch.setattr(billing,'now',lambda:'2027-01-01T00:00:00+00:00')
+    renewed=owner.post(path+'/renew',json={**body,'revision':3,'request_key':'renew',
+        'period_start':'2027-01-01T00:00:00Z','period_end':'2027-02-01T00:00:00Z'})
+    assert renewed.is_success,renewed.text
+
+
+def test_quota_atomic_concurrency_retry_release_and_rollback(system):
+    app,admin,owner,other=system
+    tenant,path,body=setup(system)
+    assert owner.post(path+'/enroll',json=body).is_success
+    assert owner.get(path).json()['usage']['users']==1
+    def reserve(key):
+        try:
+            with app.state.engine.begin() as tx:
+                billing.reserve(tx,tenant,'sites',key)
+            return 'ok'
+        except DomainError as error:
+            return error.code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(reserve,['one','two']))
+    assert sorted(results)==['TENANT_QUOTA_EXCEEDED','ok']
+    winner=['one','two'][results.index('ok')]
+    assert reserve(winner)=='ok'
+    with app.state.engine.begin() as tx:
+        billing.release(tx,tenant,'sites',winner)
+        billing.release(tx,tenant,'sites',winner)
+    with pytest.raises(RuntimeError),app.state.engine.begin() as tx:
+        billing.reserve(tx,tenant,'sites','rolled-back')
+        raise RuntimeError('actual creation failed')
+    assert owner.get(path).json()['usage']['sites']==0
+    assert reserve('replacement')=='ok'
+    cancelled=owner.post(path+'/cancel',json={'revision':1,'request_key':'cancel'})
+    assert cancelled.is_success
+    assert reserve('new')=='SUBSCRIPTION_INACTIVE'
+
+
+def test_dates_baseline_downgrade_void_invoices_and_tenant_scope(system):
+    app,admin,owner,other=system
+    tenant,path,body=setup(system,100)
+    for dates in ({'period_end':'2019-01-01T00:00:00Z'}, {'period_start':'2020-01-01'}, {'period_end':'invalid'}):
+        assert owner.post(path+'/enroll',json={**body,**dates}).status_code in (409,422)
+    first=owner.post(path+'/enroll',json=body).json()
+    changed=owner.post(path+'/change',json={**body,'revision':1,'request_key':'change'})
+    assert changed.is_success,changed.text
+    assert owner.get(path).json()['invoices'][0]['status'] in ('open','void')
+    reconcile='/api/admin/tenants/'+tenant+'/billing/invoices/'+first['invoice']['id']+'/reconcile'
+    assert admin.post(reconcile,json={'request_key':'old','reference':'bank','amount_minor':100,'currency':'KWD'}).status_code==409
+    with pytest.raises(DomainError,match='PAYMENT_PROVIDER_DISABLED'):
+        ports.payments.verify(b'untrusted','fake')
+    anonymous=TestClient(app)
+    assert anonymous.get(path).status_code==401
+    anonymous.close()
+
+
+def test_period_bound_and_global_settlement_reference(system):
+    app,admin,owner,other=system
+    tenant,path,body=setup(system,10)
+    too_long=owner.post(path+'/enroll',json={**body,'period_end':'2126-12-01T00:00:00Z'})
+    assert too_long.status_code==409
+    assert too_long.json()['detail']=='BILLING_PERIOD_INTERVAL_MISMATCH'
+    first=owner.post(path+'/enroll',json=body).json()
+    second_tenant=other.post('/api/account/tenants',json={'name':'Other','request_key':uuid4().hex}).json()['id']
+    second_path='/api/account/tenants/'+second_tenant+'/billing'
+    second=other.post(second_path+'/enroll',json=body).json()
+    payment={'request_key':'settle','reference':'globally-unique-bank-entry','amount_minor':10,'currency':'KWD'}
+    def settle(tid,invoice):
+        return admin.post('/api/admin/tenants/'+tid+'/billing/invoices/'+invoice+'/reconcile',json=payment)
+    wrong='/api/admin/tenants/'+second_tenant+'/billing/invoices/'+first['invoice']['id']+'/reconcile'
+    assert admin.post(wrong,json=payment).status_code==404
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        settlements=list(pool.map(lambda entry:settle(*entry),[(tenant,first['invoice']['id']),(second_tenant,second['invoice']['id'])]))
+    assert sorted(response.status_code for response in settlements)==[200,409]
+    rejected=next(response for response in settlements if response.status_code==409)
+    assert rejected.json()['detail']=='PAYMENT_REFERENCE_ALREADY_USED'
+    states=[owner.get(path).json()['subscription']['status'],other.get(second_path).json()['subscription']['status']]
+    assert sorted(states)==['active','pending']
+    # Neither invoices nor an existing contract follow a newly edited draft.
+    definition={'name':'Changed','limits':{'sites':9,'devices':9,'users':9},'features':{},
+                'price':{'amount_minor':999,'currency':'USD','interval':'year'}}
+    assert admin.put('/api/admin/commercial/plans/pilot',json={'revision':1,'definition':definition}).is_success
+    assert admin.post('/api/admin/commercial/plans/pilot/publish',json={'revision':2}).is_success
+    viewed=owner.get(path).json()
+    assert viewed['subscription']['limits']['sites']==1
+    assert viewed['invoices'][0]['amount_minor']==10
+    assert viewed['invoices'][0]['currency']=='KWD'
+
+
+def test_concurrent_enroll_and_baseline_rejects_under_limit(system):
+    app,admin,owner,other=system
+    tenant,path,body=setup(system,limits={'sites':1,'devices':1,'users':0})
+    rejected=owner.post(path+'/enroll',json=body)
+    assert rejected.status_code==409 and rejected.json()['detail']=='TENANT_QUOTA_EXCEEDED'
+    assert owner.get(path).json()['subscription'] is None
+    assert owner.get(path).json()['usage']['users']==0  # failed enrollment rolls back seeding
+    definition={'name':'Enough','limits':{'sites':1,'devices':1,'users':1},'features':{},
+                'price':{'amount_minor':0,'currency':'KWD','interval':'month'}}
+    assert admin.put('/api/admin/commercial/plans/pilot',json={'revision':1,'definition':definition}).is_success
+    assert admin.post('/api/admin/commercial/plans/pilot/publish',json={'revision':2}).is_success
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses=list(pool.map(lambda _:owner.post(path+'/enroll',json={**body,'version':2}),range(2)))
+    assert all(response.is_success for response in responses)
+    assert responses[0].json()==responses[1].json()
+    assert len(owner.get(path).json()['invoices'])==1

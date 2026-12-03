@@ -160,6 +160,19 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_admission_access_routes(app, engine, identify=identify)
     install_account_routes(app, engine, identify=identify)
     install_tenant_routes(app, engine, identify)
+    from app.api.tenant_closure_routes import install_tenant_closure_routes
+    install_tenant_closure_routes(app,engine,identify)
+    from app.api.tenant_chat_routes import install_tenant_chat_routes
+    install_tenant_chat_routes(app,engine,identify)
+    from app.api.tenant_billing_routes import install_tenant_billing_routes
+    install_tenant_billing_routes(app,engine,identify)
+    from app.api.tenant_audit_export_routes import install_tenant_audit_export_routes
+    from app.infrastructure.tenant_audit_artifacts import PrivateAuditArtifacts
+    export_root=Path(os.environ.get('PX_TENANT_EXPORT_ROOT',str(media_dir.parent/'tenant-audit-private'))).absolute()
+    for public_root in (media_dir.resolve(),(ROOT/'web').resolve()):
+        if export_root.resolve().is_relative_to(public_root):
+            raise ValueError('TENANT_EXPORT_ROOT_MUST_BE_PRIVATE')
+    install_tenant_audit_export_routes(app,engine,identify,lambda:PrivateAuditArtifacts(export_root))
     install_tenant_support_routes(app, engine, identify)
     install_certificate_routes(app, engine, public_origin, identify=identify, log=log)
     install_self_certificate_routes(app, engine, settings, identify, log)

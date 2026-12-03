@@ -5,6 +5,8 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from app.application.access import get_site
+from app.application.event_visibility import require_active_event
+from app.domain.sites import require_active_site_resource
 from app.application.event_visibility import event_id_for_site, is_public_event, require_public_event
 from app.application.ports import persistence
 from app.application.publishing import get_site_version
@@ -44,6 +46,8 @@ def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, au
     # invitation credential. Public routes must never forward a client parameter.
     if not draft and (not event_id or authorized_event_id != event_id):
         require_public_event(tx, event_id)
+    else:
+        require_active_event(tx, event_id)
     if draft:
         current = {'config': site['draft'], 'version': site['published_version'], 'published_at': None}
     else:
@@ -59,8 +63,15 @@ def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, au
     participations = {}
     for participation in persistence.sites.participations_of_children(tx, parent_id):
         participations.setdefault(participation['agency_site_id'], participation)
+    child_rows = persistence.sites.published_agency_children(tx, parent_id)
+    agency_ids = [child['id'] for child in child_rows]
+    if site['kind'] == 'agency':
+        agency_ids.append(site['id'])
+    allowed_agencies = persistence.access.public_agency_ids(tx, parent_id, agency_ids)
+    if site['kind'] == 'agency':
+        require_active_site_resource(site['id'] in allowed_agencies)
     children = [_child_card(child, participations.get(child['id']))
-                for child in persistence.sites.published_agency_children(tx, parent_id)]
+                for child in child_rows if child['id'] in allowed_agencies]
     events = _public_events(tx) if site['kind'] == 'platform' else []
     return {
         'id': site['id'], 'slug': site['slug'], 'kind': site['kind'], 'event_id': site['event_id'],

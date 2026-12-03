@@ -33,6 +33,12 @@ class FakeAccess:
     def __init__(self, assignments=(), org_ids=(), participations=()):
         self._assignments, self._org_ids, self._participations = list(assignments), list(org_ids), list(participations)
 
+    def resource_tenant(self, tx, kind, resource_id):
+        return None
+
+    def resource_cutover_active(self, tx):
+        return False
+
     def assignments(self, tx, user_id, site_id, roles=None):
         return [a for a in self._assignments if roles is None or a['role'] in roles]
 
@@ -83,7 +89,7 @@ def visit(**values):
 def collection(restore_ports):
     sites = FakeSites(site())
     sites.add_version(None, 'event', 1, default_config('event', 'event'), 't')
-    fakes = dict(sites=sites, submissions=FakeSubmissions(), admission=FakeAdmission())
+    fakes = dict(sites=sites, submissions=FakeSubmissions(), admission=FakeAdmission(), access=FakeAccess())
     install(**fakes)
     return fakes
 
@@ -300,7 +306,7 @@ def test_event_lookup_and_visibility_conceal_what_the_public_may_not_see(restore
             return self.config
 
     policy = Policy()
-    install(sites=sites, admission=policy)
+    install(sites=sites, admission=policy, access=FakeAccess())
     assert event_lookup.event_by_id_or_slug(None, 'event')['id'] == 'event'
     with pytest.raises(NotFound, match='EVENT_NOT_FOUND'):
         event_lookup.event_by_id_or_slug(None, 'agency')

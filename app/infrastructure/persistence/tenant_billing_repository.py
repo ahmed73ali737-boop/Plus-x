@@ -1,0 +1,63 @@
+from sqlalchemy import select, insert, update, delete, func, inspect, table, column
+from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references
+from app.infrastructure.persistence.tenant_tables import tenant_memberships
+from app.infrastructure.persistence.tenant_repository import insert_once
+
+
+class SqlTenantBilling:
+    def get(self,tx,tenant_id):
+        return tx.execute(select(subscriptions.c.value).where(subscriptions.c.tenant_id==tenant_id)).scalar_one_or_none()
+
+    def save(self,tx,tenant_id,value):
+        if not insert_once(tx,subscriptions,dict(tenant_id=tenant_id,value=value),['tenant_id']):
+            tx.execute(update(subscriptions).where(subscriptions.c.tenant_id==tenant_id).values(value=value))
+
+    def receipt(self,tx,tenant_id,key):
+        return tx.execute(select(billing_receipts.c.value).where(billing_receipts.c.tenant_id==tenant_id,billing_receipts.c.request_key==key)).scalar_one_or_none()
+
+    def add_receipt(self,tx,tenant_id,key,value):
+        tx.execute(insert(billing_receipts).values(tenant_id=tenant_id,request_key=key,value=value))
+
+    def invoices(self,tx,tenant_id):
+        return tx.execute(select(invoices.c.value).where(invoices.c.tenant_id==tenant_id).order_by(invoices.c.id)).scalars().all()
+
+    def invoice(self,tx,tenant_id,invoice_id):
+        return tx.execute(select(invoices.c.value).where(invoices.c.tenant_id==tenant_id,invoices.c.id==invoice_id)).scalar_one_or_none()
+
+    def save_invoice(self,tx,value):
+        if not insert_once(tx,invoices,dict(id=value['id'],tenant_id=value['tenant_id'],value=value),['id']):
+            tx.execute(update(invoices).where(invoices.c.id==value['id'],invoices.c.tenant_id==value['tenant_id']).values(value=value))
+
+    def usage(self,tx,tenant_id,resource):
+        return tx.execute(select(func.count()).select_from(quota_reservations).where(quota_reservations.c.tenant_id==tenant_id,quota_reservations.c.resource==resource)).scalar_one()
+
+    def reserved(self,tx,tenant_id,resource,key):
+        return tx.execute(select(quota_reservations.c.resource_key).where(quota_reservations.c.tenant_id==tenant_id,quota_reservations.c.resource==resource,quota_reservations.c.resource_key==key)).first() is not None
+
+    def reserve(self,tx,tenant_id,resource,key):
+        insert_once(tx,quota_reservations,dict(tenant_id=tenant_id,resource=resource,resource_key=key),['tenant_id','resource','resource_key'])
+
+    def release(self,tx,tenant_id,resource,key):
+        tx.execute(delete(quota_reservations).where(quota_reservations.c.tenant_id==tenant_id,quota_reservations.c.resource==resource,quota_reservations.c.resource_key==key))
+
+    def claim_settlement(self,tx,reference,invoice_id):
+        return insert_once(tx,settlement_references,dict(reference=reference,invoice_id=invoice_id),['reference'])
+
+    def seed_usage(self,tx,tenant_id):
+        for uid in tx.execute(select(tenant_memberships.c.user_id).where(tenant_memberships.c.tenant_id==tenant_id)).scalars():
+            self.reserve(tx,tenant_id,'users',uid)
+
+        # These companion ownership tables are installed by the explicit tenant
+        # cutover. Reflection-free clauses keep this adapter independently usable.
+        for name, resource, ident in (('px_resource_ownerships','sites','resource_id'),
+                                      ('px_device_tenant_bindings','devices','device_id')):
+            if inspect(tx).has_table(name):
+                inventory=table(name,column('tenant_id'),column(ident),column('kind'))
+                query=select(inventory.c[ident]).where(inventory.c.tenant_id==tenant_id)
+                if resource=='sites':
+                    query=query.where(inventory.c.kind.in_(('event','agency')))
+                else:
+                    from app.infrastructure.persistence.tables import devices
+                    query=query.join(devices,devices.c.id==inventory.c[ident]).where(devices.c.status=='active')
+                for key in tx.execute(query).scalars():
+                    self.reserve(tx,tenant_id,resource,key)

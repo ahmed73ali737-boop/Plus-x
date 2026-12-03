@@ -96,3 +96,18 @@ def test_failure_records_are_platform_only_when_unscoped(system):
             assert response.status_code == 200
             found = [r for r in response.json()['entries'] if r['action']=='login_failed']
             assert bool(found) == (role=='platform')
+
+
+def test_platform_global_denials_do_not_expose_tenant_audit(system):
+    app, client = system
+    from app.application.audit_service import write_audit
+    with app.state.engine.begin() as tx:
+        write_audit(tx, None, None, 'login_failed', {'reason': 'INVALID_CREDENTIALS'})
+        write_audit(tx, None, None, 'scope_denied', {'tenant_id': 'private-tenant'})
+        write_audit(tx, None, None, 'tenant_created', {'tenant_id': 'private-tenant'})
+    credential = next(x for x in app.state.seed_credentials if x['role'] == 'platform')
+    assert client.post('/api/auth/login', json={'email': credential['email'],
+        'password': credential['password']}).status_code == 200
+    entries = client.get('/api/admin/audit').json()['entries']
+    assert any(row['action'] == 'login_failed' for row in entries)
+    assert not any(row['details'].get('tenant_id') == 'private-tenant' for row in entries)
