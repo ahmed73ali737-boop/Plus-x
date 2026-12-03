@@ -8,7 +8,7 @@ export async function planCatalog(host, selected=''){
   const catalog=await api(base);
   const row=catalog.plans.find(plan=>plan.code===selected);
   const draft=row?.draft;
-  const heading=h('h1',{},'دليل الباقات');
+  const heading=h('div',{class:'admin-heading'},h('h1',{},'دليل الباقات'));
   const chooser=selectField('الباقة',[['','إنشاء باقة جديدة'],...catalog.plans.map(plan=>[plan.code,plan.draft.name+' · '+plan.code])],row?.code);
   chooser.input.addEventListener('change',()=>planCatalog(host,chooser.input.value).catch(e=>toast(e.message,true)));
   const code=field('رمز الباقة','text',row?.code,{required:true,pattern:'[a-z0-9][a-z0-9-]{0,47}',maxlength:48,disabled:!!row,dir:'ltr'});
