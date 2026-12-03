@@ -209,3 +209,18 @@ def require_participation(participation: dict | None) -> dict:
 def require_new_participation(exists: bool) -> None:
     """One participation per organization and event."""
     reject_existing(exists, 'PARTICIPATION_EXISTS')
+
+
+def may_link_participation(user: dict, membership_role: str | None) -> bool:
+    """Event visibility is not authority to attach an existing organization."""
+    return user['role'] == 'platform' or membership_role in ('owner', 'admin')
+
+
+def require_participation_linker(user: dict, membership_role: str | None) -> None:
+    if not may_link_participation(user, membership_role):
+        fail('FORBIDDEN_ROLE', Forbidden)
+
+
+def organization_participation_scope(user: dict, is_member: bool) -> str | None:
+    """Members see their organization across events; incidental viewers see one event."""
+    return None if user['role'] == 'platform' or is_member else user['scope_id']

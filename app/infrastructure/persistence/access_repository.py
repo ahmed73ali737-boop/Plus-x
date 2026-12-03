@@ -48,10 +48,12 @@ class SqlAccessRepository:
             query = query.where(memberships.c.role == role)
         return tx.execute(query).first() is not None
 
-    def membership_role(self, tx, user_id, organization_id):
+    def membership_role(self, tx, user_id, organization_id, *, for_update=False):
         query = select(memberships.c.role).where(memberships.c.user_id == user_id,
                                                  memberships.c.organization_id == organization_id,
                                                  memberships.c.status == 'active')
+        if for_update:
+            query = query.with_for_update()
         return tx.execute(query).scalar()
 
     def organization_in_event(self, tx, organization_id, event_id):

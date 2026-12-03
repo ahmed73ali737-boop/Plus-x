@@ -114,8 +114,11 @@ class SqlSiteAdminRepository:
                                              memberships.c.organization_id == organization_id).values(**values))
 
     # Event participations --------------------------------------------------
-    def participations_of_organization(self, tx, organization_id):
-        return _all(tx, select(event_participations).where(event_participations.c.organization_id == organization_id))
+    def participations_of_organization(self, tx, organization_id, *, event_id=None):
+        query = select(event_participations).where(event_participations.c.organization_id == organization_id)
+        if event_id is not None:
+            query = query.where(event_participations.c.event_id == event_id)
+        return _all(tx, query)
 
     def participations_of_event(self, tx, event_id):
         query = (select(event_participations, organizations.c.name, organizations.c.slug)
