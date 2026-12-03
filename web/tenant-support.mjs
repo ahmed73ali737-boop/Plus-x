@@ -2,6 +2,12 @@ import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
 const kinds={complaint:'شكوى',suggestion:'اقتراح',request:'طلب'};
 const states={open:'مفتوحة',pending:'قيد المتابعة',closed:'مغلقة'};
+const priorities={low:'منخفضة',normal:'عادية',high:'عالية',urgent:'عاجلة'};
+function deadlineLabel(ticket){
+  if(!ticket.due_at)return 'بلا موعد';
+  const date=new Date(ticket.due_at);
+  return (ticket.overdue?'متأخرة منذ ':'موعد المتابعة ')+date.toLocaleString('ar');
+}
 const options=labels=>Object.entries(labels).map(([value,label])=>[value,label]);
 const errors={SUPPORT_TICKET_CLOSED:'المحادثة مغلقة. يمكن لمالك المساحة إعادة فتحها.',
   SUPPORT_REVISION_CONFLICT:'تغيّرت التذكرة. حدّث المحادثة قبل تعديلها.',
@@ -48,8 +54,18 @@ export async function tenantSupportPage(tenantId){
       finally{for(const control of controls)control.disabled=false;}
     }},...inputs,action,feedback);
   }
+  let filters={};
   async function list(offset=0){
-    const view=await api(endpoint+'?offset='+offset);
+    const params=new URLSearchParams({offset:String(offset),...filters});
+    const view=await api(endpoint+'?'+params);
+    const filterFields=[
+      ['state','تصفية حسب الحالة',states],['kind','تصفية حسب النوع',kinds],
+      ['priority','تصفية حسب الأولوية',priorities],['overdue','تصفية حسب التأخر',{true:'متأخرة',false:'غير متأخرة'}]
+    ].map(([key,label,choices])=>[key,selectField(label,[['','الكل'],...options(choices)],filters[key]||'')]);
+    const filterForm=submit('تطبيق التصفية',filterFields.map(([,control])=>control.node),async()=>{
+      filters=Object.fromEntries(filterFields.map(([key,f])=>[key,f.input.value]).filter(([,value])=>value));
+      await list();
+    });
     const kind=selectField('نوع التذكرة',options(kinds),'request');
     const subject=field('موضوع التذكرة','text','',{required:true,maxlength:160});
     const body=field('تفاصيل التذكرة','textarea','',{required:true,maxlength:5000});
@@ -59,11 +75,11 @@ export async function tenantSupportPage(tenantId){
       const added=await api(endpoint,{...payload,request_key:await request.key(payload)});
       await open(added.id);request.clear();
     });
-    content.replaceChildren(h('h2',{},'تذكرة جديدة'),create,h('h2',{},'التذاكر المتاحة لك'));
+    content.replaceChildren(h('h2',{},'تذكرة جديدة'),create,h('h2',{},'التذاكر المتاحة لك'),filterForm);
     if(!view.tickets.length)content.append(h('p',{},'لا توجد تذاكر للعرض.'));
     for(const ticket of view.tickets){
       content.append(h('article',{},button(ticket.subject,()=>open(ticket.id),'btn secondary'),
-        h('span',{},' · '+kinds[ticket.kind]+' · '+states[ticket.state])));
+        h('span',{},' · '+kinds[ticket.kind]+' · '+states[ticket.state]+' · أولوية '+priorities[ticket.priority]+' · '+deadlineLabel(ticket))));
     }
     if(offset)content.append(button('التذاكر السابقة',()=>list(Math.max(0,offset-30))));
     if(view.has_more)content.append(button('التذاكر التالية',()=>list(offset+30)));
@@ -83,7 +99,7 @@ export async function tenantSupportPage(tenantId){
     const author=id=>id===account.user.id?'أنت':space.members.find(member=>member.user_id===id)?.name||'عضو في المحادثة';
     for(const item of view.messages)conversation.append(h('li',{},h('strong',{},author(item.author_id)),h('p',{style:'white-space:pre-wrap'},item.body),h('time',{datetime:item.created_at},new Date(item.created_at).toLocaleString('ar'))));
     content.replaceChildren(button('قائمة التذاكر',()=>list(),'btn secondary'),h('h2',{},ticket.subject),
-      h('p',{},kinds[ticket.kind]+' · '+states[ticket.state]),conversation);
+      h('p',{},kinds[ticket.kind]+' · '+states[ticket.state]+' · أولوية '+priorities[ticket.priority]+' · '+deadlineLabel(ticket)),conversation);
     if(offset)content.append(button('الرسائل السابقة',()=>open(id,Math.max(0,offset-50))));
     if(view.has_more)content.append(button('الرسائل التالية',()=>open(id,offset+50)));
     if(ticket.state==='closed')content.append(h('p',{},errors.SUPPORT_TICKET_CLOSED));
@@ -99,8 +115,14 @@ export async function tenantSupportPage(tenantId){
       const state=selectField('حالة التذكرة',options(states),ticket.state);
       const choices=[['','غير مسندة'],...space.members.map(m=>[m.user_id,m.name])];
       const assignee=selectField('المكلّف بالمتابعة',choices,ticket.assignee_id||'');
-      content.append(h('h3',{},'إدارة التذكرة لمالك المساحة'),submit('حفظ الإسناد والحالة',[state.node,assignee.node],async()=>{
-        await api(dest,{state:state.input.value,assignee_id:assignee.input.value||null,revision:ticket.revision},'PATCH');
+      const priority=selectField('أولوية التذكرة',options(priorities),ticket.priority);
+      const due=field('موعد المتابعة بتوقيت UTC','datetime-local',ticket.due_at?.slice(0,19)||'',{step:1});
+      const originalDue=due.input.value;
+      content.append(h('h3',{},'إدارة التذكرة لمالك المساحة'),submit('حفظ الإسناد والحالة',[state.node,assignee.node,priority.node,due.node],async()=>{
+        const body={revision:ticket.revision,state:state.input.value,priority:priority.input.value};
+        if((assignee.input.value||null)!==ticket.assignee_id)body.assignee_id=assignee.input.value||null;
+        if(due.input.value!==originalDue)body.due_at=due.input.value?due.input.value+'Z':null;
+        await api(dest,body,'PATCH');
         await open(id,offset);
       }));
     }
@@ -108,8 +130,16 @@ export async function tenantSupportPage(tenantId){
     if(view.recent_transitions.length>1){
       const history=h('ul');
       const name=id=>space.members.find(m=>m.user_id===id)?.name||(id?'عضو':'غير مسندة');
-      for(const item of view.recent_transitions)history.append(h('li',{},states[item.to_state]+' · '+name(item.to_assignee)+' · '+new Date(item.at).toLocaleString('ar')));
-      content.append(h('details',{},h('summary',{},'آخر تحديثات الحالة والإسناد'),history));
+      for(const item of view.recent_transitions){
+        const changes=[states[item.to_state],name(item.to_assignee)];
+        if(item.to_priority&&item.to_priority!==item.from_priority)changes.push('الأولوية '+(priorities[item.from_priority]||'—')+' ← '+priorities[item.to_priority]);
+        if(item.from_due_at!==item.to_due_at){
+          const when=value=>value?new Date(value).toLocaleString('ar'):'بلا موعد';
+          changes.push('موعد المتابعة '+when(item.from_due_at)+' ← '+when(item.to_due_at));
+        }
+        history.append(h('li',{},changes.join(' · ')+' · '+new Date(item.at).toLocaleString('ar')));
+      }
+      content.append(h('details',{},h('summary',{},'سجل متابعة التذكرة'),history));
     }
   }
   await list();

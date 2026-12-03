@@ -282,6 +282,14 @@ jobs:
         run: python tests/browser_admin_p1.py
       - name: Verify independent account approval, applicant setup and every crew role
         run: python tests/browser_account_approval.py
+      - name: Verify tenant spaces, plan catalog, support and contextual help
+        env:
+          PYTHONPATH: ".:tests"
+        run: |-
+          python tests/browser_tenants.py
+          python tests/browser_plan_catalog.py
+          python tests/browser_tenant_support.py
+          python tests/browser_uhef_help.py
       - name: Run full question control roundtrip
         run: python tests/browser_question_roundtrip.py
       - name: Audit all rendered admin controls across roles
@@ -304,6 +312,8 @@ jobs:
             qa/phone-accounts/
             qa/admin-p1/
             qa/account-approval/
+            qa/tenant-support-browser.json
+            qa/uhef-help/
             qa/browser-smoke.json
             qa/browser-platform-diagnostic.json
             qa/windows11-browser-offline-indexeddb.json

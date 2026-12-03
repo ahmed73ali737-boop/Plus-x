@@ -122,3 +122,92 @@ def test_support_cross_tenant_assignee_and_concurrent_revision(actors):
         replies=list(pool.map(lambda state:owner.patch(ticket,json={'revision':1,'state':state}),('closed','pending')))
     assert sorted(r.status_code for r in replies)==[200,409]
     assert len(owner.get(ticket).json()['recent_transitions'])==2
+
+
+def test_owner_sets_utc_deadlines_and_filters_only_visible_tickets(actors):
+    (foreign,_),(owner,_),(member,_),(hidden,_)=actors
+    a,b=space(owner),space(foreign)
+    join(owner,member,a); join(owner,hidden,a)
+    base=a+'/support'
+    def make(client,path,kind):
+        result=client.post(path,json={'kind':kind,'subject':'Topic','body':'Private','request_key':uuid4().hex})
+        result.raise_for_status()
+        return result.json()['id']
+    ids=[make(member,base,'complaint') for _ in range(2)]
+    future=make(owner,base,'request')
+    unassigned=make(owner,base,'suggestion')
+    for ident in ids:
+        dest=base+'/'+ident
+        assert owner.get(dest).json()['ticket']['priority']=='normal'
+        assert member.patch(dest,json={'revision':1,'priority':'high'}).status_code==403
+        assert hidden.patch(dest,json={'revision':1,'priority':'high'}).status_code==404
+        assert foreign.patch(b+'/support/'+ident,json={'revision':1,'priority':'high'}).status_code==404
+        for bad in [{'priority':'critical'},{'priority':None},{'due_at':'2020-01-01T00:00'},
+                    {'due_at':'2020-99-99T10:00:00Z'},{'due_at':0},{'due_at':'9999-12-31T23:59:59-10:00'}]:
+            assert owner.patch(dest,json={'revision':1,**bad}).status_code==422
+        changed=owner.patch(dest,json={'revision':1,'priority':'urgent','due_at':'2020-01-02T01:00:00+01:00'})
+        assert changed.status_code==200,changed.text
+        row=changed.json()['ticket']
+        assert row['overdue'] is True
+        assert row['revision']==2 and row['due_at']=='2020-01-02T00:00:00.000000+00:00'
+        assert owner.patch(dest,json={'revision':1,'due_at':None}).status_code==409
+        assert owner.patch(dest,json={'revision':2,'due_at':'2020-01-02T00:00:00Z'}).json()['ticket']['revision']==2
+        event=owner.get(dest).json()['recent_transitions'][-1]
+        assert (event['from_priority'],event['to_priority'],event['from_due_at'],event['to_due_at'])==('normal','urgent',None,row['due_at'])
+    assert owner.patch(base+'/'+future,json={'revision':1,'due_at':'2099-01-01T00:00Z'}).is_success
+    filters={'priority':'urgent','state':'open','kind':'complaint','overdue':'true','limit':1}
+    first=member.get(base,params=filters).json()
+    second=member.get(base,params={**filters,'offset':1}).json()
+    assert first['has_more'] and not second['has_more']
+    assert {r['id'] for r in first['tickets']+second['tickets']}==set(ids)
+    assert hidden.get(base,params=filters).json()['tickets']==[]
+    assert foreign.get(b+'/support',params=filters).json()['tickets']==[]
+    for query in [{'priority':'1'},{'state':'done'},{'kind':'none'},{'overdue':'yesterday'}]:
+        assert owner.get(base,params=query).status_code==422
+    assert owner.patch(base+'/'+ids[0],json={'revision':2,'state':'closed'}).is_success
+    assert owner.patch(base+'/'+ids[1],json={'revision':2,'due_at':None}).is_success
+    assert owner.get(base,params={'overdue':'true'}).json()['tickets']==[]
+    assert {r['id'] for r in owner.get(base,params={'overdue':'false'}).json()['tickets']}=={*ids,future,unassigned}
+
+
+def test_upgrade_from_027_preserves_ticket_and_history(tmp_path):
+    """Raw legacy rows exercise the SQLite startup migration and PostgreSQL 028 DDL."""
+    from pathlib import Path
+    from sqlalchemy import text
+    from tools.migrate_postgres import execute_script
+    from app.infrastructure.persistence.tenant_support_tables import ensure_sqlite_triage_schema
+    root=Path(__file__).resolve().parents[1]
+    native=os.getenv('PX_SUPPORT_TEST_DATABASE_URL')
+    engine=create_engine(native or 'sqlite:///'+str(tmp_path/'old-support.sqlite'))
+    schema='px_upgrade_qa_'+uuid4().hex
+    try:
+        with engine.begin() as tx:
+            if native:
+                tx.exec_driver_sql('CREATE SCHEMA '+schema)
+                tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
+            tx.exec_driver_sql('CREATE TABLE px_users (id VARCHAR(64) PRIMARY KEY)')
+            tx.exec_driver_sql('CREATE TABLE px_tenants (id VARCHAR(64) PRIMARY KEY)')
+            tx.exec_driver_sql("INSERT INTO px_users VALUES ('owner')")
+            tx.exec_driver_sql("INSERT INTO px_tenants VALUES ('space')")
+            execute_script(tx,(root/'ops/027_tenant_support.sql').read_text())
+            tx.exec_driver_sql("""INSERT INTO px_tenant_support_tickets
+                (id,tenant_id,requester_id,kind,subject,state,revision,request_key,request_hash,created_at,updated_at)
+                VALUES ('t','space','owner','request','Legacy','open',1,'key','hash','old','old')""")
+            tx.exec_driver_sql("""INSERT INTO px_tenant_support_events
+                (id,tenant_id,ticket_id,actor_id,revision,to_state,at) VALUES ('e','space','t','owner',1,'open','old')""")
+            if native:
+                for _ in range(2):
+                    execute_script(tx,(root/'ops/028_tenant_support_triage.sql').read_text())
+        if not native:
+            for _ in range(2):
+                ensure_sqlite_triage_schema(engine)
+        with engine.begin() as tx:
+            if native:
+                tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
+            assert tx.execute(text("SELECT subject,priority,due_at FROM px_tenant_support_tickets")).one()==('Legacy','normal',None)
+            assert tx.execute(text("SELECT to_state,to_priority,to_due_at FROM px_tenant_support_events")).one()==('open',None,None)
+    finally:
+        if native:
+            with engine.begin() as tx:
+                tx.exec_driver_sql('DROP SCHEMA IF EXISTS '+schema+' CASCADE')
+        engine.dispose()

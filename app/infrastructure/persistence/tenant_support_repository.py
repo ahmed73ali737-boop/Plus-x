@@ -20,8 +20,14 @@ class SqlTenantSupport:
         return tx.execute(select(members.c.joined_at).where(members.c.tenant_id==tenant_id,
                           members.c.user_id==uid)).scalar_one_or_none()
 
-    def tickets(self, tx, tenant, uid, offset, count):
+    def tickets(self, tx, tenant, uid, offset, count, filters, as_of):
         query = select(tickets).where(self._scope(tenant,uid)).order_by(tickets.c.created_at.desc(),tickets.c.id.desc())
+        for key in ('state','kind','priority'):
+            if filters[key] is not None:
+                query=query.where(tickets.c[key] == filters[key])
+        if filters['overdue'] is not None:
+            overdue=and_(tickets.c.state != 'closed',tickets.c.due_at.is_not(None),tickets.c.due_at < as_of)
+            query=query.where(overdue if filters['overdue'] else ~overdue)
         return tx.execute(query.offset(offset).limit(count)).mappings().all()
 
     def ticket(self, tx, tenant, uid, ident, lock=False):
