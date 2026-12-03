@@ -285,8 +285,15 @@ def _approve_identity(tx, record, workflow, request_id):
 
 
 def review(tx, actor, request_id, action, reason=None):
+    # Resource ownership precedes identity/request locks, matching site-scoped
+    # review and membership revocation. Never acquire a new tenant after locking
+    # an identity if the request's scope changed while waiting.
+    snapshot = _requests().request(tx, request_id)
+    require_supervision(_supervises(tx, actor, snapshot))
     actor = persistence.identity.user(tx, actor['id'], for_update=True)
     record = _requests().request(tx, request_id, for_update=True)
+    require_supervision(bool(record) and (record['scope_type'], record['scope_id']) ==
+                        (snapshot['scope_type'], snapshot['scope_id']))
     require_supervision(_supervises(tx, actor, record))
     workflow = context(tx, request_id)
     check_reviewer(actor, record, workflow, action)
@@ -343,7 +350,11 @@ def setup_password(tx, token, body):
 
 
 def renew_setup(tx, actor, request_id):
+    snapshot = _requests().request(tx, request_id)
+    require_supervision(_supervises(tx, actor, snapshot))
     record = _requests().request(tx, request_id, for_update=True)
+    require_supervision(bool(record) and (record['scope_type'], record['scope_id']) ==
+                        (snapshot['scope_type'], snapshot['scope_id']))
     require_supervision(_supervises(tx, actor, record))
     workflow = context(tx, request_id)
     require_setup_renewable(record, workflow, persistence.identity.user(tx, workflow['user_id']), actor)
