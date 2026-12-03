@@ -91,7 +91,7 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                 "guest_number":guest["guest_number"],
                 "status":guest["status"],
                 "verification_required":False,
-                "created":guest["created"],
+                "created":guest["event_registration_created"],
                 "event_registration_created":guest["event_registration_created"],
                 "pass_token":guest.get("pass_token"),
                 "qr_url":guest_qr_payload(event["slug"],guest["guest_number"],public_origin),
@@ -119,7 +119,7 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                                 "client_id":client_id,
                                 "status":"accepted",
                                 "guest_number":guest["guest_number"],
-                                "created":guest["created"],
+                                "created":guest["event_registration_created"],
                                 "pass_token":guest.get("pass_token"),
                                 "qr_url":guest_qr_payload(event["slug"],guest["guest_number"],public_origin),
                             }
@@ -199,7 +199,7 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
             u,_=identify(request,c,True)
             event=require_event_kind(require_event_permission(c,u,event_id,"guests.register"))
             guest,view=staff_register(c,event,body,public_origin)
-            log(c,u,event_id,"guest_registered",{"guest_number":guest["guest_number"],"created":guest["created"]})
+            log(c,u,event_id,"guest_registered",{"guest_number":guest["guest_number"],"created":guest["event_registration_created"]})
             return view
 
     @app.get("/api/admin/events/{event_id}/guest-checkins")

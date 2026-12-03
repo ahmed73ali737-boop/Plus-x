@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, insert, select, text, update
+from sqlalchemy.engine import make_url
 
 from app.application.guest_service import register_guest, list_event_guests, event_guest_by_number
 from app.infrastructure.persistence.tables import make_engine, metadata, sites, guests, event_guests
@@ -15,13 +16,14 @@ def engine(request):
     if request.param == 'postgres':
         url = os.environ.get('PX_TENANT_TEST_DATABASE_URL')
         if not url:
-            pytest.skip('PX_TENANT_TEST_DATABASE_URL not configured')
+            pytest.skip('requires disposable PostgreSQL test database')
         admin = create_engine(url)
         schema = 'guest_profile_' + uuid4().hex
         with admin.begin() as tx:
             tx.execute(text(f'CREATE SCHEMA {schema}'))
-        db = make_engine(url)
-        db = db.execution_options(schema_translate_map={None: schema})
+        parsed = make_url(url)
+        scoped = parsed.set(query={**parsed.query, 'options': '-csearch_path='+schema})
+        db = make_engine(scoped.render_as_string(hide_password=False))
     else:
         db = make_engine('sqlite:///:memory:')
     metadata.create_all(db)
@@ -92,7 +94,7 @@ def test_sqlite_upgrade_backfills_once_and_preserves_blank_snapshot():
 def test_postgres_migration_backfills_only_once():
     url = os.environ.get('PX_TENANT_TEST_DATABASE_URL')
     if not url:
-        pytest.skip('PX_TENANT_TEST_DATABASE_URL not configured')
+        pytest.skip('requires disposable PostgreSQL test database')
     from tools.migrate_postgres import execute_script
     db = create_engine(url)
     schema = 'guest_profile_upgrade_' + uuid4().hex
