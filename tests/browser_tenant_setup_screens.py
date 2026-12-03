@@ -59,11 +59,9 @@ def main():
                 page.reload()
                 expect(page.get_by_label('العملة المطلوبة', exact=True)).to_have_value('KWD')
                 expect(page.get_by_label('مدة الاحتفاظ الافتراضية بعد الإغلاق بالأيام', exact=True)).to_have_value('45')
-                page.get_by_label('مرجع مزود البريد الإلكتروني', exact=True).fill('mail-production')
-                page.get_by_label('تجهيز القناة', exact=True).first.check()
-                page.get_by_role('button', name='حفظ البريد الإلكتروني', exact=True).click()
-                expect(page.get_by_role('status')).to_contain_text('حُفظ إعداد القناة')
-                assert owner.request.get(path+'/channels').json()['channels'][0]['enabled']
+                page.get_by_role('link', name='إعداد القنوات ومتابعة الإشعارات', exact=True).click()
+                expect(page.get_by_role('heading', name='تشغيل القنوات', exact=True)).to_be_visible()
+                expect(page.get_by_label('مزود البريد الإلكتروني', exact=True)).to_have_value('')
                 settings=owner.request.get(path+'/service-settings').json()
                 assert settings['readiness']['external_payment']=='not_verified_or_active'
                 assert owner.request.get(path+'/billing').json()['invoices']==[]
