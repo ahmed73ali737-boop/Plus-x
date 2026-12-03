@@ -1,3 +1,4 @@
+import {reconciliationPanel} from './tenant-reconciliation.mjs';
 import {api, button, check, field, h, selectField, toast} from './ui.mjs';
 
 const base='/api/admin/commercial/plans';
@@ -62,6 +63,7 @@ export async function planCatalog(host, selected=''){
     }finally{unlock();}
   });
   host.replaceChildren(heading,h('p',{class:'notice'},'نشر سعر في الدليل يحفظ إصدارًا ثابتًا. تفعيل اشتراك المستأجر وتحصيل المبلغ عمليتان منفصلتان.'),chooser.node,form);
+  host.append(reconciliationPanel());
   if(row)host.append(publish,h('h2',{},'الإصدارات المنشورة'));
   for(const version of history){
     const snapshot=version.definition,p=snapshot.price;

@@ -258,6 +258,7 @@ async function users(){
 
 async function organizationsTab(){
   const data=await api('/api/admin/organizations');
+  const tenantData=await api('/api/account/tenants');const tenantOwner=selectField('المستأجر المالك للمؤسسة',[['','وراثة من الفعالية'],...tenantData.tenants.filter(t=>t.state==='active').map(t=>[t.id,t.name])]);
   if(user.role==='agency')host.append(h('div',{class:'notice small'},'هذه المؤسسة دائمة عبر الفعاليات. يمكنك مراجعة بياناتها وأعضائها بحسب صلاحيتك، بينما إضافة مشاركة جديدة تعتمد على المنظم أو مدير المنصة.'));const wrap=h('div');host.append(h('p',{class:'lead'},'المؤسسة كيان دائم، والمشاركة في الفعالية علاقة مؤقتة. حساب المؤسسة لا يُعاد إنشاؤه في كل معرض.'),wrap);
   function inviteOrgUser(o,initialRole='admin'){const name=field('اسم المستخدم'),phone=field('رقم الهاتف','tel','',{required:true,maxlength:40,dir:'ltr'}),role=selectField('دوره داخل المؤسسة',[['owner','مالك'],['admin','مدير'],['editor','محرر'],['analyst','محلل']],initialRole),result=h('div');const body=h('div',{},h('p',{class:'muted'},'العضوية دائمة في المؤسسة. الوصول للفعاليات يعتمد على مشاركات المؤسسة النشطة.'),name.node,phone.node,role.node,result);let requestKey=newRequestKey();body.addEventListener('input',()=>{requestKey=newRequestKey();});const d=modal('إضافة مستخدم إلى '+o.name,body);body.append(button('طلب حساب / ربط عضوية',async()=>{const r=await api('/api/admin/organizations/'+o.id+'/users',{name:name.input.value,phone:phone.input.value,role:role.input.value,request_key:requestKey});requestKey=newRequestKey();result.replaceChildren(accountRequestReceipt(r));}));}
   async function showPeople(o){
@@ -278,9 +279,9 @@ async function organizationsTab(){
   if(['platform','organizer'].includes(user.role)){
     const name=field('اسم المؤسسة'),slug=field('رمز المؤسسة بالإنجليزية'),booth=field('رقم الجناح — اختياري');
     const desc=field('نبذة عن المؤسسة','textarea'),requestOwner=check('فتح طلب حساب مالك بعد إنشاء المؤسسة',false);
-    host.append(h('div',{class:'card form-card'},h('h3',{},'إنشاء مؤسسة دائمة'),name.node,slug.node,booth.node,desc.node,requestOwner.node,
+    host.append(h('div',{class:'card form-card'},h('h3',{},'إنشاء مؤسسة دائمة'),tenantOwner.node,name.node,slug.node,booth.node,desc.node,requestOwner.node,
       button('إنشاء المؤسسة'+(user.role==='organizer'?' وربطها بالفعالية الحالية':''),async()=>{
-        const org=await api('/api/admin/organizations',{name:name.input.value,slug:slug.input.value,booth:booth.input.value,description:desc.input.value,participation_type:'exhibitor'});
+        const org=await api('/api/admin/organizations',{...(tenantOwner.input.value?{tenant_id:tenantOwner.input.value}:{}),name:name.input.value,slug:slug.input.value,booth:booth.input.value,description:desc.input.value,participation_type:'exhibitor'});
         toast('تم إنشاء المؤسسة.');
         if(requestOwner.input.checked)inviteOrgUser(org,'owner');
         await loadSites();
@@ -435,7 +436,7 @@ function settings(){
     );
   });
 }
-function createSite(){const kind=selectField('نوع المساحة',user.role==='platform'?[['event','فعالية جديدة'],['agency','جهة مشاركة']]:[['agency','جهة مشاركة']],user.role==='platform'?'event':'agency');const parents=selectField('المساحة الأعلى',allSites.filter(x=>['event','platform'].includes(x.kind)).map(x=>[x.id,x.title]),current.kind==='agency'?current.event_id:current.id);const title=field('الاسم'),slug=field('رمز الرابط بالإنجليزية');const body=h('div',{},kind.node,parents.node,title.node,slug.node,h('p',{class:'muted'},'المدير العام ينشئ الفعالية تحت المنصة. الجهة تُنشأ تحت فعالية. الصفحة الجديدة تبدأ مسودة.'));const d=modal('إنشاء مساحة وصفحة',body);body.append(button('إنشاء',async()=>{const x=await api('/api/admin/sites',{kind:kind.input.value,parent_id:parents.input.value,title:title.input.value,slug:slug.input.value});sessionStorage.setItem('px-admin-site',x.id);d.close();await loadSites();}));}
+async function createSite(){const tenantData=await api('/api/account/tenants');const tenant=selectField('المستأجر المالك — للفعالية الجديدة',[['','اختر المستأجر'],...tenantData.tenants.filter(t=>t.state==='active').map(t=>[t.id,t.name])]);const kind=selectField('نوع المساحة',user.role==='platform'?[['event','فعالية جديدة'],['agency','جهة مشاركة']]:[['agency','جهة مشاركة']],user.role==='platform'?'event':'agency');const parents=selectField('المساحة الأعلى',allSites.filter(x=>['event','platform'].includes(x.kind)).map(x=>[x.id,x.title]),current.kind==='agency'?current.event_id:current.id);const title=field('الاسم'),slug=field('رمز الرابط بالإنجليزية');const body=h('div',{},kind.node,parents.node,tenant.node,title.node,slug.node,h('p',{class:'muted'},'المدير العام ينشئ الفعالية تحت المنصة. الجهة تُنشأ تحت فعالية. الصفحة الجديدة تبدأ مسودة.'));const d=modal('إنشاء مساحة وصفحة',body);body.append(button('إنشاء',async()=>{const x=await api('/api/admin/sites',{kind:kind.input.value,parent_id:parents.input.value,title:title.input.value,slug:slug.input.value,...(tenant.input.value?{tenant_id:tenant.input.value}:{})});sessionStorage.setItem('px-admin-site',x.id);d.close();await loadSites();}));}
 function forcePasswordChange(){
   root.replaceChildren();
   const old=field('كلمة المرور المؤقتة الحالية','password','',{required:true,maxlength:256,autocomplete:'current-password'}),pair=passwordPair();

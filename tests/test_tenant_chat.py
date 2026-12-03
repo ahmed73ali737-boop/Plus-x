@@ -12,16 +12,7 @@ from app.infrastructure.persistence.tenant_chat_tables import outbox
 from tests.test_tenant_support import actors, space, join
 
 
-@pytest.fixture
-def app(tmp_path):
-    app=create_app('sqlite:///'+str(tmp_path/'chat.sqlite'),origin='http://testserver',seed_demo=True)
-    persistence.install(tenant_chat=SqlTenantChat())
-    # Standalone fixture wiring until composition-root integration.
-    if not any(getattr(r,'path','').endswith('/chat/rooms') for r in app.routes):
-        count=len(app.router.routes)
-        install_tenant_chat_routes(app,app.state.engine,identify_request)
-        app.router.routes[:]=app.router.routes[count:]+app.router.routes[:count]
-    return app
+from test_tenant_ownership import app
 
 
 def room(owner, base, ids):

@@ -27,7 +27,8 @@ def system(tmp_path,monkeypatch):
             tx.exec_driver_sql('CREATE SCHEMA '+schema)
         parsed=make_url(native)
         url=parsed.set(query={**parsed.query,'options':'-csearch_path='+schema}).render_as_string(hide_password=False)
-    ports.repository=SqlTenantBilling()
+    from app.application.ports import persistence
+    persistence.install(tenant_billing=SqlTenantBilling())
     app=create_app(url,origin='http://testserver',seed_demo=True)
     if not any(getattr(route,'path',None)=='/api/account/tenants/{tenant_id}/billing' for route in app.routes):
         fallback=next(route for route in app.routes if getattr(route,'path',None)=='/{path:path}')

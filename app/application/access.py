@@ -165,8 +165,10 @@ def bind_resource(tx, kind, resource_id, tenant_id):
 
 
 def require_same_resource_tenant(tx, user, left_kind, left_id, right_kind, right_id):
-    left = require_resource_scope(tx, user, left_kind, left_id)
-    right = require_resource_scope(tx, user, right_kind, right_id)
+    left = resource_tenant(tx, left_kind, left_id)
+    right = resource_tenant(tx, right_kind, right_id)
     if left != right:
         raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden, action='scope_denied', user=user)
+    require_resource_scope(tx, user, left_kind, left_id)
+    require_resource_scope(tx, user, right_kind, right_id)
     return left

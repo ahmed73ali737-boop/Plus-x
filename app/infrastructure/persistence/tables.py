@@ -312,3 +312,10 @@ from app.infrastructure.persistence import plan_catalog_tables as _plan_catalog_
 from app.infrastructure.persistence import tenant_support_tables as _tenant_support_tables  # noqa: E402,F401
 
 from app.infrastructure.persistence import tenant_closure_tables as _tenant_closure_tables
+
+from app.infrastructure.persistence import device_tenant_tables as _device_tenant_tables
+from app.infrastructure.persistence import tenant_chat_tables as _tenant_chat_tables
+
+from app.infrastructure.persistence import tenant_billing_tables as _tenant_billing_tables
+
+from app.infrastructure.persistence import tenant_audit_export_tables as _tenant_audit_export_tables

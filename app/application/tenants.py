@@ -63,6 +63,8 @@ def invitation(tx,user,token,accept):
         if not accept:
             return {'id':tenant_id,'name':entry['name'],'expires_at':entry['expires_at']}
         if persistence.tenants.claim(tx,hashed,user['id'],now()):
+            from app.application.tenant_billing import reserve
+            reserve(tx,tenant_id,'users',user['id'])
             persistence.tenants.join(tx,tenant_id,user['id'],now())
             write_audit(tx,user,None,'tenant_invitation_accepted',{'tenant_id':tenant_id})
             return require_tenant_member(tx,user,tenant_id)
@@ -82,6 +84,8 @@ def remove(tx,user,tenant_id,target_id):
     tenant = require_tenant_member(tx,user,tenant_id,lock=True)
     rules.require_removal_authority(tenant['role'],target_id==user['id'])
     rules.require_removed(persistence.tenants.remove_member(tx,tenant_id,target_id))
+    from app.application.tenant_billing import release
+    release(tx,tenant_id,'users',target_id)
     write_audit(tx,user,None,'tenant_member_removed',{'tenant_id':tenant_id,'user_id':target_id})
 
 

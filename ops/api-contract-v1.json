@@ -49,6 +49,61 @@
   "/api/account/tenants/{tenant_id}/audit/export": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/audit/exports": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/audit/exports/{job_id}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/audit/exports/{job_id}/cancel": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/audit/exports/{job_id}/download": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/audit/exports/{job_id}/retry": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/{action}": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channels": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channels/{channel}": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/participants/{user_id}": [
+    "delete",
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/read": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/closure": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/closure/hold": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/closure/reopen": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/invitations": [
     "post"
   ],
@@ -295,6 +350,12 @@
   ],
   "/api/admin/sites/{sid}/users/{user_id}": [
     "patch"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing": [
+    "get"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/invoices/{invoice_id}/reconcile": [
+    "post"
   ],
   "/api/admin/users": [
     "get"

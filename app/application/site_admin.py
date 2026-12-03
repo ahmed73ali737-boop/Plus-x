@@ -306,10 +306,10 @@ def add_participation(tx, user, event_id: str, body: dict) -> dict:
     event = require_scope(tx, user, event_id)
     require_event_operator(user, event)
     organization_id = text(body.get('organization_id'), 64, True)
+    require_same_resource_tenant(tx, user, "event", event_id, "organization", organization_id)
     membership_role = (None if user['role'] == 'platform' else
                        persistence.access.membership_role(tx, user['id'], organization_id, for_update=True))
     organization = _visible_organization(tx, user, organization_id)
-    require_same_resource_tenant(tx, user, "event", event_id, "organization", organization_id)
     require_new_participation(persistence.site_admin.participation_exists(tx, event_id, organization_id))
     require_participation_linker(user, membership_role)
     participation_id, site_id = _add_agency_participation(tx, event, organization, body,

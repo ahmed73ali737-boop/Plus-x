@@ -27,6 +27,8 @@ def later(at, seconds):
 
 
 def authority(tx, user_id, tenant_id, active=False, lock=False):
+    if lock:
+        persistence.tenants.lock_owner(tx,tenant_id)
     user = persistence.identity.user(tx,user_id,for_update=lock)
     rules.require_account(user)
     tenant = require_tenant_owner(tx,user,tenant_id,lock=lock)

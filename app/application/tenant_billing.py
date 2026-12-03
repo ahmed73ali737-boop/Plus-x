@@ -12,10 +12,10 @@ from app.domain.values import now, new_id
 
 def status(tx,user,tenant_id):
     require_tenant_owner(tx,user,tenant_id)
-    subscription=ports.repository.get(tx,tenant_id)
+    subscription=persistence.tenant_billing.get(tx,tenant_id)
     return {'subscription':subscription,'metering':'contract' if subscription else 'unsubscribed_unmetered',
-            'usage':{resource:ports.repository.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')},
-            'invoices':ports.repository.invoices(tx,tenant_id),'payments':ports.payments.capability}
+            'usage':{resource:persistence.tenant_billing.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')},
+            'invoices':persistence.tenant_billing.invoices(tx,tenant_id),'payments':ports.payments.capability}
 
 
 def mutate(tx,user,tenant_id,action,body):
@@ -23,7 +23,7 @@ def mutate(tx,user,tenant_id,action,body):
     require_active(tenant)
     data=rules.fields(action,body)
     fingerprint={'action':action,**data}
-    store=ports.repository
+    store=persistence.tenant_billing
     receipt=store.receipt(tx,tenant_id,data['request_key'])
     if receipt:
         rules.check(receipt['request']==fingerprint,'BILLING_IDEMPOTENCY_CONFLICT')
@@ -75,7 +75,7 @@ def reconcile(tx,actor,tenant_id,invoice_id,body):
     rules.check(type(body.get('amount_minor')) is int,'BILLING_AMOUNT_INVALID')
     fingerprint={'action':'manual_reconciliation','invoice_id':invoice_id,'reference':reference,
                  'amount_minor':body['amount_minor'],'currency':body.get('currency')}
-    store=ports.repository
+    store=persistence.tenant_billing
     receipt=store.receipt(tx,tenant_id,'manual:'+request_key)
     if receipt:
         rules.check(receipt['request']==fingerprint,'BILLING_IDEMPOTENCY_CONFLICT')
@@ -109,7 +109,7 @@ def reserve(tx,tenant_id,resource,key):
     require_active(ownership)
     rules.key(key)
     rules.check(resource in ('users','sites','devices'),'QUOTA_RESOURCE_INVALID')
-    store=ports.repository
+    store=persistence.tenant_billing
     subscription=store.get(tx,tenant_id)
     if subscription is None:
         return
@@ -123,13 +123,13 @@ def release(tx,tenant_id,resource,key):
     """Call in the same authorized transaction as deletion; repeat-safe."""
     persistence.tenants.lock_owner(tx,tenant_id)
     rules.check(resource in ('users','sites','devices'),'QUOTA_RESOURCE_INVALID')
-    ports.repository.release(tx,tenant_id,resource,rules.key(key))
+    persistence.tenant_billing.release(tx,tenant_id,resource,rules.key(key))
 
 
 def baseline(tx,tenant_id):
     """After an explicit inventory cutover, atomically account existing resources."""
     rules.check(persistence.tenants.lock_owner(tx,tenant_id) is not None,'TENANT_NOT_FOUND',NotFound)
-    store=ports.repository
+    store=persistence.tenant_billing
     store.seed_usage(tx,tenant_id)
     subscription=store.get(tx,tenant_id)
     if subscription:

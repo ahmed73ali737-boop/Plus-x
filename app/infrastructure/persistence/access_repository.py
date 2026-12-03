@@ -68,7 +68,7 @@ class SqlAccessRepository:
     def resource_tenant(self, tx, kind, resource_id):
         from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as resources
         return tx.execute(select(resources.c.tenant_id).where(resources.c.kind == kind,
-            resources.c.resource_id == resource_id).with_for_update()).scalar_one_or_none()
+            resources.c.resource_id == resource_id)).scalar_one_or_none()
 
     def tenant_resource_authority(self, tx, tenant_id, user_id=None):
         from app.infrastructure.persistence.tenant_tables import tenant_ownerships, tenant_memberships
@@ -84,7 +84,7 @@ class SqlAccessRepository:
         member = tx.execute(select(tenant_memberships.c.user_id).join(users,
             users.c.id == tenant_memberships.c.user_id).where(
             tenant_memberships.c.tenant_id == tenant_id, tenant_memberships.c.user_id == user_id,
-            users.c.active == 1).with_for_update()).first()
+            users.c.active == 1).with_for_update(of=tenant_memberships)).first()
         return member is not None
 
     def bind_resource(self, tx, kind, resource_id, tenant_id):

@@ -1,5 +1,6 @@
 from fastapi import Request
 from app.application import tenant_billing
+from app.application.ports import persistence
 from app.domain.accounts import require_platform
 
 
@@ -22,7 +23,7 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.connect() as tx:
             actor,_=identify(request,tx)
             require_platform(actor)
-            return {'subscription':ports.repository.get(tx,tenant_id),'invoices':ports.repository.invoices(tx,tenant_id),
+            return {'subscription':persistence.tenant_billing.get(tx,tenant_id),'invoices':persistence.tenant_billing.invoices(tx,tenant_id),
                     'payments':ports.payments.capability}
 
     @app.post('/api/admin/tenants/{tenant_id}/billing/invoices/{invoice_id}/reconcile')

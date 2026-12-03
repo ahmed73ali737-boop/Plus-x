@@ -116,3 +116,23 @@ def test_two_tenants_with_shared_actor_cannot_link_resources(app):
     assert response.status_code==403,response.text
     # Membership in both tenants does not make their resource graph mergeable.
     assert platform.get('/api/admin/organizations/'+oid+'/people').status_code==200
+
+
+def test_native_scope_does_not_lock_global_identity_and_rechecks_active(app):
+    if app.state.engine.dialect.name!='postgresql':
+        pytest.skip('requires disposable PostgreSQL test database')
+    from app.infrastructure.persistence.tables import users
+    from app.application.access import resource_allowed
+    owner,uid,other,xid,tenant,rows,digest=prepare(app)
+    with app.state.engine.begin() as tx:
+        apply(tx,rows,digest)
+        actor=dict(tx.execute(select(users).where(users.c.id==uid)).mappings().one())
+    event=next(r['id'] for r in rows if r['kind']=='event')
+    with app.state.engine.begin() as identity_tx:
+        identity_tx.execute(select(users).where(users.c.id==uid).with_for_update()).first()
+        with app.state.engine.begin() as scope_tx:
+            scope_tx.exec_driver_sql("SET LOCAL lock_timeout='700ms'")
+            assert resource_allowed(scope_tx,actor,'event',event)
+        identity_tx.execute(update(users).where(users.c.id==uid).values(active=0))
+    with app.state.engine.begin() as tx:
+        assert not resource_allowed(tx,actor,'event',event)

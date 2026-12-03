@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine, insert, select
 from sqlalchemy.exc import SQLAlchemyError
+from app.domain.errors import DomainError
 from tools.tenant_ownership_plan import canonical, parse_plan, validate, PlanError
 from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships, resource_cutover
 
@@ -60,6 +61,9 @@ def apply(tx, assignments, expected_fingerprint):
         "FROM px_devices d JOIN px_sites s ON s.id=d.site_id "
         "LEFT JOIN px_resource_ownerships r ON r.kind=s.kind AND r.resource_id=s.id WHERE true "
         "ON CONFLICT (device_id) DO UPDATE SET tenant_id=excluded.tenant_id,event_id=excluded.event_id")
+    from app.application.tenant_billing import baseline
+    for tenant_id in sorted({row['tenant_id'] for row in assignments}):
+        baseline(tx,tenant_id)
     receipt = dict(id='active', snapshot_plan_sha256=expected_fingerprint, plan_sha256=plan_hash,
                    applied_at=datetime.now(timezone.utc).isoformat())
     tx.execute(insert(resource_cutover).values(**receipt))
@@ -74,6 +78,8 @@ def main(argv=None):
     engine = None
     try:
         assignments = parse_plan(args.plan.read_text())
+        from app.infrastructure.persistence import install_sql_persistence
+        install_sql_persistence()
         engine = create_engine(os.environ['DATABASE_URL'])
         with engine.connect() as tx:
             if tx.dialect.name == 'sqlite':
@@ -88,7 +94,7 @@ def main(argv=None):
                 raise
         print(canonical({'applied': True, 'receipt': receipt}))
         return 0
-    except (PlanError, ApplyError) as error:
+    except (PlanError, ApplyError, DomainError) as error:
         print(canonical({'applied': False, 'error': str(error)}))
     except (SQLAlchemyError, OSError, ValueError, KeyError, ImportError):
         print(canonical({'applied': False, 'error': 'OWNERSHIP_APPLY_UNAVAILABLE'}))
