@@ -29,7 +29,10 @@ def install_sql_persistence() -> None:
     from app.infrastructure.persistence.transactions import SqlTransactions
     from app.infrastructure.persistence.tenant_repository import SqlTenantRepository
 
+    from app.infrastructure.persistence.tenant_closure_repository import SqlTenantClosure
+
     persistence.install(
+        tenant_closure=SqlTenantClosure(),
         transactions=SqlTransactions(),
         tenant_support=SqlTenantSupport(),
         plan_catalog=SqlPlanCatalog(),

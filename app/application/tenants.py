@@ -5,6 +5,7 @@ from app.application.ports import persistence
 from app.core.security import digest, new_session_token
 from app.domain import now, tenants as rules
 from app.domain.values import new_id
+from app.domain import tenant_closure as closure_rules
 
 
 def require_tenant_member(tx, user, tenant_id, lock=False):
@@ -33,7 +34,7 @@ def detail(tx,user,tenant_id):
     owner = tenant['role']=='owner'
     offer = persistence.tenants.pending_transfer(tx,tenant_id,now())
     visible = offer and (owner or offer['to_user_id']==user['id'])
-    return {'ownership_transfer':rules.transfer_view(offer,now()) if visible else None,
+    return {'closure':closure_rules.view(persistence.tenant_closure.get(tx,tenant_id),now()) if owner else None, 'ownership_transfer':rules.transfer_view(offer,now()) if visible else None,
             'tenant':tenant,'members':persistence.tenants.members(tx,tenant_id,None if owner else user['id']),
             'invitations':persistence.tenants.invitations(tx,tenant_id,now()) if owner else []}
 
@@ -147,6 +148,9 @@ def cancel_transfer(tx,user,tenant_id,ident):
 def lifecycle(tx, user, tenant_id, body):
     tenant = require_tenant_owner(tx,user,tenant_id,lock=True)
     state, revision = rules.lifecycle_fields(body)
+    if state == 'active':
+        from app.domain.tenant_closure import require_open
+        require_open(persistence.tenant_closure.get(tx,tenant_id))
     if rules.lifecycle_change(tenant,state,revision):
         persistence.tenants.set_lifecycle(tx,tenant_id,state)
         write_audit(tx,user,None,'tenant_suspended' if state=='suspended' else 'tenant_resumed',

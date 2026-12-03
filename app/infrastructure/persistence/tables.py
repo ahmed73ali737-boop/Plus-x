@@ -310,3 +310,5 @@ from app.infrastructure.persistence import tenant_tables as _tenant_tables  # no
 from app.infrastructure.persistence import plan_catalog_tables as _plan_catalog_tables  # noqa: E402,F401
 
 from app.infrastructure.persistence import tenant_support_tables as _tenant_support_tables  # noqa: E402,F401
+
+from app.infrastructure.persistence import tenant_closure_tables as _tenant_closure_tables

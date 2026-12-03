@@ -160,6 +160,8 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_admission_access_routes(app, engine, identify=identify)
     install_account_routes(app, engine, identify=identify)
     install_tenant_routes(app, engine, identify)
+    from app.api.tenant_closure_routes import install_tenant_closure_routes
+    install_tenant_closure_routes(app,engine,identify)
     install_tenant_support_routes(app, engine, identify)
     install_certificate_routes(app, engine, public_origin, identify=identify, log=log)
     install_self_certificate_routes(app, engine, settings, identify, log)
