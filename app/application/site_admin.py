@@ -16,6 +16,9 @@ from app.application.publishing import publish_site_version
 from app.domain import DomainError, normalize_config, now, text
 from app.domain.organizations import (
     may_manage_people,
+    may_link_participation,
+    require_participation_linker,
+    organization_participation_scope,
     membership_changes,
     new_organization,
     new_participation,
@@ -28,7 +31,6 @@ from app.domain.organizations import (
     require_membership,
     require_membership_manager,
     require_new_participation,
-    require_organization,
     require_participation,
     require_participation_event,
     require_people_manager,
@@ -247,10 +249,13 @@ def organizations_for(tx, user) -> list[dict]:
     for organization in persistence.site_admin.organizations(tx):
         if not organization_visible(tx, user, organization['id']):
             continue
+        membership_role = persistence.access.membership_role(tx, user['id'], organization['id'])
+        event_scope = organization_participation_scope(user, membership_role is not None)
         result.append({
             **organization,
+            'can_link_participation': may_link_participation(user, membership_role),
             'can_request_account': account_request_service.org_reviewer(tx, user, organization['id'], False),
-            'participations': persistence.site_admin.participations_of_organization(tx, organization['id']),
+            'participations': persistence.site_admin.participations_of_organization(tx, organization['id'], event_id=event_scope),
         })
     return result
 
@@ -294,8 +299,11 @@ def add_participation(tx, user, event_id: str, body: dict) -> dict:
     event = require_scope(tx, user, event_id)
     require_event_operator(user, event)
     organization_id = text(body.get('organization_id'), 64, True)
-    organization = require_organization(persistence.site_admin.organization(tx, organization_id))
+    membership_role = (None if user['role'] == 'platform' else
+                       persistence.access.membership_role(tx, user['id'], organization_id, for_update=True))
+    organization = _visible_organization(tx, user, organization_id)
     require_new_participation(persistence.site_admin.participation_exists(tx, event_id, organization_id))
+    require_participation_linker(user, membership_role)
     participation_id, site_id = _add_agency_participation(tx, event, organization, body,
                                                           agency_draft(organization, normalized=True))
     write_audit(tx, user, event_id, 'participation_added', {'organization_id': organization_id, 'agency_site_id': site_id})
