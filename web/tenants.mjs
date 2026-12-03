@@ -1,3 +1,4 @@
+import {lifecyclePanel} from './tenant-lifecycle.mjs';
 import {ownershipPanel} from './tenant-ownership.mjs';
 import {api,button,field,h,modal,msg,newRequestKey,setCSRF} from './ui.mjs';
 
@@ -58,7 +59,7 @@ async function directory(main){
   const result=await api(endpoint);
   const list=h('section',{class:'access-form'},h('h1',{},'مساحات العمل'));
   for(const tenant of result.tenants){
-    list.append(h('p',{},actionLink(tenantLink(tenant.id),tenant.name),' · ',tenant.role==='owner'?'مالك':'عضو'));
+    list.append(h('p',{},actionLink(tenantLink(tenant.id),tenant.name),' · ',tenant.role==='owner'?'مالك':'عضو',' · ',tenant.state==='suspended'?'معلقة مؤقتًا':'نشطة'));
   }
   if(!result.tenants.length)list.append(h('p',{},'لا توجد مساحات مرتبطة بحسابك بعد.'));
   const name=field('اسم المساحة','text','',{required:true,maxlength:160});
@@ -101,14 +102,14 @@ async function detail(main,id,viewer){
     }
     roster.append(row);
   }
-  main.replaceChildren(overview,roster);
+  main.replaceChildren(overview,lifecyclePanel(id,data.tenant,()=>detail(main,id,viewer)),roster);
   const ownership=ownershipPanel(id,data,viewer,()=>detail(main,id,viewer));
   if(ownership)main.append(ownership);
   if(!owner)return;
   overview.append(actionLink(tenantLink(id)+'/audit','سجل نشاط المساحة'));
   const invitations=h('section',{class:'access-form'},h('h2',{},'دعوات الانضمام'),
     h('p',{},'من يستلم الرابط ويسجّل الدخول يستطيع الانضمام. كل رابط صالح لمرة واحدة لمدة 24 ساعة.'));
-  invitations.append(button('إنشاء رابط دعوة',async()=>{
+  if(data.tenant.state!=='suspended')invitations.append(button('إنشاء رابط دعوة',async()=>{
     const invite=await api(url+'/invitations',{});
     const link=new URL(base,location.origin);
     link.hash=new URLSearchParams({join:invite.token}).toString();

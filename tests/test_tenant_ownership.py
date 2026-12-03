@@ -78,7 +78,7 @@ def test_transfer_changes_authority_and_preserves_creation_receipt(app):
     assert owner.get(path).json()['tenant']['role']=='member'
     assert owner.post(path+'/invitations').status_code==403
     assert nominee.delete(path+'/members/'+nid).status_code==409
-    assert owner.post(PREFIX,json=creation).json()=={'id':path.rsplit('/',1)[1],'name':creation['name'],'role':'member'}
+    assert owner.post(PREFIX,json=creation).json()=={'id':path.rsplit('/',1)[1],'name':creation['name'],'role':'member','state':'active','state_revision':1}
     assert nominee.delete(path+'/members/'+oid).is_success
     assert owner.post(PREFIX,json=creation).json()['role'] is None
     assert owner.get(path).status_code==404
@@ -223,7 +223,7 @@ def test_raw_029_upgrade_backfills_and_never_resets_current_owner(tmp_path):
                 (id,tenant_id,requester_id,kind,subject,state,revision,request_key,request_hash,created_at,updated_at)
                 VALUES ('t','space','creator','request','Legacy','open',1,'key','hash','old','old')""")
             execute_script(tx,(root/'ops/030_tenant_ownership.sql').read_text())
-            assert tuple(tx.execute(text('SELECT * FROM px_tenant_ownerships')).one())==('space','creator',1)
+            assert tuple(tx.execute(text('SELECT tenant_id,user_id,revision FROM px_tenant_ownerships')).one())==('space','creator',1)
             tx.exec_driver_sql("UPDATE px_tenant_ownerships SET user_id='successor',revision=2 WHERE tenant_id='space'")
             execute_script(tx,(root/'ops/030_tenant_ownership.sql').read_text())
         if not native:
@@ -231,7 +231,7 @@ def test_raw_029_upgrade_backfills_and_never_resets_current_owner(tmp_path):
         with engine.begin() as tx:
             if native:
                 tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
-            assert tuple(tx.execute(text('SELECT * FROM px_tenant_ownerships')).one())==('space','successor',2)
+            assert tuple(tx.execute(text('SELECT tenant_id,user_id,revision FROM px_tenant_ownerships')).one())==('space','successor',2)
             assert tuple(tx.execute(text('SELECT owner_user_id,request_key,name FROM px_tenants')).one())==('creator','receipt','Original')
             assert tx.execute(text('SELECT count(*) FROM px_tenant_memberships')).scalar_one()==2
             assert tx.execute(text('SELECT subject FROM px_tenant_support_tickets')).scalar_one()=='Legacy'
@@ -258,10 +258,10 @@ def test_sqlite_create_all_compat_backfills_existing_legacy_tenant(tmp_path):
         tenant_ownership_transfers.create(engine)
         ensure_sqlite_ownership_schema(engine)
         with engine.begin() as tx:
-            assert tuple(tx.execute(text('SELECT * FROM px_tenant_ownerships')).one())==('space','creator',1)
+            assert tuple(tx.execute(text('SELECT tenant_id,user_id,revision FROM px_tenant_ownerships')).one())==('space','creator',1)
             tx.exec_driver_sql("UPDATE px_tenant_ownerships SET user_id='successor',revision=2")
         ensure_sqlite_ownership_schema(engine)
         with engine.connect() as tx:
-            assert tuple(tx.execute(text('SELECT * FROM px_tenant_ownerships')).one())==('space','successor',2)
+            assert tuple(tx.execute(text('SELECT tenant_id,user_id,revision FROM px_tenant_ownerships')).one())==('space','successor',2)
     finally:
         engine.dispose()

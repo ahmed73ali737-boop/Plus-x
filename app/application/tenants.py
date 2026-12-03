@@ -25,7 +25,7 @@ def create(tx, user, body):
     if added:
         write_audit(tx,user,None,'tenant_created',{'tenant_id':row['id']})
     scope = persistence.tenants.scope(tx,user['id'],row['id'])
-    return {**row,'role':scope[0]['role'] if scope else None}
+    return dict(scope[0]) if scope else {**row,'role':None}
 
 
 def detail(tx,user,tenant_id):
@@ -39,7 +39,7 @@ def detail(tx,user,tenant_id):
 
 
 def issue(tx,user,tenant_id):
-    require_tenant_owner(tx,user,tenant_id,lock=True)
+    rules.require_active(require_tenant_owner(tx,user,tenant_id,lock=True))
     token = new_session_token()
     expires = (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
     invite_id = new_id()
@@ -57,6 +57,7 @@ def invitation(tx,user,token,accept):
         persistence.tenants.lock_owner(tx,tenant_id)
         entry = persistence.tenants.invitation(tx,hashed)
         rules.require_invitation(entry and not entry['revoked_at'])
+    rules.require_active(entry)
     if not entry['accepted_by'] and entry['expires_at']>now():
         if not accept:
             return {'id':tenant_id,'name':entry['name'],'expires_at':entry['expires_at']}
@@ -95,6 +96,7 @@ def propose_transfer(tx,user,tenant_id,body):
         rules.transfer_conflict(existing['to_user_id'] != target)
         return {'transfer':rules.transfer_view(existing,now())}
     require_tenant_owner(tx,user,tenant_id)
+    rules.require_active(ownership)
     rules.transfer_conflict(target==user['id'])
     require_tenant_member(tx,{'id':target},tenant_id)
     stamp = store.membership_stamp(tx,tenant_id,target)
@@ -119,6 +121,7 @@ def accept_transfer(tx,user,tenant_id,ident):
     rules.transfer_conflict(store.membership_stamp(tx,tenant_id,user['id']) != row['target_joined_at'])
     if row['accepted_at']:
         return
+    rules.require_active(ownership)
     at = now()
     rules.transfer_conflict(row['cancelled_at'] is not None or row['expires_at']<=at or
                             ownership['revision']!=row['owner_revision'] or
@@ -139,3 +142,13 @@ def cancel_transfer(tx,user,tenant_id,ident):
     rules.transfer_conflict(row['accepted_at'] is not None or row['expires_at']<=now())
     store.cancel_transfer(tx,ident,now())
     write_audit(tx,user,None,'tenant_ownership_cancelled',dict(tenant_id=tenant_id,transfer_id=ident))
+
+
+def lifecycle(tx, user, tenant_id, body):
+    tenant = require_tenant_owner(tx,user,tenant_id,lock=True)
+    state, revision = rules.lifecycle_fields(body)
+    if rules.lifecycle_change(tenant,state,revision):
+        persistence.tenants.set_lifecycle(tx,tenant_id,state)
+        write_audit(tx,user,None,'tenant_suspended' if state=='suspended' else 'tenant_resumed',
+                    {'tenant_id':tenant_id,'revision':tenant['state_revision']+1})
+    return {'tenant':require_tenant_member(tx,user,tenant_id)}

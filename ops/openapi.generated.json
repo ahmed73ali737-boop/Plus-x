@@ -778,6 +778,55 @@
         "summary": "Revoke Tenant Invitation"
       }
     },
+    "/api/account/tenants/{tenant_id}/lifecycle": {
+      "post": {
+        "operationId": "change_tenant_lifecycle_api_account_tenants__tenant_id__lifecycle_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Tenant Lifecycle"
+      }
+    },
     "/api/account/tenants/{tenant_id}/members/{user_id}": {
       "delete": {
         "operationId": "remove_tenant_member_api_account_tenants__tenant_id__members__user_id__delete",

@@ -27,7 +27,7 @@ class SqlTenantRepository:
 
     def scope(self, tx, user_id, tenant_id=None):
         role = case((ownerships.c.user_id == members.c.user_id, 'owner'), else_='member').label('role')
-        query = (select(tenants.c.id, tenants.c.name, role).select_from(tenants).join(ownerships,ownerships.c.tenant_id==tenants.c.id).join(members,members.c.tenant_id==tenants.c.id).join(users, users.c.id==members.c.user_id)
+        query = (select(tenants.c.id, tenants.c.name, role, ownerships.c.state, ownerships.c.state_revision).select_from(tenants).join(ownerships,ownerships.c.tenant_id==tenants.c.id).join(members,members.c.tenant_id==tenants.c.id).join(users, users.c.id==members.c.user_id)
                  .where(members.c.user_id==user_id, users.c.active==1))
         if tenant_id is not None:
             query = query.where(tenants.c.id==tenant_id)
@@ -55,7 +55,7 @@ class SqlTenantRepository:
 
     def invitation(self, tx, token_digest):
         return tx.execute(select(invites.c.tenant_id,tenants.c.name,invites.c.accepted_by,invites.c.revoked_at,
-                                 invites.c.expires_at).select_from(invites).join(tenants,tenants.c.id==invites.c.tenant_id).where(invites.c.token_digest==token_digest)
+                                 invites.c.expires_at,ownerships.c.state).select_from(invites).join(tenants,tenants.c.id==invites.c.tenant_id).join(ownerships,ownerships.c.tenant_id==invites.c.tenant_id).where(invites.c.token_digest==token_digest)
                           ).mappings().first()
 
     def claim(self, tx, token_digest, user_id, at):
@@ -72,6 +72,10 @@ class SqlTenantRepository:
         # engine BEGIN IMMEDIATE reserves the writer before any authorization.
         return tx.execute(select(ownerships).where(ownerships.c.tenant_id==tenant_id)
                           .with_for_update()).mappings().first()
+
+    def set_lifecycle(self, tx, tenant_id, state):
+        tx.execute(update(ownerships).where(ownerships.c.tenant_id==tenant_id)
+                   .values(state=state,state_revision=ownerships.c.state_revision+1))
 
     def membership_stamp(self, tx, tenant_id, user_id):
         return tx.execute(select(members.c.joined_at).join(users,users.c.id==members.c.user_id)
