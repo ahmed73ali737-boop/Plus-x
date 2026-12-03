@@ -33,6 +33,12 @@ class FakeAccess:
     def __init__(self, assignments=(), org_ids=(), participations=()):
         self._assignments, self._org_ids, self._participations = list(assignments), list(org_ids), list(participations)
 
+    def resource_tenant(self, tx, kind, resource_id):
+        return None
+
+    def resource_cutover_active(self, tx):
+        return False
+
     def assignments(self, tx, user_id, site_id, roles=None):
         return [a for a in self._assignments if roles is None or a['role'] in roles]
 

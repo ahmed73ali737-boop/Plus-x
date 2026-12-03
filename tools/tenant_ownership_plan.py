@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sqlite3
 
+from sqlalchemy import inspect
 from sqlalchemy.exc import SQLAlchemyError
 
 try:
@@ -110,8 +111,15 @@ def validate(conn, assignments):
         blockers.append({'code': 'INVALID_REFERENCE', **issue})
     for ident in snapshot['unknown_site_ids']:
         blockers.append({'code': 'UNKNOWN_SITE_KIND', 'id': ident})
+    existing = []
+    if 'px_resource_ownerships' in inspect(conn).get_table_names():
+        existing = [dict(row) for row in conn.exec_driver_sql(
+            'SELECT kind, resource_id, tenant_id FROM px_resource_ownerships ORDER BY kind, resource_id').mappings()]
+        for row in existing:
+            if assigned.get((row['kind'], row['resource_id'])) != row['tenant_id']:
+                blockers.append({'code': 'EXISTING_RESOURCE_MAPPING_CONFLICT', 'kind': row['kind'], 'id': row['resource_id']})
     digest = hashlib.sha256(canonical({'inventory': snapshot, 'authority': current,
-                                        'assignments': assignments}).encode()).hexdigest()
+                                        'assignments': assignments, 'existing_ownerships': existing}).encode()).hexdigest()
     return {'schema': REPORT_SCHEMA, 'mode': 'preflight_only', 'valid': not blockers,
             'enforcement_applied': False, 'migration_applied': False,
             'snapshot_plan_sha256': digest, 'assignment_count': len(assignments),

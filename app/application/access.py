@@ -64,13 +64,13 @@ def get_site(tx, site_id: str) -> dict:
 
 
 def can_manage(tx, user, site) -> bool:
-    return authorization.can_manage_site(user, site, _SiteFacts(tx, user, site), now())
+    return resource_allowed(tx, user, site["kind"], site["id"]) and authorization.can_manage_site(user, site, _SiteFacts(tx, user, site), now())
 
 
 def event_permissions(tx, user, event_id: str) -> frozenset[str]:
     """Return event capabilities for this scope and current shift."""
     authorization.require_event_kind(get_site(tx, event_id))
-    if not is_active_user(user):
+    if not resource_allowed(tx, user, "event", event_id) or not is_active_user(user):
         return frozenset()
     if has_full_event_authority(user, event_id):
         return EVENT_PERMISSIONS
@@ -96,7 +96,7 @@ def require_scope(tx, user, site_id: str):
 
 def can_read(tx, user, site) -> bool:
     """Read-only analytics access never flows back into can_manage."""
-    return authorization.can_read_site(user, site, _SiteFacts(tx, user, site), now())
+    return resource_allowed(tx, user, site["kind"], site["id"]) and authorization.can_read_site(user, site, _SiteFacts(tx, user, site), now())
 
 
 def require_read_scope(tx, user, site_id: str):
@@ -107,8 +107,66 @@ def require_read_scope(tx, user, site_id: str):
 
 
 def organization_visible(tx, user, organization_id: str) -> bool:
+    if not resource_allowed(tx, user, "organization", organization_id):
+        return False
     return authorization.organization_visible(
         user['role'],
         user['role'] != 'platform' and persistence.access.has_active_membership(tx, user['id'], organization_id),
         user['role'] == 'organizer'
         and persistence.access.organization_in_event(tx, organization_id, user['scope_id']))
+
+
+def resource_tenant(tx, kind, resource_id):
+    """Resolve only explicit ownership. Platform is not tenant operational data."""
+    return None if kind == 'platform' else persistence.access.resource_tenant(tx, kind, resource_id)
+
+
+def resource_active(tx, kind, resource_id):
+    if kind == 'platform':
+        return True
+    tenant_id = resource_tenant(tx, kind, resource_id)
+    if tenant_id is None:
+        return not persistence.access.resource_cutover_active(tx)
+    return persistence.access.tenant_resource_authority(tx, tenant_id)
+
+
+def resource_allowed(tx, user, kind, resource_id):
+    if not is_active_user(user):
+        return False
+    if kind == 'platform':
+        return True
+    tenant_id = resource_tenant(tx, kind, resource_id)
+    if tenant_id is None:
+        return not persistence.access.resource_cutover_active(tx)
+    return persistence.access.tenant_resource_authority(tx, tenant_id, user['id'])
+
+
+def require_resource_scope(tx, user, kind, resource_id):
+    if not resource_allowed(tx, user, kind, resource_id):
+        raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden, action='scope_denied', user=user,
+                            site_id=resource_id if kind in ('event', 'agency') else None)
+    return resource_tenant(tx, kind, resource_id)
+
+
+def creation_tenant(tx, user, explicit=None, parent=None):
+    """Inherit a mapped parent; top-level creation requires explicit membership."""
+    inherited = resource_tenant(tx, parent['kind'], parent['id']) if parent else None
+    tenant_id = inherited or explicit
+    if ((inherited and explicit and explicit != inherited)
+            or (tenant_id and not persistence.access.tenant_resource_authority(tx, tenant_id, user['id']))
+            or (not tenant_id and persistence.access.resource_cutover_active(tx))):
+        raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden, action='scope_denied', user=user)
+    return tenant_id
+
+
+def bind_resource(tx, kind, resource_id, tenant_id):
+    if tenant_id:
+        persistence.access.bind_resource(tx, kind, resource_id, tenant_id)
+
+
+def require_same_resource_tenant(tx, user, left_kind, left_id, right_kind, right_id):
+    left = require_resource_scope(tx, user, left_kind, left_id)
+    right = require_resource_scope(tx, user, right_kind, right_id)
+    if left != right:
+        raise AuditedDenial('FORBIDDEN_SCOPE', Forbidden, action='scope_denied', user=user)
+    return left

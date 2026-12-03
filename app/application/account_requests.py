@@ -7,7 +7,8 @@ The rules live in app.domain.account_requests.
 import os
 import secrets
 
-from app.application.access import active_window, event_permissions, organization_visible
+from app.application.access import (active_window, event_permissions, organization_visible,
+    resource_allowed, resource_tenant, require_resource_scope, bind_resource)
 from app.application.audit_service import new_id, write_audit
 from app.application.phone_accounts import bind_phone, contact_identity, find_contact_user
 from app.application.ports import persistence
@@ -81,6 +82,8 @@ def expire_pending(tx):
 
 
 def org_reviewer(tx, actor, organization_id, sensitive=False):
+    if not resource_allowed(tx, actor, 'organization', organization_id):
+        return False
     if actor['role'] == 'platform':
         return True
     if actor['role'] == 'organizer' and _requests().organizer_runs_organization(tx, organization_id, actor['scope_id']):
@@ -94,7 +97,7 @@ def authorized(tx, actor, record):
     if record['scope_type'] == 'organization':
         return org_reviewer(tx, actor, record['scope_id'], record.get('membership_role') in ('owner', 'admin'))
     site = persistence.sites.get(tx, record['scope_id'])
-    if not site:
+    if not site or not resource_allowed(tx, actor, site['kind'], site['id']):
         return False
     if record['requested_role'] in ('platform', 'organizer') or site['kind'] == 'platform':
         return actor['role'] == 'platform'
@@ -122,6 +125,12 @@ def check_submitter(tx, actor, record):
     if actor is None:
         return
     require_active_actor(actor)
+    if record['scope_type'] == 'organization':
+        require_resource_scope(tx, actor, 'organization', record['scope_id'])
+    else:
+        site = persistence.sites.get(tx, record['scope_id'])
+        if site:
+            require_resource_scope(tx, actor, site['kind'], site['id'])
     require_submitter_in_scope(submitter_in_scope(
         record['scope_type'],
         lambda: org_reviewer(tx, actor, record['scope_id'], False),
@@ -218,6 +227,17 @@ def signup_entities(tx, record, workflow):
     organization, site, participation = new_signup_entities(record['id'], signup, new_id(), new_id(), new_id(), now())
     _requests().add_organization(tx, organization)
     _requests().add_site(tx, site)
+    tenant_id = resource_tenant(tx, 'event', signup['event_id']) if signup.get('event_id') else None
+    # Top-level legacy signup has no explicit reviewed tenant association.
+    # After cutover it cannot create unowned operational resources.
+    if tenant_id is None and persistence.access.resource_cutover_active(tx):
+        from app.domain.resource_ownership import require_owned_creation
+        require_owned_creation(tenant_id)
+    bind_resource(tx, 'organization', organization['id'], tenant_id)
+    bind_resource(tx, site['kind'], site['id'], tenant_id)
+    if tenant_id:
+        from app.application.tenant_billing import reserve
+        reserve(tx, tenant_id, 'sites', site['id'])
     if participation:
         _requests().add_participation(tx, participation)
     return site['id'], organization['id']

@@ -6,7 +6,8 @@ from __future__ import annotations
 import secrets
 
 from app.application import account_requests as account_request_service
-from app.application.access import can_manage, can_read, get_site, organization_visible, require_read_scope, require_scope
+from app.application.access import (can_manage, can_read, get_site, organization_visible, require_read_scope, require_scope,
+    resource_allowed, resource_tenant, creation_tenant, bind_resource, require_same_resource_tenant)
 from app.application.access_request_service import list_requests
 from app.application.audit_service import new_id, write_audit
 from app.application.event_visibility import event_id_for_site, require_public_event
@@ -117,7 +118,7 @@ def signup_requests_for(tx, user, site_id: str | None) -> list[dict]:
         rows = [row for row in rows if row.get('event_id') == user['scope_id']]
     if site_id:
         rows = [row for row in rows if row.get('site_id') == site_id or row.get('event_id') == site_id]
-    return rows
+    return [row for row in rows if resource_allowed(tx, user, "event" if row.get("event_id") else "platform", row.get("event_id") or row.get("site_id"))]
 
 
 def review_signup_request(tx, user, signup_id: str, status, reason):
@@ -147,10 +148,12 @@ def create_site(tx, user, body: dict) -> dict:
     kind = body.get('kind')
     parent = require_scope(tx, user, body.get('parent_id'))
     authorize_new_site(user['role'], parent, kind)
+    tenant_id = creation_tenant(tx, user, body.get('tenant_id'), parent)
     slug = site_slug(body.get('slug'))
     require_free_slug(persistence.sites.get_by_slug(tx, slug))
     site_id = new_id()
     persistence.sites.add(tx, new_site(site_id, parent, kind, slug, new_site_draft(body, kind)))
+    _bind_site(tx, kind, site_id, tenant_id)
     write_audit(tx, user, site_id, 'site_created')
     return {'id': site_id, 'draft_rev': 1}
 
@@ -271,6 +274,7 @@ def _add_agency_participation(tx, event, organization, body, draft) -> tuple[str
     site_id = new_id()
     slug = _unique_agency_slug(tx, organization['slug'], event['slug'])
     persistence.sites.add(tx, new_site(site_id, event, 'agency', slug, draft))
+    _bind_site(tx, "agency", site_id, resource_tenant(tx, "event", event["id"]))
     participation = new_participation(new_id(), event, organization['id'], site_id, body, now())
     persistence.site_admin.add_participation(tx, participation)
     return participation['id'], site_id
@@ -278,9 +282,12 @@ def _add_agency_participation(tx, event, organization, body, draft) -> tuple[str
 
 def create_organization(tx, user, body: dict) -> dict:
     require_platform_or_organizer(user)
+    parent = require_scope(tx, user, user["scope_id"]) if user["role"] == "organizer" else None
+    tenant_id = creation_tenant(tx, user, body.get("tenant_id"), parent)
     organization = new_organization(new_id(), body, now())
     require_free_organization_slug(persistence.site_admin.organization_by_slug(tx, organization['slug']))
     persistence.site_admin.add_organization(tx, organization)
+    bind_resource(tx, "organization", organization["id"], tenant_id)
     write_audit(tx, user, user['scope_id'], 'organization_created',
                 {'organization_id': organization['id'], 'name': organization['name']})
     if user['role'] == 'organizer':
@@ -302,6 +309,7 @@ def add_participation(tx, user, event_id: str, body: dict) -> dict:
     membership_role = (None if user['role'] == 'platform' else
                        persistence.access.membership_role(tx, user['id'], organization_id, for_update=True))
     organization = _visible_organization(tx, user, organization_id)
+    require_same_resource_tenant(tx, user, "event", event_id, "organization", organization_id)
     require_new_participation(persistence.site_admin.participation_exists(tx, event_id, organization_id))
     require_participation_linker(user, membership_role)
     participation_id, site_id = _add_agency_participation(tx, event, organization, body,
@@ -314,6 +322,7 @@ def update_participation(tx, user, participation_id: str, body: dict) -> dict:
     participation = require_participation(persistence.site_admin.participation(tx, participation_id))
     event = require_scope(tx, user, participation['event_id'])
     require_event_operator(user, event)
+    require_same_resource_tenant(tx, user, 'event', participation['event_id'], 'organization', participation['organization_id'])
     values = participation_changes(body)
     persistence.site_admin.update_participation(tx, participation_id, values)
     write_audit(tx, user, participation['event_id'], 'participation_updated', {'participation_id': participation_id, **values})
@@ -326,6 +335,8 @@ def _visible_organization(tx, user, organization_id: str, error: str = 'ORGANIZA
 
 
 def _can_manage_people(tx, user, organization_id: str) -> bool:
+    if not resource_allowed(tx, user, 'organization', organization_id):
+        return False
     return may_manage_people(user, lambda: organization_visible(tx, user, organization_id),
                              lambda: persistence.access.membership_role(tx, user['id'], organization_id))
 
@@ -407,10 +418,8 @@ def audit_entries(tx, user, site_id: str | None, limit: int) -> list[dict]:
     if site_id:
         require_scope(tx, user, site_id)
         return persistence.audit.recent(tx, limit, site_id=site_id)
-    if user['role'] != 'platform':
-        manageable = [site['id'] for site in persistence.sites.list_all(tx) if can_manage(tx, user, site)]
-        return persistence.audit.recent(tx, limit, site_ids=manageable or ['__none__'])
-    return persistence.audit.recent(tx, limit)
+    manageable = [site['id'] for site in persistence.sites.list_all(tx) if can_manage(tx, user, site)]
+    return persistence.audit.recent(tx, limit, site_ids=manageable or ['__none__'])
 
 
 def raw_submissions(tx, user, site_id: str) -> list[dict]:
@@ -420,3 +429,10 @@ def raw_submissions(tx, user, site_id: str) -> list[dict]:
     write_audit(tx, user, site_id, 'raw_export', {'rows': len(entries)})
     return entries
 
+
+
+def _bind_site(tx, kind, site_id, tenant_id):
+    bind_resource(tx, kind, site_id, tenant_id)
+    if tenant_id:
+        from app.application.tenant_billing import reserve
+        reserve(tx, tenant_id, 'sites', site_id)
