@@ -2,6 +2,7 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    'tenant_service_settings_updated': ('tenant_id','revision'),
     'tenant_closure_close': ('tenant_id','revision'),
     'tenant_closure_reopen': ('tenant_id','revision'),
     'tenant_closure_hold': ('tenant_id','revision'),

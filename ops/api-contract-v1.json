@@ -125,6 +125,10 @@
   "/api/account/tenants/{tenant_id}/ownership-transfers/{transfer_id}/accept": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/service-settings": [
+    "get",
+    "put"
+  ],
   "/api/account/tenants/{tenant_id}/support": [
     "get",
     "post"
@@ -350,6 +354,15 @@
   ],
   "/api/admin/sites/{sid}/users/{user_id}": [
     "patch"
+  ],
+  "/api/admin/tenant-ownership-setup": [
+    "get"
+  ],
+  "/api/admin/tenant-ownership-setup/export": [
+    "post"
+  ],
+  "/api/admin/tenant-ownership-setup/validate": [
+    "post"
   ],
   "/api/admin/tenants/{tenant_id}/billing": [
     "get"

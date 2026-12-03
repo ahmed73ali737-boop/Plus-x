@@ -13,12 +13,12 @@ class SqlTenantOwnershipSetup:
         with engine.connect() as tx:
             if tx.dialect.name == 'postgresql':
                 tx = tx.execution_options(isolation_level='REPEATABLE READ')
-            if tx.dialect.name == 'sqlite':
-                # Python sqlite's legacy transaction mode does not BEGIN for SELECT.
-                tx.exec_driver_sql('BEGIN')
-            else:
-                tx.begin()
             try:
+                tx.begin()
+                if tx.dialect.name == 'sqlite' and not tx.connection.driver_connection.in_transaction:
+                    # Plain CLI/test engines need a real snapshot BEGIN; the app
+                    # engine already starts BEGIN IMMEDIATE on this boundary.
+                    tx.exec_driver_sql('BEGIN')
                 yield tx
             except (SQLAlchemyError, AuditInputError):
                 fail('OWNERSHIP_SETUP_UNAVAILABLE', Unavailable)

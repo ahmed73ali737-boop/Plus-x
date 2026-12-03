@@ -6,6 +6,7 @@ from app.core.security import digest, new_session_token
 from app.domain import now, tenants as rules
 from app.domain.values import new_id
 from app.domain import tenant_closure as closure_rules
+from app.domain import tenant_service_settings as service_settings_rules
 
 
 def require_tenant_member(tx, user, tenant_id, lock=False):
@@ -34,7 +35,8 @@ def detail(tx,user,tenant_id):
     owner = tenant['role']=='owner'
     offer = persistence.tenants.pending_transfer(tx,tenant_id,now())
     visible = offer and (owner or offer['to_user_id']==user['id'])
-    return {'closure':closure_rules.view(persistence.tenant_closure.get(tx,tenant_id),now()) if owner else None, 'ownership_transfer':rules.transfer_view(offer,now()) if visible else None,
+    return {'service_settings':service_settings_rules.view(persistence.tenant_service_settings.get(tx,tenant_id)) if owner else None,
+            'closure':closure_rules.view(persistence.tenant_closure.get(tx,tenant_id),now()) if owner else None, 'ownership_transfer':rules.transfer_view(offer,now()) if visible else None,
             'tenant':tenant,'members':persistence.tenants.members(tx,tenant_id,None if owner else user['id']),
             'invitations':persistence.tenants.invitations(tx,tenant_id,now()) if owner else []}
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from typing import Any, Protocol
 
+from app.application.tenant_service_settings_port import TenantServiceSettingsRepository
 from app.domain.gate import GateTransition, GuestPresence
 
 Tx = Any  # an open unit of work; opaque to the application layer
@@ -464,6 +465,7 @@ class Persistence:
     transactions: Transactions
     plan_catalog: PlanCatalog
     tenant_billing: BillingRepository
+    tenant_service_settings: TenantServiceSettingsRepository
     tenant_closure: TenantClosureRepository
     tenant_audit_exports: TenantAuditExportsRepository
     tenant_chat: TenantChatRepository

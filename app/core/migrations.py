@@ -45,6 +45,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/036_tenant_audit_exports.sql",
     ROOT / "ops/037_tenant_closure.sql",
     ROOT / "ops/038_device_tenant_bindings.sql",
+    ROOT / "ops/039_tenant_service_settings.sql",
 )
 
 

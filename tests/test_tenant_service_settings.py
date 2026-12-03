@@ -53,7 +53,10 @@ def test_owner_scope_durable_replay_and_safe_readiness(configured):
     assert owner.get(new_path+'/service-settings').status_code in (403,404)
     # The global platform administrator (owner above) has no tenant bypass.
     assert owner.put(new_path+'/service-settings',json=body).status_code in (403,404)
-    audit=owner.get(path+'/audit').text
+    audit_response=owner.get(path+'/audit')
+    recorded=[event for event in audit_response.json()['events'] if event['action']=='tenant_service_settings_updated']
+    assert recorded and all(set(event['details'])=={'tenant_id','revision'} for event in recorded)
+    audit=audit_response.text
     assert 'merchant-production' not in audit and 'secret://' not in audit
     assert owner.get(path+'/billing').json()['invoices']==[]
 

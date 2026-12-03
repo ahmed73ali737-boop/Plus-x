@@ -18,6 +18,11 @@ export async function tenantServiceSettingsPage(main,id){
     save.disabled=true;
     try{
       const result=await api(base+'/service-settings',{revision,request_key:key,payment_mode:mode.input.value,provider_id:provider.input.value||null,credential_ref:credential.input.value||null,desired_currency:currency.input.value,default_retention_days:Number(days.input.value)},'PUT');
+      if(result.replayed && result.applied_revision!==result.settings.revision){
+        await tenantServiceSettingsPage(main,id);
+        main.querySelector('[role="status"]').textContent='حُفظ طلبك السابق، ثم تغيرت الإعدادات في جلسة أخرى. عُرضت القيم الحالية؛ راجعها قبل أي تعديل.';
+        return;
+      }
       revision=result.settings.revision;key=newRequestKey();status.textContent='حُفظت الإعدادات. مزود الدفع الخارجي غير متحقق منه وغير مفعل.';
     }catch(e){status.textContent=msg(e);}finally{save.disabled=!data.writable;}
   });
