@@ -1,5 +1,7 @@
 import {api,button,field,h,msg,newRequestKey,selectField,check} from './ui.mjs';
 
+const clock=minute=>String(Math.floor((minute%1440)/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+const minutesOf=value=>{const [hours,minutes]=value.split(':').map(Number);return hours*60+minutes;};
 const days=['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'];
 const priorities={low:'منخفضة',normal:'عادية',high:'عالية',urgent:'عاجلة'};
 const errors={SUPPORT_POLICY_REVISION_CONFLICT:'تغيرت سياسة الدعم. أعد تحميل الصفحة وراجع المعاينة.',
@@ -33,16 +35,17 @@ export async function tenantSupportPolicyPage(main,id){
   const zone=field('المنطقة الزمنية','text',policy.timezone,{required:true,maxlength:64});
   const week=days.map((day,index)=>{
    const range=policy.week[index], enabled=check(day,!!range);
-   const start=field('بداية '+day+' (دقائق منذ منتصف الليل)','number',range?.[0]??540,{min:0,max:1439,step:1});
-   const end=field('نهاية '+day+' (دقائق منذ منتصف الليل)','number',range?.[1]??1020,{min:1,max:1440,step:1});
+   const start=field('بداية '+day,'time',clock(range?.[0]??540),{required:true,step:60});
+   const end=field('نهاية '+day,'time',clock(range?.[1]??1020),{required:true,step:60});
+   const sync=()=>{start.input.disabled=end.input.disabled=!enabled.input.checked;};enabled.input.addEventListener('change',sync);sync();
    return {enabled,start,end};
   });
   const minutes=Object.entries(priorities).map(([key,label])=>[key,field('مهلة '+label+' (دقائق عمل)','number',policy.minutes[key],{min:1,max:2400,step:1,required:true})]);
   const save=h('button',{type:'submit',class:'btn'},'حفظ سياسة الدعم');
-  settings.replaceChildren(h('h2',{},'أوقات العمل والمهل'),h('p',{},'أسبوع يبدأ الاثنين. ٥٤٠ = ٠٩:٠٠، ١٠٢٠ = ١٧:٠٠. فترة واحدة لكل يوم؛ الساعة المتكررة تُحسب مرتين والمتخطاة لا تُحسب. تُحسب المهلة من إنشاء التذكرة بدقائق العمل الفعلية. الحفظ لا يغير أي تذكرة.'),
+  settings.replaceChildren(h('h2',{},'أوقات العمل والمهل'),h('p',{},'أسبوع يبدأ الاثنين. اختر بداية العمل ونهايته بحسب المنطقة الزمنية المحددة؛ نهاية 00:00 تعني منتصف الليل في نهاية اليوم. فترة واحدة لكل يوم؛ الساعة المتكررة تُحسب مرتين والمتخطاة لا تُحسب. تُحسب المهلة من إنشاء التذكرة بدقائق العمل الفعلية. الحفظ لا يغير أي تذكرة.'),
    h('form',{class:'form',onsubmit:e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;run(async()=>{
     const result=await mutate('',{revision:policy.revision,timezone:zone.input.value,
-     week:week.map(w=>w.enabled.input.checked?[Number(w.start.input.value),Number(w.end.input.value)]:null),
+     week:week.map(w=>w.enabled.input.checked?[minutesOf(w.start.input.value),minutesOf(w.end.input.value)||1440]:null),
      minutes:Object.fromEntries(minutes.map(([key,f])=>[key,Number(f.input.value)]))},'PUT');
     policy=result.policy;renderSettings();await list();status.textContent='حُفظت السياسة دون تغيير التذاكر.';
    }).finally(()=>{save.disabled=false;});}},zone.node,...week.map(w=>h('fieldset',{},w.enabled.node,w.start.node,w.end.node)),...minutes.map(([,f])=>f.node),save));

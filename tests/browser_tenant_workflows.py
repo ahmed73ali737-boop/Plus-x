@@ -30,11 +30,25 @@ def main():
                 page.goto(url+'/notifications');expect(page.get_by_role('heading',name='مركز الإشعارات')).to_be_visible()
                 page.get_by_role('button',name='تمييز كمقروء',exact=True).click()
                 expect(page.get_by_text('غير المقروءة في المساحة: 0',exact=True)).to_be_visible()
+                expect(page.get_by_label('إشعارات الدعم',exact=True)).to_be_visible()
+                pref=path+'/notifications/preferences/support'
+                assert owner.request.put(pref,headers=oh,data={'enabled':False,'revision':0}).ok
+                assert owner.request.put(pref,headers=oh,data={'enabled':True,'revision':1}).ok
+                page.get_by_label('إشعارات الدعم',exact=True).select_option('false')
+                page.get_by_role('button',name='حفظ الدعم',exact=True).click()
+                expect(page.get_by_text('تغيّرت تفضيلات الإشعارات في جلسة أخرى. حُمّلت القيم الحالية؛ راجع اختيارك ثم احفظه.',exact=True)).to_be_visible()
+                report['checks'].append('arabic_preference_conflict_reloads_current_values')
                 page.get_by_role('link',name='طلب دعم جديد').click();expect(page.get_by_text('رسالة خاصة',exact=True)).to_be_visible()
                 report['checks'].append('inbox_read_and_authorized_ticket_deep_link')
                 page.goto(url+'/support-policy');expect(page.get_by_role('heading',name='سياسة الدعم · فريق الرحلات')).to_be_visible()
-                page.get_by_label('المنطقة الزمنية',exact=True).fill('Asia/Riyadh');page.get_by_role('button',name='حفظ سياسة الدعم').click()
+                page.get_by_label('المنطقة الزمنية',exact=True).fill('Asia/Riyadh')
+                page.get_by_label('بداية الاثنين',exact=True).fill('09:30')
+                page.get_by_label('نهاية الاثنين',exact=True).fill('17:30')
+                page.get_by_label('نهاية الجمعة',exact=True).fill('00:00')
+                page.get_by_role('button',name='حفظ سياسة الدعم').click()
                 expect(page.get_by_text('حُفظت السياسة دون تغيير التذاكر.',exact=True)).to_be_visible()
+                saved=owner.request.get(path+'/support-policy').json()['policy']
+                assert saved['week'][0]==[570,1050] and saved['week'][4]==[540,1440]
                 assert owner.request.get(path+'/support/'+ticket).json()['ticket']['due_at'] is None
                 page.get_by_role('button',name='معاينة الموعد',exact=True).click();expect(page.get_by_role('button',name='تطبيق الموعد المعروض')).to_be_visible()
                 page.get_by_role('button',name='تطبيق الموعد المعروض').click();expect(page.get_by_text('طُبق الموعد.',exact=True)).to_be_visible()
