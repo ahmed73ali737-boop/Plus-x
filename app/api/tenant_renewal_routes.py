@@ -3,6 +3,9 @@ from app.application import tenant_renewal
 
 
 def install_tenant_renewal_routes(app,engine,identify):
+    from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
+    tenant_renewal.repository=SqlTenantRenewals()
+
     @app.get('/api/account/tenants/{tenant_id}/renewals')
     def status(tenant_id:str,request:Request):
         with engine.begin() as tx:

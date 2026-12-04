@@ -12,9 +12,8 @@ from app.domain.tenants import require_active
 from app.domain.tenant_closure import require_open
 from app.domain.errors import NotFound
 from app.domain.values import new_id
-from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
 
-repository=SqlTenantRenewals()
+repository=None  # Bound by the API composition installer; replaceable in tests.
 
 
 def _authority(tx,user,tenant_id):
