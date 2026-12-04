@@ -24,6 +24,8 @@ def save(tx,store,tenant,uid,body):
     config=rules.validate(body)
     current=store.get(tx,tenant['id'])
     rules.revision(body.get('revision'),current['revision'])
+    if current.get('calendar_version',1)==2 and config.get('calendar_version',1)!=2:
+        raise Conflict('SUPPORT_POLICY_CALENDAR_VERSION_REQUIRED')
     at=now()
     result={'policy':store.save(tx,tenant['id'],config,current['revision'],at)}
     store.record(tx,tenant['id'],uid,key,fingerprint,result,at)
