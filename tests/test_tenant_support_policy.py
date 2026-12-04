@@ -167,3 +167,71 @@ def test_migration_replays_over_metadata_schema(policy_actors,app):
             actual=inspector.get_columns(table.name)
             assert [(c['name'],str(c['type']),c['nullable']) for c in actual]==[
                 (c.name,str(c.type),c.nullable) for c in table.columns]
+
+
+def advanced_policy(**changes):
+    return {**policy(), 'calendar_version':2,
+            'week':[[[540,720],[780,1020]] for _ in range(5)]+[[],[]],
+            'exceptions':{}, **changes}
+
+
+def test_split_shift_deadline_skips_lunch_and_holiday():
+    from app.domain.tenant_support_policy import validate, deadline
+    p=validate(advanced_policy(exceptions={'2026-12-07':[]}))
+    assert deadline(p,'2026-12-04T11:30:00Z','urgent')=='2026-12-04T13:30:00.000000+00:00'
+    assert deadline(p,'2026-12-04T16:30:01Z','urgent')=='2026-12-08T09:31:00.000000+00:00'
+
+
+def test_date_override_uses_local_date_and_can_open_weekend():
+    from app.domain.tenant_support_policy import validate, deadline
+    p=validate(advanced_policy(timezone='Asia/Riyadh',exceptions={'2026-12-05':[[0,60]]}))
+    assert deadline(p,'2026-12-04T21:00:00Z','urgent')=='2026-12-04T22:00:00.000000+00:00'
+
+
+def test_date_override_observes_dst_fold_and_gap():
+    from app.domain.tenant_support_policy import validate, deadline
+    p=validate(advanced_policy(timezone='America/New_York',exceptions={
+        '2026-03-08':[[60,240]],'2026-11-01':[[60,240]]}))
+    assert deadline(p,'2026-03-08T06:30:00Z','urgent')=='2026-03-08T07:30:00.000000+00:00'
+    assert deadline(p,'2026-11-01T05:30:00Z','urgent')=='2026-11-01T06:30:00.000000+00:00'
+
+
+@pytest.mark.parametrize('changes',[
+    {'calendar_version':True},{'calendar_version':3},
+    {'exceptions':{'20261205':[]}},{'exceptions':{'2026-02-30':[]}},
+    {'exceptions':{'2026-12-05':[[0,90],[60,120]]}},
+    {'exceptions':{'2026-12-05':[[60,120],[0,60]]}},
+    {'exceptions':{'2026-12-05':[[False,60]]}},
+    {'exceptions':{'2026-12-05':[[0,60]]*5}},
+    {'exceptions':None}, {'week':[[[0,90],[60,120]]]*7},
+])
+def test_advanced_calendar_rejects_invalid_config(changes):
+    from app.domain.tenant_support_policy import validate
+    with pytest.raises(InvalidInput): validate(advanced_policy(**changes))
+
+
+def test_calendar_exception_bound_and_adjacent_shifts():
+    from datetime import date,timedelta
+    from app.domain.tenant_support_policy import validate
+    exceptions={(date(2026,1,1)+timedelta(days=i)).isoformat():[] for i in range(60)}
+    p=validate(advanced_policy(exceptions=exceptions,week=[[[0,30],[30,60]]]+[[]]*6))
+    assert len(p['exceptions'])==60
+    exceptions['2027-01-01']=[]
+    with pytest.raises(InvalidInput): validate(advanced_policy(exceptions=exceptions))
+
+
+def test_advanced_policy_persists_and_blocks_legacy_downgrade(policy_actors):
+    (_, _),(owner,_),_,_=policy_actors
+    path=space(owner);url=path+'/support-policy'
+    legacy={**policy(),'revision':0,'request_key':uuid4().hex}
+    first=owner.put(url,json=legacy);first.raise_for_status()
+    advanced={**advanced_policy(exceptions={'2026-12-25':[]}), 'revision':1,'request_key':uuid4().hex}
+    saved=owner.put(url,json=advanced);assert saved.status_code==200,saved.text
+    assert owner.put(url,json=advanced).json()==saved.json()
+    assert owner.get(url).json()['policy']['exceptions']=={'2026-12-25':[]}
+    rejected=owner.put(url,json={**legacy,'revision':2,'request_key':uuid4().hex})
+    assert rejected.status_code==409,rejected.text
+    assert 'SUPPORT_POLICY_CALENDAR_VERSION_REQUIRED' in rejected.text
+    assert owner.get(url).json()==saved.json()
+    assert owner.put(url,json=legacy).json()==first.json()  # Receipt never rewrites current settings.
+    assert owner.get(url).json()==saved.json()

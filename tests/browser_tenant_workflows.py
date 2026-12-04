@@ -43,12 +43,33 @@ def main():
                 page.goto(url+'/support-policy');expect(page.get_by_role('heading',name='سياسة الدعم · فريق الرحلات')).to_be_visible()
                 page.get_by_label('المنطقة الزمنية',exact=True).fill('Asia/Riyadh')
                 page.get_by_label('بداية الاثنين',exact=True).fill('09:30')
-                page.get_by_label('نهاية الاثنين',exact=True).fill('17:30')
+                page.get_by_label('نهاية الاثنين',exact=True).fill('12:00')
+                page.get_by_role('button',name='إضافة فترة · الاثنين',exact=True).click()
+                page.get_by_label('بداية الاثنين · الفترة 2',exact=True).fill('13:00')
+                page.get_by_label('نهاية الاثنين · الفترة 2',exact=True).fill('17:30')
+                page.get_by_role('button',name='إضافة استثناء بتاريخ',exact=True).click()
+                page.get_by_label('تاريخ الاستثناء 1',exact=True).fill('2026-12-25')
                 page.get_by_label('نهاية الجمعة',exact=True).fill('00:00')
                 page.get_by_role('button',name='حفظ سياسة الدعم').click()
                 expect(page.get_by_text('حُفظت السياسة دون تغيير التذاكر.',exact=True)).to_be_visible()
                 saved=owner.request.get(path+'/support-policy').json()['policy']
-                assert saved['week'][0]==[570,1050] and saved['week'][4]==[540,1440]
+                assert saved['week'][0]==[[570,720],[780,1050]] and saved['week'][4]==[[540,1440]]
+                assert saved['exceptions']=={'2026-12-25':[]}
+                page.reload()
+                expect(page.get_by_label('بداية الاثنين · الفترة 2',exact=True)).to_have_value('13:00')
+                expect(page.get_by_label('تاريخ الاستثناء 1',exact=True)).to_have_value('2026-12-25')
+                assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                page.get_by_role('button',name='إضافة استثناء بتاريخ',exact=True).click()
+                page.get_by_label('تاريخ الاستثناء 2',exact=True).fill('2026-12-25')
+                page.get_by_role('button',name='حفظ سياسة الدعم').click()
+                expect(page.get_by_text('تاريخ الاستثناء مكرر؛ اجمع فتراته في استثناء واحد.',exact=True)).to_be_visible()
+                assert owner.request.get(path+'/support-policy').json()['policy']['revision']==1
+                page.get_by_role('button',name='حذف الاستثناء 2',exact=True).click()
+                page.get_by_label('بداية الاثنين · الفترة 2',exact=True).fill('11:00')
+                page.get_by_role('button',name='حفظ سياسة الدعم').click()
+                expect(page.get_by_role('status').filter(has_text='دون تداخل')).to_be_visible()
+                assert owner.request.get(path+'/support-policy').json()['policy']['revision']==1
+                page.get_by_label('بداية الاثنين · الفترة 2',exact=True).fill('13:00')
                 assert owner.request.get(path+'/support/'+ticket).json()['ticket']['due_at'] is None
                 page.get_by_role('button',name='معاينة الموعد',exact=True).click();expect(page.get_by_role('button',name='تطبيق الموعد المعروض')).to_be_visible()
                 page.get_by_role('button',name='تطبيق الموعد المعروض').click();expect(page.get_by_text('طُبق الموعد.',exact=True)).to_be_visible()
