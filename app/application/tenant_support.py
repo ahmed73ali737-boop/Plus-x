@@ -1,3 +1,4 @@
+from app.application.tenant_notifications import support_event
 from app.application.audit_service import write_audit
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_member
@@ -47,6 +48,7 @@ def create(tx,tenant,uid,body):
         store.add_event(tx,dict(id=new_id(),tenant_id=tenant['id'],ticket_id=row['id'],actor_id=uid,
                                 revision=1,to_priority='normal',from_state=None,to_state='open',from_assignee=None,to_assignee=None,at=at))
         write_audit(tx,{'id':uid},None,'tenant_support_created',dict(tenant_id=tenant['id'],ticket_id=row['id'],kind=row['kind'],revision=1))
+        support_event(tx,tenant['id'],uid,row,'created:'+row['id'],'support_created')
     return {'id':row['id']}
 
 
@@ -64,6 +66,7 @@ def reply(tx,tenant,uid,ident,body):
                               body=content,request_key=key,created_at=at))
     store.update(tx,tenant['id'],ident,{'updated_at':at})
     write_audit(tx,{'id':uid},None,'tenant_support_replied',dict(tenant_id=tenant['id'],ticket_id=ident,message_id=message_id))
+    support_event(tx,tenant['id'],uid,row,'reply:'+message_id,'support_replied')
     return {'id':message_id}
 
 
@@ -85,6 +88,7 @@ def triage(tx,tenant,uid,ident,body):
                                 from_priority=row['priority'],to_priority=priority,from_due_at=row['due_at'],to_due_at=due,
                                 from_state=row['state'],to_state=state,from_assignee=row['assignee_id'],to_assignee=assignee,at=at))
         write_audit(tx,{'id':uid},None,'tenant_support_triaged',dict(tenant_id=tenant['id'],ticket_id=ident,revision=rev))
+        support_event(tx,tenant['id'],uid,store.ticket(tx,tenant,uid,ident),f'triage:{ident}:{rev}','support_triaged')
     return {'ticket':ticket_view(store.ticket(tx,tenant,uid,ident),utc_timestamp())}
 
 
@@ -102,4 +106,5 @@ def rate(tx,tenant,uid,ident,body):
     rules.check_rating_replay(saved,score,comment)
     if added:
         write_audit(tx,{'id':uid},None,'tenant_support_rated',dict(tenant_id=tenant['id'],ticket_id=ident,revision=row['revision'],score=score))
+        support_event(tx,tenant['id'],uid,row,'rating:'+ident,'support_rated')
     return {'rating':fields(saved,RATING_FIELDS)}

@@ -435,6 +435,7 @@ class TenantSupportRepository(Protocol):
     def update(self, tx, tenant_id, ident, values): ...
 
 
+from app.application.tenant_notification_port import TenantNotificationRepository
 from app.application.tenant_billing_ports import BillingRepository
 from app.application.tenant_chat_port import TenantChatRepository
 from app.application.tenant_chat_file_port import TenantChatFileRepository
@@ -475,6 +476,7 @@ class Persistence:
     tenant_audit_exports: TenantAuditExportsRepository
     tenant_chat: TenantChatRepository
     tenant_chat_files: TenantChatFileRepository
+    tenant_notifications: TenantNotificationRepository
     tenant_support: TenantSupportRepository
     tenants: TenantRepository
     sites: SiteRepository

@@ -11,6 +11,7 @@ export async function accountPage(){
     const {tenantPage}=await import('./tenants.mjs');
     return tenantPage(main);
   }
+  if(location.pathname==='/account/plan-selection'){const {planSelectionPage}=await import('./tenant-renewal.mjs');return planSelectionPage(main);}
   if(location.pathname==='/account/recover')return recoveryPage(main);
   if(location.pathname==='/account/invite')return platformInvitePage(main);
   if(location.pathname==='/account/request')return requestPage(main);

@@ -1,4 +1,5 @@
 """Transactional subscriptions and quota leases. All mutations share tenant lock."""
+from app.application.tenant_notifications import billing_event
 from app.application import tenant_billing_ports as ports
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
@@ -63,6 +64,7 @@ def mutate(tx,user,tenant_id,action,body):
     response={'subscription':subscription,'invoice':invoice}
     store.add_receipt(tx,tenant_id,data['request_key'],{'request':fingerprint,'response':response})
     write_audit(tx,user,None,'tenant_subscription_'+action,{'tenant_id':tenant_id,'revision':subscription['revision']})
+    billing_event(tx,tenant_id,user['id'],f"subscription:{subscription['revision']}",'billing_'+action)
     return response
 
 
@@ -95,6 +97,7 @@ def reconcile(tx,actor,tenant_id,invoice_id,body):
     store.add_receipt(tx,tenant_id,'manual:'+request_key,{'request':fingerprint,'response':response})
     write_audit(tx,actor,None,'tenant_invoice_manually_reconciled',
                 {'tenant_id':tenant_id,'invoice_id':invoice_id,'reference':reference,'amount_minor':invoice['amount_minor'],'currency':invoice['currency']})
+    billing_event(tx,tenant_id,actor['id'],'reconciliation:'+invoice_id,'billing_reconciled')
     return response
 
 
