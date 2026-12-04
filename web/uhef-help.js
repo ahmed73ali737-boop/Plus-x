@@ -24,6 +24,7 @@
     hint = hint || {}; if (hint.error) return 'app.error';
     const path = loc.pathname || '/', parts = path.split('/').filter(Boolean);
     if (path === '/help') return 'public.faq';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/overview')) return 'account.overview';
     if (path==='/account/plan-selection') return 'account.plan_selection';
     if (path.startsWith('/account/tenants/') && path.endsWith('/notifications')) return 'account.notifications';
     if (path.startsWith('/account/tenants/') && path.endsWith('/support-policy')) return 'account.support_policy';

@@ -33,7 +33,8 @@ APP_ROUTES = [
     (":'platform'", 'public.platform'),
     ("class:'error-page'", 'app.error'),
 ]
-EXTRA = {'account.plan_selection': ("location.pathname==='/account/plan-selection'", 'account-page.mjs'),
+EXTRA = {'account.overview': ("path[1]==='overview'", 'tenants.mjs'),
+         'account.plan_selection': ("location.pathname==='/account/plan-selection'", 'account-page.mjs'),
          'account.notifications': ("path[1]==='notifications'", 'tenants.mjs'),
          'account.support_policy': ("path[1]==='support-policy'", 'tenants.mjs'),
          'account.renewal': ("path[1]==='renewal'", 'tenants.mjs'),

@@ -186,6 +186,8 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_device_acceptance_routes(app,engine,identify)
     from app.api.tenant_billing_routes import install_tenant_billing_routes
     install_tenant_billing_routes(app,engine,identify)
+    from app.api.tenant_overview_routes import install_tenant_overview_routes
+    install_tenant_overview_routes(app,engine,identify)
     from app.api.tenant_audit_export_routes import install_tenant_audit_export_routes
     from app.infrastructure.tenant_audit_artifacts import PrivateAuditArtifacts
     export_root=Path(os.environ.get('PX_TENANT_EXPORT_ROOT',str(media_dir.parent/'tenant-audit-private'))).absolute()
