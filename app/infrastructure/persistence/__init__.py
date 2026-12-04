@@ -41,7 +41,9 @@ def install_sql_persistence() -> None:
 
     from app.infrastructure.persistence.tenant_faq_repository import SqlFaq
     from app.infrastructure.persistence.tenant_chat_file_repository import SqlTenantChatFiles
+    from app.infrastructure.persistence.tenant_notification_repository import SqlTenantNotifications
     persistence.install(
+        tenant_notifications=SqlTenantNotifications(),
         tenant_chat_files=SqlTenantChatFiles(),
         faq=SqlFaq(),
         tenant_service_settings=SqlTenantServiceSettings(),

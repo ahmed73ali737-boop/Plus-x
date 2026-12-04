@@ -325,3 +325,8 @@ from app.infrastructure.persistence import tenant_service_settings_tables as _te
 from app.infrastructure.persistence import tenant_faq_tables as _tenant_faq_tables
 
 from app.infrastructure.persistence import tenant_chat_file_tables as _tenant_chat_file_tables
+
+from app.infrastructure.persistence import tenant_notification_tables as _tenant_notification_tables  # noqa: E402,F401
+
+from app.infrastructure.persistence import tenant_support_policy_repository as _tenant_support_policy  # noqa: E402,F401
+from app.infrastructure.persistence import tenant_renewal_tables as _tenant_renewal_tables  # noqa: E402,F401

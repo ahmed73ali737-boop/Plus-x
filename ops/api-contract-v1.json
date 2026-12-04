@@ -161,6 +161,21 @@
   "/api/account/tenants/{tenant_id}/members/{user_id}": [
     "delete"
   ],
+  "/api/account/tenants/{tenant_id}/notifications": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/notifications/preferences": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/notifications/preferences/{category}": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/notifications/read": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/notifications/{notification_id}": [
+    "patch"
+  ],
   "/api/account/tenants/{tenant_id}/ownership-transfers": [
     "post"
   ],
@@ -170,12 +185,38 @@
   "/api/account/tenants/{tenant_id}/ownership-transfers/{transfer_id}/accept": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/renewals": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/renewals/plans/{code}/{version}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/renewals/{ident}/apply": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/renewals/{ident}/cancel": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/service-settings": [
     "get",
     "put"
   ],
   "/api/account/tenants/{tenant_id}/support": [
     "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/support-policy": [
+    "get",
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/support-policy/apply": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/support-policy/escalate": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/support-policy/preview": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/support/{ticket_id}": [

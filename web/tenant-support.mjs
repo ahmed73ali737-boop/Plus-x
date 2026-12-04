@@ -168,5 +168,5 @@ export async function tenantSupportPage(tenantId){
       content.append(h('details',{},h('summary',{},'سجل متابعة التذكرة'),history));
     }
   }
-  await list();
+  const selected=new URLSearchParams(location.search).get('ticket');if(selected)await open(selected,0);else await list();
 }

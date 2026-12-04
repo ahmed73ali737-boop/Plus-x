@@ -24,6 +24,10 @@
     hint = hint || {}; if (hint.error) return 'app.error';
     const path = loc.pathname || '/', parts = path.split('/').filter(Boolean);
     if (path === '/help') return 'public.faq';
+    if (path==='/account/plan-selection') return 'account.plan_selection';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/notifications')) return 'account.notifications';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/support-policy')) return 'account.support_policy';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/renewal')) return 'account.renewal';
     if (path.startsWith('/account/tenants/') && path.endsWith('/faqs')) return 'account.faq';
     if (path.startsWith('/account/tenants/') && path.endsWith('/channel-operations')) return 'account.channels';
     if (path.startsWith('/account/tenants/') && path.endsWith('/chat')) return 'account.chat';
