@@ -201,6 +201,8 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     from app.api.tenant_support_policy_routes import install_tenant_support_policy_routes
     from app.api.tenant_renewal_routes import install_tenant_renewal_routes
     install_tenant_support_policy_routes(app, engine, identify)
+    from app.api.tenant_support_automation_routes import install_tenant_support_automation_routes
+    install_tenant_support_automation_routes(app, engine, identify)
     install_tenant_renewal_routes(app, engine, identify)
     install_certificate_routes(app, engine, public_origin, identify=identify, log=log)
     install_self_certificate_routes(app, engine, settings, identify, log)

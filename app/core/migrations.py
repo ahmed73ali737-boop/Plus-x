@@ -53,6 +53,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/044_tenant_support_policy.sql",
     ROOT / "ops/045_tenant_renewal.sql",
     ROOT / "ops/046_tenant_notifications.sql",
+    ROOT / "ops/047_tenant_support_automation.sql",
 
 )
 
