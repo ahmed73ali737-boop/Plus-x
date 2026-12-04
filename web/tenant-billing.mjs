@@ -9,6 +9,7 @@ export async function tenantBillingPage(main,id){
   if(s)summary.append(h('p',{},new Date(s.period_start).toLocaleString('ar')+' — '+new Date(s.period_end).toLocaleString('ar')));
   for(const [key,label] of [['users','الأعضاء'],['sites','المواقع'],['devices','الأجهزة']])summary.append(h('p',{},label+': '+(data.usage[key]||0)+' / '+(s?.limits[key]??'غير محدد')));
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),summary);
+  main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/renewal',class:'btn secondary'},'تأكيد باقة أو جدولة تجديد واحد'));
   const catalog=await api('/api/public/commercial/plans?limit=100');
   if(catalog.plans.length){
     const plan=selectField('الباقة المنشورة',catalog.plans.map(p=>[p.plan_code,p.definition.name+' · '+price(p.definition.price)]),catalog.plans[0].plan_code),mode=selectField('نوع الطلب',s?[['change','تغيير الباقة ضمن الفترة الحالية'],['renew','تجديد بعد نهاية الفترة']]:[['enroll','اشتراك جديد']],s?'change':'enroll');
