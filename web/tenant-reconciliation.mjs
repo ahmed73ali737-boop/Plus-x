@@ -1,12 +1,15 @@
 import {api,button,field,h,msg,newRequestKey} from './ui.mjs';
-export function reconciliationPanel(){
-  const tenant=field('معرّف المستأجر للمصالحة','text','',{required:true,maxlength:64}),status=h('p',{role:'status'}),rows=h('div');
+export function reconciliationPanel(initialTenant=''){
+  const tenant=field('معرّف المستأجر للمصالحة','text',initialTenant,{required:true,maxlength:64}),status=h('p',{role:'status'}),rows=h('div');
   const panel=h('section',{class:'card form-card'},h('h2',{},'مصالحة فواتير المستأجر'),h('p',{},'تسجيل إثبات دفع تمت مراجعته خارج النظام. هذه العملية لا تسحب مبلغًا من العميل ولا تُنشئ استردادًا.'),tenant.node,status,rows);
+  let loading=false;
+  tenant.input.addEventListener('input',()=>{rows.replaceChildren();status.textContent='تغيّر المستأجر؛ اعرض فواتيره قبل المصالحة.';});
   async function load(){
-    if(!tenant.input.reportValidity())return;
+    if(loading||!tenant.input.reportValidity())return;
+    loading=true;tenant.input.disabled=true;loadButton.disabled=true;rows.replaceChildren();status.textContent='جارٍ تحميل الفواتير…';
     const id=tenant.input.value.trim(),base='/api/admin/tenants/'+encodeURIComponent(id)+'/billing';
     try{
-      const data=await api(base);rows.replaceChildren();
+      const data=await api(base);rows.replaceChildren();status.textContent='';
       if(!data.invoices.length)rows.append(h('p',{},'لا توجد فواتير لهذا المعرّف.'));
       for(const invoice of data.invoices){
         const row=h('article',{class:'card mini'},h('strong',{},invoice.id),h('p',{},invoice.amount_minor+' '+invoice.currency+' بالوحدات الصغرى'),h('p',{},invoice.period_start+' — '+invoice.period_end),h('p',{},invoice.status));
@@ -19,6 +22,8 @@ export function reconciliationPanel(){
         }rows.append(row);
       }
     }catch(e){status.textContent=msg(e);}
+    finally{loading=false;tenant.input.disabled=false;loadButton.disabled=false;}
   }
-  panel.insertBefore(button('عرض فواتير المستأجر',load),status);return panel;
+  const loadButton=button('عرض فواتير المستأجر',load);
+  panel.insertBefore(loadButton,status);if(initialTenant)load();return panel;
 }

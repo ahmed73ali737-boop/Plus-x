@@ -176,6 +176,9 @@
   "/api/account/tenants/{tenant_id}/notifications/{notification_id}": [
     "patch"
   ],
+  "/api/account/tenants/{tenant_id}/overview": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/ownership-transfers": [
     "post"
   ],
@@ -467,6 +470,9 @@
   ],
   "/api/admin/tenant-ownership-setup/validate": [
     "post"
+  ],
+  "/api/admin/tenants": [
+    "get"
   ],
   "/api/admin/tenants/{tenant_id}/billing": [
     "get"

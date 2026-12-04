@@ -31,7 +31,8 @@ export async function tenantPage(main){
         await directory(main);
       }else if(path.length===1){
         await detail(main,path[0],me.user.id);
-      }else if(path.length===2 && ['support-policy','renewal','notifications','chat','billing','exports','service-settings','faqs','channel-operations'].includes(path[1])){
+      }else if(path.length===2 && ['overview','support-policy','renewal','notifications','chat','billing','exports','service-settings','faqs','channel-operations'].includes(path[1])){
+        if(path[1]==='overview'){const {tenantOverviewPage}=await import('./tenant-overview.mjs');await tenantOverviewPage(main,path[0]);}
         if(path[1]==='support-policy'){const {tenantSupportPolicyPage}=await import('./tenant-support-policy.mjs');await tenantSupportPolicyPage(main,path[0]);}
         if(path[1]==='renewal'){const {tenantRenewalPage}=await import('./tenant-renewal.mjs');await tenantRenewalPage(main,path[0]);}
         if(path[1]==='notifications'){const {tenantNotificationsPage}=await import('./tenant-notifications.mjs');await tenantNotificationsPage(main,path[0]);}
@@ -99,7 +100,7 @@ async function detail(main,id,viewer){
   const overview=h('section',{class:'access-form'},actionLink(base,'جميع المساحات'),h('h1',{},data.tenant.name),
     h('p',{},owner?'أنت مالك المساحة.':'أنت عضو في المساحة.'),
     h('p',{},'تدير هنا عضويات المساحة وخدماتها. ربط الموارد القديمة يتطلب خريطة ملكية صريحة وترحيلًا معتمدًا.'),
-    owner?actionLink(tenantLink(id)+'/support-policy','مواعيد الدعم والتصعيد'):null,owner?actionLink(tenantLink(id)+'/renewal','جدولة التجديد'):null,actionLink(tenantLink(id)+'/notifications','مركز الإشعارات'),actionLink(tenantLink(id)+'/channel-operations','القنوات وموافقة الإشعارات'),actionLink(tenantLink(id)+'/faqs','الأسئلة الشائعة'),actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'));
+    owner?actionLink(tenantLink(id)+'/overview','لوحة المساحة'):null,owner?actionLink(tenantLink(id)+'/support-policy','مواعيد الدعم والتصعيد'):null,owner?actionLink(tenantLink(id)+'/renewal','جدولة التجديد'):null,actionLink(tenantLink(id)+'/notifications','مركز الإشعارات'),actionLink(tenantLink(id)+'/channel-operations','القنوات وموافقة الإشعارات'),actionLink(tenantLink(id)+'/faqs','الأسئلة الشائعة'),actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'));
   const roster=h('section',{class:'access-form'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
   for(const member of data.members){
     const row=h('div',{},h('span',{},member.name+' · '+(member.role==='owner'?'مالك':'عضو')));

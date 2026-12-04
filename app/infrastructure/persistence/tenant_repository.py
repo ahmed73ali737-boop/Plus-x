@@ -13,6 +13,14 @@ def insert_once(tx, table, values, keys):
 
 
 class SqlTenantRepository:
+    def overview(self,tx,tenant_id,at):
+        from app.infrastructure.persistence.tenant_overview_queries import overview
+        return overview(tx,tenant_id,at)
+
+    def directory(self,tx,limit,after,query,state):
+        from app.infrastructure.persistence.tenant_overview_queries import directory
+        return directory(tx,limit,after,query,state)
+
     def create(self, tx, row):
         added = insert_once(tx, tenants, row, ['owner_user_id', 'request_key'])
         if added:
