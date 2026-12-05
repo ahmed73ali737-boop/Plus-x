@@ -2,6 +2,7 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    **{'tenant_channel_cost_'+action: ('tenant_id','record_id') for action in ('rate','usage','correction','invoice','mapping')},
     'tenant_event_channel_policy_saved': ('tenant_id','revision','category','channel'),
     'tenant_faq_save': ('tenant_id','revision'),
     'tenant_faq_publish': ('tenant_id','revision'),

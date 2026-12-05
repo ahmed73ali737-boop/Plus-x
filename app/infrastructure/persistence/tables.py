@@ -334,3 +334,5 @@ from app.infrastructure.persistence import tenant_renewal_tables as _tenant_rene
 from app.infrastructure.persistence import tenant_support_automation_repository as _support_automation  # noqa: E402,F401
 
 from app.infrastructure.persistence import tenant_event_channel_tables as _tenant_event_channel_tables
+
+from app.infrastructure.persistence import tenant_channel_cost_tables as _tenant_channel_cost_tables
