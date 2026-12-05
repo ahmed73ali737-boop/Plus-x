@@ -2,7 +2,7 @@
   "schema": "pulsex/accepted-skip-exclusions/1",
   "comment": "Every entry is a committed, reviewed platform/profile exclusion. A JUnit skip is tolerated by tools/build_provenance.py only when its skip message exactly equals one of these reasons (and the platform matches), or when the same test passed in a peer required report of the same job. Any new skip reason fails the gate until it is documented here with the gate that really executes it.",
   "exclusions": [
-    {"reason": "requires disposable PostgreSQL test database", "covered_by": "pulsex-ci.yml postgres-native: tenant membership, catalog, support, ownership audit and event-channel actor/recipient row-lock acceptance (qa/tenant-platform/postgres-junit.xml, required provenance report)"},
+    {"reason": "requires disposable PostgreSQL test database", "covered_by": "pulsex-ci.yml postgres-native: tenant membership, catalog, support, ownership audit event-channel actor/recipient row-lock and channel-cost transfer/write/duplicate-usage acceptance (qa/tenant-platform/postgres-junit.xml, required provenance report)"},
     {"reason": "Certificate processing requires Linux Landlock ABI3+ and libseccomp; covered by dedicated Linux CI", "covered_by": "certificates.yml (native Linux sandbox phases)"},
     {"reason": "Isolated Linux decoder required; dedicated Linux CI covers this module", "covered_by": "certificates.yml (native Linux sandbox phases)"},
     {"reason": "Explicit browser acceptance with installed Chromium required", "covered_by": "certificates.yml browser phase / browser-components job"},

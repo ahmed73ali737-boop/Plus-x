@@ -77,6 +77,34 @@
   "/api/account/tenants/{tenant_id}/channel-operations/configuration/{channel}": [
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/invoices": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/invoices/preview": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/invoices/{ident}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/invoices/{ident}/mapping": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/rates": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/usage": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/usage/{ident}/corrections": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/costs/usage/{ident}/history": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/channel-operations/dispatch": [
     "post"
   ],

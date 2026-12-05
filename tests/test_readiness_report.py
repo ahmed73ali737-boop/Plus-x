@@ -61,6 +61,16 @@ def test_declared_verified_rows_never_attest_production():
 def test_inventory_retains_known_unfinished_backlog():
     import json
     rows={r['id']:r for r in json.loads(Path('ops/plusx-readiness.json').read_text())['criteria']}
-    for ident in ('lost_owner_recovery','chat_moderation','channel_cost_reconciliation','unsubscribed_policy','tax_invoice_policy'):
+    for ident in ('lost_owner_recovery','chat_moderation','unsubscribed_policy','tax_invoice_policy'):
         assert ident in rows,ident
         assert rows[ident]['scope']=='source' and rows[ident]['status']!='implemented'
+
+
+def test_channel_cost_completion_retains_manual_evidence_limits():
+    import json
+    rows={r['id']:r for r in json.loads(Path('ops/plusx-readiness.json').read_text())['criteria']}
+    cost=rows['channel_cost_reconciliation']
+    assert cost['scope']=='source' and cost['status']=='implemented'
+    assert 'tests/test_tenant_channel_costs.py' in cost['evidence']
+    assert 'tests/browser_tenant_channel_costs.py' in cost['evidence']
+    assert load_module().evaluate({'criteria':list(rows.values())})['production_verified'] is False

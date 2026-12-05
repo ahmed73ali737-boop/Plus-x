@@ -1,3 +1,4 @@
+import {tenantChannelCostsPanel} from './tenant-channel-costs.mjs';
 import {tenantEventChannelsPanel,tenantEventConsentPanel} from './tenant-event-channels.mjs';
 import {api,button,h,msg,selectField} from './ui.mjs';
 export async function tenantChannelOperationsPage(main,id){
@@ -36,5 +37,5 @@ export async function tenantChannelOperationsPage(main,id){
     if(data.has_more)panel.append(button('التالي',()=>run(async()=>{offset+=30;await refresh();})));
   }
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'القنوات والإشعارات'),status,prefs,panel);
-  await preferences();const eventConsent=h('section',{'aria-label':'موافقة أحداث النظام',class:'access-form'});main.append(eventConsent);await tenantEventConsentPanel(eventConsent,path+'/events');if(owner){await refresh();const events=h('section',{'aria-label':'إرسال أحداث النظام',class:'access-form'});main.append(events);await tenantEventChannelsPanel(events,path+'/events');}
+  await preferences();const eventConsent=h('section',{'aria-label':'موافقة أحداث النظام',class:'access-form'});main.append(eventConsent);await tenantEventConsentPanel(eventConsent,path+'/events');if(owner){await refresh();const events=h('section',{'aria-label':'إرسال أحداث النظام',class:'access-form'});main.append(events);await tenantEventChannelsPanel(events,path+'/events');const costs=h('section',{'aria-label':'مصالحة تكلفة القنوات',class:'access-form'});main.append(costs);await tenantChannelCostsPanel(costs,path+'/costs');}
 }

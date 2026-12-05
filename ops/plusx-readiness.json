@@ -820,14 +820,17 @@
     {
       "id": "channel_cost_reconciliation",
       "scope": "source",
-      "status": "open",
+      "status": "implemented",
       "title": "مصالحة تكلفة القنوات",
       "trial_required": false,
       "evidence": [
-        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
-        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+        "app/infrastructure/persistence/tenant_channel_cost_repository.py",
+        "tests/test_tenant_channel_costs.py",
+        "tests/browser_tenant_channel_costs.py",
+        "docs/TENANT_CHANNEL_COSTS_AR.md"
       ],
-      "remaining": "تسجيل وحدات وسعر وعملة ومراجع المزود ومطابقة الفاتورة والتكرار والفروق؛ سجل المحاولات لا يثبت التكلفة."
+      "remaining": "",
+      "configuration": "أسعار بإصدارات، وحدات موثقة يدويًا، فواتير مزود ثابتة ومعاينة ومقارنة حالية وتصحيحات مدققة من شاشة القنوات؛ لا تحصيل أو ادعاء تحقق مستقل من فاتورة المزود."
     },
     {
       "id": "unsubscribed_policy",

@@ -69,3 +69,6 @@ def install_tenant_channel_routes(app, engine, identify, store, registry):
 
     from app.api.tenant_event_channel_routes import install_tenant_event_channel_routes
     install_tenant_event_channel_routes(app,engine,access,persistence.tenant_event_channels,registry)
+
+    from app.api.tenant_channel_cost_routes import install_tenant_channel_cost_routes
+    install_tenant_channel_cost_routes(app,engine,access,persistence.tenant_channel_costs)
