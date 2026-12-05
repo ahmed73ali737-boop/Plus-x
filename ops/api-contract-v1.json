@@ -80,6 +80,30 @@
   "/api/account/tenants/{tenant_id}/channel-operations/dispatch": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/dispatch": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/intents/{ident}": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/intents/{ident}/attempts": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/intents/{ident}/receipt": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/policies/{category}/{channel}": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/preferences": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/channel-operations/events/preferences/{channel}": [
+    "put"
+  ],
   "/api/account/tenants/{tenant_id}/channel-operations/intents/{ident}": [
     "post"
   ],
