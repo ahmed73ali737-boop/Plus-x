@@ -30,3 +30,7 @@ artifacts/android/*.apk
 credentials.private.json
 *.pem
 *.key
+
+# Isolated feature work and per-plan execution ledgers
+.worktrees/
+.superpowers/

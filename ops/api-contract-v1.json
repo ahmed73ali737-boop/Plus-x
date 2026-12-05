@@ -216,6 +216,16 @@
   "/api/account/tenants/{tenant_id}/support-policy/apply": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/support-policy/automation": [
+    "get",
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/support-policy/automation/preview": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/support-policy/automation/run": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/support-policy/escalate": [
     "post"
   ],

@@ -1,3 +1,4 @@
+import {supportAutomationPanel} from './tenant-support-automation.mjs';
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
 const clock=minute=>String(Math.floor((minute%1440)/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
@@ -124,5 +125,6 @@ export async function tenantSupportPolicyPage(main,id){
   if(offset)tickets.append(button('السابق',()=>run(()=>list(Math.max(0,offset-20)))));
   if(result.has_more)tickets.append(button('التالي',()=>run(()=>list(offset+20))));
  }
- renderSettings();await list();
+ const automation=h('section',{class:'card'});main.append(automation);
+ renderSettings();await list();await supportAutomationPanel(automation,endpoint,mutate,()=>list());
 }
