@@ -1,6 +1,6 @@
 from app.application.audit_service import write_audit
 from app.application.ports import persistence
-from app.domain.commercial_plans import definition, plan_code, require_current_revision, revision
+from app.domain.commercial_plans import definition, plan_code, require_current_revision, revision, require_access_policy_preserved
 from app.domain.guards import require_found
 from app.domain.values import now
 
@@ -16,6 +16,7 @@ def save_draft(tx, actor, code, body):
         if row['draft'] == draft and expected in (row['revision'], row['revision']-1):
             return row
         require_current_revision(row, expected)
+        require_access_policy_preserved(row['draft'],draft)
         catalog.update(tx, code, revision=expected+1, draft=draft)
     write_audit(tx, actor, None, 'plan_draft_saved', {'code':code,'revision':expected+1})
     return dict(row, revision=expected+1, draft=draft)
@@ -49,6 +50,7 @@ def public_catalog(tx, *, limit=20, after=''):
             'plan_code': row['plan_code'], 'version': row['version'],
             'published_at': row['published_at'],
             'definition': {
+                **({'access_policy':dict(definition['access_policy'])} if 'access_policy' in definition else {}),
                 'name': definition['name'],
                 'limits': {key: definition['limits'][key] for key in ('sites', 'devices', 'users')},
                 'features': {key: definition['features'][key] for key in ('certificates', 'invitations', 'reports')},

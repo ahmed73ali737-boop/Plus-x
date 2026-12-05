@@ -12,9 +12,14 @@ from app.domain.values import now, new_id
 
 
 def status(tx,user,tenant_id):
-    require_tenant_owner(tx,user,tenant_id)
+    tenant=require_tenant_owner(tx,user,tenant_id)
+    return summary(tx,tenant_id,tenant)
+
+
+def summary(tx,tenant_id,tenant):
     subscription=persistence.tenant_billing.get(tx,tenant_id)
-    return {'subscription':subscription,'effective_status':rules.effective_status(subscription,now()),'metering':'contract' if subscription else 'unsubscribed_unmetered',
+    at=now()
+    return {'subscription':subscription,'effective_status':rules.effective_status(subscription,at),'access':rules.access_view(subscription,at,tenant['state']=='active'),'metering':'contract' if subscription else 'unsubscribed_unmetered',
             'usage':{resource:persistence.tenant_billing.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')},
             'invoices':persistence.tenant_billing.invoices(tx,tenant_id),'payments':ports.payments.capability}
 
@@ -36,6 +41,7 @@ def mutate(tx,user,tenant_id,action,body):
     invoice=None
     if action=='cancel':
         subscription={**current,'status':'cancelled','revision':current['revision']+1}
+        subscription.pop('previous_access',None)
     else:
         plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
         rules.check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
@@ -46,8 +52,17 @@ def mutate(tx,user,tenant_id,action,body):
         for resource,limit in definition['limits'].items():
             rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
         subscription={key:data[key] for key in ('plan_code','version','period_start','period_end')}
+        if 'access_policy' in definition:subscription['access_policy']=dict(definition['access_policy'])
+        rules.access_deadline(subscription)  # Reject unrepresentable grace end before any write.
         subscription.update(revision=data['revision']+1,limits=definition['limits'],features=definition['features'],
                             status='active' if definition['price']['amount_minor']==0 else 'pending')
+        if (current and current['status']=='active' and rules.instant(now())<rules.instant(current['period_start'])
+            and rules.access_contract(current,now()) is not None):
+            # A single flattened predecessor cannot retain both activated periods.
+            rules.check(False,'BILLING_FUTURE_REPLACEMENT_CONFLICT')
+        if subscription['status']=='pending' or rules.instant(now())<rules.instant(subscription['period_start']):
+            previous=rules.previous_access(current,now())
+            if previous is not None:subscription['previous_access']=previous
         invoice=dict(id=new_id(),tenant_id=tenant_id,subscription_revision=subscription['revision'],
                      plan_code=data['plan_code'],plan_version=data['version'],
                      period_start=data['period_start'],period_end=data['period_end'],
@@ -88,6 +103,8 @@ def reconcile(tx,actor,tenant_id,invoice_id,body):
     rules.check(invoice['amount_minor']==body['amount_minor'] and invoice['currency']==body.get('currency'),'PAYMENT_AMOUNT_MISMATCH')
     current=store.get(tx,tenant_id)
     rules.check(current and current['status']=='pending' and current['invoice_id']==invoice_id,'BILLING_STATE_CONFLICT')
+    for resource,limit in current['limits'].items():
+        rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
     rules.check(store.claim_settlement(tx,reference,invoice_id),'PAYMENT_REFERENCE_ALREADY_USED')
     invoice={**invoice,'status':'settled','settlement':'manual_platform_attestation','reference':reference,'settled_at':now()}
     current={**current,'status':'active','revision':current['revision']+1}
@@ -136,7 +153,7 @@ def baseline(tx,tenant_id):
     store.seed_usage(tx,tenant_id)
     subscription=store.get(tx,tenant_id)
     if subscription:
-        for resource,limit in subscription['limits'].items():
+        for resource,limit in rules.capacity_limits(subscription,now()).items():
             rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
 
 

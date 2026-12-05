@@ -29,7 +29,7 @@ def revision(value):
 
 
 def definition(body):
-    if not isinstance(body, dict) or set(body) != {'name','limits','features','price'}:
+    if not isinstance(body, dict) or set(body) not in ({'name','limits','features','price'}, {'name','limits','features','price','access_policy'}):
         fail('PLAN_DEFINITION_INVALID')
     name = body['name']
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 160:
@@ -50,7 +50,15 @@ def definition(body):
             or type(amount) is not int or not 0 <= amount <= MAX_SAFE_INTEGER
             or price['interval'] not in ('month','year')):
         fail('PLAN_PRICE_INVALID')
-    return {'name': name.strip(), 'limits': dict(limits),
+    policy={}
+    if 'access_policy' in body:
+        value=body['access_policy']
+        if (not isinstance(value,dict) or set(value)!={'grace_days','pending_access'} or
+            type(value['grace_days']) is not int or not 0<=value['grace_days']<=365 or
+            value['pending_access'] not in ('deny','previous_contract')):
+            fail('PLAN_ACCESS_POLICY_INVALID')
+        policy={'access_policy':dict(value)}
+    return {**policy,'name': name.strip(), 'limits': dict(limits),
             'features': {key: features.get(key, False) for key in FEATURES},
             'price': {**price, 'minor_unit_exponent': CURRENCIES[currency]}}
 
@@ -58,3 +66,8 @@ def definition(body):
 def require_current_revision(row, expected):
     if row['revision'] != expected:
         fail('PLAN_REVISION_CONFLICT', Conflict)
+
+
+def require_access_policy_preserved(previous,draft):
+    if 'access_policy' in previous and 'access_policy' not in draft:
+        fail('PLAN_ACCESS_POLICY_REQUIRED',Conflict)

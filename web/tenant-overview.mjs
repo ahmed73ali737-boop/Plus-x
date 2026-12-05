@@ -1,5 +1,6 @@
+import {accessSummary} from './subscription-access.mjs';
 import {api,button,h,msg} from './ui.mjs';
-const statuses={active:'نشط',pending:'بانتظار المصالحة',cancelled:'ملغى',expired:'منتهي',not_started:'لم تبدأ الفترة',unsubscribed:'بلا اشتراك'};
+const statuses={grace:'ضمن فترة السماح',pending_with_access:'بانتظار المصالحة مع وصول سابق',scheduled_with_access:'عقد قادم مع وصول سابق',active:'نشط',pending:'بانتظار المصالحة',cancelled:'ملغى',expired:'منتهي',not_started:'لم تبدأ الفترة',unsubscribed:'بلا اشتراك'};
 const invoiceStates={open:'مفتوحة',settled:'مسوّاة',void:'ملغاة'};
 export async function tenantOverviewPage(main,id){
  const base='/account/tenants/'+encodeURIComponent(id);
@@ -16,8 +17,9 @@ export async function tenantOverviewPage(main,id){
      line('أعضاء نشطون',d.members.active),line('حسابات غير نشطة مرتبطة',d.members.inactive)),
     section('الاشتراك والحصص',line('الاشتراك',statuses[d.effective_status]||d.effective_status),
      s?line('الباقة',s.plan_code+' · إصدار '+s.version):h('p',{},'لا يوجد عقد اشتراك؛ الاستخدام غير مقيد بحصة باقة.'),
+     s?accessSummary(d.access):null,
      h('p',{},'الأرقام التالية حجوزات دفتر الحصص. عدادات الموارد المسندة تظهر أدناه؛ إعدادات العزل الفعلي مرتبطة بخريطة الملكية.'),
-     ...[['users','حصة الأعضاء'],['sites','حصة المواقع'],['devices','حصة الأجهزة']].map(([key,label])=>line(label,d.quota_usage[key]+' / '+(s?.limits[key]??'غير محدد'))),
+     ...[['users','حصة الأعضاء'],['sites','حصة المواقع'],['devices','حصة الأجهزة']].map(([key,label])=>line(label,d.quota_usage[key]+' / '+((d.access?.limits||s?.limits)?.[key]??'غير محدد'))),
      h('a',{href:base+'/billing'},'الاشتراك والفواتير')),
     section('موارد مسندة إلى المساحة',...Object.entries({event:'فعاليات',agency:'جهات',organization:'مؤسسات'}).map(([key,label])=>line(label,d.resources[key])),
      line('الأجهزة المرتبطة',Object.values(d.devices).reduce((a,b)=>a+b,0)),line('أجهزة نشطة',d.devices.active||0)),

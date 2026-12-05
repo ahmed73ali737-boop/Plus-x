@@ -1,0 +1,67 @@
+"""Configure published grace and exercise an unpaid replacement in real Chromium."""
+import json,tempfile
+from datetime import datetime,timezone
+from pathlib import Path
+from uuid import uuid4
+from playwright.sync_api import expect,sync_playwright
+from test_admission_http_ack import running_server
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='px-access-browser-') as folder:
+        with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
+            browser=pw.chromium.launch(args=['--no-sandbox'])
+            accounts=json.loads((Path(folder)/'accounts.json').read_text());sessions=[]
+            for account in accounts[:2]:
+                ctx=browser.new_context(base_url=base,viewport={'width':390,'height':844})
+                login=ctx.request.post('/api/auth/login',data=account);assert login.ok
+                sessions.append((ctx,{'X-CSRF':login.json()['csrf'],'Origin':base}))
+            (admin,auth),(owner,owner_auth)=sessions
+            page=admin.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto('/admin');page.locator('#admin-nav').get_by_role('button',name='دليل الباقات',exact=True).click()
+            expect(page.get_by_label('فترة السماح بالأيام',exact=True)).to_be_visible()
+            page.get_by_label('رمز الباقة',exact=True).fill('continuity')
+            page.get_by_label('اسم الباقة',exact=True).fill('باقة الاستمرارية')
+            page.get_by_label('عملة السعر',exact=True).select_option('SAR')
+            page.get_by_label('فترة السعر',exact=True).select_option('month')
+            page.get_by_label('السعر بأصغر وحدة نقدية',exact=True).fill('0')
+            page.get_by_label('فترة السماح بالأيام',exact=True).fill('7')
+            page.get_by_label('الوصول أثناء انتظار تسوية البديل',exact=True).select_option('previous_contract')
+            page.get_by_role('checkbox',name='التقارير',exact=True).check()
+            page.get_by_role('button',name='حفظ مسودة الباقة',exact=True).click()
+            page.get_by_role('button',name='نشر المسودة المحفوظة',exact=True).click()
+            expect(page.get_by_text('الإصدار 1 · باقة الاستمرارية',exact=True)).to_be_visible()
+            public=browser.new_page(viewport={'width':390,'height':844});public.goto(base+'/plans')
+            expect(public.get_by_text('فترة السماح: 7 يومًا بعد نهاية العقد المفعّل.',exact=True)).to_be_visible()
+            tenant=owner.request.post('/api/account/tenants',headers=owner_auth,data={'name':'اختبار السماح','request_key':uuid4().hex}).json()['id']
+            api='/api/account/tenants/'+tenant;url='/account/tenants/'+tenant
+            end=datetime.now(timezone.utc).replace(day=min(datetime.now(timezone.utc).day,28),hour=0,minute=0,second=0,microsecond=0)
+            start=end.replace(year=end.year-1,month=12) if end.month==1 else end.replace(month=end.month-1)
+            response=owner.request.post(api+'/billing/enroll',headers=owner_auth,data={'plan_code':'continuity','version':1,'revision':0,'request_key':uuid4().hex,'period_start':start.isoformat(),'period_end':end.isoformat()})
+            assert response.ok,response.text()
+            work=owner.new_page();work.on('pageerror',lambda e:errors.append(str(e)));work.goto(url+'/billing')
+            expect(work.get_by_text('ضمن فترة السماح · continuity · إصدار 1',exact=True)).to_be_visible()
+            assert owner.request.get(api+'/billing').json()['subscription']['access_policy']['grace_days']==7
+            page.get_by_label('فترة السماح بالأيام',exact=True).fill('30')
+            page.get_by_role('button',name='حفظ مسودة الباقة',exact=True).click()
+            page.get_by_role('button',name='نشر المسودة المحفوظة',exact=True).click()
+            expect(page.get_by_text('الإصدار 2 · باقة الاستمرارية',exact=True)).to_be_visible()
+            assert owner.request.get(api+'/billing').json()['subscription']['access_policy']['grace_days']==7
+            definition={'name':'باقة مدفوعة','limits':{'users':2,'sites':2,'devices':2},'features':{'invitations':True},'price':{'amount_minor':1000,'currency':'SAR','interval':'month'},'access_policy':{'grace_days':30,'pending_access':'deny'}}
+            assert admin.request.put('/api/admin/commercial/plans/paid',headers=auth,data={'revision':0,'definition':definition}).ok
+            assert admin.request.post('/api/admin/commercial/plans/paid/publish',headers=auth,data={'revision':1}).ok
+            work.reload();work.get_by_label('الباقة المنشورة',exact=True).select_option('paid')
+            work.get_by_label('نوع الطلب',exact=True).select_option('renew')
+            work.get_by_role('button',name='تأكيد طلب الاشتراك',exact=True).click()
+            expect(work.get_by_text('بانتظار المصالحة مع وصول سابق · paid · إصدار 1',exact=True)).to_be_visible()
+            expect(work.get_by_text('الوصول من العقد السابق: continuity · إصدار 1',exact=True)).to_be_visible()
+            current=owner.request.get(api+'/billing').json()
+            assert current['access']['features']['reports'] is True and current['access']['features']['invitations'] is False
+            work.goto(url+'/overview')
+            expect(work.get_by_text('الوصول من العقد السابق: continuity · إصدار 1',exact=True)).to_be_visible()
+            assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert not errors,errors
+            browser.close()
+    print('PASS Chromium: published access policy, immutable contract, grace, pending source, quotas and mobile')
+
+if __name__=='__main__':main()

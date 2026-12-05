@@ -1,0 +1,852 @@
+{
+  "schema": "plusx.readiness/1",
+  "as_of": "2026-12-05",
+  "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة والاختبارات؛ لا يشغّل هذا الملف فحوصًا ولا يثبت صحة خدمة حية.",
+  "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
+  "criteria": [
+    {
+      "id": "account_login",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الحساب والدخول وتغيير كلمة المرور",
+      "trial_required": true,
+      "evidence": [
+        "app/application/account_service.py",
+        "tests/test_account_settings_regressions.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "account_approval",
+      "scope": "source",
+      "status": "implemented",
+      "title": "طلبات الحساب والموافقة والإعداد الأول",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_account_approval.py",
+        "tests/browser_account_approval.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "account_recovery",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الاستعادة المساعدة ودعوات التفعيل",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_phone_account_journey.py",
+        "tests/browser_phone_accounts.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "sessions",
+      "scope": "source",
+      "status": "implemented",
+      "title": "إبطال الجلسات وحمايتها",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_session_revocation.py",
+        "tests/session_ui_contract.mjs"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "preferences",
+      "scope": "source",
+      "status": "implemented",
+      "title": "تفضيلات الحساب والواجهة",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_account_preferences_notifications.py",
+        "tests/browser_account_settings.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "tenant_create",
+      "scope": "source",
+      "status": "implemented",
+      "title": "إنشاء المستأجر وعضويات الحساب",
+      "trial_required": true,
+      "evidence": [
+        "app/application/tenants.py",
+        "tests/test_tenants.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "tenant_invites",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الدعوة والقبول والإبطال وإزالة العضو",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenants.py",
+        "tests/browser_tenants.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "tenant_transfer",
+      "scope": "source",
+      "status": "implemented",
+      "title": "نقل ملكية المستأجر مع أجيال العضوية",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenant_ownership.py",
+        "tests/browser_tenant_ownership.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "ownership_setup",
+      "scope": "source",
+      "status": "implemented",
+      "title": "واجهة خريطة ملكية الموارد ومعاينتها",
+      "trial_required": false,
+      "evidence": [
+        "app/application/tenant_ownership_setup.py",
+        "tests/test_tenant_ownership_setup.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "ownership_cutover",
+      "scope": "source",
+      "status": "implemented",
+      "title": "ترحيل الملكية الذري والبصمة والحصص",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenant_ownership_plan.py",
+        "tests/test_tenant_operational_flows.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "resource_isolation",
+      "scope": "source",
+      "status": "implemented",
+      "title": "تفويض الموارد والعلاقات بعد تفعيل الخريطة",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_resource_ownership.py",
+        "tests/test_organization_scope.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "guest_profiles",
+      "scope": "source",
+      "status": "implemented",
+      "title": "ملف الضيف الخاص بتسجيل الفعالية",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_guest_profile_isolation.py",
+        "tests/test_guest_profile_http.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "device_binding",
+      "scope": "source",
+      "status": "implemented",
+      "title": "ربط الأجهزة بالمستأجر وعزل الاعتماد",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_public_device_tenant_scope.py",
+        "tests/test_device_admission_scope.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "device_controls",
+      "scope": "source",
+      "status": "implemented",
+      "title": "تشخيص الأجهزة وتدوير الاعتماد ومحضر المشغل",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_device_acceptance.py",
+        "tests/test_device_acceptance_http.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "site_publishing",
+      "scope": "source",
+      "status": "implemented",
+      "title": "إدارة الجهات والفعاليات والمسودة والنشر",
+      "trial_required": false,
+      "evidence": [
+        "app/application/site_admin.py",
+        "tests/test_domain_site_admin.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "questions",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الأسئلة والاستبيان والتصويت والتقييم",
+      "trial_required": false,
+      "evidence": [
+        "tests/browser_question_roundtrip.py",
+        "tests/test_public_quiz_privacy.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "guest_admission",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الدعوات وRSVP وQR والدخول ومنع التكرار",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_invitations.py",
+        "tests/postgres_invitations_acceptance.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "certificates",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الشهادات والقوالب والإصدار والتحقق والإبطال",
+      "trial_required": false,
+      "evidence": [
+        "app/application/certificate_service.py",
+        "tests/browser_certificates.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "plan_catalog",
+      "scope": "source",
+      "status": "implemented",
+      "title": "مسودات الباقات والإصدارات المنشورة الثابتة",
+      "trial_required": true,
+      "evidence": [
+        "app/application/plan_catalog.py",
+        "tests/test_commercial_plan_catalog.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "plan_selection",
+      "scope": "source",
+      "status": "implemented",
+      "title": "عرض الباقات العام وتأكيد المالك",
+      "trial_required": true,
+      "evidence": [
+        "tests/browser_public_plans.py",
+        "web/tenant-renewal.mjs"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "subscription_contract",
+      "scope": "source",
+      "status": "implemented",
+      "title": "عقد الاشتراك وتغيير الباقة بالسعر الكامل",
+      "trial_required": true,
+      "evidence": [
+        "app/application/tenant_billing.py",
+        "tests/test_tenant_billing.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "subscription_cancel",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الإلغاء الفوري دون حذف البيانات",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_billing.py",
+        "tests/test_tenant_features.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "renewal_once",
+      "scope": "source",
+      "status": "implemented",
+      "title": "نية تجديد واحدة وتطبيق صريح عند الاستحقاق",
+      "trial_required": false,
+      "evidence": [
+        "app/application/tenant_renewal.py",
+        "tests/test_tenant_renewal.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "grace_policy",
+      "scope": "source",
+      "status": "implemented",
+      "title": "السماح الديناميكي المثبت في الباقة والعقد",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_subscription_access_policy.py",
+        "tests/browser_subscription_access.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "pending_continuity",
+      "scope": "source",
+      "status": "implemented",
+      "title": "استمرار العقد السابق المقيد أثناء البديل",
+      "trial_required": false,
+      "evidence": [
+        "app/domain/tenant_billing.py",
+        "tests/test_subscription_access_policy.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "resource_quotas",
+      "scope": "source",
+      "status": "implemented",
+      "title": "حجز حصص الأعضاء والمواقع والأجهزة وميزات الباقة",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenant_billing.py",
+        "tests/test_tenant_features.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "manual_billing",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الفواتير والمصالحة اليدوية وإعادة المحاولة",
+      "trial_required": true,
+      "evidence": [
+        "app/application/tenant_billing.py",
+        "tests/test_tenant_billing.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "support_tickets",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الطلبات والشكاوى والمقترحات ورسائلها",
+      "trial_required": true,
+      "evidence": [
+        "app/application/tenant_support.py",
+        "tests/test_tenant_support.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "support_assignment",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الإسناد والأولوية والحالة والمواعيد",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_support.py",
+        "tests/browser_tenant_support.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "support_calendar",
+      "scope": "source",
+      "status": "implemented",
+      "title": "تقويم الخدمة والفترات والاستثناءات والمعاينة",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_support_policy.py",
+        "tests/browser_tenant_workflows.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "support_automation",
+      "scope": "source",
+      "status": "implemented",
+      "title": "التصعيد الآلي الاختياري وإيصالات التنفيذ",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_support_automation.py",
+        "tests/browser_tenant_support_automation.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "support_rating",
+      "scope": "source",
+      "status": "implemented",
+      "title": "تقييم التذكرة المغلقة من مقدم الطلب",
+      "trial_required": false,
+      "evidence": [
+        "app/application/tenant_support.py",
+        "tests/test_tenant_support.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "faq",
+      "scope": "source",
+      "status": "implemented",
+      "title": "إدارة الأسئلة الشائعة والمسودة والنشر والجمهور",
+      "trial_required": false,
+      "evidence": [
+        "app/application/tenant_faq.py",
+        "tests/test_tenant_faq.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "chat",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الغرف الخاصة والرسائل والترتيب وإيصالات القراءة",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenant_chat.py",
+        "tests/browser_tenant_communications.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "chat_files",
+      "scope": "source",
+      "status": "implemented",
+      "title": "المرفقات الخاصة والبحث الحرفي",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_chat_files.py",
+        "tests/browser_tenant_operations.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "channel_configuration",
+      "scope": "source",
+      "status": "implemented",
+      "title": "تهيئة القنوات وموافقة المستلم وعنوانه الموثق",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_channel_operations.py",
+        "web/tenant-channel-operations.mjs"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "channel_outbox",
+      "scope": "source",
+      "status": "implemented",
+      "title": "صندوق الإرسال والحجز والمحاولات وعقد relay",
+      "trial_required": false,
+      "evidence": [
+        "app/application/tenant_channel_operations.py",
+        "tests/test_tenant_channel_operations.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "notifications",
+      "scope": "source",
+      "status": "implemented",
+      "title": "الإشعارات الداخلية والتفضيلات وعلامات القراءة",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_notifications.py",
+        "web/tenant-notifications.mjs"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "audit",
+      "scope": "source",
+      "status": "implemented",
+      "title": "التدقيق المقيد بالمستأجر والفلاتر",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenant_audit.py",
+        "app/application/tenant_audit.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "async_exports",
+      "scope": "source",
+      "status": "implemented",
+      "title": "مهام التصدير الخاص والإلغاء والتنزيل والتنظيف",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_audit_exports_async.py",
+        "tests/browser_tenant_operations.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "closure",
+      "scope": "source",
+      "status": "implemented",
+      "title": "التعليق والإغلاق وإعادة الفتح",
+      "trial_required": true,
+      "evidence": [
+        "tests/test_tenant_closure.py",
+        "tests/test_tenant_lifecycle.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "retention_settings",
+      "scope": "source",
+      "status": "implemented",
+      "title": "مدة الاحتفاظ والحجز القانوني دون إتلاف",
+      "trial_required": false,
+      "evidence": [
+        "app/application/tenant_closure.py",
+        "tests/test_tenant_service_settings.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "tenant_overview",
+      "scope": "source",
+      "status": "implemented",
+      "title": "لوحة المستأجر بمؤشرات حالية",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_overview.py",
+        "tests/browser_tenant_overview.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "platform_directory",
+      "scope": "source",
+      "status": "implemented",
+      "title": "دليل المستأجرين والبحث والتصفح الإداري",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_tenant_overview.py",
+        "web/tenant-directory.mjs"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "pwa_offline",
+      "scope": "source",
+      "status": "implemented",
+      "title": "PWA والطابور دون شبكة وإعادة الإقرار",
+      "trial_required": false,
+      "evidence": [
+        "tests/browser_offline_indexeddb.py",
+        "tests/browser_offline_recovery.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "contextual_help",
+      "scope": "source",
+      "status": "implemented",
+      "title": "المساعدة العربية والرحلات السياقية",
+      "trial_required": false,
+      "evidence": [
+        "tests/test_uhef_help.py",
+        "tests/browser_uhef_help.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "schema_upgrade",
+      "scope": "source",
+      "status": "implemented",
+      "title": "ترحيلات المصدر وبروفة الترقية والاستعادة",
+      "trial_required": true,
+      "evidence": [
+        "app/core/migrations.py",
+        "tests/postgres_upgrade_rehearsal.py"
+      ],
+      "remaining": ""
+    },
+    {
+      "id": "tenant_identity_context",
+      "scope": "source",
+      "status": "partial",
+      "title": "سياق الهوية والحساب بين المستأجرين",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "تحديد تفضيل المساحة النشطة دون تحويله إلى تفويض، وسياسات هوية وموافقة الضيف المشتركة؛ المحافظة على استقلال كلمة المرور والجلسات العالمية.",
+      "configuration": "خيارات مالك المنصة؛ اختيار المساحة من الحساب دون صلاحية إعادة تعيين هوية عضو عالمية."
+    },
+    {
+      "id": "proration",
+      "scope": "source",
+      "status": "open",
+      "title": "الرصيد والاحتساب النسبي",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "دفتر رصيد دقيق بأصغر وحدة للعملة، سياسة تغيير قابلة للنشر، معاينة وإيصال وتسويات وتراجع؛ الموجود تغيير بسعر كامل فقط.",
+      "configuration": "إعدادات باقة بإصدارات ثابتة: تعطيل/طريقة التقريب/سياسة الرصيد."
+    },
+    {
+      "id": "recurring_renewal",
+      "scope": "source",
+      "status": "partial",
+      "title": "التجديد المتكرر",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "موافقة قابلة للإلغاء مرتبطة بالملكية، سقف دورات ومبالغ، عامل محدود وإيصالات؛ الموجود تجديد واحد صريح.",
+      "configuration": "شاشة تجديد: عدد الدورات وسقف المبلغ وسياسة التعثر قبل أي تفعيل."
+    },
+    {
+      "id": "consumption_quotas",
+      "scope": "source",
+      "status": "partial",
+      "title": "حصص الاستهلاك التفصيلية",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "حصص رسائل وتخزين وتصدير مع سجل استخدام وحجز وقياس ذري وفترة تسوية، فوق حصص الموارد الثلاث الحالية.",
+      "configuration": "حقول منشورة في الباقة مع وحدة القياس ودورة الحصة."
+    },
+    {
+      "id": "provider_payment",
+      "scope": "source",
+      "status": "partial",
+      "title": "الدفع الخارجي وأحداثه والاسترداد",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "تنفيذ محول checkout وأحداث موقعة ومنع تكرار ودفتر استرداد ومصالحة مزود؛ إعدادات المزود الحالية مسودة فقط.",
+      "configuration": "إعدادات الخدمات الحالية لمعرف المزود والعملة ومرجع السر؛ يلزم تنفيذ المحول واختباره."
+    },
+    {
+      "id": "external_event_delivery",
+      "scope": "source",
+      "status": "partial",
+      "title": "ربط أحداث النظام بالتسليم الخارجي",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "تحويل أحداث الدعم والاشتراك إلى صندوق القنوات وفق التفضيلات والقوالب والموافقة، ومتابعة إيصالات التسليم.",
+      "configuration": "اختيار الأحداث والقناة والقالب من واجهة المالك بعد تهيئة المزود."
+    },
+    {
+      "id": "final_erasure",
+      "scope": "source",
+      "status": "partial",
+      "title": "الإتلاف النهائي بعد الاحتفاظ",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "سياسة معتمدة تشمل المرفقات والضيوف والمهام والسجلات المالية والنسخ الاحتياطية، معاينة وحجز قانوني وإيصالات إتلاف دون حذف افتراضي.",
+      "configuration": "إعدادات الاحتفاظ الحالية؛ الإتلاف يتطلب سياسة وصلاحية منفصلة."
+    },
+    {
+      "id": "ad_campaigns",
+      "scope": "source",
+      "status": "partial",
+      "title": "جدولة الحملات الإعلانية واعتمادها",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "دورة مسودة واعتماد وجدولة واستهداف مقيد بالمستأجر وقياس؛ المحتوى الإعلاني الأساسي لا يغطي هذه الدورة.",
+      "configuration": "واجهة حملات مع نافذة زمنية وجمهور وموافقة؛ الإنفاق خيار منفصل."
+    },
+    {
+      "id": "historical_analytics",
+      "scope": "source",
+      "status": "partial",
+      "title": "التحليلات التاريخية والتنبيهات التشغيلية",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "لقطات وتجميعات زمنية ومقارنة وفلاتر وتنبيهات بحدود قابلة للتهيئة؛ اللوحة الحالية لحظية.",
+      "configuration": "واجهات الإدارة: الفترة والعتبة والقناة وسياسة كتم التكرار."
+    },
+    {
+      "id": "versioned_legal_consent",
+      "scope": "source",
+      "status": "partial",
+      "title": "الشروط والخصوصية والموافقات بإصدارات",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "محتوى معتمد لكل قناة، نسخ مؤرخة وإثبات موافقة يربط الزائر/المستأجر بالإصدار؛ الواجهات والمحتوى الحالي لا يثبتان هذه الرحلة كاملة.",
+      "configuration": "تحرير نصوص وإصدارات ونشر وموافقة من الواجهات بعد مراجعة المحتوى."
+    },
+    {
+      "id": "target_deployment",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "نشر النسخة على VPS",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "صورة ومصدر معلوم، إعدادات الهدف، ترحيل وفحص صحة وتراجع؛ نسخة العمل التي تحققت سابقًا أقدم منGitHub.",
+      "configuration": ""
+    },
+    {
+      "id": "production_mapping",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "إسناد بيانات الإنتاج وتفعيل العزل",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "اختيار كل مورد من واجهة خريطة الملكية، نسخة احتياطية وبروفة واستعادة ثم تطبيق على الهدف؛ لا افتراض للملكية.",
+      "configuration": ""
+    },
+    {
+      "id": "payment_acceptance",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "قبول مزود الدفع",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "حساب تاجر وبيئة اختبار ومفاتيح محفوظة خارج الواجهة وأحداث واسترداد ومصالحة مثبتة.",
+      "configuration": ""
+    },
+    {
+      "id": "channel_acceptance",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "قبول relay ومزود القنوات",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "تهيئة الأسرار والقوالب والموافقة وإثبات وصول وإيصال من مزود فعلي.",
+      "configuration": ""
+    },
+    {
+      "id": "physical_devices",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "قبول الأجهزة الفعلية",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "كاميرا وطابعة وماسح وهواتف وبوابات وشبكة قاعة، فقدان اتصال وإبطال اعتماد ومطابقة الحركة.",
+      "configuration": ""
+    },
+    {
+      "id": "worker_operations",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "تشغيل العمال ومراقبتهم",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "جدولة عوامل التصدير والتصعيد المحدودة على الهدف، منع التداخل ومراقبة الفشل والسعة؛ لا عامل دائم أُنشئ.",
+      "configuration": ""
+    },
+    {
+      "id": "export_capacity",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "قبول حجم التصدير التشغيلي",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "حجم ممثل وقياس ذاكرة وزمن ومساحة على الهدف؛ اختبار أكثرمن16MiB ليس إثبات10GiB.",
+      "configuration": ""
+    },
+    {
+      "id": "production_restore",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "قبول النسخ والاستعادة على الهدف",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "نسخ دورية وصلاحيات مفاتيح وتشفير وRPO/RTO وPITR عند الحاجة واستعادة مثبتة على البيئة المستهدفة.",
+      "configuration": ""
+    },
+    {
+      "id": "signed_android",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "توقيع التطبيق وتثبيته",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "توقيع وإصدار موثوق وتثبيت وترقية وعتاد فعلي؛ Android preview ليس توزيعًا إنتاجيًا.",
+      "configuration": ""
+    },
+    {
+      "id": "approved_content",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "المحتوى الحقيقي المعتمد",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "تعبئة FAQ والشروط والخصوصية وسياسات الاحتفاظ والضريبة والدعم من الشاشات ومراجعتها.",
+      "configuration": ""
+    },
+    {
+      "id": "monitoring_slo",
+      "scope": "operational",
+      "status": "unverified",
+      "title": "المراقبة والقبول الميداني",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "مقاييس وتنبيهات وأهداف سعة وزمن خدمة، تجربة قاعة ومطابقة وتقارير قبول.",
+      "configuration": ""
+    },
+    {
+      "id": "websocket",
+      "scope": "optional",
+      "status": "open",
+      "title": "WebSocket للمحادثات",
+      "trial_required": false,
+      "evidence": [],
+      "remaining": "تحسين اختياري بعد قياس الحاجة؛ تحديثHTTP وإعادة الاتصال موجودان.",
+      "configuration": ""
+    },
+    {
+      "id": "lost_owner_recovery",
+      "scope": "source",
+      "status": "open",
+      "title": "استرداد ملكية مستأجر فقد مالكه",
+      "trial_required": false,
+      "evidence": [
+        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
+        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+      ],
+      "remaining": "إثبات أهلية مستقل وموافقة وتدقيق وإشعار وفترة اعتراض؛ استعادة كلمة مرور الحساب لا تنقل ملكية المستأجر."
+    },
+    {
+      "id": "chat_moderation",
+      "scope": "source",
+      "status": "open",
+      "title": "سياسة الإشراف على المحادثات",
+      "trial_required": false,
+      "evidence": [
+        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
+        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+      ],
+      "remaining": "إبلاغ ومراجعة مخولة وموافقة وسياسة إخفاء واستئناف وتدقيق دون منح المدير قراءة عامة للرسائل الخاصة."
+    },
+    {
+      "id": "channel_cost_reconciliation",
+      "scope": "source",
+      "status": "open",
+      "title": "مصالحة تكلفة القنوات",
+      "trial_required": false,
+      "evidence": [
+        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
+        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+      ],
+      "remaining": "تسجيل وحدات وسعر وعملة ومراجع المزود ومطابقة الفاتورة والتكرار والفروق؛ سجل المحاولات لا يثبت التكلفة."
+    },
+    {
+      "id": "unsubscribed_policy",
+      "scope": "source",
+      "status": "open",
+      "title": "سياسة الاستخدام دون اشتراك",
+      "trial_required": false,
+      "evidence": [
+        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
+        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+      ],
+      "remaining": "تحويل وضع التوافق الحالي غير المقيد إلى سياسة منشورة قابلة للتهيئة مع معاينة الأثر وخطة نقل وإشعار؛ لا قطع تلقائي للموارد القديمة."
+    },
+    {
+      "id": "tax_invoice_policy",
+      "scope": "source",
+      "status": "open",
+      "title": "سياسة الضريبة والفاتورة النظامية",
+      "trial_required": false,
+      "evidence": [
+        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
+        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+      ],
+      "remaining": "تعريف الولاية الضريبية والإعفاء والتقريب والرقم النظامي والنسخة القانونية والإشعار الدائن بإصدارات واختبارات؛ الفاتورة الحالية سجل اشتراك وليست اعتمادًا ضريبيًا."
+    }
+  ]
+}
