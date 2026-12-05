@@ -30,6 +30,6 @@ export async function tenantBillingPage(main,id){
   }else main.append(h('p',{},'لا توجد باقة منشورة للاشتراك.'));
   if(s&&s.status!=='cancelled'){const key=newRequestKey();main.append(button('إلغاء الاشتراك',async()=>{if(!confirm('إلغاء الاشتراك يوقف إنشاء موارد جديدة فورًا، دون حذف بياناتك أو رد تلقائي للمبلغ. متابعة؟'))return;try{await api(base+'/cancel',{revision:s.revision,request_key:key});await refresh();}catch(e){status.textContent=msg(e);}},'btn secondary'));}
   const invoices=h('section',{class:'access-form'},h('h2',{},'الفواتير'));
-  for(const invoice of data.invoices)invoices.append(h('article',{class:'card'},h('strong',{},price(invoice)),h('p',{},invoice.id),h('p',{},({open:'مفتوحة',settled:'مسواة',void:'ملغاة'})[invoice.status]||invoice.status),h('p',{},invoice.settlement==='manual_platform_attestation'?'مصالحة يدوية من إدارة المنصة':invoice.settlement==='zero_price'?'باقة مجانية':'بانتظار التسوية')));
+  for(const invoice of data.invoices)invoices.append(h('article',{class:'card'},h('strong',{},price(invoice)),h('p',{},invoice.id),h('p',{},({open:'مفتوحة',settled:'مسواة',void:'ملغاة'})[invoice.status]||invoice.status),h('p',{},invoice.status==='void'?'أُلغيت هذه الفاتورة ولا يلزم تسويتها.':invoice.settlement==='manual_platform_attestation'?'مصالحة يدوية من إدارة المنصة':invoice.settlement==='zero_price'?'باقة مجانية':'بانتظار التسوية')));
   main.append(invoices);
 }

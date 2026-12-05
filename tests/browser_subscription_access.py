@@ -57,6 +57,13 @@ def main():
             expect(work.get_by_text('الوصول من العقد السابق: continuity · إصدار 1',exact=True)).to_be_visible()
             current=owner.request.get(api+'/billing').json()
             assert current['access']['features']['reports'] is True and current['access']['features']['invitations'] is False
+            superseded=current['subscription']['invoice_id']
+            work.get_by_label('الباقة المنشورة',exact=True).select_option('paid')
+            work.get_by_label('نوع الطلب',exact=True).select_option('change')
+            work.get_by_role('button',name='تأكيد طلب الاشتراك',exact=True).click()
+            void_card=work.locator('article.card').filter(has=work.get_by_text(superseded,exact=True))
+            expect(void_card.get_by_text('ملغاة',exact=True)).to_be_visible()
+            expect(void_card.get_by_text('بانتظار التسوية',exact=True)).to_have_count(0)
             work.goto(url+'/overview')
             expect(work.get_by_text('الوصول من العقد السابق: continuity · إصدار 1',exact=True)).to_be_visible()
             assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
