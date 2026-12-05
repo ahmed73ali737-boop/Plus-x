@@ -1,3 +1,4 @@
+import {tenantEventChannelsPanel,tenantEventConsentPanel} from './tenant-event-channels.mjs';
 import {api,button,h,msg,selectField} from './ui.mjs';
 export async function tenantChannelOperationsPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id),path=base+'/channel-operations';
@@ -7,7 +8,7 @@ export async function tenantChannelOperationsPage(main,id){
   let offset=0,busy=false;
   async function run(fn){if(busy)return;busy=true;status.textContent='';try{await fn();if(!status.textContent)status.textContent='تم تحديث العملية.';}catch(e){status.textContent=msg(e);}finally{busy=false;}}
   async function preferences(){
-    const data=await api(path+'/preferences');prefs.replaceChildren(h('h2',{},'موافقتي على الإشعارات'),h('p',{},'اختياري، ومغلق افتراضيًا. يصل إشعار بمعرّف الرسالة دون نص المحادثة إلى عنوان حسابك الموثق فقط. إلغاء الموافقة يلغي الإشعارات السابقة المنتظرة. البريد يحتاج توثيق المشغل؛ الهاتف يحتاج تحقق الحساب.'));
+    const data=await api(path+'/preferences');prefs.replaceChildren(h('h2',{},'موافقتي على إشعارات الشات'),h('p',{},'اختياري، ومغلق افتراضيًا. يصل إشعار بمعرّف الرسالة دون نص المحادثة إلى عنوان حسابك الموثق فقط. إلغاء الموافقة يلغي الإشعارات السابقة المنتظرة. البريد يحتاج توثيق المشغل؛ الهاتف يحتاج تحقق الحساب.'));
     for(const [channel,label] of Object.entries(labels)){
       const enabled=h('input',{type:'checkbox',checked:!!data.preferences.find(x=>x.channel===channel)?.enabled});
       prefs.append(h('div',{},h('label',{},enabled,label),button('حفظ موافقتي',()=>run(async()=>{await api(path+'/preferences/'+channel,{enabled:enabled.checked},'PUT');await preferences();if(owner)await refresh();}))));
@@ -35,5 +36,5 @@ export async function tenantChannelOperationsPage(main,id){
     if(data.has_more)panel.append(button('التالي',()=>run(async()=>{offset+=30;await refresh();})));
   }
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'القنوات والإشعارات'),status,prefs,panel);
-  await preferences();if(owner)await refresh();
+  await preferences();const eventConsent=h('section',{'aria-label':'موافقة أحداث النظام',class:'access-form'});main.append(eventConsent);await tenantEventConsentPanel(eventConsent,path+'/events');if(owner){await refresh();const events=h('section',{'aria-label':'إرسال أحداث النظام',class:'access-form'});main.append(events);await tenantEventChannelsPanel(events,path+'/events');}
 }

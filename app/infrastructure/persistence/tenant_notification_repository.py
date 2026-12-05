@@ -56,8 +56,11 @@ class SqlTenantNotifications:
         sequence=(row['sequence'] if row['member_stamp']==stamp else 0)+1
         if sequence>2147483647:raise InvalidInput('NOTIFICATION_SEQUENCE_LIMIT')
         tx.execute(update(counters).where(counters.c.tenant_id==tid,counters.c.user_id==uid).values(sequence=sequence,member_stamp=stamp))
-        tx.execute(insert(notices).values(id=new_id(),tenant_id=tid,**recipient,sequence=sequence,event_key=event_key,
-            category=category,kind=kind,target_id=target_id,created_at=now(),read_at=None,revoked=False))
+        notice=dict(id=new_id(),tenant_id=tid,**recipient,sequence=sequence,event_key=event_key,
+            category=category,kind=kind,target_id=target_id,created_at=now(),read_at=None,revoked=False)
+        tx.execute(insert(notices).values(**notice))
+        from app.infrastructure.persistence.tenant_event_channel_repository import SqlTenantEventChannels
+        SqlTenantEventChannels().enqueue_notice(tx,notice)
 
     def _scope(self,tid,uid):
         owner=select(owners.c.tenant_id).where(owners.c.tenant_id==tid,owners.c.user_id==uid,owners.c.revision==notices.c.owner_revision).correlate(notices).exists()

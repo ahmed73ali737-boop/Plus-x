@@ -42,7 +42,9 @@ def install_sql_persistence() -> None:
     from app.infrastructure.persistence.tenant_faq_repository import SqlFaq
     from app.infrastructure.persistence.tenant_chat_file_repository import SqlTenantChatFiles
     from app.infrastructure.persistence.tenant_notification_repository import SqlTenantNotifications
+    from app.infrastructure.persistence.tenant_event_channel_repository import SqlTenantEventChannels
     persistence.install(
+        tenant_event_channels=SqlTenantEventChannels(),
         tenant_notifications=SqlTenantNotifications(),
         tenant_chat_files=SqlTenantChatFiles(),
         faq=SqlFaq(),

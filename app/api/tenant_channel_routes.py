@@ -66,3 +66,6 @@ def install_tenant_channel_routes(app, engine, identify, store, registry):
         with engine.begin() as tx:
             access(tx,request,tenant_id,True,True)
         return operations.dispatch(engine,store,registry,tenant_id,lambda tx: access(tx,request,tenant_id,True,True))
+
+    from app.api.tenant_event_channel_routes import install_tenant_event_channel_routes
+    install_tenant_event_channel_routes(app,engine,access,persistence.tenant_event_channels,registry)

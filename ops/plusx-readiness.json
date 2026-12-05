@@ -621,12 +621,17 @@
     {
       "id": "external_event_delivery",
       "scope": "source",
-      "status": "partial",
+      "status": "implemented",
       "title": "ربط أحداث النظام بالتسليم الخارجي",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "تحويل أحداث الدعم والاشتراك إلى صندوق القنوات وفق التفضيلات والقوالب والموافقة، ومتابعة إيصالات التسليم.",
-      "configuration": "اختيار الأحداث والقناة والقالب من واجهة المالك بعد تهيئة المزود."
+      "evidence": [
+        "app/infrastructure/persistence/tenant_event_channel_repository.py",
+        "tests/test_tenant_event_channels.py",
+        "tests/browser_tenant_event_channels.py",
+        "docs/TENANT_EVENT_CHANNELS_AR.md"
+      ],
+      "remaining": "",
+      "configuration": "سياسة لكل فئة دعم/اشتراك وقناة وقالب مجهز من شاشة القنوات؛ إرسال واستعلام إيصال صريحان، وموافقة المستلم إلزامية."
     },
     {
       "id": "final_erasure",

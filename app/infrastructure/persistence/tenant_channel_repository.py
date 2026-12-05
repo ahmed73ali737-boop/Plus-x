@@ -10,23 +10,42 @@ from app.domain.values import new_id, now
 MAX_ATTEMPTS=5
 
 class SqlTenantChannels:
+    intents=intents
+    attempts=attempts
+    consents=consents
+    def lock_users(self,tx,user_ids):
+        return list(tx.execute(select(users.c.id,users.c.active).where(users.c.id.in_(sorted(set(user_ids)))).order_by(users.c.id).with_for_update()).mappings())
+
+    def close_claims(self,tx,conditions):
+        intents,attempts=self.intents,self.attempts
+        tokens=select(intents.c.lease_token).where(*conditions,intents.c.state=='claimed')
+        tx.execute(update(attempts).where(attempts.c.id.in_(tokens),attempts.c.outcome=='started').values(outcome='unknown',finished_at=now()))
+
+    def cancel_intents(self,tx,conditions):
+        intents=self.intents
+        conditions=[*conditions,intents.c.state.in_(['pending','unknown','claimed','unconfigured','rejected','dead_letter'])]
+        self.close_claims(tx,conditions)
+        return tx.execute(update(intents).where(*conditions).values(state='cancelled',lease_token=None,lease_until=None)).rowcount
+
     def revoke_participant(self, tx, tid, rid, uid):
-        tx.execute(update(intents).where(intents.c.tenant_id==tid,intents.c.room_id==rid,intents.c.user_id==uid,
-            intents.c.state.in_(['pending','unknown','claimed'])).values(state='cancelled',lease_token=None,lease_until=None))
+        self.cancel_intents(tx,[self.intents.c.tenant_id==tid,self.intents.c.room_id==rid,self.intents.c.user_id==uid])
 
     def preferences(self, tx, tid, uid):
+        consents=self.consents
         return [dict(r) for r in tx.execute(select(consents.c.channel,consents.c.enabled).join(members,and_(members.c.tenant_id==consents.c.tenant_id,
             members.c.user_id==consents.c.user_id,members.c.joined_at==consents.c.member_stamp)).where(
             consents.c.tenant_id==tid,consents.c.user_id==uid)).mappings()]
 
     def consent(self, tx, tid, uid, channel, enabled):
+        consents,intents=self.consents,self.intents
         stamp=tx.execute(select(members.c.joined_at).where(members.c.tenant_id==tid,members.c.user_id==uid)).scalar_one()
+        current=tx.execute(select(consents).where(consents.c.tenant_id==tid,consents.c.user_id==uid,consents.c.channel==channel)).mappings().first()
+        if current and current['member_stamp']==stamp and current['enabled']==enabled:return
         values=dict(tenant_id=tid,user_id=uid,channel=channel,enabled=enabled,generation=new_id(),member_stamp=stamp,updated_at=now())
         tx.execute(SqlTenantChat()._insert(tx,consents).values(**values).on_conflict_do_update(
             index_elements=['tenant_id','user_id','channel'],set_=values))
-        # Re-enabling consent never revives older notification intents.
-        tx.execute(update(intents).where(intents.c.tenant_id==tid,intents.c.user_id==uid,intents.c.channel==channel,
-            intents.c.state.in_(['pending','unknown','claimed'])).values(state='cancelled',lease_token=None,lease_until=None))
+        # Genuine opt-out/re-opt-in never revives older notification intents.
+        self.cancel_intents(tx,[intents.c.tenant_id==tid,intents.c.user_id==uid,intents.c.channel==channel])
 
     def enqueue(self, tx, values):
         message=tx.execute(select(messages).where(messages.c.id==values['message_id'])).mappings().one()
@@ -52,6 +71,7 @@ class SqlTenantChannels:
             intents,intents.c.id==attempts.c.intent_id).where(intents.c.tenant_id==tid,intents.c.id==ident).order_by(attempts.c.number)).mappings()]
 
     def action(self, tx, tid, ident, action):
+        intents,attempts=self.intents,self.attempts
         allowed=['pending','unknown','unconfigured','rejected','dead_letter']
         q=update(intents).where(intents.c.tenant_id==tid,intents.c.id==ident,intents.c.state.in_(allowed))
         if action=='retry':
@@ -60,14 +80,16 @@ class SqlTenantChannels:
             q=q.values(state='cancelled')
         return tx.execute(q).rowcount==1
 
-    def claim(self, tx, tid):
+    def claim(self, tx, tid, ident=None):
+        intents,attempts=self.intents,self.attempts
         # Lock ordering matches dispatch and tenant mutations: owner, then intent.
         # A reclaim cannot pass an in-flight transport holding this tenant lock.
         tx.execute(select(owners.c.tenant_id).where(owners.c.tenant_id==tid).with_for_update()).first()
         at=now()
+        self.close_claims(tx,[intents.c.tenant_id==tid,intents.c.lease_until<=at,intents.c.attempts>=MAX_ATTEMPTS])
         tx.execute(update(intents).where(intents.c.tenant_id==tid,intents.c.state=='claimed',
             intents.c.lease_until<=at,intents.c.attempts>=MAX_ATTEMPTS).values(state='dead_letter',lease_token=None,lease_until=None))
-        row=tx.execute(select(intents).where(intents.c.tenant_id==tid,intents.c.attempts<MAX_ATTEMPTS,intents.c.available_at<=at,
+        row=tx.execute(select(intents).where(intents.c.id==ident if ident is not None else True,intents.c.tenant_id==tid,intents.c.attempts<MAX_ATTEMPTS,intents.c.available_at<=at,
             or_(intents.c.state.in_(['pending','unknown']),and_(intents.c.state=='claimed',intents.c.lease_until<=at))).order_by(
             intents.c.created_at,intents.c.id).limit(1).with_for_update(skip_locked=True)).mappings().first()
         if row is None:
@@ -109,6 +131,7 @@ class SqlTenantChannels:
         return tx.execute(select(user_phones.c.phone).where(user_phones.c.user_id==row['user_id'],proof)).scalar_one_or_none()
 
     def finish(self, tx, row, outcome):
+        intents,attempts=self.intents,self.attempts
         at=now(); state=outcome
         if outcome=='unknown' and row['attempts']>=MAX_ATTEMPTS: state='dead_letter'
         retry=(datetime.now(timezone.utc)+timedelta(seconds=min(3600,30*2**row['attempts']))).isoformat()
