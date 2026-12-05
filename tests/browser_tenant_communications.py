@@ -137,12 +137,29 @@ def devices(owner):
     owner.get_by_label('مساحة العمل', exact=True).select_option(sid)
     button(owner.locator('#admin-nav'), 'الأجهزة والطرفيات').click()
     panel = owner.locator('.device-operations')
-    panel.get_by_label('الطرفية', exact=True).select_option(device['id'])
+    # Hold the selected report to reproduce a slow network deterministically.
+    # Controls from the previous render must not accept edits for a new selection.
+    expect(panel.get_by_label('دليل المشغل / الملاحظات (دون أسرار)').first).to_be_visible()
+    pending=[]
+    report_url='**'+path+'/'+device['id']+'/operations'
+    owner.route(report_url,lambda route: pending.append(route))
+    try:
+        with owner.expect_request(report_url):
+            panel.get_by_label('الطرفية', exact=True).select_option(device['id'])
+        expect(button(panel,'حفظ محضر الاختبارات')).to_have_count(0)
+        expect(panel.get_by_label('دليل المشغل / الملاحظات (دون أسرار)')).to_have_count(0)
+        assert len(pending)==1
+    finally:
+        for route in pending:route.continue_()
+        owner.unroute(report_url)
     expect(panel).to_contain_text('لم يسجل')
     # Record the operator's actual state: none of these hardware checks was run.
     panel.get_by_label('دليل المشغل / الملاحظات (دون أسرار)').first.fill('Synthetic browser; no camera test performed.')
     button(panel, 'حفظ محضر الاختبارات').click()
     expect(panel).to_contain_text('مسجل لهذه الإعدادات')
+    persisted=owner.request.get(path+'/'+device['id']+'/operations').json()
+    assert persisted['device_id']==device['id']
+    assert persisted['acceptance']['evidence']['checks']['camera']['notes']=='Synthetic browser; no camera test performed.'
     panel.get_by_text('عرض المحضر المسجل', exact=True).click()
     expect(panel.get_by_text('اختبار الكاميرا والمسح: not_tested — Synthetic browser; no camera test performed.', exact=True)).to_be_visible()
     owner.once('dialog', lambda dialog: dialog.accept())
