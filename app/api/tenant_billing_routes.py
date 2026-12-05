@@ -19,13 +19,13 @@ def install_tenant_billing_routes(app,engine,identify):
 
     @app.get('/api/admin/tenants/{tenant_id}/billing')
     def admin_status(tenant_id:str,request:Request):
-        from app.application import tenant_billing_ports as ports
         with engine.connect() as tx:
             actor,_=identify(request,tx)
             require_platform(actor)
-            subscription=persistence.tenant_billing.get(tx,tenant_id)
-            return {'subscription':subscription,'effective_status':tenant_billing.rules.effective_status(subscription,tenant_billing.now()),'invoices':persistence.tenant_billing.invoices(tx,tenant_id),
-                    'payments':ports.payments.capability}
+            from app.domain.errors import NotFound
+            tenant=persistence.tenants.lock_owner(tx,tenant_id)
+            tenant_billing.rules.check(tenant is not None,'TENANT_NOT_FOUND',NotFound)
+            return tenant_billing.summary(tx,tenant_id,tenant)
 
     @app.post('/api/admin/tenants/{tenant_id}/billing/invoices/{invoice_id}/reconcile')
     def reconcile(tenant_id:str,invoice_id:str,body:dict,request:Request):

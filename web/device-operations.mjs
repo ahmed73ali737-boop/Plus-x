@@ -16,6 +16,8 @@ export async function renderDeviceOperations({host,current}){
   async function load(){
     const sequence=++serial;
     const path=base+'/'+encodeURIComponent(picker.input.value);
+    // Never let a previous report accept edits while the selected report is loading.
+    content.replaceChildren(h('p',{role:'status'},'جارٍ تحميل تشخيص الطرفية ومحضرها…'));
     const report=await api(path+'/operations');
     if(sequence!==serial)return;
     const status=report.acceptance.status;

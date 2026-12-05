@@ -1,5 +1,5 @@
 """Explicit-period subscription rules; no provider or calendar billing policy."""
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from app.domain.errors import Conflict, NotFound, Unavailable, fail
 from app.domain.commercial_plans import plan_code, revision
 
@@ -26,7 +26,7 @@ def fields(action, body):
                 value=datetime.fromisoformat(body[name].replace('Z','+00:00'))
                 check(value.tzinfo is not None,'BILLING_PERIOD_INVALID')
                 dates.append(value.astimezone(timezone.utc))
-            except (KeyError,ValueError,TypeError,AttributeError):
+            except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
                 fail('BILLING_PERIOD_INVALID')
         check(dates[0]<dates[1], 'BILLING_PERIOD_INVALID')
         result.update(period_start=dates[0].isoformat(),period_end=dates[1].isoformat())
@@ -49,8 +49,8 @@ def transition(current, action, data):
 
 def require_capacity(subscription, resource, count, at):
     check(resource in ('sites','devices','users'), 'QUOTA_RESOURCE_INVALID')
-    check(subscription['status']=='active' and subscription['period_start']<=at<subscription['period_end'], 'SUBSCRIPTION_INACTIVE')
-    limit=subscription['limits'][resource]
+    check(access_contract(subscription,at) is not None, 'SUBSCRIPTION_INACTIVE')
+    limit=capacity_limits(subscription,at)[resource]
     check(limit is None or count < limit,'TENANT_QUOTA_EXCEEDED')
 
 
@@ -79,18 +79,83 @@ def require_feature(subscription, feature, at):
     check(feature in ('certificates','invitations','reports'),'PLAN_FEATURE_INVALID')
     if subscription is None:
         return  # Explicit unsubscribed/unmetered compatibility.
-    check(subscription['status']=='active' and subscription['period_start']<=at<subscription['period_end'],
-          'SUBSCRIPTION_INACTIVE',Forbidden)
-    check(subscription['features'].get(feature) is True,'TENANT_FEATURE_DISABLED',Forbidden)
+    contract=access_contract(subscription,at)
+    check(contract is not None,'SUBSCRIPTION_INACTIVE',Forbidden)
+    check(contract['features'].get(feature) is True,'TENANT_FEATURE_DISABLED',Forbidden)
+
+
+def instant(value):
+    try:
+        result=datetime.fromisoformat(value.replace('Z','+00:00'))
+        # Legacy stored date-only values are midnight UTC, not machine-local time.
+        return result.replace(tzinfo=timezone.utc) if result.tzinfo is None else result.astimezone(timezone.utc)
+    except (ValueError,TypeError,AttributeError,OverflowError):
+        fail('BILLING_ACCESS_PERIOD_INVALID')
+
+
+def access_deadline(contract):
+    try:
+        return (instant(contract['period_end'])+timedelta(days=contract.get('access_policy',{}).get('grace_days',0))).isoformat()
+    except (OverflowError,ValueError,TypeError):
+        fail('BILLING_ACCESS_PERIOD_INVALID')
+
+
+def _usable(contract,at):
+    return (contract['status']=='active' and
+            instant(contract['period_start'])<=instant(at)<instant(access_deadline(contract)))
+
+
+def access_contract(subscription,at):
+    if subscription is None:return None
+    if _usable(subscription,at):return subscription
+    previous=subscription.get('previous_access')
+    awaiting_target=(subscription['status']=='pending' or
+                     (subscription['status']=='active' and instant(at)<instant(subscription['period_start'])))
+    if (awaiting_target and previous and
+        previous.get('access_policy',{}).get('pending_access')=='previous_contract' and _usable(previous,at)):
+        return previous
+    return None
+
+
+def capacity_limits(subscription,at):
+    contract=access_contract(subscription,at)
+    limits=dict(subscription['limits'])
+    if contract is not None and contract is not subscription:
+        for resource,value in contract['limits'].items():
+            if value is not None:limits[resource]=value if limits[resource] is None else min(value,limits[resource])
+    return limits
 
 
 def effective_status(subscription,at):
+    if subscription is None:return 'unsubscribed'
+    contract=access_contract(subscription,at)
+    if contract is not None and contract is not subscription:
+        return 'pending_with_access' if subscription['status']=='pending' else 'scheduled_with_access'
+    if subscription['status']!='active':return subscription['status']
+    if instant(at)<instant(subscription['period_start']):return 'not_started'
+    if instant(at)>=instant(access_deadline(subscription)):return 'expired'
+    return 'grace' if instant(at)>=instant(subscription['period_end']) else 'active'
+
+
+def access_view(subscription,at,tenant_active=True):
     if subscription is None:
-        return 'unsubscribed'
-    if subscription['status']!='active':
-        return subscription['status']
-    if at<subscription['period_start']:
-        return 'not_started'
-    if at>=subscription['period_end']:
-        return 'expired'
-    return 'active'
+        return {'available':tenant_active,'blocked_by':None if tenant_active else 'tenant_inactive',
+                'state':'unsubscribed','source':'unsubscribed','until':None,'plan_code':None,'version':None,'limits':None,'features':None}
+    contract=access_contract(subscription,at)
+    if contract is None:return {'available':False,'blocked_by':None if tenant_active else 'tenant_inactive','state':'none','source':'none','until':None,'plan_code':None,'version':None,'limits':None,'features':None}
+    deadline=instant(access_deadline(contract))
+    if contract is not subscription and subscription['status']=='active':
+        deadline=min(deadline,instant(subscription['period_start']))
+    return {'available':tenant_active,'blocked_by':None if tenant_active else 'tenant_inactive','state':effective_status(contract,at),'source':'current' if contract is subscription else 'previous',
+            'until':deadline.isoformat(),'plan_code':contract['plan_code'],'version':contract['version'],
+            'limits':capacity_limits(subscription,at),'features':dict(contract['features'])}
+
+
+def previous_access(current,at):
+    if current is None:return None
+    contract=current if current['status']=='active' else current.get('previous_access') if current['status']=='pending' else None
+    if (contract is None or contract['status']!='active' or instant(at)>=instant(access_deadline(contract)) or
+        contract.get('access_policy',{}).get('pending_access')!='previous_contract'):return None
+    # Flatten only the activated source. Never carry another pending contract or chain.
+    keys=('status','revision','plan_code','version','period_start','period_end','limits','features','access_policy')
+    return {key:contract[key] for key in keys if key in contract}

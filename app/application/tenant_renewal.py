@@ -1,6 +1,6 @@
 """Opt-in single renewal, applied explicitly by the current consenting owner.
 
-No worker, provider action, proration, grace period or automatic settlement.
+No worker, provider action, proration or automatic settlement; published access policy is validated.
 All reads of fences and mutations occur under the existing tenant lock.
 """
 from app.application import tenant_billing as billing
@@ -50,6 +50,7 @@ def schedule(tx,user,tenant_id,body):
     plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
     check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
     billing.rules.require_plan_period(data,plan['definition'])
+    billing.rules.access_deadline({**data,'access_policy':plan['definition'].get('access_policy',{})})
     check(repository.pending(tx,tenant_id) is None,'RENEWAL_ALREADY_SCHEDULED')
     check(data['period_start']>billing.now(),'RENEWAL_START_NOT_FUTURE')
     row=dict(id=new_id(),tenant_id=tenant_id,status='scheduled',request=data,fence=fence,
