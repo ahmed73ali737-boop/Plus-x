@@ -80,8 +80,12 @@ def deadline(policy,created_at,priority):
         current=current.replace(second=0,microsecond=0)+timedelta(minutes=1)
     zone=ZoneInfo(policy['timezone']); remaining=policy['minutes'][priority]
     cached_date=None; ranges=[]
-    # Minimum weekly availability and bounded SLA keep normal calendars below a year.
-    for _ in range(366*1440):
+    # The regular weekly calendar fits below a year, but validated v2 exceptions
+    # can close up to 60 service dates. Each closed date can postpone a weekly
+    # opportunity by at most seven days; retain a finite bound for that allowance.
+    exception_days=len(policy.get('exceptions',{})) if policy.get('calendar_version',1)==2 else 0
+    horizon_days=366+7*exception_days
+    for _ in range(horizon_days*1440):
         local=current.astimezone(zone)
         if local.date()!=cached_date:
             cached_date=local.date()
