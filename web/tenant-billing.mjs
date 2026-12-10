@@ -19,13 +19,38 @@ export async function tenantBillingPage(main,id){
     const policy=h('div',{});form.append(policy);
     const showPolicy=()=>policy.replaceChildren(policyTerms(catalog.plans.find(p=>p.plan_code===plan.input.value).definition),h('p',{},'استمرار الوصول أثناء الانتظار تحدده سياسة العقد السابق، وليس سياسة الباقة المطلوبة.'));
     plan.input.addEventListener('change',showPolicy);showPolicy();
-    let key=newRequestKey();form.addEventListener('input',()=>{key=newRequestKey();});
-    form.append(button('تأكيد طلب الاشتراك',async()=>{
-      if(!start.input.reportValidity())return;
-      const selected=catalog.plans.find(p=>p.plan_code===plan.input.value),action=mode.input.value;
+    let key=newRequestKey(),quote=null,busy=false;
+    const previewBox=h('div',{});form.append(previewBox);
+    const command=()=>{const selected=catalog.plans.find(p=>p.plan_code===plan.input.value),action=mode.input.value;
       const from=action==='change'?s.period_start:action==='renew'?s.period_end:new Date(start.input.value+'T00:00:00Z').toISOString();
-      const until=action==='change'?s.period_end:periodEnd(from,selected.definition.price.interval);
-      try{await api(base+'/'+action,{plan_code:selected.plan_code,version:selected.version,revision:s?.revision||0,request_key:key,period_start:from,period_end:until});await refresh();}catch(e){status.textContent=msg(e);}
+      return {plan_code:selected.plan_code,version:selected.version,revision:s?.revision||0,request_key:key,period_start:from,period_end:action==='change'?s.period_end:periodEnd(from,selected.definition.price.interval)};};
+    form.addEventListener('input',()=>{key=newRequestKey();quote=null;previewBox.replaceChildren();});
+    const lock=(value)=>{busy=value;for(const el of form.querySelectorAll('input,select,button'))el.disabled=value;};
+    form.append(button('معاينة تغيير الباقة',async()=>{
+      if(busy)return;
+      if(mode.input.value!=='change'){status.textContent='المعاينة مخصصة لتغيير الباقة الحالية.';return;}
+      lock(true);quote=null;previewBox.replaceChildren();
+      try{const body=command(),result=await api(base+'/preview/change',body);
+        if(JSON.stringify(body)!==JSON.stringify(command()))return;
+        quote=result;previewBox.append(h('h3',{},'معاينة تغيير الباقة'),h('p',{},'الباقة الحالية: '+s.plan_code+' · المطلوبة: '+result.target_plan.definition.name),
+          h('p',{},'السعر الكامل: '+price(result.price)+' · الرصيد المحتسب: صفر · لا احتساب نسبي.'),
+          h('p',{},result.activation==='zero_price'?'الباقة مجانية؛ إتاحة الخدمة تتبع الفترة والحالة المعروضتين.':'تحتاج الباقة مصالحة يدوية؛ إتاحة الخدمة تتبع الفترة والسياسة. المعاينة لا تثبت الدفع.'),
+          h('p',{},'الحالة المتوقعة الآن: '+(states[result.effective_status]||result.effective_status)),accessSummary(result.access),
+          h('p',{},'بداية الخدمة بحسب العقد: '+result.service_start),
+          h('p',{},'الفترة: '+result.request.period_start+' — '+result.request.period_end),
+          h('p',{},'فواتير معلقة ستُلغى: '+result.void_invoice_ids.length));
+      }catch(e){status.textContent=msg(e);}finally{lock(false);}
+    }));
+    form.append(button('تأكيد طلب الاشتراك',async()=>{
+      if(busy||!start.input.reportValidity())return;
+      const action=mode.input.value,body=command();
+      if(action==='change'&&(!quote||Object.keys(body).some(k=>String(quote.request[k])!==String(body[k]).replace('Z','+00:00')))){
+        status.textContent='اعرض معاينة حديثة قبل تأكيد تغيير الباقة.';return;
+      }
+      lock(true);
+      try{await api(base+'/'+action,{...body,...(action==='change'?{preview_token:quote.preview_token}:{})});await refresh();}
+      catch(e){status.textContent=e.message==='BILLING_PREVIEW_STALE'?'تغيرت بيانات الاشتراك أو الاستخدام؛ اعرض معاينة محدثة.':msg(e);if(e.message==='BILLING_PREVIEW_STALE'){quote=null;previewBox.replaceChildren();}}
+      finally{lock(false);}
     }));main.append(form);
   }else main.append(h('p',{},'لا توجد باقة منشورة للاشتراك.'));
   if(s&&s.status!=='cancelled'){const key=newRequestKey();main.append(button('إلغاء الاشتراك',async()=>{if(!confirm('إلغاء الاشتراك يوقف إنشاء موارد جديدة فورًا، دون حذف بياناتك أو رد تلقائي للمبلغ. متابعة؟'))return;try{await api(base+'/cancel',{revision:s.revision,request_key:key});await refresh();}catch(e){status.textContent=msg(e);}},'btn secondary'));}

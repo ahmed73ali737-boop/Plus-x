@@ -1,0 +1,46 @@
+"""Render the declared journey matrix without inventing acceptance evidence.
+
+Run with the QA environment: python tools/reports/subscription_s0_workbook.py
+"""
+import json
+from pathlib import Path
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def main():
+    data = json.loads((ROOT / 'ops/s0/subscription-journeys.json').read_text())
+    rows = data['journeys']
+    columns = list(dict.fromkeys(key for row in rows for key in row))
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = 'الرحلات والأدلة'
+    sheet.append(columns)
+    for row in rows:
+        sheet.append([json.dumps(row.get(key), ensure_ascii=False) if isinstance(row.get(key), (dict, list)) else row.get(key, '') for key in columns])
+    meta = workbook.create_sheet('النطاق والجاهزية')
+    meta.append(['المعيار', 'القيمة'])
+    for key, value in data.items():
+        if key != 'journeys':
+            meta.append([key, json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value])
+    for page in workbook:
+        page.sheet_view.rightToLeft = True
+        page.freeze_panes = 'A2'
+        page.auto_filter.ref = page.dimensions
+        for cell in page[1]:
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = PatternFill('solid', fgColor='17365D')
+        for column in page.columns:
+            page.column_dimensions[column[0].column_letter].width = 34
+            for cell in column:
+                cell.alignment = Alignment(wrap_text=True, vertical='top')
+        for number in range(2, page.max_row + 1):
+            page.row_dimensions[number].height = 85
+    output = ROOT / 'docs/s0/PLUSX_SUBSCRIPTIONS_S0_20261210.xlsx'
+    workbook.save(output)
+    assert load_workbook(output).worksheets[0].max_row == len(rows) + 1
+    print(f'Saved and reopened {len(rows)} journey rows: {output}')
+
+if __name__ == '__main__':
+    main()

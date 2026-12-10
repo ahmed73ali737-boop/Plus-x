@@ -11,6 +11,11 @@ def check(condition, code='BILLING_CONFLICT', kind=Conflict):
 
 def key(value):
     check(isinstance(value,str) and 1 <= len(value) <= 140, 'BILLING_KEY_INVALID')
+    check(bool(value.strip()) and not any(ord(c)<32 or ord(c)==127 for c in value), 'BILLING_KEY_INVALID')
+    try:
+        value.encode('utf-8')
+    except UnicodeError:
+        check(False,'BILLING_KEY_INVALID')
     return value
 
 

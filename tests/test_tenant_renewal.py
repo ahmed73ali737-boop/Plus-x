@@ -165,3 +165,140 @@ def test_bounded_history_always_includes_pending_intention(system):
     rows=owner.get(path).json()['renewals']
     assert len(rows)==100
     assert rows[0]['id']==current['id']
+
+
+def test_single_worker_consent_dryrun_concurrency_restart(system,monkeypatch):
+    from app.application.tenant_renewal import run_batch
+    from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
+    app,admin,owner,other=system
+    tenant,path,body=prepare(system)
+    row=owner.post(path,json={**body,'worker_consent':True}).json()['renewal']
+    assert owner.post(path,json=body).status_code==409
+    monkeypatch.setattr(billing,'now',lambda:'2027-01-02T00:00:00+00:00')
+    store=SqlTenantRenewals()
+    import json
+    from sqlalchemy import select
+    from app.infrastructure.persistence.tables import audit
+    from app.infrastructure.persistence.tenant_billing_tables import billing_receipts,invoices,subscriptions
+    from app.infrastructure.persistence.tenant_notification_tables import notifications,counters
+    from app.infrastructure.persistence.tenant_renewal_tables import renewals
+    def persisted_effects():
+        with app.state.engine.begin() as tx:
+            return {table.name:sorted(json.dumps(dict(r),sort_keys=True) for r in tx.execute(select(table)).mappings())
+                    for table in (audit,billing_receipts,invoices,subscriptions,notifications,counters,renewals)}
+    before=persisted_effects()
+    assert run_batch(app.state.engine,store)['outcomes'][0]['code']=='eligible'
+    # Full billing preview must leave receipts, audit, notification sequence and
+    # command history unchanged, not merely avoid a visible invoice.
+    assert persisted_effects()==before
+    assert len(owner.get(path.replace('/renewals','/billing')).json()['invoices'])==1
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(lambda _:run_batch(app.state.engine,store,dry_run=False),range(2)))
+    assert sum(r['applied'] for r in results)==1,results
+    assert run_batch(app.state.engine,SqlTenantRenewals(),dry_run=False)['applied']==0
+    saved=owner.get(path).json()['renewals'][0]
+    assert saved['request']['period_start']=='2027-01-01T00:00:00+00:00'
+    assert len(saved['worker_attempts'])==1
+    after=persisted_effects()
+    for table in (audit,billing_receipts,notifications):
+        assert len(after[table.name])>len(before[table.name])
+    assert len(owner.get(path.replace('/renewals','/billing')).json()['invoices'])==2
+
+
+@pytest.mark.parametrize('worker,late',[(False,False),(True,True)])
+def test_worker_never_infers_consent_or_moves_expired_period(system,monkeypatch,worker,late):
+    from app.application.tenant_renewal import run_batch
+    from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
+    app,admin,owner,other=system
+    tenant,path,body=prepare(system)
+    owner.post(path,json={**body,'worker_consent':worker})
+    monkeypatch.setattr(billing,'now',lambda:'2027-02-01T00:00:00+00:00' if late else '2027-01-01T00:00:00+00:00')
+    result=run_batch(app.state.engine,SqlTenantRenewals(),dry_run=False)
+    assert result['applied']==0
+    if late:assert result['outcomes'][0]['code']=='RENEWAL_PERIOD_EXPIRED'
+    assert len(owner.get(path.replace('/renewals','/billing')).json()['invoices'])==1
+
+
+def test_worker_rolls_back_partial_bill_and_caps_attempts(system,monkeypatch):
+    from app.application.tenant_renewal import run_batch
+    from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
+    app,admin,owner,other=system
+    tenant,path,body=prepare(system)
+    owner.post(path,json={**body,'worker_consent':True})
+    monkeypatch.setattr(billing,'now',lambda:'2027-01-01T00:00:00+00:00')
+    original=billing.mutate
+    def partial(*args,**kwargs):
+        original(*args,**kwargs)
+        raise RuntimeError('synthetic interruption after billing writes')
+    monkeypatch.setattr(billing,'mutate',partial)
+    for _ in range(6):assert run_batch(app.state.engine,SqlTenantRenewals(),dry_run=False)['applied']==0
+    saved=owner.get(path).json()['renewals'][0]
+    assert len(saved['worker_attempts'])==5
+    assert saved['status']=='scheduled'
+    assert len(owner.get(path.replace('/renewals','/billing')).json()['invoices'])==1
+
+
+@pytest.mark.parametrize('change',['inactive','owner','closure'])
+def test_worker_rechecks_live_authority(system,monkeypatch,change):
+    from app.application.tenant_renewal import run_batch
+    from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
+    from app.infrastructure.persistence.tables import users
+    from app.infrastructure.persistence.tenant_tables import tenant_ownerships
+    from app.application.ports import persistence
+    from sqlalchemy import update
+    app,admin,owner,other=system
+    tenant,path,body=prepare(system)
+    row=owner.post(path,json={**body,'worker_consent':True}).json()['renewal']
+    with app.state.engine.begin() as tx:
+        if change=='inactive':tx.execute(update(users).where(users.c.id==row['fence']['owner_id']).values(active=0))
+        elif change=='owner':tx.execute(update(tenant_ownerships).where(tenant_ownerships.c.tenant_id==tenant).values(revision=99))
+        else:persistence.tenant_closure.save(tx,tenant,dict(revision=1,closed_at='2026-12-04T00:00:00+00:00',retain_until='2027-01-04T00:00:00+00:00',retention_days=31,legal_hold=0),False)
+    monkeypatch.setattr(billing,'now',lambda:'2027-01-01T00:00:00+00:00')
+    result=run_batch(app.state.engine,SqlTenantRenewals(),dry_run=False)
+    assert result['applied']==0 and result['errors']==1
+    with app.state.engine.begin() as tx:assert len(persistence.tenant_billing.invoices(tx,tenant))==1
+
+
+def test_worker_cli_process_restart_preserves_one_effect(system,monkeypatch):
+    import calendar,json,os,subprocess,sys
+    from datetime import datetime,timezone,timedelta
+    from app.application.ports import persistence
+    app,admin,owner,other=system
+    tenant,path,body=prepare(system)
+    start=datetime.now(timezone.utc).replace(microsecond=0)-timedelta(seconds=10)
+    month=start.month%12+1;year=start.year+(start.month==12)
+    end=start.replace(year=year,month=month,day=min(start.day,calendar.monthrange(year,month)[1]))
+    with app.state.engine.begin() as tx:
+        current=persistence.tenant_billing.get(tx,tenant)
+        persistence.tenant_billing.save(tx,tenant,{**current,'period_end':start.isoformat()})
+    monkeypatch.setattr(billing,'now',lambda:(start-timedelta(days=1)).isoformat())
+    response=owner.post(path,json={**body,'worker_consent':True,'period_start':start.isoformat(),'period_end':end.isoformat()})
+    assert response.is_success,response.text
+    env={**os.environ,'DATABASE_URL':app.state.engine.url.render_as_string(hide_password=False)}
+    command=[sys.executable,'tools/tenant_renewal_worker.py']
+    preview=subprocess.run(command,env=env,capture_output=True,text=True,timeout=30)
+    assert preview.returncode==0,preview.stderr
+    assert json.loads(preview.stdout)['outcomes'][0]['code']=='eligible'
+    results=[subprocess.run(command+['--execute'],env=env,capture_output=True,text=True,timeout=30) for _ in range(2)]
+    assert all(p.returncode==0 for p in results),[(p.stdout,p.stderr) for p in results]
+    assert [json.loads(p.stdout)['applied'] for p in results]==[1,0]
+    with app.state.engine.begin() as tx:assert len(persistence.tenant_billing.invoices(tx,tenant))==2
+
+
+def test_worker_attempt_save_failure_does_not_report_committed_success(system,monkeypatch):
+    from app.application.tenant_renewal import run_batch
+    from app.infrastructure.persistence.tenant_renewal_repository import SqlTenantRenewals
+    from app.application.ports import persistence
+    app,admin,owner,other=system
+    tenant,path,body=prepare(system)
+    owner.post(path,json={**body,'worker_consent':True})
+    monkeypatch.setattr(billing,'now',lambda:'2027-01-01T00:00:00+00:00')
+    class BrokenStore(SqlTenantRenewals):
+        def save(self,tx,row):
+            if row.get('worker_attempts'):raise RuntimeError('synthetic history storage failure')
+            super().save(tx,row)
+    result=run_batch(app.state.engine,BrokenStore(),dry_run=False)
+    assert result['applied']==0 and result['errors']==1
+    assert result['outcomes']==[{'id':owner.get(path).json()['renewals'][0]['id'],'code':'RENEWAL_WORKER_STORAGE_FAILED'}]
+    with app.state.engine.begin() as tx:assert len(persistence.tenant_billing.invoices(tx,tenant))==1
+    assert run_batch(app.state.engine,SqlTenantRenewals(),dry_run=False)['applied']==1
