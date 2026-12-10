@@ -3,12 +3,13 @@
   "as_of": "2026-12-10",
   "baseline_sha": "8812f92913109e7d160943e13fd2e4ea1bfda51b",
   "baseline_tree": "f1806cbc149d36cef945b980c6b9c282ad514edb",
-  "scope": "S0 journey matrix: baseline plus bounded single-renewal worker, full-price change preview and billing input validation; targeted and broad acceptance recorded; complete S0 remains unverified",
+  "scope": "S0 journey matrix: current source adds explicitly consented finite recurring renewal, original UTC calendar anchors, immutable paginated billing history and saved proration simulations without financial effects; targeted native, full Docker and 13 browser suites passed; broader unimplemented journeys remain open, complete S0 unverified",
   "readiness": {
     "S0": "not_verified: six complete acceptance journeys not yet all satisfied",
     "MVP": "not_verified",
     "Production": "not_verified",
-    "baseline_source_checklist": "49/62=79.0%; different denominator, not S0 readiness"
+    "baseline_source_checklist": "49/62=79.0%; different denominator, not S0 readiness",
+    "current_source_checklist": "50/62=80.6%; equal-weight source criteria only, not S0 readiness"
   },
   "journeys": [
     {
@@ -34,7 +35,20 @@
         "failed": 0
       },
       "evidence": "PR92 Docker full-junit.xml; module evidence does not prove the broader new S0 journey",
-      "source_sha": "8812f92913109e7d160943e13fd2e4ea1bfda51b"
+      "source_sha": "8812f92913109e7d160943e13fd2e4ea1bfda51b",
+      "current_module_results": {
+        "native": {},
+        "docker": {
+          "test_tenants": {
+            "passed": 2,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "catalog",
@@ -66,7 +80,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_commercial_plan_catalog": {
+            "passed": 4,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_commercial_plan_catalog": {
+            "passed": 4,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "selection",
@@ -98,7 +131,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_commercial_plan_catalog": {
+            "passed": 4,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_commercial_plan_catalog": {
+            "passed": 4,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "enroll",
@@ -130,24 +182,43 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "history",
       "journey": "ثبات السعر والشروط التاريخية",
-      "screen": "web/tenant-billing.mjs",
-      "api": "/api/account/tenants/{tenant_id}/billing",
-      "data": "invoice / plan version / access policy",
-      "permissions": "مالك أو إدارة مخولة",
-      "financial_effect": "لا إعادة تسعير تلقائية",
+      "screen": "web/tenant-billing.mjs / web/tenant-billing-history.mjs",
+      "api": "/api/account/tenants/{tenant_id}/billing/history?limit=25&after={receipt_key}",
+      "data": "tenant-scoped billing receipts / immutable original subscription and invoice snapshots / separate current invoice status",
+      "permissions": "مالك المستأجر فقط؛ تحقق تفويض القراءة على الخادم",
+      "financial_effect": "لا أثر مالي؛ اللقطة الأصلية لا تعاد كتابتها، وحالة الفاتورة الحالية منفصلة، والمحاكاة موسومة دون أثر مالي",
       "implementation": "implemented",
       "test_module": "test_subscription_access_policy",
       "gap": "",
       "blocker": "",
       "priority": "P0",
-      "next_step": "فحص عدم تغير التاريخ بعد نشر إصدار",
+      "next_step": "قبول تشغيلي على المضيف؛ قبول صفحات السجل والعزل والمحاكاة المحفوظة مثبت محليًا",
       "plan_or_capability": "ثبات السعر والشروط التاريخية",
-      "test_reference": "tests/test_subscription_access_policy.py",
+      "test_reference": "tests/test_tenant_billing_history.py; tests/browser_subscription_access.py",
       "test_status": "historical_module_evidence_only",
       "test_counts": {
         "passed": 26,
@@ -162,7 +233,37 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "historical_evidence_note": "Existing test_counts, source_sha, evidence and integrated_* fields describe earlier batches; they do not verify this current implementation.",
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md",
+      "current_module_results": {
+        "native": {
+          "test_subscription_access_policy": {
+            "passed": 26,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_billing_history": {
+            "passed": 3,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_subscription_access_policy": {
+            "passed": 26,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_billing_history": {
+            "passed": 3,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305"
     },
     {
       "id": "renew_explicit",
@@ -194,24 +295,43 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "worker",
       "journey": "عامل التجديد والاستئناف",
       "screen": "web/tenant-renewal.mjs",
       "api": "/api/account/tenants/{tenant_id}/renewals",
-      "data": "renewal worker_consent / authority fence / worker_attempts / billing receipt",
-      "permissions": "تفويض صريح مطلوب",
-      "financial_effect": "يجب منع فاتورة إضافية للفترة",
-      "implementation": "partial",
+      "data": "finite recurring consent / original cycle anchor and index / immutable plan version / amount cap / authority fence / worker attempts / billing receipts",
+      "permissions": "موافقة مالك مستقلة قابلة للإلغاء مرتبطة بالملكية؛ سقف دورات ومبلغ وسياسة تأخر صريحة",
+      "financial_effect": "أثر واحد لكل دورة؛ الفاتورة المعلقة تمنع الدورة التالية حتى التسوية اليدوية الموثوقة",
+      "implementation": "implemented",
       "test_module": "test_tenant_renewal",
-      "gap": "التجديد الدوري المستمر ومرجع الدورة الأصلية لم ينفذا؛ العامل ينفذ أمرًا واحدًا فقط",
-      "blocker": "تشغيل المضيف الدائم مستقل؛ لا موافقة ضمنية لدورات مستقبلية",
+      "gap": "النطاق المنفذ تجديد محدود 2–24 دورة؛ لا تجديد غير محدود ولا تحصيل مزود آلي",
+      "blocker": "المضيف الدائم والجدولة والمراقبة التشغيلية تحتاج قبولًا مستقلًا خارج اختبار العامل",
       "priority": "P0",
-      "next_step": "قبول العامل المحدود على النسخة المجمعة ثم تحديد سياسة التكرار",
+      "next_step": "تهيئة مضيف دائم ومراقبة بعد التفويض؛ الاستئناف والتزامن مثبتان ضمن السلسلة المحدودة",
       "plan_or_capability": "عامل التجديد والاستئناف",
-      "test_reference": "tests/test_tenant_renewal.py",
+      "test_reference": "tests/test_recurring_renewal.py; tests/test_tenant_renewal.py; tests/test_recurring_integration.py",
       "test_status": "agent_native_and_sqlite_passed_integrated_pending",
       "test_counts": {
         "passed": 13,
@@ -226,24 +346,64 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "historical_evidence_note": "Existing test_counts, source_sha, evidence and integrated_* fields describe earlier batches; they do not verify this current implementation.",
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md",
+      "current_module_results": {
+        "native": {
+          "test_recurring_integration": {
+            "passed": 1,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_recurring_renewal": {
+            "passed": 10,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_recurring_integration": {
+            "passed": 1,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_recurring_renewal": {
+            "passed": 10,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305"
     },
     {
       "id": "calendar",
       "journey": "مرجع الدورة ونهاية الشهر",
       "screen": "web/tenant-renewal.mjs",
       "api": "/api/account/tenants/{tenant_id}/renewals",
-      "data": "period_start / period_end",
+      "data": "persisted cycle_anchor / cycle_index / cycle_interval / period_start / period_end",
       "permissions": "مالك",
-      "financial_effect": "شهر أو سنة تقويمية UTC مع قص اليوم",
-      "implementation": "partial",
+      "financial_effect": "دورات UTC من المرجع الأصلي؛ قص اليوم دون انجراف؛ سياسة التأخر reject_expired أو skip_expired لا تغير المرجع",
+      "implementation": "implemented",
       "test_module": "test_tenant_billing",
-      "gap": "لا مرجع دورة أصلية للتكرار المستمر",
-      "blocker": "سياسة التأخر والمرجع الأصلي",
+      "gap": "",
+      "blocker": "",
       "priority": "P0",
-      "next_step": "اختبار يناير31 وفبراير وكبيسة دون انجراف",
+      "next_step": "مراقبة الدورة الأصلية على المضيف؛ يناير والكبيسة والتأخر والموافقة المتتابعة مختبرة",
       "plan_or_capability": "مرجع الدورة ونهاية الشهر",
-      "test_reference": "tests/test_tenant_billing.py",
+      "test_reference": "tests/test_recurring_renewal.py; tests/test_tenant_renewal.py; tests/test_proration_preview.py; tests/test_recurring_integration.py",
       "test_status": "historical_module_evidence_only",
       "test_counts": {
         "passed": 5,
@@ -258,7 +418,67 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "historical_evidence_note": "Existing test_counts, source_sha, evidence and integrated_* fields describe earlier batches; they do not verify this current implementation.",
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md",
+      "current_module_results": {
+        "native": {
+          "test_proration_preview": {
+            "passed": 8,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_recurring_integration": {
+            "passed": 1,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_recurring_renewal": {
+            "passed": 10,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_proration_preview": {
+            "passed": 8,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_recurring_integration": {
+            "passed": 1,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_recurring_renewal": {
+            "passed": 10,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305"
     },
     {
       "id": "grace",
@@ -290,7 +510,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_subscription_access_policy": {
+            "passed": 26,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_subscription_access_policy": {
+            "passed": 26,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "change",
@@ -322,7 +561,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "scheduled_change",
@@ -354,24 +612,43 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "proration",
       "journey": "فروقات السعر والرصيد",
-      "screen": "web/tenant-billing.mjs",
-      "api": "غير منفذ",
-      "data": "دفتر رصيد ومعاينة غير منفذين",
-      "permissions": "مالك ومحاسب مفوض مستقبلاً",
-      "financial_effect": "سياسة السعر الكامل الحالية فقط",
-      "implementation": "open",
+      "screen": "web/proration-preview.mjs / web/plan-catalog.mjs / web/tenant-billing-history.mjs",
+      "api": "/api/account/tenants/{tenant_id}/billing/preview/proration",
+      "data": "versioned proration_preview settings / immutable saved simulation receipt / integer minor-unit components and period inputs",
+      "permissions": "مالك المستأجر للمعاينة؛ إدارة الكتالوج المخولة لضبط سياسة إصدار الخطة",
+      "financial_effect": "محاكاة فقط؛ لا فاتورة أو قيد أو رصيد أو تحصيل أو تغيير اشتراك",
+      "implementation": "partial",
       "test_module": "test_tenant_billing",
-      "gap": "لا احتساب نسبي أو رصيد دائن",
-      "blocker": "اعتماد أساس الزمن والتقريب والرصيد",
+      "gap": "دفتر الرصيد والتطبيق المالي والتسويات والعكس غير منفذة؛ التنفيذ الفعلي لتغيير الخطة بالسعر الكامل",
+      "blocker": "اعتماد سياسة الرصيد والتصحيحات والتنفيذ المالي؛ محاكاة الإعدادات لا تعتمد سياسة تحصيل",
       "priority": "P0",
-      "next_step": "قبول معاينة السعر الكامل؛ الاحتساب النسبي يتطلب قرار السياسة",
+      "next_step": "تصميم دفتر الرصيد وعقد اعتماد المعاينة والتطبيق المالي بعد قرار السياسة؛ قبول المحاكاة مثبت",
       "plan_or_capability": "فروقات السعر والرصيد",
-      "test_reference": "tests/test_tenant_billing.py",
+      "test_reference": "tests/test_proration_preview.py; tests/browser_proration_preview.py",
       "test_status": "historical_module_evidence_only",
       "test_counts": {
         "passed": 5,
@@ -386,7 +663,37 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "historical_evidence_note": "Existing test_counts, source_sha, evidence and integrated_* fields describe earlier batches; they do not verify this current implementation.",
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md",
+      "current_module_results": {
+        "native": {
+          "test_proration_preview": {
+            "passed": 8,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_proration_preview": {
+            "passed": 8,
+            "skipped": 0,
+            "failed": 0
+          },
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305"
     },
     {
       "id": "resource_quota",
@@ -418,7 +725,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_features": {
+            "passed": 2,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_features": {
+            "passed": 2,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "consumption",
@@ -450,7 +776,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_features": {
+            "passed": 2,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_features": {
+            "passed": 2,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "cancel",
@@ -482,7 +827,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "reactivate",
@@ -514,7 +878,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_renewal": {
+            "passed": 22,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "settle",
@@ -546,7 +929,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "payment",
@@ -578,7 +980,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_billing": {
+            "passed": 6,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "alerts",
@@ -610,7 +1031,26 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_event_channels": {
+            "passed": 34,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_event_channels": {
+            "passed": 31,
+            "skipped": 3,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     },
     {
       "id": "audit_support",
@@ -642,10 +1082,29 @@
         "failed": 0
       },
       "integrated_test_status": "native_module_passed_not_complete_journey",
-      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence"
+      "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
+      "current_module_results": {
+        "native": {
+          "test_tenant_audit": {
+            "passed": 4,
+            "skipped": 0,
+            "failed": 0
+          }
+        },
+        "docker": {
+          "test_tenant_audit": {
+            "passed": 4,
+            "skipped": 0,
+            "failed": 0
+          }
+        }
+      },
+      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
+      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
     }
   ],
-  "integration_base": "b1b6bcdd130d1580dfd315c52d44c986ee504e77",
+  "integration_base": "636a65a9dc9d56c7da4dab2f778f73f3d5bd278e",
   "integrated_evidence": {
     "native_postgresql": {
       "passed": 204,
@@ -663,6 +1122,43 @@
       "browser_suites": 12,
       "exit_code": 0,
       "source_sha": "cfbb3ea859223534de1b1ca4861930f59e1c2c9a"
-    }
+    },
+    "evidence_scope": "Historical prior-batch evidence only; not acceptance of the current recurring/history/proration changes. Current integrated results are pending."
+  },
+  "historical_integration_base": "b1b6bcdd130d1580dfd315c52d44c986ee504e77",
+  "current_acceptance": {
+    "schema": "plusx.s0-acceptance/1",
+    "source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
+    "source_tree": "a71deb167d876fbce37619425c37c7671f8f81d4",
+    "base": "636a65a9dc9d56c7da4dab2f778f73f3d5bd278e",
+    "native": {
+      "version": "PostgreSQL 18",
+      "pytest_passed": 225,
+      "cross_feature_passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "core_acceptance_checks": 29,
+      "invitation_checks": 24,
+      "upgrade_restore_checks": 12,
+      "exit_code": 0
+    },
+    "docker": {
+      "passed": 1864,
+      "subtests_passed": 14,
+      "documented_skips": 90,
+      "undocumented_skips": 0,
+      "failed": 0,
+      "browser_suites_passed": 13,
+      "openapi": "current",
+      "exit_code": 0,
+      "oom_killed": false
+    },
+    "limits": [
+      "Synthetic isolated data; no production deployment",
+      "Proration simulation has no financial effect",
+      "No persistent scheduler or external payment connector acceptance",
+      "Source checklist is not S0, MVP or Production certification"
+    ],
+    "source_difference_after_acceptance": "Only evidence, documentation and generated readiness workbook/matrix; runtime and tests unchanged"
   }
 }

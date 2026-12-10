@@ -80,6 +80,7 @@ def main():
                 assert admin.request.post('/api/admin/commercial/plans/journey/publish',headers=ah,data={'revision':1}).ok
                 page.goto('/account/plan-selection?plan=journey&version=1');page.get_by_role('link',name='فريق الرحلات',exact=True).click()
                 expect(page.get_by_role('heading',name='تأكيد الباقة والتجديد المجدول')).to_be_visible()
+                page.get_by_label('بداية الفترة — UTC',exact=True).fill('2027-01-31T12:30')
                 page.get_by_role('checkbox').check();page.get_by_role('button',name='تأكيد الاشتراك الجديد').click()
                 expect(page.get_by_role('button',name='تأكيد جدولة تجديد واحد')).to_be_visible()
                 assert owner.request.get(path+'/billing').json()['subscription']['status']=='active'
@@ -97,7 +98,25 @@ def main():
                 assert owner.request.get(path+'/renewals').json()['renewals'][0]['worker_consent'] is True
                 page.get_by_role('button',name='إلغاء التجديد المجدول').click()
                 expect(page.get_by_role('button',name='تأكيد جدولة تجديد واحد')).to_be_visible()
+                page.get_by_role('checkbox').nth(2).check()
+                page.get_by_label('عدد الدورات — من 2 إلى 24',exact=True).fill('2')
+                page.get_by_label('سقف المبلغ الإجمالي بأصغر وحدة للعملة',exact=True).fill('0')
+                page.get_by_role('checkbox').nth(1).check();page.get_by_role('checkbox').first.check()
+                page.get_by_role('button',name='تأكيد جدولة تجديد واحد').click()
+                expect(page.get_by_text('اختر سياسة التعامل مع الفترات المنتهية قبل التأكيد.',exact=True)).to_be_visible()
+                page.get_by_label('التعامل مع الفترات المنتهية',exact=True).select_option('skip_expired')
+                page.get_by_role('checkbox').nth(1).check();page.get_by_role('checkbox').first.check()
+                page.get_by_role('button',name='تأكيد جدولة تجديد واحد').click()
+                expect(page.get_by_text('سلسلة محدودة:',exact=False)).to_be_visible()
+                recurring=owner.request.get(path+'/renewals').json()['renewals'][0]
+                assert recurring['request']['period_start']=='2027-02-28T12:30:00+00:00' and recurring['request']['period_end']=='2027-03-31T12:30:00+00:00'
+                assert recurring['recurrence']['cycles']==2 and recurring['recurrence']['late_policy']=='skip_expired'
+                assert recurring['recurrence']['anchor']==owner.request.get(path+'/billing').json()['subscription']['period_start']
+                page.reload();expect(page.get_by_text('سلسلة محدودة:',exact=False)).to_be_visible()
+                page.get_by_role('button',name='إلغاء التجديد المجدول').click()
+                expect(page.get_by_role('button',name='تأكيد جدولة تجديد واحد')).to_be_visible()
                 report['checks'].append('published_plan_selection_enroll_schedule_cancel_and_locked_pending_terms')
+                report['checks'].append('finite_series_explicit_consent_anchor_late_policy_reload_cancel')
                 assert not errors,errors
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'mobile overflow'
                 browser.close();report['status']='passed'

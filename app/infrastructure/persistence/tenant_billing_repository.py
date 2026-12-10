@@ -18,6 +18,19 @@ class SqlTenantBilling:
     def add_receipt(self,tx,tenant_id,key,value):
         tx.execute(insert(billing_receipts).values(tenant_id=tenant_id,request_key=key,value=value))
 
+    def history(self,tx,tenant_id,after,limit):
+        rows=tx.execute(select(billing_receipts.c.request_key,billing_receipts.c.value)
+            .where(billing_receipts.c.tenant_id==tenant_id,billing_receipts.c.request_key>after)
+            .order_by(billing_receipts.c.request_key).limit(limit+1)).all()
+        page=rows[:limit]
+        ids={r.value.get('response',{}).get('invoice',{}).get('id') for r in page if isinstance(r.value.get('response',{}).get('invoice'),dict)}
+        current={}
+        if ids:
+            current={r.id:r.value for r in tx.execute(select(invoices.c.id,invoices.c.value).where(invoices.c.tenant_id==tenant_id,invoices.c.id.in_(ids)))}
+        return {'items':[{'receipt_key':r.request_key,'snapshot':r.value,
+                         'current_invoice':current.get((r.value.get('response',{}).get('invoice') or {}).get('id'))} for r in page],
+                'next_after':page[-1].request_key if len(rows)>limit else None}
+
     def invoices(self,tx,tenant_id):
         return tx.execute(select(invoices.c.value).where(invoices.c.tenant_id==tenant_id).order_by(invoices.c.id)).scalars().all()
 

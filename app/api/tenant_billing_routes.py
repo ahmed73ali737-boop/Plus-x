@@ -11,6 +11,19 @@ def install_tenant_billing_routes(app,engine,identify):
             user,_=identify(request,tx)
             return tenant_billing.status(tx,user,tenant_id)
 
+    @app.get('/api/account/tenants/{tenant_id}/billing/history')
+    def history(tenant_id:str,request:Request,after:str='',limit:int=25):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            return tenant_billing.history(tx,user,tenant_id,after,limit)
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/preview/proration')
+    def preview_proration(tenant_id:str,body:dict,request:Request):
+        from app.application.proration_preview import preview
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return preview(tx,user,tenant_id,body)
+
     @app.post('/api/account/tenants/{tenant_id}/billing/preview/change')
     def preview_change(tenant_id:str,body:dict,request:Request):
         with engine.begin() as tx:

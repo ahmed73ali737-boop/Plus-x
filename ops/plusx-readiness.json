@@ -1,6 +1,6 @@
 {
   "schema": "plusx.readiness/1",
-  "as_of": "2026-12-05",
+  "as_of": "2026-12-10",
   "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة والاختبارات؛ لا يشغّل هذا الملف فحوصًا ولا يثبت صحة خدمة حية.",
   "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
   "criteria": [
@@ -581,22 +581,35 @@
     {
       "id": "proration",
       "scope": "source",
-      "status": "open",
+      "status": "partial",
       "title": "الرصيد والاحتساب النسبي",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "دفتر رصيد دقيق بأصغر وحدة للعملة، سياسة تغيير قابلة للنشر، معاينة وإيصال وتسويات وتراجع؛ الموجود تغيير بسعر كامل فقط.",
-      "configuration": "إعدادات باقة بإصدارات ثابتة: تعطيل/طريقة التقريب/سياسة الرصيد."
+      "evidence": [
+        "app/domain/proration.py",
+        "app/application/proration_preview.py",
+        "web/proration-preview.mjs",
+        "tests/test_proration_preview.py",
+        "tests/browser_proration_preview.py"
+      ],
+      "remaining": "المعاينة المحفوظة محاكاة فقط دون تغيير اشتراك أو فاتورة أو رصيد. يبقى دفتر الرصيد والتطبيق المالي والتسويات والعكس واعتماد سياسة الرصيد؛ التغيير التنفيذي الحالي بالسعر الكامل.",
+      "configuration": "إعداد معاينة بإصدار الخطة: معطل افتراضيًا، ثوان أو أيام UTC كاملة، تقريب half_up أو down لكل مكون؛ نفس العملة ودورة السعر فقط."
     },
     {
       "id": "recurring_renewal",
       "scope": "source",
-      "status": "partial",
-      "title": "التجديد المتكرر",
+      "status": "implemented",
+      "title": "التجديد المتكرر المحدود بموافقة صريحة",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "موافقة قابلة للإلغاء مرتبطة بالملكية، سقف دورات ومبالغ، عامل محدود وإيصالات؛ الموجود تجديد واحد صريح.",
-      "configuration": "شاشة تجديد: عدد الدورات وسقف المبلغ وسياسة التعثر قبل أي تفعيل."
+      "evidence": [
+        "app/domain/recurring_renewal.py",
+        "app/application/tenant_renewal.py",
+        "tools/tenant_renewal_worker.py",
+        "web/tenant-renewal.mjs",
+        "tests/test_recurring_renewal.py",
+        "tests/test_tenant_renewal.py"
+      ],
+      "remaining": "",
+      "configuration": "موافقة مالك مستقلة قابلة للإلغاء: 2–24 دورة وسقف إجمالي بأصغر وحدة للعملة، وإصدار خطة ثابت وسياسة تأخر reject_expired أو skip_expired. تشغيل المضيف الدائم بند قبول تشغيلي مستقل."
     },
     {
       "id": "consumption_quotas",

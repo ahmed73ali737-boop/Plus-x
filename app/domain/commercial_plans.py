@@ -29,7 +29,7 @@ def revision(value):
 
 
 def definition(body):
-    if not isinstance(body, dict) or set(body) not in ({'name','limits','features','price'}, {'name','limits','features','price','access_policy'}):
+    if not isinstance(body, dict) or not {'name','limits','features','price'} <= set(body) or set(body) - {'name','limits','features','price','access_policy','proration_preview'}:
         fail('PLAN_DEFINITION_INVALID')
     name = body['name']
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 160:
@@ -58,6 +58,9 @@ def definition(body):
             value['pending_access'] not in ('deny','previous_contract')):
             fail('PLAN_ACCESS_POLICY_INVALID')
         policy={'access_policy':dict(value)}
+    if 'proration_preview' in body:
+        from app.domain.proration import policy as preview_policy
+        policy['proration_preview']=preview_policy(body['proration_preview'])
     return {**policy,'name': name.strip(), 'limits': dict(limits),
             'features': {key: features.get(key, False) for key in FEATURES},
             'price': {**price, 'minor_unit_exponent': CURRENCIES[currency]}}
@@ -69,5 +72,7 @@ def require_current_revision(row, expected):
 
 
 def require_access_policy_preserved(previous,draft):
+    if 'proration_preview' in previous and 'proration_preview' not in draft:
+        fail('PLAN_PRORATION_POLICY_REQUIRED',Conflict)
     if 'access_policy' in previous and 'access_policy' not in draft:
         fail('PLAN_ACCESS_POLICY_REQUIRED',Conflict)
