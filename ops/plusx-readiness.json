@@ -260,11 +260,15 @@
       "id": "subscription_cancel",
       "scope": "source",
       "status": "implemented",
-      "title": "الإلغاء الفوري دون حذف البيانات",
+      "title": "الإلغاء الفوري أو بنهاية الفترة مع السحب قبل الموعد دون حذف البيانات",
       "trial_required": false,
       "evidence": [
         "tests/test_tenant_billing.py",
-        "tests/test_tenant_features.py"
+        "tests/test_tenant_features.py",
+        "app/application/subscription_cancellation.py",
+        "tests/test_subscription_cancellation.py",
+        "tests/browser_subscription_cancellation.py",
+        "docs/S0_PERIOD_END_CANCELLATION_AR.md"
       ],
       "remaining": ""
     },

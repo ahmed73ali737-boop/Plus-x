@@ -78,7 +78,7 @@
 | مسودات الباقات والإصدارات المنشورة الثابتة | [app/application/plan_catalog.py](../app/application/plan_catalog.py)، [tests/test_commercial_plan_catalog.py](../tests/test_commercial_plan_catalog.py) |
 | عرض الباقات العام وتأكيد المالك | [tests/browser_public_plans.py](../tests/browser_public_plans.py)، [web/tenant-renewal.mjs](../web/tenant-renewal.mjs) |
 | عقد الاشتراك وتغيير الباقة بالسعر الكامل | [app/application/tenant_billing.py](../app/application/tenant_billing.py)، [tests/test_tenant_billing.py](../tests/test_tenant_billing.py) |
-| الإلغاء الفوري دون حذف البيانات | [tests/test_tenant_billing.py](../tests/test_tenant_billing.py)، [tests/test_tenant_features.py](../tests/test_tenant_features.py) |
+| الإلغاء الفوري أو بنهاية الفترة مع السحب قبل الموعد دون حذف البيانات | [tests/test_tenant_billing.py](../tests/test_tenant_billing.py)، [tests/test_tenant_features.py](../tests/test_tenant_features.py) |
 | التجديد المتكرر المحدود بموافقة صريحة | [app/domain/recurring_renewal.py](../app/domain/recurring_renewal.py)، [tests/test_recurring_renewal.py](../tests/test_recurring_renewal.py)، [tools/tenant_renewal_worker.py](../tools/tenant_renewal_worker.py) |
 | نية تجديد واحدة وتطبيق صريح عند الاستحقاق | [app/application/tenant_renewal.py](../app/application/tenant_renewal.py)، [tests/test_tenant_renewal.py](../tests/test_tenant_renewal.py) |
 | السماح الديناميكي المثبت في الباقة والعقد | [tests/test_subscription_access_policy.py](../tests/test_subscription_access_policy.py)، [tests/browser_subscription_access.py](../tests/browser_subscription_access.py) |
@@ -142,3 +142,7 @@ WebSocket تحسين اختياري؛ المحادثة الحالية تعمل �
 الاحتساب النسبي جزئي: إعدادات محاكاة ثابتة بإصدار الخطة، معطلة افتراضيًا، وأساس ثوان أو أيام UTC كاملة وتقريب لكل مكون. تُحفظ المدخلات والنتيجة بإيصال دون إنشاء فاتورة أو رصيد أو تغيير الاشتراك؛ ترفض اختلاف العملة أو دورة السعر. يبقى دفتر الرصيد والتطبيق المالي والتسويات والعكس. المراجع: [اختبارات المحاكاة](../tests/test_proration_preview.py) و[اختبار المتصفح](../tests/browser_proration_preview.py).
 
 الحساب الحالي من ملف الجرد هو 50/62 = 80.6%، وزنه متساوٍ والجزئي غير مكتمل. الأرقام 49/62 ونتائج الدفعات السابقة أعلاه تاريخية. تبقى S0 وMVP وProduction بحالة `not_verified`؛ ثُبتت نتائج المرشح ومرجع المصدر في سجل S0 وملفات `qa/s0-subscriptions-20261210/`، وحُدث Excel؛ لا تنسب نتائج اللقطة السابقة إلى التغييرات الجديدة.
+
+## الإلغاء بنهاية الفترة — الدفعة اللاحقة
+
+أضيف اختيار صريح من شاشة الاشتراك للإلغاء عند نهاية الفترة الحالية، وسحبه من المالك الحالي قبل الموعد. يحفظ العقد الموعد عبر نقل الملكية وتعطيل حساب الطالب، ويقطع الوصول عند الحد حتى لو تأخر العامل، دون حذف بيانات أو رد مالي. يلغى تفويض التجديد السابق، ولا يعيده سحب الإلغاء. العامل المحدود يدعم `--cancellations` بمعاينة افتراضية واستئناف ومنع تكرار؛ تشغيله الدائم يبقى قبولًا مستقلًا. لا يرفع ذلك مقام الجرد أو نسبة 50/62، لأن معيار الإلغاء كان منفذًا ضمن نطاقه الفوري؛ هذه توسعة مثبتة النطاق. راجع [العقد والاختبارات](S0_PERIOD_END_CANCELLATION_AR.md) وسجل S0 للقبول المجمع.

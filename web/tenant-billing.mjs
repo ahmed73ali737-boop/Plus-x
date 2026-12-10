@@ -3,6 +3,7 @@ import {billingHistory} from './tenant-billing-history.mjs';
 import {prorationPreviewPanel} from './proration-preview.mjs';
 import {policyTerms,accessSummary} from './subscription-access.mjs';
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
+function billingMessage(e){return e.message==='BILLING_CANCELLATION_PENDING'?'يوجد إلغاء مجدول؛ اسحبه أولًا لتغيير الباقة أو تجديدها.':msg(e);}
 function price(p){const digits=p.minor_unit_exponent??2,v=String(p.amount_minor).padStart(digits+1,'0');return (digits?v.slice(0,-digits)+'.'+v.slice(-digits):v)+' '+p.currency;}
 function periodEnd(start,interval){const d=new Date(start),day=d.getUTCDate();d.setUTCDate(1);if(interval==='year')d.setUTCFullYear(d.getUTCFullYear()+1);else d.setUTCMonth(d.getUTCMonth()+1);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return d.toISOString();}
 export async function tenantBillingPage(main,id){
@@ -43,7 +44,7 @@ export async function tenantBillingPage(main,id){
           h('p',{},'بداية الخدمة بحسب العقد: '+result.service_start),
           h('p',{},'الفترة: '+result.request.period_start+' — '+result.request.period_end),
           h('p',{},'فواتير معلقة ستُلغى: '+result.void_invoice_ids.length));
-      }catch(e){status.textContent=msg(e);}finally{lock(false);}
+      }catch(e){status.textContent=billingMessage(e);}finally{lock(false);}
     }));
     form.append(button('تأكيد طلب الاشتراك',async()=>{
       if(busy||!start.input.reportValidity())return;
@@ -53,11 +54,26 @@ export async function tenantBillingPage(main,id){
       }
       lock(true);
       try{await api(base+'/'+action,{...body,...(action==='change'?{preview_token:quote.preview_token}:{})});await refresh();}
-      catch(e){status.textContent=e.message==='BILLING_PREVIEW_STALE'?'تغيرت بيانات الاشتراك أو الاستخدام؛ اعرض معاينة محدثة.':msg(e);if(e.message==='BILLING_PREVIEW_STALE'){quote=null;previewBox.replaceChildren();}}
+      catch(e){status.textContent=e.message==='BILLING_PREVIEW_STALE'?'تغيرت بيانات الاشتراك أو الاستخدام؛ اعرض معاينة محدثة.':billingMessage(e);if(e.message==='BILLING_PREVIEW_STALE'){quote=null;previewBox.replaceChildren();}}
       finally{lock(false);}
     }));main.append(form);
   }else main.append(h('p',{},'لا توجد باقة منشورة للاشتراك.'));
-  if(s&&s.status!=='cancelled'){const key=newRequestKey();main.append(button('إلغاء الاشتراك',async()=>{if(!confirm('إلغاء الاشتراك يوقف إنشاء موارد جديدة فورًا، دون حذف بياناتك أو رد تلقائي للمبلغ. متابعة؟'))return;try{await api(base+'/cancel',{revision:s.revision,request_key:key});await refresh();}catch(e){status.textContent=msg(e);}},'btn secondary'));}
+  if(s&&s.status!=='cancelled'){
+    const errors={BILLING_CANCELLATION_PENDING:'يوجد إلغاء مجدول؛ اسحبه أولًا لتغيير الباقة أو تجديدها.',BILLING_CANCELLATION_ALREADY_EFFECTIVE:'دخل الإلغاء حيز التنفيذ ولا يمكن سحبه. حدّث الشاشة.',BILLING_CANCELLATION_PERIOD_INACTIVE:'الإلغاء بنهاية الفترة متاح لعقد نشط داخل فترته الحالية فقط.',BILLING_CANCELLATION_NOT_SCHEDULED:'لا يوجد إلغاء قابل للسحب؛ حدّث الشاشة.',BILLING_REVISION_CONFLICT:'تغير الاشتراك من جلسة أخرى؛ حدّث الشاشة قبل إعادة الطلب.'};
+    const panel=h('section',{class:'access-form'},h('h2',{},'إلغاء الاشتراك'));
+    if(s.cancellation){
+      panel.append(h('p',{},'الإلغاء المجدول عند: '+s.cancellation.effective_at+' — يتوقف الوصول عند هذا الوقت دون فترة سماح أو حذف للبيانات أو رد للمبلغ.'),h('p',{},'أُلغيت أوامر التجديد السابقة. سحب الإلغاء لا يعيدها؛ يلزم تفويض جديد صريح من شاشة التجديد.'));
+      if(new Date(s.cancellation.effective_at)>new Date()){
+        const withdrawKey=newRequestKey();let withdrawing=false;
+        panel.append(button('سحب الإلغاء المجدول',async()=>{if(withdrawing)return;withdrawing=true;try{await api(base+'/withdraw_cancel',{revision:s.revision,request_key:withdrawKey});await refresh();}catch(e){status.textContent=errors[e.message]||billingMessage(e);}finally{withdrawing=false;}}));
+      }
+    }
+    const timing=selectField('توقيت الإلغاء',[['immediate','فورًا'],['period_end','عند نهاية الفترة الحالية']],'immediate');
+    panel.append(h('p',{},'موعد الإلغاء شرط محفوظ في العقد ويستمر عند نقل الملكية أو تعطيل حساب طالبه؛ يستطيع المالك الحالي سحبه قبل الموعد.'),timing.node,h('p',{},'الإلغاء بنهاية الفترة يحتفظ بالخدمة حتى نهاية الفترة الأصلية، ويلغي أوامر التجديد السابقة فورًا. يمكن سحبه قبل الموعد فقط، دون إعادة تفويض التجديد تلقائيًا.'));
+    let cancelKey=newRequestKey(),cancelling=false;timing.input.addEventListener('change',()=>{cancelKey=newRequestKey();});
+    panel.append(button('إلغاء الاشتراك',async()=>{if(cancelling)return;const selected=timing.input.value;if(!confirm(selected==='immediate'?'إلغاء الاشتراك يوقف الوصول فورًا، دون حذف البيانات أو رد تلقائي للمبلغ. متابعة؟':'تأكيد الإلغاء عند '+s.period_end+' وإلغاء تفويضات التجديد السابقة؟ دون رد تلقائي للمبلغ.'))return;cancelling=true;timing.input.disabled=true;try{await api(base+'/cancel',{revision:s.revision,request_key:cancelKey,timing:selected});await refresh();}catch(e){status.textContent=errors[e.message]||billingMessage(e);}finally{cancelling=false;timing.input.disabled=false;}},'btn secondary'));
+    main.append(panel);
+  }
   const invoices=h('section',{class:'access-form'},h('h2',{},'الفواتير'));
   for(const invoice of data.invoices)invoices.append(h('article',{class:'card'},h('strong',{},price(invoice)),h('p',{},invoice.id),h('p',{},({open:'مفتوحة',settled:'مسواة',void:'ملغاة'})[invoice.status]||invoice.status),h('p',{},invoice.status==='void'?'أُلغيت هذه الفاتورة ولا يلزم تسويتها.':invoice.settlement==='manual_platform_attestation'?'مصالحة يدوية من إدارة المنصة':invoice.settlement==='zero_price'?'باقة مجانية':'بانتظار التسوية')));
   main.append(invoices);

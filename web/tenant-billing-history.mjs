@@ -2,7 +2,7 @@ import {api,button,h,msg} from './ui.mjs';
 export async function billingHistory(main,base){
   const panel=h('section',{class:'access-form','aria-label':'سجل قرارات الاشتراك'}),list=h('div',{}),status=h('p',{'aria-live':'polite'});
   let after='',busy=false;
-  const actions={enroll:'إنشاء الاشتراك',change:'تغيير الباقة',renew:'تجديد',cancel:'إلغاء',manual_reconciliation:'مصالحة يدوية',proration_preview:'معاينة احتساب نسبي — دون أثر مالي'};
+  const actions={withdraw_cancel:'سحب الإلغاء المجدول',cancel_effective:'نفاذ الإلغاء المجدول',enroll:'إنشاء الاشتراك',change:'تغيير الباقة',renew:'تجديد',cancel:'إلغاء',manual_reconciliation:'مصالحة يدوية',proration_preview:'معاينة احتساب نسبي — دون أثر مالي'};
   const more=button('المزيد من قرارات الاشتراك',()=>load(false)),reload=button('تحديث سجل الاشتراك',()=>load(true));
   panel.append(h('h2',{},'سجل قرارات الاشتراك'),h('p',{},'لقطات الإيصالات الأصلية حسب مرجع العملية، وليست مرتبة زمنيًا. حالة الفاتورة الحالية معروضة بصورة مستقلة. التاريخ غير المتاح لا يُستنتج.'),status,list,reload,more);main.append(panel);
   async function load(reset){
@@ -11,7 +11,7 @@ export async function billingHistory(main,base){
       const data=await api(base+'/history?limit=25&after='+encodeURIComponent(reset?'':after));if(reset)list.replaceChildren();
       for(const item of data.items){
         const snap=item.snapshot,request=snap.request||{},response=snap.response||{},sub=response.subscription||{},invoice=response.invoice||{},current=item.current_invoice;
-        const article=h('article',{class:'card'},h('h3',{},actions[request.action]||('عملية مسجلة: '+(request.action||'غير محددة'))),
+        const article=h('article',{class:'card'},h('h3',{},(request.action==='cancel'&&request.timing==='period_end'?'إلغاء بنهاية الفترة':actions[request.action])||('عملية مسجلة: '+(request.action||'غير محددة'))),
           h('p',{},'مرجع العملية: '+item.receipt_key));
         if(!response.simulation)article.append(h('p',{},'إصدار الاشتراك: '+(sub.revision??'غير متاح')),
           h('p',{},'الباقة: '+(sub.plan_code||invoice.plan_code||'غير متاح')+' · إصدار '+(sub.version??invoice.plan_version??'غير متاح')),
