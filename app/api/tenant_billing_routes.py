@@ -11,6 +11,12 @@ def install_tenant_billing_routes(app,engine,identify):
             user,_=identify(request,tx)
             return tenant_billing.status(tx,user,tenant_id)
 
+    @app.post('/api/account/tenants/{tenant_id}/billing/preview/change')
+    def preview_change(tenant_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return tenant_billing.preview_change(tx,user,tenant_id,body)
+
     @app.post('/api/account/tenants/{tenant_id}/billing/{action}')
     def mutate(tenant_id:str,action:str,body:dict,request:Request):
         with engine.begin() as tx:

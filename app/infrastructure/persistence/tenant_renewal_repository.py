@@ -20,3 +20,10 @@ class SqlTenantRenewals:
 
     def save(self,tx,row):
         tx.execute(update(renewals).where(renewals.c.tenant_id==row['tenant_id'],renewals.c.id==row['id']).values(status=row['status'],value=row))
+
+    def candidates(self,tx,after,limit):
+        return list(tx.execute(select(renewals.c.id,renewals.c.tenant_id).where(renewals.c.status=='scheduled',renewals.c.id>after).order_by(renewals.c.id).limit(limit)).mappings())
+
+    def lock_actor(self,tx,ident):
+        from app.infrastructure.persistence.tables import users
+        return tx.execute(select(users.c.id,users.c.active).where(users.c.id==ident).with_for_update()).mappings().first()

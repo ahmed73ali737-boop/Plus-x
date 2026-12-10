@@ -1071,6 +1071,55 @@
         "summary": "Status"
       }
     },
+    "/api/account/tenants/{tenant_id}/billing/preview/change": {
+      "post": {
+        "operationId": "preview_change_api_account_tenants__tenant_id__billing_preview_change_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Change"
+      }
+    },
     "/api/account/tenants/{tenant_id}/billing/{action}": {
       "post": {
         "operationId": "mutate_api_account_tenants__tenant_id__billing__action__post",

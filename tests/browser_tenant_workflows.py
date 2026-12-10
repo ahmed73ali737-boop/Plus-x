@@ -83,11 +83,21 @@ def main():
                 page.get_by_role('checkbox').check();page.get_by_role('button',name='تأكيد الاشتراك الجديد').click()
                 expect(page.get_by_role('button',name='تأكيد جدولة تجديد واحد')).to_be_visible()
                 assert owner.request.get(path+'/billing').json()['subscription']['status']=='active'
-                page.get_by_role('checkbox').check();page.get_by_role('button',name='تأكيد جدولة تجديد واحد').click()
+                def pending_renewal(route):
+                    if route.request.method=='POST':
+                        expect(page.get_by_label('الإصدار المنشور',exact=True)).to_be_disabled()
+                        expect(page.get_by_label('بداية الفترة — UTC',exact=True)).to_be_disabled()
+                        expect(page.get_by_role('checkbox').first).to_be_disabled()
+                        expect(page.get_by_role('button',name='تأكيد جدولة تجديد واحد')).to_be_disabled()
+                    route.continue_()
+                page.route('**/renewals',pending_renewal)
+                page.get_by_role('checkbox').nth(1).check()
+                page.get_by_role('checkbox').first.check();page.get_by_role('button',name='تأكيد جدولة تجديد واحد').click()
                 expect(page.get_by_role('button',name='إلغاء التجديد المجدول')).to_be_visible()
+                assert owner.request.get(path+'/renewals').json()['renewals'][0]['worker_consent'] is True
                 page.get_by_role('button',name='إلغاء التجديد المجدول').click()
                 expect(page.get_by_role('button',name='تأكيد جدولة تجديد واحد')).to_be_visible()
-                report['checks'].append('published_plan_selection_enroll_schedule_cancel')
+                report['checks'].append('published_plan_selection_enroll_schedule_cancel_and_locked_pending_terms')
                 assert not errors,errors
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'mobile overflow'
                 browser.close();report['status']='passed'

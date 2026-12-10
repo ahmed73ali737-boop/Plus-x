@@ -204,3 +204,34 @@ def test_concurrent_enroll_and_baseline_rejects_under_limit(system):
     assert all(response.is_success for response in responses)
     assert responses[0].json()==responses[1].json()
     assert len(owner.get(path).json()['invoices'])==1
+
+
+def test_billing_keys_reject_unsafe_text_before_persistence(system):
+    import json
+    app,admin,owner,other=system
+    tenant,path,body=setup(system,10)
+    invalid=['\x00','a\nkey','a\x7fkey','\ud800','\udfff','   ','\u2003']
+    def post(client,url,value):
+        return client.post(url,content=json.dumps(value),headers={'Content-Type':'application/json'})
+    for value in invalid:
+        response=post(owner,path+'/enroll',{**body,'request_key':value})
+        assert response.status_code==409 and response.json()['detail']=='BILLING_KEY_INVALID'
+        assert owner.get(path).json()['subscription'] is None
+    enrolled=post(owner,path+'/enroll',body).json()
+    invoice=enrolled['invoice']['id']
+    url='/api/admin/tenants/'+tenant+'/billing/invoices/'+invoice+'/reconcile'
+    payment={'request_key':'settle','reference':'bank-entry','amount_minor':10,'currency':'KWD'}
+    for field in ('request_key','reference'):
+        for value in invalid:
+            response=post(admin,url,{**payment,field:value})
+            assert response.status_code==409 and response.json()['detail']=='BILLING_KEY_INVALID'
+            viewed=owner.get(path).json()
+            assert viewed['subscription']['status']=='pending'
+            assert viewed['invoices'][0]['status']=='open'
+    # Valid opaque Unicode and surrounding spaces remain exact identity bytes.
+    payment.update(request_key=' طلب ١ ',reference=' كشف / ١ ')
+    response=post(admin,url,payment)
+    assert response.is_success,response.text
+    assert response.json()['invoice']['reference']==payment['reference']
+    assert post(admin,url,payment).json()==response.json()
+    assert len(owner.get(path).json()['invoices'])==1

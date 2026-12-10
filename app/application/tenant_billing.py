@@ -24,16 +24,61 @@ def summary(tx,tenant_id,tenant):
             'invoices':persistence.tenant_billing.invoices(tx,tenant_id),'payments':ports.payments.capability}
 
 
+def preview_change(tx,user,tenant_id,body):
+    """Current full-price replacement quote; no credit, proration or payment."""
+    import hashlib,json
+    tenant=require_tenant_owner(tx,user,tenant_id,lock=True)
+    require_active(tenant)
+    data=rules.fields('change',body)
+    store=persistence.tenant_billing
+    current=store.get(tx,tenant_id)
+    rules.transition(current,'change',data)
+    plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
+    rules.check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
+    definition=plan['definition']
+    rules.require_plan_period(data,definition)
+    rules.access_deadline({**data,'access_policy':definition.get('access_policy',{})})
+    usage={resource:store.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')}
+    for resource,limit in definition['limits'].items():
+        rules.check(limit is None or usage[resource]<=limit,'TENANT_QUOTA_EXCEEDED')
+    at=now()
+    if (current['status']=='active' and rules.instant(at)<rules.instant(current['period_start'])
+        and rules.access_contract(current,at) is not None):
+        rules.check(False,'BILLING_FUTURE_REPLACEMENT_CONFLICT')
+    proposed={key:data[key] for key in ('plan_code','version','period_start','period_end')}
+    proposed.update(revision=data['revision']+1,limits=definition['limits'],features=definition['features'],
+                    status='active' if definition['price']['amount_minor']==0 else 'pending',
+                    access_policy=definition.get('access_policy',{}))
+    if proposed['status']=='pending' or rules.instant(at)<rules.instant(proposed['period_start']):
+        previous=rules.previous_access(current,at)
+        if previous is not None:proposed['previous_access']=previous
+    quote={'policy':'full_price_replacement','tenant_id':tenant_id,'request':data,
+           'current_subscription':current,'target_plan':plan,'usage':usage,
+           'price':definition['price'],'credit_minor':0,'proration':False,
+           'activation':'zero_price' if definition['price']['amount_minor']==0 else 'manual_reconciliation',
+           'effective_status':rules.effective_status(proposed,at),
+           'access':rules.access_view(proposed,at,True),'service_start':data['period_start'],
+           'void_invoice_ids':[i['id'] for i in store.invoices(tx,tenant_id) if i['status']=='open']}
+    # Include ownership and current counts; a stale quote cannot approve a changed command.
+    canonical=json.dumps({'quote':quote,'owner':tenant},sort_keys=True,separators=(',',':'),default=str)
+    return {**quote,'preview_token':hashlib.sha256(canonical.encode()).hexdigest()}
+
+
 def mutate(tx,user,tenant_id,action,body):
     tenant=require_tenant_owner(tx,user,tenant_id,lock=True)
     require_active(tenant)
     data=rules.fields(action,body)
     fingerprint={'action':action,**data}
+    if body.get('preview_token') is not None:fingerprint['preview_token']=body['preview_token']
     store=persistence.tenant_billing
     receipt=store.receipt(tx,tenant_id,data['request_key'])
     if receipt:
         rules.check(receipt['request']==fingerprint,'BILLING_IDEMPOTENCY_CONFLICT')
         return receipt['response']
+    if body.get('preview_token') is not None:
+        rules.check(action=='change','BILLING_PREVIEW_ACTION_INVALID')
+        quote=preview_change(tx,user,tenant_id,body)
+        rules.check(body['preview_token']==quote['preview_token'],'BILLING_PREVIEW_STALE')
     current=store.get(tx,tenant_id)
     rules.transition(current,action,data)
     if action=='renew':
