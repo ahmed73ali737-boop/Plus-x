@@ -1,0 +1,10 @@
+{
+  "job": 149017232576,
+  "run": 48507565213,
+  "source": "168e06efdce5df2ae4a42a3fe8f2afffa509083d",
+  "reason": "HTTP 429 from dependency download in build_android_apk.py before build; transient infrastructure retry only",
+  "scope": "failed Android job only; no source or gate changes",
+  "retry_job": 149018160367,
+  "retry_conclusion": "success",
+  "source_changed": false
+}

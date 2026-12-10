@@ -90,12 +90,18 @@ def mutate(tx,user,tenant_id,action,body,*,period_validator=None,period_context=
         rules.check(body['preview_token']==quote['preview_token'],'BILLING_PREVIEW_STALE')
     current=store.get(tx,tenant_id)
     rules.transition(current,action,data)
+    if action=='withdraw_cancel' or (action=='cancel' and data.get('timing')=='period_end'):
+        from app.application.subscription_cancellation import edit
+        return edit(tx,user,tenant_id,current,action,data,fingerprint)
     if action=='renew':
         rules.check(current['period_end']<=now(),'BILLING_RENEWAL_NOT_DUE')
     invoice=None
     if action=='cancel':
         subscription={**current,'status':'cancelled','revision':current['revision']+1}
         subscription.pop('previous_access',None)
+        subscription.pop('cancellation',None)
+        from app.application.subscription_cancellation import stop_renewals
+        stop_renewals(tx,user,tenant_id)
     else:
         plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
         rules.check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)

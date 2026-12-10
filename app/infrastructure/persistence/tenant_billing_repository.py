@@ -8,6 +8,9 @@ class SqlTenantBilling:
     def get(self,tx,tenant_id):
         return tx.execute(select(subscriptions.c.value).where(subscriptions.c.tenant_id==tenant_id)).scalar_one_or_none()
 
+    def cancellation_candidates(self,tx,after,limit):
+        return list(tx.execute(select(subscriptions.c.tenant_id).where(subscriptions.c.tenant_id>after,subscriptions.c.value['cancellation']['status'].as_string()=='scheduled').order_by(subscriptions.c.tenant_id).limit(limit)).scalars())
+
     def save(self,tx,tenant_id,value):
         if not insert_once(tx,subscriptions,dict(tenant_id=tenant_id,value=value),['tenant_id']):
             tx.execute(update(subscriptions).where(subscriptions.c.tenant_id==tenant_id).values(value=value))

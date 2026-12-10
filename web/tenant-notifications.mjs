@@ -1,5 +1,5 @@
 import {api,button,h,msg,selectField} from './ui.mjs';
-const labels={support_created:'طلب دعم جديد',support_replied:'رد على طلب الدعم',support_triaged:'تحديث حالة طلب الدعم',support_rated:'تقييم طلب الدعم',billing_enroll:'إنشاء اشتراك',billing_change:'تغيير الاشتراك',billing_renew:'تجديد الاشتراك',billing_cancel:'إلغاء الاشتراك',billing_reconciled:'تسوية فاتورة الاشتراك'};
+const labels={billing_cancellation_scheduled:'إلغاء الاشتراك عند نهاية الفترة',billing_cancellation_withdrawn:'سحب الإلغاء المجدول للاشتراك',support_created:'طلب دعم جديد',support_replied:'رد على طلب الدعم',support_triaged:'تحديث حالة طلب الدعم',support_rated:'تقييم طلب الدعم',billing_enroll:'إنشاء اشتراك',billing_change:'تغيير الاشتراك',billing_renew:'تجديد الاشتراك',billing_cancel:'إلغاء الاشتراك',billing_reconciled:'تسوية فاتورة الاشتراك'};
 export async function tenantNotificationsPage(main,id){
   const link='/account/tenants/'+encodeURIComponent(id),base='/api/account/tenants/'+encodeURIComponent(id)+'/notifications';
   const category=selectField('نوع الإشعار',[['all','الكل'],['support','الدعم'],['billing','الاشتراك']],'all'),filter=selectField('حالة القراءة',[['all','الكل'],['unread','غير المقروءة']],'all');

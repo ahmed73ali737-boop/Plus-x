@@ -16,12 +16,17 @@ def main():
     parser.add_argument('--limit',type=int,default=25)
     parser.add_argument('--after',default='')
     parser.add_argument('--execute',action='store_true')
+    parser.add_argument('--cancellations',action='store_true',help='Materialize due period-end cancellations; separate bounded cursor')
     args=parser.parse_args()
     if not 1<=args.limit<=100:parser.error('--limit must be 1..100')
     if not os.environ.get('DATABASE_URL'):parser.error('DATABASE_URL is required')
     engine=make_engine(os.environ['DATABASE_URL'])
     try:
-        result=run_batch(engine,SqlTenantRenewals(),limit=args.limit,after=args.after,dry_run=not args.execute)
+        if args.cancellations:
+            from app.application.subscription_cancellation import run_batch as cancel_batch
+            result=cancel_batch(engine,limit=args.limit,after=args.after,dry_run=not args.execute)
+        else:
+            result=run_batch(engine,SqlTenantRenewals(),limit=args.limit,after=args.after,dry_run=not args.execute)
         print(json.dumps(result));return int(bool(result['errors']))
     finally:engine.dispose()
 

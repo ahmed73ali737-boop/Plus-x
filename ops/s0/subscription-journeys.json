@@ -595,7 +595,7 @@
       "gap": "لا دورة تغيير عامة بموعد مستقل",
       "blocker": "توقيت النفاذ المعتمد",
       "priority": "P1",
-      "next_step": "عقد منفصل لتغيير بنهاية الدورة",
+      "next_step": "التغيير المجدول العام بموعد مستقل؛ تداخل الإلغاء مع تفويض التجديد محمي بالقطع والإصدار وإلغاء التفويض السابق",
       "plan_or_capability": "تغيير مجدول وإلغاؤه",
       "test_reference": "tests/test_tenant_renewal.py",
       "test_status": "historical_module_evidence_only",
@@ -799,20 +799,20 @@
     },
     {
       "id": "cancel",
-      "journey": "الإلغاء الفوري وحفظ التاريخ",
+      "journey": "الإلغاء الفوري أو بنهاية الفترة وسحب الإلغاء قبل الموعد",
       "screen": "web/tenant-billing.mjs",
-      "api": "/api/account/tenants/{tenant_id}/billing/cancel",
-      "data": "subscription / void invoices / audit",
-      "permissions": "مالك",
-      "financial_effect": "إبطال الفاتورة المعلقة؛ لا استرداد تلقائي",
+      "api": "/api/account/tenants/{tenant_id}/billing/cancel; /billing/withdraw_cancel",
+      "data": "subscription.cancellation; immutable receipts; cancelled renewal consent",
+      "permissions": "المالك الحالي فقط؛ إصدار متوقع وقفل المستأجر؛ لا سحب بعد موعد النفاذ",
+      "financial_effect": "لا تعديل للفواتير المسواة أو رد أو رصيد؛ قطع الوصول عند الحد بلا سماح أو حذف بيانات",
       "implementation": "implemented",
-      "test_module": "test_tenant_billing",
+      "test_module": "test_subscription_cancellation",
       "gap": "",
-      "blocker": "",
+      "blocker": "تشغيل عامل تثبيت الحالة على المضيف؛ قطع الوصول عند الموعد مستقل عن العامل",
       "priority": "P0",
-      "next_step": "قبول فقد الرد وإعادة الطلب",
+      "next_step": "قبول العامل والمراقبة على المضيف بعد القبول المجمع",
       "plan_or_capability": "الإلغاء الفوري وحفظ التاريخ",
-      "test_reference": "tests/test_tenant_billing.py",
+      "test_reference": "tests/test_subscription_cancellation.py; tests/browser_subscription_cancellation.py",
       "test_status": "historical_module_evidence_only",
       "test_counts": {
         "passed": 5,
@@ -830,23 +830,24 @@
       "integrated_evidence": "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md; native-integrated.xml held in delivery evidence",
       "current_module_results": {
         "native": {
-          "test_tenant_billing": {
-            "passed": 6,
+          "test_subscription_cancellation": {
+            "passed": 10,
             "skipped": 0,
             "failed": 0
           }
         },
         "docker": {
-          "test_tenant_billing": {
-            "passed": 6,
+          "test_subscription_cancellation": {
+            "passed": 10,
             "skipped": 0,
             "failed": 0
           }
         }
       },
-      "current_test_status": "referenced_modules_passed; broader gaps remain as declared",
-      "current_source_sha": "99591a519e0b6b55b8a38f5b8a9f1b9910f12305",
-      "current_evidence": "qa/s0-subscriptions-20261210/summary.json; full-junit.xml; native-integrated.xml; native-cross-feature.xml; docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md"
+      "current_test_status": "native cancellation10 and integrated Docker cancellation10 passed; actual Chromium14suite run passed",
+      "current_source_sha": "5d897d0d209dc34e138aba3c5ef495d6b7a33a9c",
+      "current_evidence": "qa/s0-cancellation-20261210/summary.json; native-final-focused.xml; full-junit.xml; docker-final.txt",
+      "cancellation_acceptance": "passed within explicit active-period cancellation and pre-cutoff withdrawal scope"
     },
     {
       "id": "reactivate",
@@ -858,10 +859,10 @@
       "financial_effect": "لا إعادة منح تلقائية",
       "implementation": "partial",
       "test_module": "test_tenant_renewal",
-      "gap": "لا إلغاء بنهاية دورة قابل للسحب كرحلة مستقلة",
+      "gap": "سحب الإلغاء قبل النفاذ منفذ؛ استعادة العقد المنتهي تلقائيًا دون إعادة تعاقد غير منفذة",
       "blocker": "قواعد استئناف الفترة القائمة",
       "priority": "P1",
-      "next_step": "اعتماد توقيت الإلغاء ثم التنفيذ",
+      "next_step": "قبول إعادة الاشتراك الصريحة بعد تثبيت حالة الإلغاء مع احترام الالتزامات؛ لا إعادة تلقائية لتفويض التجديد",
       "plan_or_capability": "إلغاء مستقبلي وإعادة تفعيل",
       "test_reference": "tests/test_tenant_renewal.py",
       "test_status": "historical_module_evidence_only",
@@ -1123,7 +1124,7 @@
       "exit_code": 0,
       "source_sha": "cfbb3ea859223534de1b1ca4861930f59e1c2c9a"
     },
-    "evidence_scope": "Historical prior-batch evidence only; not acceptance of the current recurring/history/proration changes. Current integrated results are pending."
+    "evidence_scope": "Historical PR94 acceptance only; current_acceptance records PR95 local proof and cancellation_acceptance records the subsequent batch."
   },
   "historical_integration_base": "b1b6bcdd130d1580dfd315c52d44c986ee504e77",
   "current_acceptance": {
@@ -1160,5 +1161,38 @@
       "Source checklist is not S0, MVP or Production certification"
     ],
     "source_difference_after_acceptance": "Only evidence, documentation and generated readiness workbook/matrix; runtime and tests unchanged"
+  },
+  "cancellation_acceptance": {
+    "schema": "plusx.s0-cancellation-acceptance/1",
+    "source_sha": "5d897d0d209dc34e138aba3c5ef495d6b7a33a9c",
+    "source_tree": "df731589edac4df5d9e6bce45837b4c62fab2acf",
+    "integration_base": "8548b7f85e4416c43f66087066813fd57ae7619c",
+    "base_source_tree_equal_to": "168e06efdce5df2ae4a42a3fe8f2afffa509083d",
+    "native": {
+      "regression_passed": 56,
+      "final_focused_passed": 10,
+      "suites_overlap": true,
+      "skipped": 0,
+      "failed": 0,
+      "backend_unchanged_between_runs": true
+    },
+    "docker": {
+      "passed": 1874,
+      "subtests_passed": 14,
+      "documented_skips": 90,
+      "undocumented_skips": 0,
+      "failed": 0,
+      "browser_suites_passed": 14,
+      "openapi": "current",
+      "exit_code": 0,
+      "oom_killed": false
+    },
+    "after_test_changes": "Documentation, evidence, readiness matrix and generated workbook only; no runtime or test changes",
+    "limits": [
+      "No financial refund/credit/settlement changes",
+      "No production or persistent worker activation",
+      "Post-expiry automatic restoration is not implemented",
+      "S0/MVP/Production complete acceptance remains unverified"
+    ]
   }
 }

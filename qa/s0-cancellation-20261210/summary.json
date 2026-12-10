@@ -1,0 +1,33 @@
+{
+  "schema": "plusx.s0-cancellation-acceptance/1",
+  "source_sha": "5d897d0d209dc34e138aba3c5ef495d6b7a33a9c",
+  "source_tree": "df731589edac4df5d9e6bce45837b4c62fab2acf",
+  "integration_base": "8548b7f85e4416c43f66087066813fd57ae7619c",
+  "base_source_tree_equal_to": "168e06efdce5df2ae4a42a3fe8f2afffa509083d",
+  "native": {
+    "regression_passed": 56,
+    "final_focused_passed": 10,
+    "suites_overlap": true,
+    "skipped": 0,
+    "failed": 0,
+    "backend_unchanged_between_runs": true
+  },
+  "docker": {
+    "passed": 1874,
+    "subtests_passed": 14,
+    "documented_skips": 90,
+    "undocumented_skips": 0,
+    "failed": 0,
+    "browser_suites_passed": 14,
+    "openapi": "current",
+    "exit_code": 0,
+    "oom_killed": false
+  },
+  "after_test_changes": "Documentation, evidence, readiness matrix and generated workbook only; no runtime or test changes",
+  "limits": [
+    "No financial refund/credit/settlement changes",
+    "No production or persistent worker activation",
+    "Post-expiry automatic restoration is not implemented",
+    "S0/MVP/Production complete acceptance remains unverified"
+  ]
+}

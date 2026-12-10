@@ -20,9 +20,13 @@ def key(value):
 
 
 def fields(action, body):
-    check(action in ('enroll','change','renew','cancel'), 'BILLING_ACTION_INVALID')
+    check(action in ('enroll','change','renew','cancel','withdraw_cancel'), 'BILLING_ACTION_INVALID')
     result = {'request_key':key(body.get('request_key')), 'revision':revision(body.get('revision'))}
-    if action != 'cancel':
+    if action=='cancel':
+        timing=body.get('timing','immediate')
+        check(timing in ('immediate','period_end'),'BILLING_CANCELLATION_TIMING_INVALID')
+        if timing!='immediate':result['timing']=timing
+    if action not in ('cancel','withdraw_cancel'):
         result.update(plan_code=plan_code(body.get('plan_code')), version=revision(body.get('version')))
         check(result['version']>0, 'PLAN_VERSION_NOT_FOUND', NotFound)
         dates=[]
@@ -41,6 +45,8 @@ def fields(action, body):
 def transition(current, action, data):
     check((current['revision'] if current else 0)==data['revision'], 'BILLING_REVISION_CONFLICT')
     check((current is None)==(action=='enroll'), 'BILLING_STATE_CONFLICT')
+    if action in ('renew','change'):
+        check(not current.get('cancellation'),'BILLING_CANCELLATION_PENDING')
     if action=='renew':
         check(current['status'] in ('active','cancelled'), 'BILLING_STATE_CONFLICT')
         check(data['period_start']>=current['period_end'], 'BILLING_PERIOD_OVERLAP')
@@ -100,7 +106,9 @@ def instant(value):
 
 def access_deadline(contract):
     try:
-        return (instant(contract['period_end'])+timedelta(days=contract.get('access_policy',{}).get('grace_days',0))).isoformat()
+        deadline=instant(contract['period_end'])+timedelta(days=contract.get('access_policy',{}).get('grace_days',0))
+        if contract.get('cancellation'):deadline=min(deadline,instant(contract['cancellation']['effective_at']))
+        return deadline.isoformat()
     except (OverflowError,ValueError,TypeError):
         fail('BILLING_ACCESS_PERIOD_INVALID')
 
@@ -136,6 +144,7 @@ def effective_status(subscription,at):
     contract=access_contract(subscription,at)
     if contract is not None and contract is not subscription:
         return 'pending_with_access' if subscription['status']=='pending' else 'scheduled_with_access'
+    if subscription.get('cancellation') and instant(at)>=instant(subscription['cancellation']['effective_at']):return 'cancelled'
     if subscription['status']!='active':return subscription['status']
     if instant(at)<instant(subscription['period_start']):return 'not_started'
     if instant(at)>=instant(access_deadline(subscription)):return 'expired'

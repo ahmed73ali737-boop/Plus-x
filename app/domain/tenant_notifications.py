@@ -2,7 +2,7 @@
 from app.domain.errors import InvalidInput, Conflict
 CATEGORIES=('support','billing')
 KINDS=('support_created','support_replied','support_triaged','support_rated',
-       'billing_enroll','billing_change','billing_renew','billing_cancel','billing_reconciled')
+       'billing_cancellation_scheduled','billing_cancellation_withdrawn','billing_enroll','billing_change','billing_renew','billing_cancel','billing_reconciled')
 
 def preference(category,body):
     if category not in CATEGORIES or set(body)!={'enabled','revision'} or type(body['enabled']) is not bool or type(body['revision']) is not int or not 0<=body['revision']<2147483647:
