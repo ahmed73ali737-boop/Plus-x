@@ -1,0 +1,10 @@
+{
+  "status": "passed",
+  "checks": [
+    "arabic_preference_conflict_reloads_current_values",
+    "inbox_read_and_authorized_ticket_deep_link",
+    "calendar_save_preview_explicit_apply",
+    "published_plan_selection_enroll_schedule_cancel_and_locked_pending_terms",
+    "finite_series_explicit_consent_anchor_late_policy_reload_cancel"
+  ]
+}

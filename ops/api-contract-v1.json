@@ -68,7 +68,13 @@
   "/api/account/tenants/{tenant_id}/billing": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/billing/history": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/billing/preview/change": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/preview/proration": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/billing/{action}": [

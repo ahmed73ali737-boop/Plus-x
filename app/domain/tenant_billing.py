@@ -164,3 +164,13 @@ def previous_access(current,at):
     # Flatten only the activated source. Never carry another pending contract or chain.
     keys=('status','revision','plan_code','version','period_start','period_end','limits','features','access_policy')
     return {key:contract[key] for key in keys if key in contract}
+
+
+def require_change_period(data, plan, current):
+    """Preserve a trusted anchored period when replacing its plan in place."""
+    if current and 'cycle_anchor' in current:
+        from app.domain.recurring_renewal import boundary
+        check(plan['price']['interval']==current['cycle_interval'],'BILLING_PERIOD_INTERVAL_MISMATCH')
+        check(data['period_start']==boundary(current['cycle_anchor'],current['cycle_interval'],current['cycle_index']) and data['period_end']==boundary(current['cycle_anchor'],current['cycle_interval'],current['cycle_index']+1),'BILLING_PERIOD_INTERVAL_MISMATCH')
+    else:
+        require_plan_period(data,plan)

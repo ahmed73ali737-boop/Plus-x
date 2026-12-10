@@ -1,6 +1,6 @@
-"""Opt-in single renewal, applied explicitly by the current consenting owner.
+"""Explicit single renewal or finite owner-consented anchored renewal series.
 
-No worker, provider action, proration or automatic settlement; published access policy is validated.
+Bounded worker execution has separate consent; no provider action or settlement.
 All reads of fences and mutations occur under the existing tenant lock.
 """
 from app.application import tenant_billing as billing
@@ -12,6 +12,7 @@ from app.domain.tenants import require_active
 from app.domain.tenant_closure import require_open
 from app.domain.errors import NotFound
 from app.domain.values import new_id
+from app.domain import recurring_renewal as series
 
 repository=None  # Bound by the API composition installer; replaceable in tests.
 
@@ -43,20 +44,31 @@ def schedule(tx,user,tenant_id,body):
     worker=body.get('worker_consent',False)
     check(type(worker) is bool,'RENEWAL_WORKER_CONSENT_INVALID')
     data=billing.rules.fields('renew',body)
+    plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
+    check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
+    recurrence=series.configuration(body.get('recurrence'),data,plan['definition'])
+    check(recurrence is None or worker,'RENEWAL_SERIES_WORKER_CONSENT_REQUIRED')
     existing=repository.by_key(tx,tenant_id,data['request_key'])
     if existing:
-        check(existing['request']==data and existing['fence']==fence and existing.get('worker_consent',False)==worker,'RENEWAL_IDEMPOTENCY_CONFLICT')
+        check(existing['request']==data and existing['fence']==fence and existing.get('worker_consent',False)==worker and ({k:v for k,v in existing.get('recurrence',{}).items() if k not in ('anchor','start_index')} if existing.get('recurrence') else None)==recurrence,'RENEWAL_IDEMPOTENCY_CONFLICT')
         return {'renewal':existing}
     current=persistence.tenant_billing.get(tx,tenant_id)
     billing.rules.transition(current,'renew',data)
     plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
     check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
-    billing.rules.require_plan_period(data,plan['definition'])
+    if recurrence:
+        recurrence={**recurrence,'anchor':current.get('cycle_anchor',current['period_start']),'start_index':current.get('cycle_index',0)+1}
+        interval=plan['definition']['price']['interval']
+        check(data['period_start']==current['period_end']==series.boundary(recurrence['anchor'],interval,recurrence['start_index']),'RENEWAL_SERIES_ANCHOR_MISMATCH')
+        check(data['period_end']==series.boundary(recurrence['anchor'],interval,recurrence['start_index']+1),'RENEWAL_SERIES_PERIOD_CHANGED')
+        series.boundary(recurrence['anchor'],interval,recurrence['cycles']+recurrence['start_index'])
+    else:
+        billing.rules.require_plan_period(data,plan['definition'])
     billing.rules.access_deadline({**data,'access_policy':plan['definition'].get('access_policy',{})})
     check(repository.pending(tx,tenant_id) is None,'RENEWAL_ALREADY_SCHEDULED')
     check(data['period_start']>billing.now(),'RENEWAL_START_NOT_FUTURE')
     row=dict(id=new_id(),tenant_id=tenant_id,status='scheduled',request=data,fence=fence,
-             worker_consent=worker,worker_attempts=[],definition=plan['definition'],created_at=billing.now(),due_at=data['period_start'],result=None)
+             worker_consent=worker,worker_attempts=[],recurrence=recurrence,cycles=[],definition=plan['definition'],created_at=billing.now(),due_at=data['period_start'],result=None)
     repository.add(tx,row)
     write_audit(tx,user,None,'tenant_renewal_scheduled',{'tenant_id':tenant_id,'renewal_id':row['id']})
     return {'renewal':row}
@@ -87,11 +99,39 @@ def apply(tx,user,tenant_id,ident,*,store=None):
     check(row['status']=='scheduled','RENEWAL_STATE_CONFLICT')
     check(row['due_at']<=billing.now(),'RENEWAL_NOT_DUE')
     current=persistence.tenant_billing.get(tx,tenant_id)
-    billing.rules.transition(current,'renew',row['request'])
-    # Existing billing path rechecks revision, current plan, quotas and period.
-    # A generated key cannot collide with an unrelated client billing operation.
-    result=billing.mutate(tx,user,tenant_id,'renew',{**row['request'],'request_key':'scheduled-renewal:'+ident})
-    row={**row,'status':'applied','applied_at':billing.now(),'result':result}
+    recurrence=row.get('recurrence')
+    if recurrence:
+        cycles=list(row.get('cycles',[]));index=len(cycles)
+        if cycles:
+            issued=[c for c in cycles if c['status']=='applied']
+            if issued:
+                previous=issued[-1]['result']['subscription']
+                check(current['status']=='active' and current['invoice_id']==previous['invoice_id'] and current['plan_code']==previous['plan_code'] and current['version']==previous['version'] and current['period_end']==previous['period_end'] and current['revision']==previous['revision']+(1 if previous['status']=='pending' else 0),'RENEWAL_SERIES_CONTRACT_CHANGED')
+            else:
+                billing.rules.transition(current,'renew',row['request'])
+        else:
+            billing.rules.transition(current,'renew',row['request'])
+        # Skipped periods consume the finite consent but never create back-bills.
+        while index<recurrence['cycles']:
+            data=series.command(row,index,current['revision'])
+            if data['period_end']>billing.now():break
+            check(recurrence['late_policy']=='skip_expired','RENEWAL_PERIOD_EXPIRED')
+            cycles.append({'index':index,'status':'skipped_expired','period_start':data['period_start'],'period_end':data['period_end'],'at':billing.now()});index+=1
+        if index==recurrence['cycles']:
+            row={**row,'status':'applied','cycles':cycles,'completed_at':billing.now()}
+        else:
+            check(data['period_start']<=billing.now(),'RENEWAL_NOT_DUE')
+            spent=sum(c['result']['invoice']['amount_minor'] for c in cycles if c['status']=='applied')
+            check(spent+row['definition']['price']['amount_minor']<=recurrence['amount_cap_minor'],'RENEWAL_SERIES_CAP_EXCEEDED')
+            result=billing.mutate(tx,user,tenant_id,'renew',{**data,'request_key':'series-renewal:'+ident+':'+str(index)},period_validator=lambda data,definition:series.validate_period(row,index,data,definition),period_context={'cycle_anchor':row['recurrence']['anchor'],'cycle_index':row['recurrence']['start_index']+index,'cycle_interval':row['definition']['price']['interval']})
+            cycles.append({'index':index,'status':'applied','result':result,'at':billing.now()})
+            complete=len(cycles)==recurrence['cycles']
+            row={**row,'cycles':cycles,'status':'applied' if complete else 'scheduled','result':result,'applied_at':billing.now(),
+                 'due_at':series.boundary(row['recurrence']['anchor'],row['definition']['price']['interval'],len(cycles)+row['recurrence']['start_index'])}
+    else:
+        billing.rules.transition(current,'renew',row['request'])
+        result=billing.mutate(tx,user,tenant_id,'renew',{**row['request'],'request_key':'scheduled-renewal:'+ident})
+        row={**row,'status':'applied','applied_at':billing.now(),'result':result}
     store.save(tx,row)
     return {'renewal':row}
 
@@ -113,7 +153,7 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
     check(type(limit) is int and 1<=limit<=100,'RENEWAL_WORKER_LIMIT_INVALID')
     check(type(dry_run) is bool,'RENEWAL_WORKER_MODE_INVALID')
     with engine.begin() as tx: candidates=store.candidates(tx,after,limit)
-    result={'checked':0,'applied':0,'errors':0,'dry_run':dry_run,'preview_scope':'full_application_rolled_back','blocked':0,'next_after':candidates[-1]['id'] if len(candidates)==limit else None,'outcomes':[]}
+    result={'checked':0,'applied':0,'completed_without_application':0,'errors':0,'dry_run':dry_run,'preview_scope':'full_application_rolled_back','blocked':0,'next_after':candidates[-1]['id'] if len(candidates)==limit else None,'outcomes':[]}
     for candidate in candidates:
         tenant_id,ident=candidate['tenant_id'],candidate['id']
         try:
@@ -123,7 +163,8 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
                 result['checked']+=1
                 if row['status']!='scheduled' or not row.get('worker_consent') or row['due_at']>billing.now():continue
                 attempts=row.get('worker_attempts',[])
-                if len(attempts)>=5:
+                cycle=len(row.get('cycles',[]))
+                if sum(a.get('cycle',0)==cycle for a in attempts)>=5:
                     result['blocked']+=1
                     result['errors']+=1
                     result['outcomes'].append({'id':ident,'code':'RENEWAL_WORKER_ATTEMPTS_EXHAUSTED'})
@@ -133,8 +174,9 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
                         actor=store.lock_actor(tx,row['fence']['owner_id'])
                         check(actor is not None and actor['active']==1,'RENEWAL_WORKER_ACTOR_INACTIVE')
                         check(_fence(tx,actor,tenant_id,_authority(tx,actor,tenant_id))==row['fence'],'RENEWAL_AUTHORITY_CHANGED')
-                        check(row['request']['period_end']>billing.now(),'RENEWAL_PERIOD_EXPIRED')
-                        billing.rules.transition(persistence.tenant_billing.get(tx,tenant_id),'renew',row['request'])
+                        if not row.get('recurrence'):
+                            check(row['request']['period_end']>billing.now(),'RENEWAL_PERIOD_EXPIRED')
+                            billing.rules.transition(persistence.tenant_billing.get(tx,tenant_id),'renew',row['request'])
                         if dry_run:
                             preview=tx.begin_nested()
                             try:
@@ -143,16 +185,18 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
                                 preview.rollback()
                             code='eligible'
                         else:
+                            issued_before=sum(c['status']=='applied' for c in row.get('cycles',[]))
                             row=apply(tx,actor,tenant_id,ident,store=store)['renewal']
-                            code='applied'
+                            code='completed_without_application' if row.get('recurrence') and sum(c['status']=='applied' for c in row.get('cycles',[]))==issued_before else 'applied'
                 except DomainError as error:
                     code=error.code
                 except Exception:
                     code='RENEWAL_WORKER_FAILED'
                 if not dry_run:
-                    row={**store.get(tx,tenant_id,ident),'worker_attempts':[*attempts,{'at':billing.now(),'code':code}]}
+                    row={**store.get(tx,tenant_id,ident),'worker_attempts':[*attempts,{'at':billing.now(),'code':code,'cycle':cycle}]}
                     store.save(tx,row)
             if code=='applied':result['applied']+=1
+            elif code=='completed_without_application':result['completed_without_application']+=1
             elif code!='eligible':result['errors']+=1
             result['outcomes'].append({'id':ident,'code':code})
         except Exception:

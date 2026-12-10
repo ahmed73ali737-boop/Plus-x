@@ -51,6 +51,7 @@ def public_catalog(tx, *, limit=20, after=''):
             'published_at': row['published_at'],
             'definition': {
                 **({'access_policy':dict(definition['access_policy'])} if 'access_policy' in definition else {}),
+                **({'proration_preview':dict(definition['proration_preview'])} if 'proration_preview' in definition else {}),
                 'name': definition['name'],
                 'limits': {key: definition['limits'][key] for key in ('sites', 'devices', 'users')},
                 'features': {key: definition['features'][key] for key in ('certificates', 'invitations', 'reports')},

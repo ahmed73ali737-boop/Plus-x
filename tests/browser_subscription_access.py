@@ -78,6 +78,29 @@ def main():
             expect(void_card.get_by_text('ملغاة',exact=True)).to_be_visible()
             assert len(owner.request.get(api+'/billing').json()['invoices'])==count_after_commit
             expect(void_card.get_by_text('بانتظار التسوية',exact=True)).to_have_count(0)
+            history=work.get_by_role('region',name='سجل قرارات الاشتراك')
+            expect(history.get_by_text('تم تحميل السجل.',exact=True)).to_be_visible()
+            expect(history.get_by_text('حالتها في الإيصال: open · حالتها الآن: void',exact=True)).to_be_visible()
+            history.get_by_role('button',name='تحديث سجل الاشتراك').click()
+            expect(history.get_by_text('تم تحميل السجل.',exact=True)).to_be_visible()
+            simulation_receipt={'receipt_key':'proration-preview:fixture','snapshot':{'request':{'action':'proration_preview'},'response':{
+                'target_plan_code':'history-target','target_plan_version':7,'source_invoice_id':'<img src=x onerror=alert(1)>','source_subscription_revision':4,
+                'created_at':'2026-12-10T12:00:00+00:00','simulation':{'policy':{'basis':'seconds','rounding':'half_up'},'currency':'KWD',
+                'effective_at':'2026-12-15T00:00:00+00:00','period_start':'2026-12-01T00:00:00+00:00','period_end':'2027-01-01T00:00:00+00:00',
+                'proposed_charge_minor':1250,'proposed_credit_minor':0,'difference_minor':1250}}},'current_invoice':None}
+            def history_simulation(route):
+                actual=route.fetch().json();actual['items'].append(simulation_receipt)
+                route.fulfill(status=200,content_type='application/json',body=json.dumps(actual))
+            work.route('**/billing/history?*',history_simulation)
+            history.get_by_role('button',name='تحديث سجل الاشتراك').click()
+            for text in ['معاينة محفوظة فقط: لا رصيد أو فاتورة أو تغيير اشتراك ناتج عنها.',
+                         'الباقة المستهدفة: history-target · إصدار 7','أساس الحساب: الثواني · التقريب: النصف للأعلى',
+                         'القيم التالية بأصغر وحدة للعملة: KWD','المبلغ الإضافي المقترح: 1250','الرصيد المقترح: 0','الفرق المحسوب: 1250',
+                         'وقت النفاذ المحتسب: 2026-12-15T00:00:00+00:00','تاريخ حفظ المعاينة: 2026-12-10T12:00:00+00:00',
+                         'الفاتورة المصدر: <img src=x onerror=alert(1)> · إصدار الاشتراك المصدر: 4']:
+                expect(history.get_by_text(text,exact=True)).to_be_visible()
+            expect(history.locator('img')).to_have_count(0)
+            work.unroute('**/billing/history?*',history_simulation)
             work.goto(url+'/overview')
             expect(work.get_by_text('الوصول من العقد السابق: continuity · إصدار 1',exact=True)).to_be_visible()
             assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')

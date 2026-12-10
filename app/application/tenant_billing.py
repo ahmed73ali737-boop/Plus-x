@@ -16,6 +16,15 @@ def status(tx,user,tenant_id):
     return summary(tx,tenant_id,tenant)
 
 
+def history(tx,user,tenant_id,after='',limit=25):
+    require_tenant_owner(tx,user,tenant_id)
+    require_tenant_owner(tx,user,tenant_id,lock=True)
+    rules.check(type(limit) is int and 1<=limit<=100,'BILLING_HISTORY_LIMIT_INVALID')
+    rules.check(isinstance(after,str) and len(after)<=160,'BILLING_HISTORY_CURSOR_INVALID')
+    rules.check(not any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in after),'BILLING_HISTORY_CURSOR_INVALID')
+    return persistence.tenant_billing.history(tx,tenant_id,after,limit)
+
+
 def summary(tx,tenant_id,tenant):
     subscription=persistence.tenant_billing.get(tx,tenant_id)
     at=now()
@@ -36,7 +45,7 @@ def preview_change(tx,user,tenant_id,body):
     plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
     rules.check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
     definition=plan['definition']
-    rules.require_plan_period(data,definition)
+    rules.require_change_period(data,definition,current)
     rules.access_deadline({**data,'access_policy':definition.get('access_policy',{})})
     usage={resource:store.usage(tx,tenant_id,resource) for resource in ('users','sites','devices')}
     for resource,limit in definition['limits'].items():
@@ -64,7 +73,7 @@ def preview_change(tx,user,tenant_id,body):
     return {**quote,'preview_token':hashlib.sha256(canonical.encode()).hexdigest()}
 
 
-def mutate(tx,user,tenant_id,action,body):
+def mutate(tx,user,tenant_id,action,body,*,period_validator=None,period_context=None):
     tenant=require_tenant_owner(tx,user,tenant_id,lock=True)
     require_active(tenant)
     data=rules.fields(action,body)
@@ -91,12 +100,16 @@ def mutate(tx,user,tenant_id,action,body):
         plan=persistence.plan_catalog.version(tx,data['plan_code'],data['version'])
         rules.check(plan is not None,'PLAN_VERSION_NOT_FOUND',NotFound)
         definition=plan['definition']
-        rules.require_plan_period(data,definition)
+        if period_validator:period_validator(data,definition)
+        elif action=='change':rules.require_change_period(data,definition,current)
+        else:rules.require_plan_period(data,definition)
         if current is None:
             store.seed_usage(tx,tenant_id)
         for resource,limit in definition['limits'].items():
             rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
         subscription={key:data[key] for key in ('plan_code','version','period_start','period_end')}
+        context=period_context or ({key:current[key] for key in ('cycle_anchor','cycle_index','cycle_interval')} if action=='change' and current and 'cycle_anchor' in current else {})
+        subscription.update(context)
         if 'access_policy' in definition:subscription['access_policy']=dict(definition['access_policy'])
         rules.access_deadline(subscription)  # Reject unrepresentable grace end before any write.
         subscription.update(revision=data['revision']+1,limits=definition['limits'],features=definition['features'],
@@ -113,6 +126,7 @@ def mutate(tx,user,tenant_id,action,body):
                      period_start=data['period_start'],period_end=data['period_end'],
                      **definition['price'],status='settled' if definition['price']['amount_minor']==0 else 'open',
                      created_at=now(),settlement='zero_price' if definition['price']['amount_minor']==0 else None)
+        invoice.update(context)
         subscription['invoice_id']=invoice['id']
     # Superseded or cancelled pending invoices cannot later activate a contract.
     for previous in store.invoices(tx,tenant_id):

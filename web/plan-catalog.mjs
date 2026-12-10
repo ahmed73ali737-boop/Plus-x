@@ -31,11 +31,14 @@ export async function planCatalog(host, selected=''){
   const flags=Object.fromEntries(catalog.features.map(key=>[key,check(features[key],draft?.features[key])]));
   const grace=field('فترة السماح بالأيام','number',draft?.access_policy?.grace_days??0,{min:0,max:365,step:1,required:true});
   const pendingAccess=selectField('الوصول أثناء انتظار تسوية البديل',[['deny','إيقاف الوصول حتى تفعيل البديل'],['previous_contract','استمرار العقد السابق ضمن موعده وحدوده']],draft?.access_policy?.pending_access||'deny');
+  const previewEnabled=check('إتاحة محاكاة الاحتساب النسبي فقط',draft?.proration_preview?.enabled??false);
+  const previewBasis=selectField('أساس المحاكاة',[['seconds','الزمن الدقيق'],['days','أيام كاملة وحدود منتصف الليل UTC']],draft?.proration_preview?.basis||'seconds');
+  const previewRounding=selectField('تقريب كل قيمة جزئية',[['half_up','النصف لأعلى'],['down','لأسفل']],draft?.proration_preview?.rounding||'half_up');
   const save=h('button',{type:'submit',class:'btn'},'حفظ مسودة الباقة');
   const form=h('form',{class:'card form-card'},code.node,name.node,currency.node,amount.node,hint,interval.node,
     h('h3',{},'حدود الباقة'),h('p',{class:'muted small'},'اترك الحد فارغًا لعدد غير محدود.'),
     Object.values(quotas).map(x=>x.node),h('h3',{},'الميزات المضمّنة'),Object.values(flags).map(x=>x.node),h('h3',{},'سياسة الوصول بعد انتهاء الفترة'),grace.node,pendingAccess.node,
-    h('p',{},'من ٠ إلى ٣٦٥ يومًا؛ الصفر يعطل السماح. السياسة تثبت في الإصدار والعقد ولا تغير العقود القائمة. الاستمرار لا يمنح ميزات بديل غير مسوّى.'),save);
+    h('p',{},'من ٠ إلى ٣٦٥ يومًا؛ الصفر يعطل السماح. السياسة تثبت في الإصدار والعقد ولا تغير العقود القائمة. الاستمرار لا يمنح ميزات بديل غير مسوّى.'),h('h3',{},'سياسة المحاكاة المالية'),previewEnabled.node,previewBasis.node,previewRounding.node,h('p',{},'محاكاة محفوظة فقط؛ لا تمنح رصيدًا ولا تغير الفاتورة أو الاشتراك. السعر الكامل يبقى مطبقًا على التغيير الفعلي.'),save);
   function lockEditor(){
     const controls=[chooser.input,...form.elements].filter(input=>!input.disabled);
     for(const input of controls)input.disabled=true;
@@ -56,7 +59,7 @@ export async function planCatalog(host, selected=''){
     if(save.disabled||!form.reportValidity())return;
     const minor=Number(amount.input.value);
     if(!Number.isSafeInteger(minor)){toast('السعر يتجاوز حد الأعداد الصحيحة المدعومة.',true);return;}
-    const definition={name:name.input.value,access_policy:{grace_days:Number(grace.input.value),pending_access:pendingAccess.input.value},price:{interval:interval.input.value,currency:currency.input.value,amount_minor:minor},
+    const definition={name:name.input.value,proration_preview:{enabled:previewEnabled.input.checked,basis:previewBasis.input.value,rounding:previewRounding.input.value},access_policy:{grace_days:Number(grace.input.value),pending_access:pendingAccess.input.value},price:{interval:interval.input.value,currency:currency.input.value,amount_minor:minor},
       limits:Object.fromEntries(Object.entries(quotas).map(([key,x])=>[key,x.input.value===''?null:Number(x.input.value)])),
       features:Object.fromEntries(Object.entries(flags).map(([key,x])=>[key,x.input.checked]))};
     const unlock=lockEditor();
@@ -77,6 +80,7 @@ export async function planCatalog(host, selected=''){
       h('p',{},p.amount_minor+' '+p.currency+' بالوحدات الصغرى · '+(p.interval==='month'?'شهري':'سنوي')),
       h('p',{},Object.entries(snapshot.limits).map(([key,v])=>limits[key]+' '+(v??'غير محدود')).join(' · ')),
       h('p',{},Object.keys(features).filter(key=>snapshot.features[key]).map(key=>features[key]).join(' · ')||'لا توجد ميزات اختيارية'),policyTerms(snapshot),
+      h('p',{},snapshot.proration_preview?.enabled?'محاكاة فقط: '+snapshot.proration_preview.basis+' · '+snapshot.proration_preview.rounding+'؛ التقريب لكل قيمة قبل الفرق.':'محاكاة الاحتساب النسبي معطلة.'),
       h('time',{datetime:version.published_at},new Date(version.published_at).toLocaleString('ar'))));
   }
 }

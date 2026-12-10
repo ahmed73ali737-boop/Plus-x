@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "backend": "PostgreSQL",
+  "scope": "synthetic logical restore; not PITR/RPO/field acceptance",
+  "checks": [
+    "guest_and_history_unchanged",
+    "registration_count_preserved",
+    "old_pass_rejected",
+    "new_pass_resolves",
+    "all_expected_migrations",
+    "replay_no_rotation_or_effect",
+    "legacy_managed_guard_preserved",
+    "failed_migration_rolls_back_ddl",
+    "failed_migration_not_recorded",
+    "retry_after_failure_idempotent",
+    "restored_all_table_fingerprints_match",
+    "post_snapshot_ledger_divergence_detected"
+  ],
+  "restore_seconds": 0.757
+}

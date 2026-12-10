@@ -1,0 +1,177 @@
+7dc63a606702d248f840d9529991702c169e8097541338fc8a2b1d5a7ca6e962
+exact-candidate-tree-verified
+v22.23.3
+Ignoring colorama: markers 'sys_platform == "win32"' don't match your environment
+Requirement already satisfied: annotated-doc==0.0.5 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1)) (0.0.5)
+Requirement already satisfied: annotated-types==0.8.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 4)) (0.8.0)
+Requirement already satisfied: anyio==4.15.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 7)) (4.15.1)
+Requirement already satisfied: arabic-reshaper==3.0.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 10)) (3.0.1)
+Requirement already satisfied: boolean-py==5.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 13)) (5.0)
+Requirement already satisfied: cachecontrol==0.14.4 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 16)) (0.14.4)
+Requirement already satisfied: certifi==2026.10.19 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 19)) (2026.10.19)
+Requirement already satisfied: charset-normalizer==3.5.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 22)) (3.5.2)
+Requirement already satisfied: click==8.5.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 195)) (8.5.0)
+Requirement already satisfied: coverage==7.16.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 201)) (7.16.2)
+Requirement already satisfied: cyclonedx-python-lib==11.12.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 323)) (11.12.0)
+Requirement already satisfied: defusedxml==0.7.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 326)) (0.7.1)
+Requirement already satisfied: fastapi==0.142.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 329)) (0.142.2)
+Collecting filelock==4.3.0 (from -r requirements/locks/qa-postgres.txt (line 332))
+  Downloading filelock-4.3.0-py3-none-any.whl (244 kB)
+Requirement already satisfied: fonttools==4.67.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 335)) (4.67.0)
+Requirement already satisfied: greenlet==3.5.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 393)) (3.5.6)
+Requirement already satisfied: h11==0.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 473)) (0.16.0)
+Requirement already satisfied: httpcore==1.0.9 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 476)) (1.0.9)
+Requirement already satisfied: httpx==0.28.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 479)) (0.28.1)
+Requirement already satisfied: idna==3.20 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 482)) (3.20)
+Requirement already satisfied: iniconfig==2.3.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 485)) (2.3.1)
+Requirement already satisfied: license-expression==30.4.4 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 488)) (30.4.4)
+Requirement already satisfied: markdown-it-py==4.2.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 491)) (4.2.0)
+Requirement already satisfied: mdurl==0.1.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 494)) (0.1.2)
+Requirement already satisfied: msgpack==1.2.3 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 497)) (1.2.3)
+Requirement already satisfied: opentelemetry-api==1.45.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 589)) (1.45.2)
+Requirement already satisfied: packageurl-python==0.17.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 592)) (0.17.6)
+Requirement already satisfied: packaging==26.3 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 595)) (26.3)
+Requirement already satisfied: pillow==13.0.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 598)) (13.0.0)
+Requirement already satisfied: pip==26.2.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 682)) (26.2.1)
+Requirement already satisfied: pip-api==0.0.35 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 685)) (0.0.35)
+Requirement already satisfied: pip-audit==2.10.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 688)) (2.10.1)
+Requirement already satisfied: pip-requirements-parser==32.0.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 691)) (32.0.1)
+Requirement already satisfied: platformdirs==4.13.5 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 694)) (4.13.5)
+Requirement already satisfied: playwright==1.57.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 697)) (1.57.0)
+Requirement already satisfied: pluggy==1.7.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 706)) (1.7.0)
+Requirement already satisfied: psutil==7.2.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 709)) (7.2.2)
+Requirement already satisfied: psycopg==3.3.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 731)) (3.3.6)
+Requirement already satisfied: psycopg-binary==3.3.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 734)) (3.3.6)
+Requirement already satisfied: py-serializable==2.1.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 801)) (2.1.0)
+Requirement already satisfied: pydantic==2.14.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 804)) (2.14.1)
+Requirement already satisfied: pydantic-core==2.50.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 807)) (2.50.1)
+Requirement already satisfied: pyee==13.0.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 945)) (13.0.1)
+Requirement already satisfied: pygments==2.21.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 948)) (2.21.0)
+Requirement already satisfied: pyparsing==3.3.3 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 951)) (3.3.3)
+Requirement already satisfied: pypdfium2==5.14.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 954)) (5.14.0)
+Requirement already satisfied: pytest==9.1.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 977)) (9.1.1)
+Requirement already satisfied: python-bidi==0.6.12 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 980)) (0.6.12)
+Requirement already satisfied: qrcode==8.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1106)) (8.2)
+Requirement already satisfied: requests==2.34.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1109)) (2.34.2)
+Requirement already satisfied: rich==15.0.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1112)) (15.0.0)
+Requirement already satisfied: sortedcontainers==2.4.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1115)) (2.4.0)
+Requirement already satisfied: sqlalchemy==2.0.50 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1118)) (2.0.50)
+Requirement already satisfied: starlette==1.7.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1177)) (1.7.0)
+Requirement already satisfied: tomli==2.5.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1180)) (2.5.0)
+Requirement already satisfied: tomli-w==1.2.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1246)) (1.2.0)
+Requirement already satisfied: typing-extensions==4.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1249)) (4.16.0)
+Requirement already satisfied: typing-inspection==0.4.4 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1252)) (0.4.4)
+Requirement already satisfied: tzdata==2026.5 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1255)) (2026.5)
+Requirement already satisfied: urllib3==2.8.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1258)) (2.8.0)
+Requirement already satisfied: uvicorn==0.48.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1261)) (0.48.0)
+Installing collected packages: filelock
+Successfully installed filelock-4.3.0
+
+[notice] A new release of pip is available: 26.2.1 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+........................................................................ [  3%]
+........................................................................ [  7%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 18%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+........................................................................ [ 29%]
+........................................................................ [ 33%]
+........................................................................ [ 36%]
+........................................................................ [ 40%]
+...............s.s.s..s................................................. [ 44%]
+...............................................................s........ [ 47%]
+.............................................s.................................................................................... [ 54%]
+........................................................................ [ 58%]
+....................................................................s... [ 61%]
+...........................ssssssssssssssssssssss......s..............s. [ 65%]
+sssssssssss..ssssssssss.sssssssssssss...ssssssssssss.................... [ 69%]
+..................................s..........s..s.ss.................... [ 72%]
+.......................................................................s [ 76%]
+.....................................................ss................. [ 80%]
+.................................s.ss................................... [ 84%]
+s.........................s............................................. [ 87%]
+........................................................................ [ 91%]
+........................................................................ [ 95%]
+........................................................................ [ 98%]
+........................                                                 [100%]
+=============================== warnings summary ===============================
+../../usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1864 passed, 90 skipped, 1 warning, 14 subtests passed in 643.41s (0:10:43)
+openapi-artifact-current
+{'verified': True, 'kind': 'junit', 'executed_passes': 1864, 'excluded_not_passed': ['tests.test_guest_profile_isolation.test_profiles_are_event_owned_and_identity_is_unchanged[postgres]', 'tests.test_guest_profile_isolation.test_blank_new_profile_never_falls_back_to_global_identity[postgres]', 'tests.test_guest_profile_isolation.test_postgres_migration_backfills_only_once', 'tests.test_guest_profile_isolation.test_partial_staff_update_and_direct_registration_default_are_scoped[postgres]', 'tests.test_live_delivery.test_shared_edge_effective_compose_configuration', 'tests.test_organization_scope.test_postgres_revocation_serializes_before_link_authorization', 'tests.test_resource_ownership.test_native_scope_does_not_lock_global_identity_and_rechecks_active', 'tests.test_self_certificate_admin_improvements.test_link_summary_revision_is_checked_and_lost_response_recovers_original', 'tests.test_self_certificate_admin_improvements.test_model_create_idempotency_preserves_one_model_and_rejects_changed_input', 'tests.test_self_certificate_admin_improvements.test_history_filters_keep_owner_scope_and_export_still_captures_all', 'tests.test_self_certificate_admin_improvements.test_failed_snapshot_cleanup_uses_owner_approved_seven_day_policy', 'tests.test_self_certificate_assets.test_normalized_actual_image_type_and_no_source_metadata[PNG]', 'tests.test_self_certificate_assets.test_normalized_actual_image_type_and_no_source_metadata[JPEG]', 'tests.test_self_certificate_assets.test_jpeg_exif_orientation_is_applied_and_removed', 'tests.test_self_certificate_assets.test_icc_conversion_strips_profile_and_preserves_stamp_alpha', 'tests.test_self_certificate_assets.test_exact_byte_boundaries_are_enforced_before_decode[background-3000000]', 'tests.test_self_certificate_assets.test_exact_byte_boundaries_are_enforced_before_decode[stamp-999999]', 'tests.test_self_certificate_assets.test_forged_truncated_and_disallowed_files_are_rejected[<svg></svg>-background-IMAGE_DECODE_FAILED]', 'tests.test_self_certificate_assets.test_forged_truncated_and_disallowed_files_are_rejected[not an image-stamp-IMAGE_DECODE_FAILED]', 'tests.test_self_certificate_assets.test_forged_truncated_and_disallowed_files_are_rejected[\\xff\\xd8\\xff\\xe0\\x00\\x10JFIF\\x00\\x01\\x01\\x00\\x00\\x01\\x00\\x01\\x00\\x00\\xff\\xdb\\x00C\\x00\\x08\\x06\\x06\\x07\\x06\\x05\\x08\\x07\\x07\\x07\\t\\t\\x08\\n\\x0c\\x14\\r\\x0c\\x0b\\x0b\\x0c\\x19\\x12\\x13\\x0f\\x14\\x1d\\x1a\\x1f\\x1e\\x1d\\x1a\\x1c\\x1c $.\' ",#\\x1c\\x1c(7),01444\\x1f\'9=82<.342\\xff\\xdb\\x00C\\x01\\t\\t\\t\\x0c\\x0b\\x0c\\x18\\r\\r\\x182!\\x1c!22222222222222222222222222222222222222222222222222\\xff\\xc0\\x00\\x11\\x08\\x00\\xa0\\x00\\xf0\\x03\\x01"\\x00\\x02\\x11\\x01\\x03\\x11\\x01\\xff\\xc4\\x00\\x1f\\x00\\x00\\x01\\x05\\x01\\x01\\x01\\x01\\x01\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\xff\\xc4\\x00\\xb5\\x10\\x00\\x02\\x01\\x03\\x03\\x02\\x04\\x03\\x05\\x05\\x04\\x04\\x00\\x00\\x01}\\x01\\x02\\x03\\x00\\x04\\x11\\x05\\x12!1A\\x06\\x13Qa\\x07"q\\x142\\x81\\x91\\xa1\\x08#B\\xb1\\xc1\\x15R\\xd1\\xf0$3br\\x82\\t\\n\\x16\\x17\\x18\\x19\\x1a%&\'()*456789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz\\x83\\x84\\x85\\x86\\x87\\x88\\x89\\x8a\\x92\\x93\\x94\\x95\\x96\\x97\\x98\\x99\\x9a\\xa2\\xa3\\xa4\\xa5\\xa6\\xa7\\xa8\\xa9\\xaa\\xb2\\xb3\\xb4\\xb5\\xb6\\xb7\\xb8\\xb9\\xba\\xc2\\xc3\\xc4\\xc5\\xc6\\xc7\\xc8\\xc9\\xca\\xd2\\xd3\\xd4\\xd5\\xd6\\xd7\\xd8\\xd9\\xda\\xe1\\xe2\\xe3\\xe4\\xe5\\xe6\\xe7\\xe8\\xe9\\xea\\xf1\\xf2\\xf3\\xf4\\xf5\\xf6\\xf7\\xf8\\xf9\\xfa\\xff\\xc4\\x00\\x1f\\x01\\x00\\x03\\x01\\x01\\x01\\x01\\x01\\x01\\x01\\x01\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\xff\\xc4\\x00\\xb5\\x11\\x00\\x02\\x01\\x02\\x04\\x04\\x03\\x04\\x07\\x05\\x04\\x04\\x00\\x01\\x02w\\x00\\x01\\x02\\x03\\x11\\x04\\x05!1\\x06\\x12AQ\\x07aq\\x13"2\\x81\\x08\\x14B\\x91\\xa1\\xb1\\xc1\\t#3R\\xf0\\x15br\\xd1\\n\\x16$4\\xe1%\\xf1\\x17\\x18\\x19\\x1a&\'()*56789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz\\x82\\x83\\x84\\x85\\x86\\x87\\x88\\x89\\x8a\\x92\\x93\\x94\\x95\\x96\\x97\\x98\\x99\\x9a\\xa2\\xa3\\xa4\\xa5\\xa6\\xa7\\xa8\\xa9\\xaa\\xb2\\xb3\\xb4\\xb5\\xb6\\xb7\\xb8\\xb9\\xba\\xc2\\xc3\\xc4\\xc5\\xc6\\xc7\\xc8\\xc9\\xca\\xd2\\xd3\\xd4\\xd5\\xd6\\xd7\\xd8\\xd9\\xda\\xe2\\xe3\\xe4\\xe5\\xe6\\xe7\\xe8\\xe9\\xea\\xf2\\xf3\\xf4\\xf5\\xf6\\xf7\\xf8\\xf9\\xfa\\xff\\xda\\x00\\x0c\\x03\\x01\\x00\\x02\\x11\\x03\\x11\\x00?\\x00\\xa1E\\x14W\\xa8y\\x81E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x01E\\x14P\\x07\\xff\\xd9-stamp-STAMP_PNG_REQUIRED]', 'tests.test_self_certificate_assets.test_forged_truncated_and_disallowed_files_are_rejected[\\x89PNG\\r\\n\\x1a\\n\\x00\\x00\\x00\\rIHDR\\x00\\x00\\x00\\xf0\\x00\\x00\\x00\\xa0\\x08\\x06\\x00\\x00\\x002\\xdb\\xe1e\\x00\\x00\\x01\\xf1IDATx\\x9c\\xed\\xd3A\\r\\xc0 \\x00\\xc0\\xc01\\r\\x08C\\x04\\xc2\\x90:\\x0f\\xfb\\x90&w\\n\\xfa\\xe9\\x98\\xfb-background-IMAGE_DECODE_FAILED]', 'tests.test_self_certificate_assets.test_animated_png_and_bomb_header_are_rejected', 'tests.test_self_certificate_assets.test_single_pdf_renders_once_at_bounded_dpi_and_obeys_background_only_ratio', 'tests.test_self_certificate_assets.test_all_encrypted_pdf_including_blank_password_are_rejected[]', 'tests.test_self_certificate_assets.test_all_encrypted_pdf_including_blank_password_are_rejected[synthetic-password]', 'tests.test_self_certificate_assets.test_multiple_page_invalid_pdf_and_pdf_stamp_rejected', 'tests.test_self_certificate_assets.test_ingestion_uses_active_account_ownership_and_private_integrity_store', 'tests.test_self_certificate_assets.test_pdf_photographic_background_uses_bounded_jpeg_candidate', 'tests.test_self_certificate_assets.test_invalid_icc_profile_is_rejected_instead_of_silently_miscolored', 'tests.test_self_certificate_browser_improvements.test_editor_admin_participant_and_prepared_share', 'tests.test_self_certificate_data.test_postgres_twenty_concurrent_requests_keep_one_request_and_one_job', 'tests.test_self_certificate_failures.test_stale_worker_cannot_commit_after_new_lease_wins_and_cleanup_keeps_live_files', 'tests.test_self_certificate_failures.test_disk_error_and_database_failure_after_files_retry_without_duplicate', 'tests.test_self_certificate_failures.test_lost_worker_commit_ack_does_not_reissue_or_downgrade_issued', 'tests.test_self_certificate_failures.test_permanent_error_stops_and_owner_can_retry_same_request', 'tests.test_self_certificate_failures.test_missing_or_corrupt_final_never_rerenders_on_download', 'tests.test_self_certificate_failures.test_new_api_rejects_overlaps_forged_owner_and_old_routes_cannot_modify_issued', 'tests.test_self_certificate_failures.test_exhausted_crashed_lease_is_failed_and_does_not_block_following_work', 'tests.test_self_certificate_health.test_missing_logo_changes_readiness_but_not_existing_delivery', 'tests.test_self_certificate_health.test_readiness_marks_absent_workers_and_disabled_new_is_not_delivery_failure', 'tests.test_self_certificate_health.test_naive_historical_queue_timestamp_does_not_break_readiness', 'tests.test_self_certificate_health.test_unwritable_slot_monitor_does_not_hide_delivery_capability', 'tests.test_self_certificate_http.test_http_library_without_event_and_cross_account_isolation', 'tests.test_self_certificate_http.test_http_acceptance_render_delivery_verify_export_and_immutable_original', 'tests.test_self_certificate_http.test_pause_revocation_flags_keep_old_receive_and_finish_registered_job', 'tests.test_self_certificate_http.test_browser_identity_shared_seed_tabs_nonce_and_rotation', 'tests.test_self_certificate_improvements.test_export_freezes_membership_and_status_at_acceptance_before_worker', 'tests.test_self_certificate_improvements.test_export_idempotency_returns_same_snapshot_and_rejects_changed_input', 'tests.test_self_certificate_improvements.test_export_retry_does_not_recapture_rows_or_updated_statuses', 'tests.test_self_certificate_improvements.test_export_membership_ignores_later_request_with_older_utc', 'tests.test_self_certificate_improvements.test_snapshot_rows_are_immutable_and_expire_without_originals', 'tests.test_self_certificate_improvements.test_uncommitted_older_transaction_is_outside_export_snapshot', 'tests.test_self_certificate_limits.test_postgres_limit_is_shared_across_engines_and_survives_worker_restart', 'tests.test_self_certificate_load.test_1000_distributed_participant_requests_issue_once_and_export_concurrently', 'tests.test_self_certificate_load_acceptance.test_distributed_participant_load_with_request_snapshot_and_final_assets', 'tests.test_self_certificate_migration_improvements.test_sql_only_new_schema_matches_metadata_columns_keys_constraints', 'tests.test_self_certificate_migration_improvements.test_ownership_migration_stops_without_reassigning_legacy_bad_row', 'tests.test_self_certificate_native_excel_fixture.test_prepare_native_excel_files', 'tests.test_self_certificate_native_upgrade_restore.test_historical_upgrade_then_native_backup_restore_and_rollback', 'tests.test_self_certificate_operational_improvements.test_export_lost_lease_cannot_publish_partial_or_replace_winner', 'tests.test_self_certificate_operational_improvements.test_actual_killed_renderer_child_releases_slot_and_retries_same_request', 'tests.test_self_certificate_operational_improvements.test_legacy_worker_cutoff_update_is_fenced_before_claim', 'tests.test_self_certificate_operational_improvements.test_missing_new_resource_rejects_new_but_preserves_existing_request', 'tests.test_self_certificate_operational_improvements.test_postgres_lease_uses_database_clock_when_application_clock_is_wrong', 'tests.test_self_certificate_operational_improvements.test_six_concurrent_eighteen_megapixel_outputs_preserve_dimensions', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PNG-size0]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PNG-size1]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PNG-size2]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[JPEG-size3]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[JPEG-size4]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[JPEG-size5]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PDF-size6]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PDF-size7]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PDF-size8]', 'tests.test_self_certificate_preview_share_browser.test_editor_width_fit_scroll_zoom_and_original_geometry[PNG-size9]', 'tests.test_self_certificate_preview_share_browser.test_participant_header_and_share_text_absence_on_all_fallbacks', 'tests.test_self_certificate_preview_share_browser.test_long_text_single_preparation_rejection_and_invalid_header', 'tests.test_self_certificate_restore.test_restore_database_assets_keyring_and_issued_identity', 'tests.test_self_certificate_system_improvements.test_kernel_confinement_denies_network_exec_private_read_and_write', 'tests.test_self_certificate_system_improvements.test_old_renderer_and_profile_keep_exact_pixels_after_new_revision', 'tests.test_self_certificate_system_improvements.test_pilot_scope_limits_new_but_keeps_previous_delivery', 'tests.test_self_certificate_system_improvements.test_installed_runtime_outside_usr_is_readable_but_private_sibling_is_not', 'tests.test_tenant_audit_exports_async.test_native_snapshot_and_authority_changes_during_build', 'tests.test_tenant_channel_costs.test_postgres_waiting_cost_write_rechecks_transferred_owner', 'tests.test_tenant_channel_costs.test_postgres_competing_usage_records_have_one_history', 'tests.test_tenant_event_channels.test_postgres_user_deactivation_waits_for_authorized_transport', 'tests.test_tenant_event_channels.test_postgres_dispatch_holds_actor_and_recipient_locks[actor]', 'tests.test_tenant_event_channels.test_postgres_dispatch_holds_actor_and_recipient_locks[recipient]', 'tests.test_tenant_ownership_audit.test_postgresql_readonly_snapshot_when_available', 'tests.test_tenant_ownership_plan.test_postgresql_when_available'], 'undocumented_skips': []}
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+{"status": "passed", "checks": ["arabic_preference_conflict_reloads_current_values", "inbox_read_and_authorized_ticket_deep_link", "calendar_save_preview_explicit_apply", "published_plan_selection_enroll_schedule_cancel_and_locked_pending_terms", "finite_series_explicit_consent_anchor_late_policy_reload_cancel"]}
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: anonymous, empty, draft privacy, snapshot, KWD exponent, XSS, mobile, retry
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+{"status": "passed", "checks": ["header_button_and_f1_on_public_screens", "roadmap_parts_with_links", "journey_you_are_here", "bot_answers_with_source_and_panel_keys_do_not_reach_the_app", "bot_refusal_hands_over_to_support_report_without_values", "every_visible_studio_tab_has_its_own_help_and_button_reattaches", "studio_fields_tab", "phone_390_button_visible_no_overflow_panel_fits", "no_page_errors"], "screens_checked": 37}
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: scoped overview, mobile, directory search, billing selection, ownership revocation
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: create draft, publish, stale tab conflict, reload, immutable price, organizer UI/API denial
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium contract enrollment, private chat reconnect, private async export/download and reversible closure
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: automation consent, preview, bounded run, retry, reload, disable, mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: published access policy, immutable contract, grace, pending source, quotas and mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile
+{
+  "source": {
+    "completed": 50,
+    "total": 62,
+    "remaining": 12,
+    "percentage": 80.6,
+    "remaining_percentage": 19.4
+  },
+  "internal_trial_source_ready": true,
+  "declared_checklist_complete": false,
+  "production_verified": false,
+  "operational_unverified": [
+    "target_deployment",
+    "production_mapping",
+    "payment_acceptance",
+    "channel_acceptance",
+    "physical_devices",
+    "worker_operations",
+    "export_capacity",
+    "production_restore",
+    "signed_android",
+    "approved_content",
+    "monitoring_slo"
+  ],
+  "optional_open": [
+    "websocket"
+  ]
+}
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium channel consent, private chat file/search isolation, FAQ publication/audiences, device evidence/rotation/reset
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=render ready=False code=CERTIFICATE_ISOLATION_UNAVAILABLE
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=accept_new ready=False code=CERTIFICATE_REQUESTS_PAUSED
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=delivery ready=True code=OK
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=export ready=True code=OK
+PASS Chromium event channels: settings, consent, scoped event, explicit transport, receipt, stale edit, member permissions, mobile
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=render ready=False code=CERTIFICATE_ISOLATION_UNAVAILABLE
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=accept_new ready=False code=CERTIFICATE_REQUESTS_PAUSED
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=delivery ready=True code=OK
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=export ready=True code=OK
+PASS Chromium cost reconciliation: pricing, usage, invoice preview/import, lost acknowledgment, correction/history, differences, member isolation, mobile

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finite pass over separately consented, single renewal commands; dry-run default."""
+"""Finite pass over separately consented single renewals or bounded series; dry-run default."""
 import argparse
 import json
 import os

@@ -1,0 +1,13 @@
+{
+  "status": "passed",
+  "checks": [
+    "lost_create_ack_then_page_reload_reuses_one_ticket",
+    "requester_can_reply_without_triage_controls",
+    "owner_sets_deadline_priority_and_filters_overdue_ticket",
+    "requester_rating_recovers_lost_ack_and_renders_comment_as_text",
+    "owner_closes_and_reopens_with_visible_requester_state",
+    "390px_mobile_no_horizontal_overflow",
+    "no_uncaught_browser_errors"
+  ],
+  "chromium": "143.0.7499.4"
+}
