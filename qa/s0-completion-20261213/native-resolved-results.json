@@ -1,0 +1,33 @@
+{
+  "schema": "plusx.native-resolved-results/1",
+  "derived_report_not_new_execution": true,
+  "candidate_sha": "cb477156104f3b76d4e2ca6a3aaddd60a1b56a6a",
+  "initial_runtime_sha": "fc92eb9",
+  "corrected_scope": [
+    "tests/test_subscription_reactivation.py",
+    "tests/test_scheduled_plan_change.py"
+  ],
+  "other_runtime_unchanged": true,
+  "counts": {
+    "passed": 312,
+    "failed": 0,
+    "skipped": 0
+  },
+  "note": "Initial 10 failures preserved; matching cases superseded by corrected17 and final65. Counts deduplicated by classname/name. No summing overlapping runs.",
+  "final_review": {
+    "passed": 65,
+    "skipped": 0,
+    "failed": 0
+  },
+  "candidate_tree": "f6eda43843d9e64328e145d6bbfb039a4a89fcf7",
+  "final_review_scope": [
+    "test_subscription_reactivation",
+    "test_tenant_billing_preview",
+    "test_scheduled_plan_change",
+    "test_tenant_renewal",
+    "test_recurring_renewal",
+    "test_recurring_integration"
+  ],
+  "final_review_runtime_sha": "341a8fa26eb24a0a8bbd3f3e2f6d73ad06f0e879",
+  "after_native_change": "Generated API route contract only; no executable source change"
+}

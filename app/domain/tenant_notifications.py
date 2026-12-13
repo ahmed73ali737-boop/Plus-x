@@ -1,7 +1,7 @@
 """Internal inbox vocabulary: no external delivery or free-text payloads."""
 from app.domain.errors import InvalidInput, Conflict
 CATEGORIES=('support','billing')
-KINDS=('support_created','support_replied','support_triaged','support_rated',
+KINDS=('billing_renewal_reminder','billing_period_ended','billing_grace_reminder','support_created','support_replied','support_triaged','support_rated',
        'billing_cancellation_scheduled','billing_cancellation_withdrawn','billing_enroll','billing_change','billing_renew','billing_cancel','billing_reconciled')
 
 def preference(category,body):

@@ -12,13 +12,14 @@ from app.domain.values import now, new_id
 
 
 def status(tx,user,tenant_id):
-    tenant=require_tenant_owner(tx,user,tenant_id)
-    return summary(tx,tenant_id,tenant)
+    from app.application.billing_party import require_reader
+    tenant,permissions=require_reader(tx,user,tenant_id)
+    return {**summary(tx,tenant_id,tenant),'billing_permissions':permissions}
 
 
 def history(tx,user,tenant_id,after='',limit=25):
-    require_tenant_owner(tx,user,tenant_id)
-    require_tenant_owner(tx,user,tenant_id,lock=True)
+    from app.application.billing_party import require_reader
+    require_reader(tx,user,tenant_id)
     rules.check(type(limit) is int and 1<=limit<=100,'BILLING_HISTORY_LIMIT_INVALID')
     rules.check(isinstance(after,str) and len(after)<=160,'BILLING_HISTORY_CURSOR_INVALID')
     rules.check(not any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in after),'BILLING_HISTORY_CURSOR_INVALID')
@@ -61,7 +62,8 @@ def preview_change(tx,user,tenant_id,body):
     if proposed['status']=='pending' or rules.instant(at)<rules.instant(proposed['period_start']):
         previous=rules.previous_access(current,at)
         if previous is not None:proposed['previous_access']=previous
-    quote={'policy':'full_price_replacement','tenant_id':tenant_id,'request':data,
+    from app.application.billing_party import invoice_snapshot
+    quote={'subscriber_party':invoice_snapshot(tx,tenant_id),'policy':'full_price_replacement','tenant_id':tenant_id,'request':data,
            'current_subscription':current,'target_plan':plan,'usage':usage,
            'price':definition['price'],'credit_minor':0,'proration':False,
            'activation':'zero_price' if definition['price']['amount_minor']==0 else 'manual_reconciliation',
@@ -69,7 +71,10 @@ def preview_change(tx,user,tenant_id,body):
            'access':rules.access_view(proposed,at,True),'service_start':data['period_start'],
            'void_invoice_ids':[i['id'] for i in store.invoices(tx,tenant_id) if i['status']=='open']}
     # Include ownership and current counts; a stale quote cannot approve a changed command.
-    canonical=json.dumps({'quote':quote,'owner':tenant},sort_keys=True,separators=(',',':'),default=str)
+    ownership = persistence.tenants.lock_owner(tx, tenant_id)
+    canonical = json.dumps({'quote': quote, 'owner': tenant, 'actor_id': user['id'],
+                            'ownership_revision': ownership['revision'], 'owner_id': ownership['user_id']},
+                           sort_keys=True, separators=(',', ':'), default=str)
     return {**quote,'preview_token':hashlib.sha256(canonical.encode()).hexdigest()}
 
 
@@ -133,6 +138,11 @@ def mutate(tx,user,tenant_id,action,body,*,period_validator=None,period_context=
                      **definition['price'],status='settled' if definition['price']['amount_minor']==0 else 'open',
                      created_at=now(),settlement='zero_price' if definition['price']['amount_minor']==0 else None)
         invoice.update(context)
+        from app.application.billing_party import invoice_snapshot
+        party=invoice_snapshot(tx,tenant_id)
+        if party is not None:
+            invoice['subscriber_party']=party
+            subscription['subscriber_party']=party
         subscription['invoice_id']=invoice['id']
     # Superseded or cancelled pending invoices cannot later activate a contract.
     for previous in store.invoices(tx,tenant_id):

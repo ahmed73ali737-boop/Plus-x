@@ -24,6 +24,12 @@ def main():
     for key, value in data.items():
         if key != 'journeys':
             meta.append([key, json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value])
+    inventory = json.loads((ROOT / 'ops/plusx-readiness.json').read_text())
+    broader = workbook.create_sheet('جرد المنصة الأوسع')
+    inventory_keys = ('id', 'title', 'scope', 'status', 'trial_required', 'remaining', 'configuration', 'evidence')
+    broader.append(['المعرف', 'المتطلب', 'النطاق', 'الحالة المعلنة', 'شرط تجربة المصدر', 'المتبقي', 'التهيئة', 'الدليل'])
+    for item in inventory['criteria']:
+        broader.append([json.dumps(item.get(key), ensure_ascii=False) if isinstance(item.get(key), (dict, list)) else item.get(key, '') for key in inventory_keys])
     for page in workbook:
         page.sheet_view.rightToLeft = True
         page.freeze_panes = 'A2'

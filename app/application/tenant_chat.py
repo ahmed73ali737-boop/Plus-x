@@ -1,6 +1,7 @@
 import hashlib
 import json
 from app.application.ports import persistence
+from app.application import tenant_usage
 from app.application.tenants import require_tenant_member
 from app.domain import tenant_chat as rules
 from app.domain.tenants import require_owner
@@ -54,6 +55,7 @@ def send(tx, tenant, uid, rid, body):
         return view(existing,'id sequence')
     rules.message_capacity(row)
     ident,at=new_id(),now()
+    tenant_usage.record(tx,tenant['id'],'chat_messages',ident)
     seq=store.send(tx,dict(id=ident,tenant_id=tenant['id'],room_id=rid,author_id=uid,body=content,request_key=key,created_at=at))
     for ch in store.channels(tx,tenant['id']):
         if ch['enabled']:

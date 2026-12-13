@@ -2,7 +2,7 @@ import {api,button,h,msg} from './ui.mjs';
 export async function billingHistory(main,base){
   const panel=h('section',{class:'access-form','aria-label':'سجل قرارات الاشتراك'}),list=h('div',{}),status=h('p',{'aria-live':'polite'});
   let after='',busy=false;
-  const actions={withdraw_cancel:'سحب الإلغاء المجدول',cancel_effective:'نفاذ الإلغاء المجدول',enroll:'إنشاء الاشتراك',change:'تغيير الباقة',renew:'تجديد',cancel:'إلغاء',manual_reconciliation:'مصالحة يدوية',proration_preview:'معاينة احتساب نسبي — دون أثر مالي'};
+  const actions={reactivate:'إعادة الاشتراك لفترة جديدة',withdraw_cancel:'سحب الإلغاء المجدول',cancel_effective:'نفاذ الإلغاء المجدول',enroll:'إنشاء الاشتراك',change:'تغيير الباقة',renew:'تجديد',cancel:'إلغاء',manual_reconciliation:'مصالحة يدوية',proration_preview:'معاينة احتساب نسبي — دون أثر مالي'};
   const more=button('المزيد من قرارات الاشتراك',()=>load(false)),reload=button('تحديث سجل الاشتراك',()=>load(true));
   panel.append(h('h2',{},'سجل قرارات الاشتراك'),h('p',{},'لقطات الإيصالات الأصلية حسب مرجع العملية، وليست مرتبة زمنيًا. حالة الفاتورة الحالية معروضة بصورة مستقلة. التاريخ غير المتاح لا يُستنتج.'),status,list,reload,more);main.append(panel);
   async function load(reset){
@@ -32,6 +32,14 @@ export async function billingHistory(main,base){
             h('p',{},'الفرق المحسوب: '+(simulation.difference_minor??'غير متاح')),
             h('p',{},'تاريخ حفظ المعاينة: '+(response.created_at||'غير متاح')));
         }
+        if(response.reactivation){
+          const accepted=response.reactivation.accepted_preview||{};
+          article.append(h('p',{},'إعادة الاشتراك بسعر كامل دون احتساب نسبي أو استعادة تفويض التجديد.'),
+            h('p',{},'وقت التأكيد: '+response.reactivation.confirmed_at),
+            h('p',{},'الفاتورة السابقة: '+response.reactivation.previous_invoice_id),
+            h('p',{},'الطرف عند التأكيد: '+(accepted.subscriber_party?.data.legal_name||'غير محدد')));
+        }
+        if(invoice.subscriber_party)article.append(h('p',{},'الطرف في المستند: '+invoice.subscriber_party.data.legal_name+' · إصدار الملف '+invoice.subscriber_party.revision));
         if(invoice.id)article.append(h('p',{},'الفاتورة: '+invoice.id),h('p',{},'حالتها في الإيصال: '+invoice.status+' · حالتها الآن: '+(current?.status||'غير متاحة')),
           h('p',{},'المبلغ بأصغر وحدة للعملة: '+invoice.amount_minor+' '+invoice.currency),h('p',{},'التسوية في الإيصال: '+(invoice.settlement||'غير مسواة')));
         if(request.reference)article.append(h('p',{},'مرجع المصالحة: '+request.reference),h('p',{},'تاريخ التسوية: '+(invoice.settled_at||'غير متاح')));

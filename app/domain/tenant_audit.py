@@ -2,6 +2,11 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    'tenant_plan_change_scheduled': ('tenant_id','renewal_id','plan_code','revision'),
+    'tenant_billing_party_saved': ('tenant_id','revision'),
+    **{'tenant_billing_view_'+action: ('tenant_id','user_id','revision') for action in ('granted','revoked')},
+    'tenant_billing_delegated_read': ('tenant_id','user_id'),
+    'tenant_subscription_reminders_updated': ('tenant_id','revision'),
     **{'tenant_subscription_'+action: ('tenant_id','revision') for action in ('cancellation_scheduled','cancellation_withdrawn','cancel_effective')},
     'tenant_proration_preview_saved': ('tenant_id','plan_code','revision'),
     **{'tenant_channel_cost_'+action: ('tenant_id','record_id') for action in ('rate','usage','correction','invoice','mapping')},

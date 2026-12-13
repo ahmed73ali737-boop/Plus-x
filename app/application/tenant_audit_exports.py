@@ -6,6 +6,7 @@ import os
 from uuid import uuid4
 
 from app.application.ports import persistence
+from app.application import tenant_usage
 from app.application.tenants import require_tenant_owner
 from app.domain.tenant_audit import safe_details
 from app.domain import now
@@ -26,10 +27,16 @@ def later(at, seconds):
     return (datetime.fromisoformat(at) + timedelta(seconds=seconds)).isoformat()
 
 
+def lock_actor_tenant(tx,user_id,tenant_id):
+    # Shared with billing delegation: actor -> tenant -> job. Never acquire an
+    # actor lock after holding a tenant or job lock. Validate after all waits.
+    user=persistence.identity.user(tx,user_id,for_update=True)
+    persistence.tenants.lock_owner(tx,tenant_id)
+    return user
+
+
 def authority(tx, user_id, tenant_id, active=False, lock=False):
-    if lock:
-        persistence.tenants.lock_owner(tx,tenant_id)
-    user = persistence.identity.user(tx,user_id,for_update=lock)
+    user = lock_actor_tenant(tx,user_id,tenant_id) if lock else persistence.identity.user(tx,user_id)
     rules.require_account(user)
     tenant = require_tenant_owner(tx,user,tenant_id,lock=lock)
     if active: tenant_rules.require_active(tenant)
@@ -37,7 +44,7 @@ def authority(tx, user_id, tenant_id, active=False, lock=False):
 
 
 def owned(tx, user, tenant_id, ident, lock=False):
-    authority(tx,user['id'],tenant_id)
+    authority(tx,user['id'],tenant_id,lock=lock)
     job = persistence.tenant_audit_exports.get(tx,ident,lock)
     rules.require_job(job,tenant_id)
     return job
@@ -57,6 +64,7 @@ def request(tx, user, tenant_id, body):
     job = dict(id=uuid4().hex,tenant_id=tenant_id,requester_id=user['id'],request_key=key,
                filters=filters,ttl_seconds=ttl,state='queued',created_at=at,expires_at=later(at,ttl),
                attempt=0,lease_token=None,lease_until=None,artifact=None,count=None,size_bytes=None,sha256=None,error=None)
+    tenant_usage.record(tx,tenant_id,'export_jobs',job['id'],reserved=True)
     repo.add(tx,job)
     return rules.view(job,at)
 
@@ -77,22 +85,36 @@ def change(tx,user,tenant_id,ident,operation):
     if operation != 'cancel': authority(tx,user['id'],tenant_id,active=True)
     changes = rules.transition(job,user['id'],operation)
     if not changes: return rules.view(job,now())
+    if operation=='retry':tenant_usage.record(tx,tenant_id,'export_jobs',ident,reserved=True)
+    if operation=='cancel':tenant_usage.finish_export(tx,tenant_id,ident,completed=False)
     repo.update(tx,ident,changes)
     return rules.view({**job,**changes},now())
 
 
 def claim(database):
     repo = persistence.tenant_audit_exports
+    # Selection locks are deliberately released before authorization locks. Two
+    # workers may select the same row; the second rechecks state under all locks.
     with persistence.transactions.write(database) as tx:
-        at = now()
-        job = repo.candidate(tx,at)
-        if not job: return None
-        try: authority(tx,job['requester_id'],job['tenant_id'],active=True,lock=True)
+        selected=repo.candidate(tx,now())
+    if not selected:return None
+    with persistence.transactions.write(database) as tx:
+        lock_actor_tenant(tx,selected['requester_id'],selected['tenant_id'])
+        job=repo.get(tx,selected['id'],lock=True)
+        at=now()
+        if not job or job['expires_at']<=at or not (job['state']=='queued' or
+                (job['state']=='running' and job['lease_until'] is not None and job['lease_until']<=at)):
+            return None
+        try:
+            authority(tx,job['requester_id'],job['tenant_id'],active=True)
+            tenant_usage.require_service(tx,job['tenant_id'])
         except DomainError:
             repo.update(tx,job['id'],dict(state='failed',error='AUDIT_EXPORT_AUTHORITY_CHANGED',lease_token=None,lease_until=None))
+            tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
             return None
         if job['attempt'] >= rules.MAX_ATTEMPTS:
             repo.update(tx,job['id'],dict(state='failed',error='AUDIT_EXPORT_ATTEMPTS_EXHAUSTED',lease_token=None,lease_until=None))
+            tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
             return None
         changes = dict(state='running',attempt=job['attempt']+1,lease_token=uuid4().hex,
                        lease_until=later(at,rules.LEASE_SECONDS),error=None)
@@ -102,7 +124,8 @@ def claim(database):
 
 def renew(database,job):
     with persistence.transactions.write(database) as tx:
-        authority(tx,job['requester_id'],job['tenant_id'],active=True)
+        authority(tx,job['requester_id'],job['tenant_id'],active=True,lock=True)
+        tenant_usage.require_service(tx,job['tenant_id'])
         at = now()
         rules.require_fence(persistence.tenant_audit_exports.fenced(tx,job,at,dict(lease_until=later(at,rules.LEASE_SECONDS))))
 
@@ -114,9 +137,10 @@ def build(database, artifacts, job, *, heartbeat=True):
         # Create under the job row lock: expiry cleanup cannot finish and then
         # have a delayed stale worker recreate an untracked orphan afterwards.
         with persistence.transactions.write(database) as tx:
+            authority(tx,job['requester_id'],job['tenant_id'],active=True,lock=True)
             current = repo.get(tx,job['id'],lock=True)
             rules.require_publish(current,job,now())
-            authority(tx,job['requester_id'],job['tenant_id'],active=True)
+            tenant_usage.require_service(tx,job['tenant_id'])
             name, stream = artifacts.create(job)
         size = count = 0
         checksum = hashlib.sha256()
@@ -145,31 +169,44 @@ def build(database, artifacts, job, *, heartbeat=True):
             stream.flush(); os.fsync(stream.fileno())
         # Lock live identity and owner, independently of the export snapshot.
         with persistence.transactions.write(database) as tx:
-            current = repo.get(tx,job['id'],lock=True)
             authority(tx,job['requester_id'],job['tenant_id'],active=True,lock=True)
+            current = repo.get(tx,job['id'],lock=True)
+            tenant_usage.require_service(tx,job['tenant_id'])
             at = now()
             rules.require_publish(current,job,at)
             final = artifacts.publish(name)
             rules.require_fence(repo.fenced(tx,job,at,dict(state='complete',artifact=final,count=count,size_bytes=size,
                     sha256=checksum.hexdigest(),lease_token=None,lease_until=None,error=None)))
+            tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=True)
         return True
     except Exception as error:
         # Never expose file paths, credentials, or arbitrary exception text.
         code = error.code if isinstance(error,DomainError) else 'AUDIT_EXPORT_BUILD_FAILED'
         with persistence.transactions.write(database) as tx:
-            repo.fenced(tx,job,now(),dict(state='failed',error=code,lease_token=None,lease_until=None))
+            # Failure release needs no actor authority; tenant -> job -> receipt.
+            persistence.tenants.lock_owner(tx,job['tenant_id'])
+            if repo.fenced(tx,job,now(),dict(state='failed',error=code,lease_token=None,lease_until=None)):
+                tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
         return False
 
 
 def cleanup(database,artifacts):
+    repo = persistence.tenant_audit_exports
+    # Enumerate without retaining job locks while later acquiring tenant locks.
     with persistence.transactions.write(database) as tx:
-        repo = persistence.tenant_audit_exports
-        repo.lock_quota(tx)
-        rows = repo.expired(tx,now())
-        for job in rows:
+        candidates=repo.expired(tx,now())
+    cleaned=0
+    for candidate in candidates:
+        with persistence.transactions.write(database) as tx:
+            repo.lock_quota(tx)
+            persistence.tenants.lock_owner(tx,candidate['tenant_id'])
+            job=repo.get(tx,candidate['id'],lock=True)
+            if not job or job['state']=='expired' or job['expires_at']>now():continue
             artifacts.cleanup(job)
             repo.update(tx,job['id'],dict(state='expired',artifact=None,lease_token=None,lease_until=None))
-        return len(rows)
+            tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
+            cleaned+=1
+    return cleaned
 
 
 def download(tx,user,tenant_id,ident,artifacts):

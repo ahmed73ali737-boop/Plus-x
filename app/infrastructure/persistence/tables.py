@@ -336,3 +336,7 @@ from app.infrastructure.persistence import tenant_support_automation_repository 
 from app.infrastructure.persistence import tenant_event_channel_tables as _tenant_event_channel_tables
 
 from app.infrastructure.persistence import tenant_channel_cost_tables as _tenant_channel_cost_tables
+
+from app.infrastructure.persistence import tenant_usage_tables as _tenant_usage_tables
+from app.infrastructure.persistence import billing_party_tables as _billing_party_tables
+from app.infrastructure.persistence import subscription_reminder_tables as _subscription_reminder_tables

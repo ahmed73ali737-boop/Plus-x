@@ -18,6 +18,20 @@ def install_tenant_renewal_routes(app,engine,identify):
             user,_=identify(request,tx,True)
             return tenant_renewal.schedule(tx,user,tenant_id,body)
 
+    @app.post('/api/account/tenants/{tenant_id}/renewals/plan-change/preview')
+    def plan_change_preview(tenant_id:str,body:dict,request:Request):
+        from app.application.scheduled_plan_change import preview
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return preview(tx,user,tenant_id,body)
+
+    @app.post('/api/account/tenants/{tenant_id}/renewals/plan-change')
+    def plan_change_schedule(tenant_id:str,body:dict,request:Request):
+        from app.application.scheduled_plan_change import schedule as schedule_change
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return schedule_change(tx,user,tenant_id,body)
+
     @app.post('/api/account/tenants/{tenant_id}/renewals/{ident}/cancel')
     def cancel(tenant_id:str,ident:str,request:Request):
         with engine.begin() as tx:

@@ -1,0 +1,28 @@
+{
+  "source": {
+    "completed": 50,
+    "total": 62,
+    "remaining": 12,
+    "percentage": 80.6,
+    "remaining_percentage": 19.4
+  },
+  "internal_trial_source_ready": true,
+  "declared_checklist_complete": false,
+  "production_verified": false,
+  "operational_unverified": [
+    "target_deployment",
+    "production_mapping",
+    "payment_acceptance",
+    "channel_acceptance",
+    "physical_devices",
+    "worker_operations",
+    "export_capacity",
+    "production_restore",
+    "signed_android",
+    "approved_content",
+    "monitoring_slo"
+  ],
+  "optional_open": [
+    "websocket"
+  ]
+}

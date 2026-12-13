@@ -492,7 +492,13 @@ class TenantEventChannelsRepository(Protocol):
     def action(self,tx,tid,ident,action): ...
 
 
+from app.application.tenant_usage_port import TenantUsageRepository
+from app.application.billing_party_port import BillingPartyRepository
+
+
 class Persistence:
+    tenant_usage: TenantUsageRepository
+    billing_party: BillingPartyRepository
     faq: FaqRepository
     """Registry of the adapters installed by the composition root.
 

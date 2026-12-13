@@ -1,0 +1,7 @@
+{
+  "status": "local_acceptance_passed",
+  "source": "024951673aaa0931cc798834bd9b6600b2ffc9ca",
+  "source_tree": "d8d1e370c8d10045083e089e8d8b0c026bbc6555",
+  "next": "Publish one candidate; require exact-head GitHub checks then expected-head merge",
+  "summary": "summary.json"
+}

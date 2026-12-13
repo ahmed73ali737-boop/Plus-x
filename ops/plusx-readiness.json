@@ -1,6 +1,6 @@
 {
   "schema": "plusx.readiness/1",
-  "as_of": "2026-12-10",
+  "as_of": "2026-12-13",
   "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة والاختبارات؛ لا يشغّل هذا الملف فحوصًا ولا يثبت صحة خدمة حية.",
   "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
   "criteria": [
@@ -252,7 +252,11 @@
       "trial_required": true,
       "evidence": [
         "app/application/tenant_billing.py",
-        "tests/test_tenant_billing.py"
+        "tests/test_tenant_billing.py",
+        "app/application/scheduled_plan_change.py",
+        "app/application/subscription_reactivation.py",
+        "tests/test_scheduled_plan_change.py",
+        "tests/test_subscription_reactivation.py"
       ],
       "remaining": ""
     },
@@ -328,7 +332,10 @@
       "trial_required": true,
       "evidence": [
         "app/application/tenant_billing.py",
-        "tests/test_tenant_billing.py"
+        "tests/test_tenant_billing.py",
+        "app/application/billing_party.py",
+        "tests/test_billing_party.py",
+        "web/billing-party.mjs"
       ],
       "remaining": ""
     },
@@ -460,7 +467,10 @@
       "trial_required": false,
       "evidence": [
         "tests/test_tenant_notifications.py",
-        "web/tenant-notifications.mjs"
+        "web/tenant-notifications.mjs",
+        "app/application/subscription_reminders.py",
+        "tests/test_subscription_reminders.py",
+        "web/subscription-reminders.mjs"
       ],
       "remaining": ""
     },
@@ -484,7 +494,9 @@
       "trial_required": false,
       "evidence": [
         "tests/test_tenant_audit_exports_async.py",
-        "tests/browser_tenant_operations.py"
+        "tests/browser_tenant_operations.py",
+        "app/application/tenant_usage.py",
+        "tests/test_tenant_usage.py"
       ],
       "remaining": ""
     },
@@ -610,7 +622,9 @@
         "tools/tenant_renewal_worker.py",
         "web/tenant-renewal.mjs",
         "tests/test_recurring_renewal.py",
-        "tests/test_tenant_renewal.py"
+        "tests/test_tenant_renewal.py",
+        "tests/test_scheduled_plan_change.py",
+        "qa/s0-completion-20261213/native-final-review.xml"
       ],
       "remaining": "",
       "configuration": "موافقة مالك مستقلة قابلة للإلغاء: 2–24 دورة وسقف إجمالي بأصغر وحدة للعملة، وإصدار خطة ثابت وسياسة تأخر reject_expired أو skip_expired. تشغيل المضيف الدائم بند قبول تشغيلي مستقل."
@@ -621,9 +635,15 @@
       "status": "partial",
       "title": "حصص الاستهلاك التفصيلية",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "حصص رسائل وتخزين وتصدير مع سجل استخدام وحجز وقياس ذري وفترة تسوية، فوق حصص الموارد الثلاث الحالية.",
-      "configuration": "حقول منشورة في الباقة مع وحدة القياس ودورة الحصة."
+      "evidence": [
+        "app/application/tenant_usage.py",
+        "app/infrastructure/persistence/tenant_usage_repository.py",
+        "tests/test_tenant_usage.py",
+        "web/tenant-usage.mjs",
+        "docs/s0/TENANT_USAGE_CONTRACT_20261213.md"
+      ],
+      "remaining": "نُفذت حصص رسائل الشات ومهام التصدير وملفات الشات المسجلة ذريًا مع سجل الفترة وحجوزات وإعادة محاولة. يبقى تعميم قياس التخزين خارج ملفات الشات وبايتات التصدير؛ لا اختلاق استهلاك سابق للتفعيل ولا رسوم آلية.",
+      "configuration": "usage_policy بإصدار الباقة؛ مقاييس اختيارية وحدود قابلة للتهيئة. رسائل/تصدير لكل فترة، وتخزين محتفظ به لا يصفّر عند التجديد."
     },
     {
       "id": "provider_payment",
@@ -873,5 +893,6 @@
       ],
       "remaining": "تعريف الولاية الضريبية والإعفاء والتقريب والرقم النظامي والنسخة القانونية والإشعار الدائن بإصدارات واختبارات؛ الفاتورة الحالية سجل اشتراك وليست اعتمادًا ضريبيًا."
     }
-  ]
+  ],
+  "completion_batch_20261213": "Five bounded subscription streams implemented and locally accepted; preserve broader criterion boundaries. Consumption remains partial for wider storage coverage. Source percentage remains50/62; operational criteria unchanged/unverified."
 }

@@ -46,11 +46,11 @@ class SqlTenantNotifications:
         row=dict(tenant_id=tid,user_id=uid,category=category,member_stamp=stamp,enabled=body['enabled'],revision=current['revision']+1)
         tx.execute(factory(preferences).values(**row).on_conflict_do_update(index_elements=['tenant_id','user_id','category'],set_=row))
 
-    def emit(self,tx,tid,recipient,event_key,category,kind,target_id):
+    def emit(self,tx,tid,recipient,event_key,category,kind,target_id,*,enqueue_channels=True):
         uid=recipient['user_id'];stamp=recipient['member_stamp']
         if not next(p['enabled'] for p in self.preferences(tx,tid,uid) if p['category']==category):return
         exists=tx.execute(select(notices.c.id).where(notices.c.tenant_id==tid,notices.c.user_id==uid,notices.c.member_stamp==stamp,notices.c.event_key==event_key)).first()
-        if exists:return
+        if exists:return exists[0]
         insert_once(tx,counters,dict(tenant_id=tid,user_id=uid,member_stamp=stamp,sequence=0),['tenant_id','user_id'])
         row=tx.execute(select(counters).where(counters.c.tenant_id==tid,counters.c.user_id==uid).with_for_update()).mappings().one()
         sequence=(row['sequence'] if row['member_stamp']==stamp else 0)+1
@@ -59,8 +59,10 @@ class SqlTenantNotifications:
         notice=dict(id=new_id(),tenant_id=tid,**recipient,sequence=sequence,event_key=event_key,
             category=category,kind=kind,target_id=target_id,created_at=now(),read_at=None,revoked=False)
         tx.execute(insert(notices).values(**notice))
-        from app.infrastructure.persistence.tenant_event_channel_repository import SqlTenantEventChannels
-        SqlTenantEventChannels().enqueue_notice(tx,notice)
+        if enqueue_channels:
+            from app.infrastructure.persistence.tenant_event_channel_repository import SqlTenantEventChannels
+            SqlTenantEventChannels().enqueue_notice(tx,notice)
+        return notice['id']
 
     def _scope(self,tid,uid):
         owner=select(owners.c.tenant_id).where(owners.c.tenant_id==tid,owners.c.user_id==uid,owners.c.revision==notices.c.owner_revision).correlate(notices).exists()

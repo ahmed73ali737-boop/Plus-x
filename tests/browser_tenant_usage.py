@@ -1,0 +1,59 @@
+"""Real mobile Chromium acceptance, deliberately not executed before integration."""
+import json,tempfile
+from datetime import datetime,timezone
+from pathlib import Path
+from uuid import uuid4
+from playwright.sync_api import expect,sync_playwright
+from test_admission_http_ack import running_server
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='px-usage-browser-') as folder:
+        with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
+            browser=pw.chromium.launch(args=['--no-sandbox'])
+            accounts=json.loads((Path(folder)/'accounts.json').read_text())
+            sessions=[]
+            for account in accounts[:2]:
+                ctx=browser.new_context(base_url=base,viewport={'width':390,'height':844})
+                login=ctx.request.post('/api/auth/login',data=account);assert login.ok
+                sessions.append((ctx,{'X-CSRF':login.json()['csrf'],'Origin':base}))
+            (admin,auth),(owner,owner_auth)=sessions
+            page=admin.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto('/admin');page.locator('#admin-nav').get_by_role('button',name='دليل الباقات',exact=True).click()
+            page.get_by_label('رمز الباقة',exact=True).fill('usage-browser')
+            page.get_by_label('اسم الباقة',exact=True).fill('باقة الحصص')
+            page.get_by_label('عملة السعر',exact=True).select_option('SAR')
+            page.get_by_label('فترة السعر',exact=True).select_option('month')
+            page.get_by_label('السعر بأصغر وحدة نقدية',exact=True).fill('0')
+            page.get_by_role('checkbox',name='تفعيل حصص الاستخدام لهذا الإصدار',exact=True).check()
+            page.get_by_label('رسائل الشات',exact=True).fill('1')
+            page.get_by_label('مهام التصدير',exact=True).fill('1')
+            page.get_by_label('تخزين ملفات الشات بالبايت',exact=True).fill('8')
+            page.get_by_role('button',name='حفظ مسودة الباقة',exact=True).click()
+            page.get_by_role('button',name='نشر المسودة المحفوظة',exact=True).click()
+            expect(page.get_by_text('الإصدار 1 · باقة الحصص',exact=True)).to_be_visible()
+            tid=owner.request.post('/api/account/tenants',headers=owner_auth,data={'name':'Usage','request_key':uuid4().hex}).json()['id']
+            path='/api/account/tenants/'+tid
+            start=datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+            end=start.replace(year=start.year+1,month=1) if start.month==12 else start.replace(month=start.month+1)
+            enrolled=owner.request.post(path+'/billing/enroll',headers=owner_auth,data={'plan_code':'usage-browser','version':1,'revision':0,'request_key':uuid4().hex,'period_start':start.isoformat(),'period_end':end.isoformat()})
+            assert enrolled.ok,enrolled.text()
+            members=owner.request.get(path).json()['members'];uid=members[0]['user_id']
+            room=owner.request.post(path+'/chat/rooms',headers=owner_auth,data={'name':'Usage','participant_ids':[uid],'request_key':uuid4().hex});assert room.ok,room.text()
+            messages=path+'/chat/rooms/'+room.json()['id']+'/messages'
+            assert owner.request.post(messages,headers=owner_auth,data={'body':'one','request_key':uuid4().hex}).ok
+            blocked=owner.request.post(messages,headers=owner_auth,data={'body':'two','request_key':uuid4().hex})
+            assert blocked.status==409 and blocked.json()['detail']=='TENANT_USAGE_CHAT_MESSAGES_EXCEEDED'
+            work=owner.new_page();work.on('pageerror',lambda e:errors.append(str(e)));work.goto('/account/tenants/'+tid+'/billing')
+            panel=work.get_by_role('region',name='حصص الاستخدام',exact=True)
+            expect(panel.get_by_text('رسائل الشات: 1 / 1',exact=False)).to_be_visible()
+            expect(panel.get_by_role('heading',name='سجل احتساب الاستخدام',exact=True)).to_be_visible()
+            panel.get_by_role('button',name='تحديث الاستخدام',exact=True).click()
+            expect(panel.get_by_text('رسائل الشات: 1 / 1',exact=False)).to_be_visible()
+            assert work.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert not errors,errors
+            browser.close()
+    print('PASS Chromium usage: plan settings, quota rejection, usage history, reload, mobile RTL')
+
+
+if __name__=='__main__':main()

@@ -50,6 +50,7 @@ def public_catalog(tx, *, limit=20, after=''):
             'plan_code': row['plan_code'], 'version': row['version'],
             'published_at': row['published_at'],
             'definition': {
+                **({'usage_policy':definition['usage_policy']} if 'usage_policy' in definition else {}),
                 **({'access_policy':dict(definition['access_policy'])} if 'access_policy' in definition else {}),
                 **({'proration_preview':dict(definition['proration_preview'])} if 'proration_preview' in definition else {}),
                 'name': definition['name'],

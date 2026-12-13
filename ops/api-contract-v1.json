@@ -68,6 +68,16 @@
   "/api/account/tenants/{tenant_id}/billing": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/billing-party": [
+    "get",
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/billing-party/delegations": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing-party/delegations/{user_id}": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/billing/history": [
     "get"
   ],
@@ -75,6 +85,12 @@
     "post"
   ],
   "/api/account/tenants/{tenant_id}/billing/preview/proration": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/reactivation/apply": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/reactivation/preview": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/billing/{action}": [
@@ -253,6 +269,12 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/renewals/plan-change": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/renewals/plan-change/preview": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/renewals/plans/{code}/{version}": [
     "get"
   ],
@@ -263,6 +285,10 @@
     "post"
   ],
   "/api/account/tenants/{tenant_id}/service-settings": [
+    "get",
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/subscription-reminders": [
     "get",
     "put"
   ],
@@ -302,6 +328,9 @@
   ],
   "/api/account/tenants/{tenant_id}/support/{ticket_id}/rating": [
     "post"
+  ],
+  "/api/account/tenants/{tenant_id}/usage": [
+    "get"
   ],
   "/api/admin/account-requests": [
     "get"

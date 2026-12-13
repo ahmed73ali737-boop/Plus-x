@@ -1,0 +1,15 @@
+{
+  "checked_at": "2026-12-13T01:52:44.622834+00:00",
+  "repository": "ahmed73ali737-boop/Plus-x",
+  "main": "3dc98e974abb1304f0a9e48cd6df3784fb577665",
+  "open_pull_requests": [],
+  "open_issues": [
+    {
+      "number": 29,
+      "url": "https://github.com/ahmed73ali737-boop/Plus-x/issues/29",
+      "scope": "UIP optional interoperable guest status preview; separate from bounded subscription completion",
+      "closed_by_this_batch": false
+    }
+  ],
+  "branch_handling": "Current main retained; five local workstreams integrated without replacing newer code with archival branch versions. Remote branch publication remains pending final acceptance."
+}

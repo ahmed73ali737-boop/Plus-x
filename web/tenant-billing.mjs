@@ -1,3 +1,5 @@
+import {tenantUsagePanel} from './tenant-usage.mjs';
+import {reactivationPanel} from './subscription-reactivation.mjs';
 import {billingHistory} from './tenant-billing-history.mjs';
 
 import {prorationPreviewPanel} from './proration-preview.mjs';
@@ -15,6 +17,15 @@ export async function tenantBillingPage(main,id){
   if(s)summary.append(policyTerms(s),accessSummary(data.access));
   for(const [key,label] of [['users','الأعضاء'],['sites','المواقع'],['devices','الأجهزة']])summary.append(h('p',{},label+': '+(data.usage[key]||0)+' / '+((data.access?.limits||s?.limits)?.[key]??'غير محدد')));
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),summary);
+  main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/billing-party',class:'btn secondary'},'الطرف المشترك وتفويض الفوترة'));
+  if(data.billing_permissions&&!data.billing_permissions.manage){
+    main.append(h('p',{},'قراءة فوترة مفوضة فقط؛ تعديل الاشتراك والتسوية والتجديد متاحة لأصحاب الصلاحية.'));
+    const invoices=h('section',{class:'access-form'},h('h2',{},'الفواتير'));
+    for(const invoice of data.invoices)invoices.append(h('article',{class:'card'},h('strong',{},price(invoice)),h('p',{},invoice.id),h('p',{},({open:'مفتوحة',settled:'مسواة',void:'ملغاة'})[invoice.status]||invoice.status),h('p',{},invoice.subscriber_party?.data.legal_name||'لا توجد بيانات طرف محفوظة لهذه الفاتورة')));
+    main.append(invoices);await billingHistory(main,base);return;
+  }
+  main.append(tenantUsagePanel(id));
+  await reactivationPanel(main,base,data,refresh);
   main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/renewal',class:'btn secondary'},'تأكيد باقة أو جدولة تجديد واحد'));
   const catalog=await api('/api/public/commercial/plans?limit=100');
   main.append(prorationPreviewPanel(base,s,catalog.plans));
@@ -38,6 +49,7 @@ export async function tenantBillingPage(main,id){
       try{const body=command(),result=await api(base+'/preview/change',body);
         if(JSON.stringify(body)!==JSON.stringify(command()))return;
         quote=result;previewBox.append(h('h3',{},'معاينة تغيير الباقة'),h('p',{},'الباقة الحالية: '+s.plan_code+' · المطلوبة: '+result.target_plan.definition.name),
+          h('p',{},'الطرف في الفاتورة الجديدة: '+(result.subscriber_party?.data.legal_name||'غير محدد')) ,
           h('p',{},'السعر الكامل: '+price(result.price)+' · الرصيد المحتسب: صفر · لا احتساب نسبي.'),
           h('p',{},result.activation==='zero_price'?'الباقة مجانية؛ إتاحة الخدمة تتبع الفترة والحالة المعروضتين.':'تحتاج الباقة مصالحة يدوية؛ إتاحة الخدمة تتبع الفترة والسياسة. المعاينة لا تثبت الدفع.'),
           h('p',{},'الحالة المتوقعة الآن: '+(states[result.effective_status]||result.effective_status)),accessSummary(result.access),

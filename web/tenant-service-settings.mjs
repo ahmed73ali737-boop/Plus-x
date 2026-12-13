@@ -1,3 +1,4 @@
+import {subscriptionRemindersPanel} from './subscription-reminders.mjs';
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 export async function tenantServiceSettingsPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id);
@@ -31,6 +32,7 @@ export async function tenantServiceSettingsPage(main,id){
     h('p',{},'أدخل معرفات ومراجع فقط، ولا تدخل أسرارًا أو مفاتيح وصول. مرجع الاعتماد اسم يشير إلى سر محفوظ خارج هذه الشاشة ولا يُقرأ أو يُتحقق منه هنا.'),
     h('p',{},'العملة المطلوبة لا تعدل عملة الخطط والعقود والفواتير المسجلة. مدة الاحتفاظ تُحفظ قبل الإغلاق ولا تمنح إذنًا لحذف البيانات.'),status,form);
   main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/channel-operations'},'إعداد القنوات ومتابعة الإشعارات'));
+  await subscriptionRemindersPanel(main,id);
   if(!data.writable){
     status.textContent='الإعدادات للقراءة فقط لأن المساحة معلقة أو مغلقة.';
     for(const input of main.querySelectorAll('input,select,button'))input.disabled=true;
