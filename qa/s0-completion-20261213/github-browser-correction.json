@@ -1,0 +1,18 @@
+{
+  "schema": "plusx.github-browser-correction/1",
+  "initial_remote_sha": "99a1c73aef1cb23c64811ff31cfb192d29c02a3d",
+  "initial_job": 150911508760,
+  "initial_failure": "Three page-wide status selectors in browser_tenant_setup_screens.py became ambiguous after reminders panel was added. Deterministic test selector defect, not a transient rerun.",
+  "corrected_local_sha": "5d4de5ebbe9fb3d3c92e6eda782c6cad3341bd99",
+  "corrected_tree": "4780c08288b9e47a56b57338e649bea437714840",
+  "scope": "Only three test selectors changed; app and pytest-collected files unchanged.",
+  "acceptance": {
+    "browser_programs": 26,
+    "exit_code": 0,
+    "source": "Exact tenant/setup/subscription step from pulsex-ci.yml",
+    "environment": "Docker plusx-qa:a16e678, pinned Node22.23.3, synthetic local HTTP data"
+  },
+  "logs": "github-browser-correction.log",
+  "prior_evidence_preserved": true,
+  "publication": "Requires fresh GitHub checks on updated remote head"
+}

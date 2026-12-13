@@ -31,7 +31,7 @@ export async function tenantPage(main){
         await directory(main);
       }else if(path.length===1){
         await detail(main,path[0],me.user.id);
-      }else if(path.length===2 && ['overview','support-policy','renewal','notifications','chat','billing','exports','service-settings','faqs','channel-operations'].includes(path[1])){
+      }else if(path.length===2 && ['overview','support-policy','renewal','notifications','chat','billing','billing-party','exports','service-settings','faqs','channel-operations'].includes(path[1])){
         if(path[1]==='overview'){const {tenantOverviewPage}=await import('./tenant-overview.mjs');await tenantOverviewPage(main,path[0]);}
         if(path[1]==='support-policy'){const {tenantSupportPolicyPage}=await import('./tenant-support-policy.mjs');await tenantSupportPolicyPage(main,path[0]);}
         if(path[1]==='renewal'){const {tenantRenewalPage}=await import('./tenant-renewal.mjs');await tenantRenewalPage(main,path[0]);}
@@ -40,6 +40,7 @@ export async function tenantPage(main){
         if(path[1]==='channel-operations'){const {tenantChannelOperationsPage}=await import('./tenant-channel-operations.mjs');await tenantChannelOperationsPage(main,path[0]);}
         if(path[1]==='faqs'){const {tenantFaqPage}=await import('./tenant-faq.mjs');await tenantFaqPage(main,path[0]);}
         if(path[1]==='chat'){const {tenantChatPage}=await import('./tenant-chat.mjs');await tenantChatPage(main,path[0],me.user.id);}
+        if(path[1]==='billing-party'){const {billingPartyPage}=await import('./billing-party.mjs');await billingPartyPage(main,path[0]);}
         if(path[1]==='billing'){const {tenantBillingPage}=await import('./tenant-billing.mjs');await tenantBillingPage(main,path[0]);}
         if(path[1]==='exports'){const {tenantExportsPage}=await import('./tenant-exports.mjs');await tenantExportsPage(main,path[0]);}
       }else if(path.length===2 && path[1]==='audit'){

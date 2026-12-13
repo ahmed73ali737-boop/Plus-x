@@ -1,3 +1,4 @@
+import {usagePolicyTerms} from './tenant-usage.mjs';
 import {policyTerms} from './subscription-access.mjs';
 import {api,brand,button,h,root} from './ui.mjs';
 
@@ -19,7 +20,7 @@ function planCard(plan){
       h('div',{},h('dt',{},label),h('dd',{},d.limits[key]===null?'غير محدود':String(d.limits[key]))))),
     h('h3',{},'المزايا'),h('ul',{},Object.entries(features).map(([key,label])=>
       h('li',{},label+' — '+(d.features[key]?'متاح':'غير مشمول')))),
-    policyTerms(d),h('a',{class:'btn',href:'/account/plan-selection?'+new URLSearchParams({plan:plan.plan_code,version:String(plan.version)})},'اختيار الباقة'));
+    policyTerms(d),usagePolicyTerms(d),h('a',{class:'btn',href:'/account/plan-selection?'+new URLSearchParams({plan:plan.plan_code,version:String(plan.version)})},'اختيار الباقة'));
 }
 export async function publicPlansPage(){
   document.documentElement.dir='rtl';document.documentElement.lang='ar';

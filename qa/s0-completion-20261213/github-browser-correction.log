@@ -1,0 +1,149 @@
+exact-candidate-tree-verified
+v22.23.3
+Ignoring colorama: markers 'sys_platform == "win32"' don't match your environment
+Requirement already satisfied: annotated-doc==0.0.5 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1)) (0.0.5)
+Requirement already satisfied: annotated-types==0.8.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 4)) (0.8.0)
+Requirement already satisfied: anyio==4.15.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 7)) (4.15.1)
+Requirement already satisfied: arabic-reshaper==3.0.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 10)) (3.0.1)
+Requirement already satisfied: boolean-py==5.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 13)) (5.0)
+Requirement already satisfied: cachecontrol==0.14.4 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 16)) (0.14.4)
+Requirement already satisfied: certifi==2026.10.19 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 19)) (2026.10.19)
+Requirement already satisfied: charset-normalizer==3.5.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 22)) (3.5.2)
+Requirement already satisfied: click==8.5.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 195)) (8.5.0)
+Requirement already satisfied: coverage==7.16.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 201)) (7.16.2)
+Requirement already satisfied: cyclonedx-python-lib==11.12.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 323)) (11.12.0)
+Requirement already satisfied: defusedxml==0.7.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 326)) (0.7.1)
+Requirement already satisfied: fastapi==0.142.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 329)) (0.142.2)
+Requirement already satisfied: filelock==4.3.0 in /home/pulsex/.local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 332)) (4.3.0)
+Requirement already satisfied: fonttools==4.67.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 335)) (4.67.0)
+Requirement already satisfied: greenlet==3.5.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 393)) (3.5.6)
+Requirement already satisfied: h11==0.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 473)) (0.16.0)
+Requirement already satisfied: httpcore==1.0.9 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 476)) (1.0.9)
+Requirement already satisfied: httpx==0.28.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 479)) (0.28.1)
+Requirement already satisfied: idna==3.20 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 482)) (3.20)
+Requirement already satisfied: iniconfig==2.3.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 485)) (2.3.1)
+Requirement already satisfied: license-expression==30.4.4 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 488)) (30.4.4)
+Requirement already satisfied: markdown-it-py==4.2.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 491)) (4.2.0)
+Requirement already satisfied: mdurl==0.1.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 494)) (0.1.2)
+Requirement already satisfied: msgpack==1.2.3 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 497)) (1.2.3)
+Requirement already satisfied: opentelemetry-api==1.45.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 589)) (1.45.2)
+Requirement already satisfied: packageurl-python==0.17.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 592)) (0.17.6)
+Requirement already satisfied: packaging==26.3 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 595)) (26.3)
+Requirement already satisfied: pillow==13.0.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 598)) (13.0.0)
+Requirement already satisfied: pip==26.2.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 682)) (26.2.1)
+Requirement already satisfied: pip-api==0.0.35 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 685)) (0.0.35)
+Requirement already satisfied: pip-audit==2.10.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 688)) (2.10.1)
+Requirement already satisfied: pip-requirements-parser==32.0.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 691)) (32.0.1)
+Requirement already satisfied: platformdirs==4.13.5 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 694)) (4.13.5)
+Requirement already satisfied: playwright==1.57.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 697)) (1.57.0)
+Requirement already satisfied: pluggy==1.7.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 706)) (1.7.0)
+Requirement already satisfied: psutil==7.2.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 709)) (7.2.2)
+Requirement already satisfied: psycopg==3.3.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 731)) (3.3.6)
+Requirement already satisfied: psycopg-binary==3.3.6 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 734)) (3.3.6)
+Requirement already satisfied: py-serializable==2.1.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 801)) (2.1.0)
+Requirement already satisfied: pydantic==2.14.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 804)) (2.14.1)
+Requirement already satisfied: pydantic-core==2.50.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 807)) (2.50.1)
+Requirement already satisfied: pyee==13.0.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 945)) (13.0.1)
+Requirement already satisfied: pygments==2.21.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 948)) (2.21.0)
+Requirement already satisfied: pyparsing==3.3.3 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 951)) (3.3.3)
+Requirement already satisfied: pypdfium2==5.14.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 954)) (5.14.0)
+Requirement already satisfied: pytest==9.1.1 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 977)) (9.1.1)
+Requirement already satisfied: python-bidi==0.6.12 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 980)) (0.6.12)
+Requirement already satisfied: qrcode==8.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1106)) (8.2)
+Requirement already satisfied: requests==2.34.2 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1109)) (2.34.2)
+Requirement already satisfied: rich==15.0.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1112)) (15.0.0)
+Requirement already satisfied: sortedcontainers==2.4.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1115)) (2.4.0)
+Requirement already satisfied: sqlalchemy==2.0.50 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1118)) (2.0.50)
+Requirement already satisfied: starlette==1.7.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1177)) (1.7.0)
+Requirement already satisfied: tomli==2.5.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1180)) (2.5.0)
+Requirement already satisfied: tomli-w==1.2.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1246)) (1.2.0)
+Requirement already satisfied: typing-extensions==4.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1249)) (4.16.0)
+Requirement already satisfied: typing-inspection==0.4.4 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1252)) (0.4.4)
+Requirement already satisfied: tzdata==2026.5 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1255)) (2026.5)
+Requirement already satisfied: urllib3==2.8.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1258)) (2.8.0)
+Requirement already satisfied: uvicorn==0.48.0 in /usr/local/lib/python3.12/site-packages (from -r requirements/locks/qa-postgres.txt (line 1261)) (0.48.0)
+
+[notice] A new release of pip is available: 26.2.1 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+openapi-artifact-current
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium tenant directory, create, single-use invitation, explicit acceptance following sign-in, removal and access denial
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium ownership lost-ACK retry, cancellation, explicit acceptance, old owner denial, retained membership and mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium suspend/resume lost ACK, write denial, retained reads, security cleanup, member authority and mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium contract enrollment, private chat reconnect, private async export/download and reversible closure
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium authenticated service settings, durable defaults, channels, ownership wizard/download and permission denial; no activation
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium channel consent, private chat file/search isolation, FAQ publication/audiences, device evidence/rotation/reset
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+{"status": "passed", "checks": ["arabic_preference_conflict_reloads_current_values", "inbox_read_and_authorized_ticket_deep_link", "calendar_save_preview_explicit_apply", "published_plan_selection_enroll_schedule_cancel_and_locked_pending_terms", "finite_series_explicit_consent_anchor_late_policy_reload_cancel"]}
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: scoped overview, mobile, directory search, billing selection, ownership revocation
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: automation consent, preview, bounded run, retry, reload, disable, mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium organization scope, hidden ID rejection, creation access and authorized linking
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium same-phone event profiles, staff edit isolation, CSV scope and stable distinct passes
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: create draft, publish, stale tab conflict, reload, immutable price, organizer UI/API denial
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: published access policy, immutable contract, grace, pending source, quotas and mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium mobile RTL: explicit timing defaults immediate; period-end persists; withdrawal; fresh renewal notice; financial history; immediate cancellation
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium reactivation: expired contract, full-price preview, lost-response retry, reload, invoice history, mobile RTL
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS subscriber profile, current member read grant, no mutations, revoke, mobile RTL
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Arabic mobile reminder opt-in, validation, persisted reload, opt-out
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium usage: plan settings, quota rejection, usage history, reload, mobile RTL
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium mobile RTL: preview, explicit replace, persisted history, withdrawal, no early invoice or entitlement
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=render ready=False code=CERTIFICATE_ISOLATION_UNAVAILABLE
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=accept_new ready=False code=CERTIFICATE_REQUESTS_PAUSED
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=delivery ready=True code=OK
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=export ready=True code=OK
+PASS Chromium event channels: settings, consent, scoped event, explicit transport, receipt, stale edit, member permissions, mobile
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=render ready=False code=CERTIFICATE_ISOLATION_UNAVAILABLE
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=accept_new ready=False code=CERTIFICATE_REQUESTS_PAUSED
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=delivery ready=True code=OK
+SELF_CERTIFICATE_CAPABILITY_CHANGED capability=export ready=True code=OK
+PASS Chromium cost reconciliation: pricing, usage, invoice preview/import, lost acknowledgment, correction/history, differences, member isolation, mobile
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium: anonymous, empty, draft privacy, snapshot, KWD exponent, XSS, mobile, retry
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+PASS Chromium tenant audit owner navigation, keyset pages with failed-next-page exact-cursor retry, action filter, current-page and complete snapshot export with failed-download retry, applied filters and member denial
+/usr/local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+{"status": "passed", "checks": ["header_button_and_f1_on_public_screens", "roadmap_parts_with_links", "journey_you_are_here", "bot_answers_with_source_and_panel_keys_do_not_reach_the_app", "bot_refusal_hands_over_to_support_report_without_values", "every_visible_studio_tab_has_its_own_help_and_button_reattaches", "studio_fields_tab", "phone_390_button_visible_no_overflow_panel_fits", "no_page_errors"], "screens_checked": 37}

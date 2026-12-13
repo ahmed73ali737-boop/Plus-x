@@ -1,0 +1,159 @@
+{
+  "schema": "plusx.s0-completion-acceptance/1",
+  "source_sha": "024951673aaa0931cc798834bd9b6600b2ffc9ca",
+  "source_tree": "d8d1e370c8d10045083e089e8d8b0c026bbc6555",
+  "base_sha": "3dc98e974abb1304f0a9e48cd6df3784fb577665",
+  "status": "bounded_local_acceptance_passed",
+  "native": {
+    "schema": "plusx.native-resolved-results/1",
+    "derived_report_not_new_execution": true,
+    "candidate_sha": "cb477156104f3b76d4e2ca6a3aaddd60a1b56a6a",
+    "initial_runtime_sha": "fc92eb9",
+    "corrected_scope": [
+      "tests/test_subscription_reactivation.py",
+      "tests/test_scheduled_plan_change.py"
+    ],
+    "other_runtime_unchanged": true,
+    "counts": {
+      "passed": 312,
+      "failed": 0,
+      "skipped": 0
+    },
+    "note": "Initial 10 failures preserved; matching cases superseded by corrected17 and final65. Counts deduplicated by classname/name. No summing overlapping runs.",
+    "final_review": {
+      "passed": 65,
+      "skipped": 0,
+      "failed": 0
+    },
+    "candidate_tree": "f6eda43843d9e64328e145d6bbfb039a4a89fcf7",
+    "final_review_scope": [
+      "test_subscription_reactivation",
+      "test_tenant_billing_preview",
+      "test_scheduled_plan_change",
+      "test_tenant_renewal",
+      "test_recurring_renewal",
+      "test_recurring_integration"
+    ],
+    "final_review_runtime_sha": "341a8fa26eb24a0a8bbd3f3e2f6d73ad06f0e879",
+    "after_native_change": "Generated API route contract only; no executable source change"
+  },
+  "native_programs": {
+    "core_checks": 29,
+    "invitation_checks": 24,
+    "upgrade_restore_checks": 12
+  },
+  "docker": {
+    "passed": 1927,
+    "subtests_passed": 14,
+    "failed": 0,
+    "documented_skips": 94,
+    "undocumented_skips": 0,
+    "exit_code": 0,
+    "oom_killed": false,
+    "openapi": "current",
+    "browser_suites_passed": 19,
+    "browser_commands": [
+      "tests/browser_tenant_workflows.py",
+      "tests/browser_tenant_support.py",
+      "tests/browser_public_plans.py",
+      "tests/browser_uhef_help.py",
+      "tests/browser_tenant_overview.py",
+      "tests/browser_plan_catalog.py",
+      "tests/browser_tenant_operations.py",
+      "tests/browser_tenant_support_automation.py",
+      "tests/browser_subscription_access.py",
+      "tests/browser_proration_preview.py",
+      "tests/browser_subscription_cancellation.py",
+      "tests/browser_tenant_communications.py",
+      "tests/browser_tenant_event_channels.py",
+      "tests/browser_tenant_channel_costs.py",
+      "tests/browser_subscription_reactivation.py",
+      "tests/browser_billing_party.py",
+      "tests/browser_subscription_reminders.py",
+      "tests/browser_tenant_usage.py",
+      "tests/browser_scheduled_plan_change.py"
+    ],
+    "phases": {
+      "full_pytest": {
+        "source": "cb477156104f3b76d4e2ca6a3aaddd60a1b56a6a",
+        "exit_code": 0
+      },
+      "final19browsers": {
+        "source": "024951673aaa0931cc798834bd9b6600b2ffc9ca",
+        "exit_code": 0
+      },
+      "same_application_and_collected_tests": true
+    }
+  },
+  "historical_failures": {
+    "native_initial": {
+      "passed": 296,
+      "failed": 10,
+      "resolved_by": [
+        "native-corrected.xml",
+        "native-final-review.xml"
+      ]
+    },
+    "docker_initial": {
+      "passed": 1926,
+      "failed": 1,
+      "cause": "Generated API route list stale; corrected in cb47715 and full suite rerun"
+    },
+    "docker_aborted": "Earlier da09bf9 run deliberately stopped after final review found renewal lock inversion; not acceptance",
+    "browser_initial": "Old whole-page status selector became ambiguous after usage panel was added; browser-only selector fixed and all19 rerun. No application or pytest-collected file changed."
+  },
+  "implementation_coverage": {
+    "bounded_journeys": 18,
+    "declared_journeys": 20,
+    "percent": 90,
+    "meaning": "Equal-weight bounded source implementation only; not S0/MVP/Production readiness"
+  },
+  "limits": [
+    "Financial proration is simulation only; no credit ledger or reversal implementation",
+    "Payment provider connector unimplemented; manual reconciliation is not provider verification",
+    "No permanent worker, production deployment, physical device or external channel acceptance",
+    "Only registered chat-file storage and opt-in messages/export jobs are metered",
+    "Explicit reactivation opens a new period; no automatic or same-period restoration"
+  ],
+  "after_test_changes": "Evidence, documentation, declared readiness inventory and workbook renderer only; application and pytest-collected files unchanged. Renderer is generated/reopened and readiness validated separately.",
+  "github_acceptance": "Required PR checks must be assessed on the published head; local acceptance does not replace them",
+  "broader_source_inventory": {
+    "source": {
+      "completed": 50,
+      "total": 62,
+      "remaining": 12,
+      "percentage": 80.6,
+      "remaining_percentage": 19.4
+    },
+    "internal_trial_source_ready": true,
+    "declared_checklist_complete": false,
+    "production_verified": false,
+    "operational_unverified": [
+      "target_deployment",
+      "production_mapping",
+      "payment_acceptance",
+      "channel_acceptance",
+      "physical_devices",
+      "worker_operations",
+      "export_capacity",
+      "production_restore",
+      "signed_android",
+      "approved_content",
+      "monitoring_slo"
+    ],
+    "optional_open": [
+      "websocket"
+    ]
+  },
+  "source_applicability": {
+    "full_pytest_source": "cb477156104f3b76d4e2ca6a3aaddd60a1b56a6a",
+    "full_pytest_tree": "f6eda43843d9e64328e145d6bbfb039a4a89fcf7",
+    "final_browser_source": "024951673aaa0931cc798834bd9b6600b2ffc9ca",
+    "final_browser_tree": "d8d1e370c8d10045083e089e8d8b0c026bbc6555",
+    "changed_files": [
+      "tests/browser_subscription_access.py"
+    ],
+    "applicability": "Only a browser assertion selector changed. All application code and pytest-collected tests are byte-identical; full1927-pass result remains applicable. All19 browser programs rerun on final browser source.",
+    "final_browser_passed": true
+  }
+}

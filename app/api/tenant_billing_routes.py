@@ -7,7 +7,7 @@ from app.domain.accounts import require_platform
 def install_tenant_billing_routes(app,engine,identify):
     @app.get('/api/account/tenants/{tenant_id}/billing')
     def status(tenant_id:str,request:Request):
-        with engine.connect() as tx:
+        with engine.begin() as tx:
             user,_=identify(request,tx)
             return tenant_billing.status(tx,user,tenant_id)
 

@@ -50,7 +50,7 @@ def schedule(tx,user,tenant_id,body):
     check(recurrence is None or worker,'RENEWAL_SERIES_WORKER_CONSENT_REQUIRED')
     existing=repository.by_key(tx,tenant_id,data['request_key'])
     if existing:
-        check(existing['request']==data and existing['fence']==fence and existing.get('worker_consent',False)==worker and ({k:v for k,v in existing.get('recurrence',{}).items() if k not in ('anchor','start_index')} if existing.get('recurrence') else None)==recurrence,'RENEWAL_IDEMPOTENCY_CONFLICT')
+        check(existing.get('kind')!='plan_change' and existing['request']==data and existing['fence']==fence and existing.get('worker_consent',False)==worker and ({k:v for k,v in existing.get('recurrence',{}).items() if k not in ('anchor','start_index')} if existing.get('recurrence') else None)==recurrence,'RENEWAL_IDEMPOTENCY_CONFLICT')
         return {'renewal':existing}
     current=persistence.tenant_billing.get(tx,tenant_id)
     billing.rules.transition(current,'renew',data)
@@ -100,7 +100,10 @@ def apply(tx,user,tenant_id,ident,*,store=None):
     check(row['due_at']<=billing.now(),'RENEWAL_NOT_DUE')
     current=persistence.tenant_billing.get(tx,tenant_id)
     recurrence=row.get('recurrence')
-    if recurrence:
+    if row.get('kind')=='plan_change':
+        from app.application.scheduled_plan_change import apply as apply_change
+        row=apply_change(tx,user,tenant_id,row)
+    elif recurrence:
         cycles=list(row.get('cycles',[]));index=len(cycles)
         if cycles:
             issued=[c for c in cycles if c['status']=='applied']
@@ -158,10 +161,15 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
         tenant_id,ident=candidate['tenant_id'],candidate['id']
         try:
             with engine.begin() as tx:
+                # Match billing readers and party commands: actor before tenant.
+                # The unlocked row is only a lock-selection hint, never authority.
+                hint=store.get(tx,tenant_id,ident)
+                result['checked']+=1
+                if not hint or hint['status']!='scheduled' or not hint.get('worker_consent') or hint['due_at']>billing.now():continue
+                actor=store.lock_actor(tx,hint['fence']['owner_id'])
                 persistence.tenants.lock_owner(tx,tenant_id)
                 row=store.get(tx,tenant_id,ident)
-                result['checked']+=1
-                if row['status']!='scheduled' or not row.get('worker_consent') or row['due_at']>billing.now():continue
+                if not row or row['status']!='scheduled' or not row.get('worker_consent') or row['due_at']>billing.now():continue
                 attempts=row.get('worker_attempts',[])
                 cycle=len(row.get('cycles',[]))
                 if sum(a.get('cycle',0)==cycle for a in attempts)>=5:
@@ -171,7 +179,7 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
                     continue
                 try:
                     with tx.begin_nested():
-                        actor=store.lock_actor(tx,row['fence']['owner_id'])
+                        check(row['fence']['owner_id']==hint['fence']['owner_id'],'RENEWAL_AUTHORITY_CHANGED')
                         check(actor is not None and actor['active']==1,'RENEWAL_WORKER_ACTOR_INACTIVE')
                         check(_fence(tx,actor,tenant_id,_authority(tx,actor,tenant_id))==row['fence'],'RENEWAL_AUTHORITY_CHANGED')
                         if not row.get('recurrence'):

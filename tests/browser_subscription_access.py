@@ -70,7 +70,7 @@ def main():
                 route.fulfill(status=503,content_type='application/json',body='{"detail":"SIMULATED_LOST_REPLY"}')
             work.route('**/billing/change',lost_reply)
             work.get_by_role('button',name='تأكيد طلب الاشتراك',exact=True).click()
-            expect(work.get_by_role('status')).to_have_text('SIMULATED_LOST_REPLY')
+            expect(work.get_by_role('status').filter(has_text='SIMULATED_LOST_REPLY')).to_have_text('SIMULATED_LOST_REPLY')
             count_after_commit=len(owner.request.get(api+'/billing').json()['invoices'])
             work.unroute('**/billing/change',lost_reply)
             work.get_by_role('button',name='تأكيد طلب الاشتراك',exact=True).click()

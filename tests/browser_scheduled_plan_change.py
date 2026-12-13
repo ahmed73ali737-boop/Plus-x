@@ -1,0 +1,59 @@
+"""Deferred real-browser acceptance: Arabic mobile preview, replace and withdraw."""
+import json,tempfile
+from datetime import datetime,timezone
+from pathlib import Path
+from uuid import uuid4
+from playwright.sync_api import expect,sync_playwright
+from test_admission_http_ack import running_server
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='plusx-plan-change-browser-') as folder:
+        with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
+            browser=pw.chromium.launch(args=['--no-sandbox'])
+            accounts=json.loads((Path(folder)/'accounts.json').read_text());sessions=[]
+            for account in accounts[:2]:
+                ctx=browser.new_context(base_url=base,viewport={'width':390,'height':844})
+                login=ctx.request.post('/api/auth/login',data=account);assert login.ok
+                sessions.append((ctx,{'X-CSRF':login.json()['csrf'],'Origin':base}))
+            (admin,auth),(owner,headers)=sessions
+            for code,amount in [('change-base',0),('change-next',1200),('change-third',2400)]:
+                definition={'name':code,'limits':{'users':2,'sites':2,'devices':2},'features':{'reports':amount>0},'price':{'amount_minor':amount,'currency':'SAR','interval':'month'}}
+                assert admin.request.put('/api/admin/commercial/plans/'+code,headers=auth,data={'revision':0,'definition':definition}).ok
+                assert admin.request.post('/api/admin/commercial/plans/'+code+'/publish',headers=auth,data={'revision':1}).ok
+            tenant=owner.request.post('/api/account/tenants',headers=headers,data={'name':'تغيير الباقة','request_key':uuid4().hex}).json()['id']
+            api='/api/account/tenants/'+tenant
+            start=datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+            end=start.replace(year=start.year+1,month=1) if start.month==12 else start.replace(month=start.month+1)
+            assert owner.request.post(api+'/billing/enroll',headers=headers,data={'plan_code':'change-base','version':1,'revision':0,'request_key':'enroll','period_start':start.isoformat(),'period_end':end.isoformat()}).ok
+            before=owner.request.get(api+'/billing').json()
+            page=owner.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto('/account/tenants/'+tenant+'/renewal')
+            for code in ['change-next','change-third']:
+                selection=page.get_by_label('الباقة المطلوبة للدورة التالية',exact=True)
+                expect(selection).to_be_visible()
+                option=selection.locator('option').filter(has_text=code)
+                selection.select_option(option.get_attribute('value'))
+                page.get_by_role('button',name='معاينة تغيير الباقة المجدول',exact=True).click()
+                expect(page.get_by_role('heading',name='معاينة تغيير الباقة',exact=True)).to_be_visible()
+                page.get_by_label('أوافق على معاينة تغيير الباقة واستبدال الطلب السابق إن وجد.',exact=True).check()
+                page.get_by_role('button',name='تأكيد تغيير الباقة عند نهاية الدورة',exact=True).click()
+                expect(page.get_by_role('button',name='إلغاء التجديد المجدول',exact=True)).to_have_count(1)
+                expect(page.get_by_role('heading',name=code+' · إصدار 1',exact=True)).to_be_visible()
+                page.reload()
+                expect(page.get_by_role('heading',name=code+' · إصدار 1',exact=True)).to_be_visible()
+                assert owner.request.get(api+'/billing').json()==before
+            rows=owner.request.get(api+'/renewals').json()['renewals']
+            assert len(rows)==2 and sum(r['status']=='scheduled' for r in rows)==1
+            old=next(r for r in rows if r['request']['plan_code']=='change-next')
+            new=next(r for r in rows if r['request']['plan_code']=='change-third')
+            assert old['replaced_by']==new['id'] and new['replaces']==old['id']
+            page.get_by_role('button',name='إلغاء التجديد المجدول',exact=True).click()
+            expect(page.get_by_role('button',name='إلغاء التجديد المجدول',exact=True)).to_have_count(0)
+            assert all(r['status']=='cancelled' for r in owner.request.get(api+'/renewals').json()['renewals'])
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert not errors,errors
+            browser.close()
+    print('PASS Chromium mobile RTL: preview, explicit replace, persisted history, withdrawal, no early invoice or entitlement')
+
+if __name__=='__main__':main()

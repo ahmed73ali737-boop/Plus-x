@@ -1,0 +1,11 @@
+{
+  "full_pytest_source": "cb477156104f3b76d4e2ca6a3aaddd60a1b56a6a",
+  "full_pytest_tree": "f6eda43843d9e64328e145d6bbfb039a4a89fcf7",
+  "final_browser_source": "024951673aaa0931cc798834bd9b6600b2ffc9ca",
+  "final_browser_tree": "d8d1e370c8d10045083e089e8d8b0c026bbc6555",
+  "changed_files": [
+    "tests/browser_subscription_access.py"
+  ],
+  "applicability": "Only a browser assertion selector changed. All application code and pytest-collected tests are byte-identical; full1927-pass result remains applicable. All19 browser programs rerun on final browser source.",
+  "final_browser_passed": true
+}

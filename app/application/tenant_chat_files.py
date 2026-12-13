@@ -1,5 +1,6 @@
 import hashlib
 from app.application.ports import persistence
+from app.application import tenant_usage
 from app.application.tenant_chat import view
 from app.domain import tenant_chat as chat, tenant_chat_files as rules
 from app.domain.errors import NotFound
@@ -23,7 +24,9 @@ def upload(tx,tenant,uid,rid,mid,filename,media_type,key,data,artifacts):
         chat.same((existing['filename'],existing['media_type'],existing['sha256']),(filename,media_type,digest))
         return view(existing,FIELDS)
     rules.capacity(store.usage(tx,tenant['id'],mid),len(data))
-    row=dict(id=new_id(),tenant_id=tenant['id'],room_id=rid,message_id=mid,author_id=uid,filename=filename,
+    ident=new_id()
+    tenant_usage.record(tx,tenant['id'],'storage_bytes',ident,len(data))
+    row=dict(id=ident,tenant_id=tenant['id'],room_id=rid,message_id=mid,author_id=uid,filename=filename,
         media_type=media_type,size=len(data),sha256=digest,request_key=key,created_at=now(),storage_key=artifacts.write(data))
     store.add(tx,row)
     return view(row,FIELDS)

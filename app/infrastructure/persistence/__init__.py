@@ -44,7 +44,11 @@ def install_sql_persistence() -> None:
     from app.infrastructure.persistence.tenant_notification_repository import SqlTenantNotifications
     from app.infrastructure.persistence.tenant_event_channel_repository import SqlTenantEventChannels
     from app.infrastructure.persistence.tenant_channel_cost_repository import SqlTenantChannelCosts
+    from app.infrastructure.persistence.tenant_usage_repository import SqlTenantUsage
+    from app.infrastructure.persistence.billing_party_repository import SqlBillingParty
     persistence.install(
+        tenant_usage=SqlTenantUsage(),
+        billing_party=SqlBillingParty(),
         tenant_channel_costs=SqlTenantChannelCosts(),
         tenant_event_channels=SqlTenantEventChannels(),
         tenant_notifications=SqlTenantNotifications(),

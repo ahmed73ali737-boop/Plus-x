@@ -1,9 +1,10 @@
+import {scheduledPlanChangePanel,planChangeMessage} from './scheduled-plan-change.mjs';
 import {policyTerms} from './subscription-access.mjs';
 import {api,button,field,h,msg,newRequestKey,selectField,setCSRF} from './ui.mjs';
 function price(p){const n=p.minor_unit_exponent??2,s=String(p.amount_minor).padStart(n+1,'0');return (n?s.slice(0,-n)+'.'+s.slice(-n):s)+' '+p.currency;}
 function endOf(start,interval){const d=new Date(start),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+(interval==='year'?12:1));d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString();}
 const seriesErrors={RENEWAL_SERIES_INVALID:'إعدادات السلسلة غير صالحة؛ راجع عدد الدورات والسقف وسياسة التأخر.',RENEWAL_SERIES_CONSENT_REQUIRED:'يلزم تأكيد الموافقة المستقلة على السلسلة.',RENEWAL_SERIES_CYCLES_INVALID:'اختر عدد دورات من 2 إلى 24.',RENEWAL_SERIES_CAP_INVALID:'أدخل سقف مبلغ صحيحًا غير سالب ضمن الحد المسموح.',RENEWAL_SERIES_CAP_EXCEEDED:'السقف لا يغطي سعر الدورات المطلوبة؛ ارفع السقف أو قلل عدد الدورات.',RENEWAL_SERIES_LATE_POLICY_REQUIRED:'اختر سياسة التعامل مع الفترات المنتهية قبل التأكيد.',RENEWAL_SERIES_WORKER_CONSENT_REQUIRED:'فعّل موافقة العامل أيضًا لتنفيذ السلسلة المحدودة.',RENEWAL_SERIES_ANCHOR_MISMATCH:'بداية السلسلة يجب أن تطابق نهاية الاشتراك ومرجع دورته؛ حدّث الصفحة وراجع الباقة.',RENEWAL_SERIES_PERIOD_CHANGED:'الفترة لا تطابق مرجع الدورة؛ حدّث الصفحة وأعد المعاينة.',RENEWAL_SERIES_DATE_INVALID:'تواريخ السلسلة تتجاوز النطاق المدعوم؛ قلل عدد الدورات.',RENEWAL_SERIES_CONTRACT_CHANGED:'الاشتراك تغير أو ينتظر التسوية؛ سوّ الفاتورة المعلقة أو ألغِ السلسلة وأكد إعدادًا جديدًا.'};
-const renewalMessage=e=>seriesErrors[e.message]||msg(e);
+const renewalMessage=e=>seriesErrors[e.message]||planChangeMessage(e);
 const query=()=>{const p=new URLSearchParams(location.search);return {code:p.get('plan'),version:Number(p.get('version'))};};
 export async function planSelectionPage(main){
   main.replaceChildren(h('h1',{},'اختيار مساحة لتأكيد الباقة'));
@@ -21,6 +22,8 @@ export async function tenantRenewalPage(main,id){
   const pending=data.renewals.find(r=>r.status==='scheduled');
   for(const r of data.renewals){
     const card=h('section',{class:'access-form'},h('h2',{},r.definition.name+' · إصدار '+r.request.version),h('p',{},({scheduled:'مجدول',cancelled:'ملغى',applied:'تم تطبيق الطلب'})[r.status]),h('p',{},price(r.definition.price)),policyTerms(r.definition),h('p',{dir:'ltr'},r.request.period_start+' — '+r.request.period_end));
+    if(r.kind==='plan_change'){card.append(h('p',{},'تغيير باقة مجدول عند نهاية الدورة — سعر كامل دون رصيد نسبي'),h('p',{},'من '+r.preview.current_subscription.plan_code+' إصدار '+r.preview.current_subscription.version+' إلى '+r.request.plan_code+' إصدار '+r.request.version));if(r.replaces)card.append(h('p',{},'استبدل الطلب '+r.replaces));if(r.result)card.append(h('p',{},'نتيجة التطبيق: '+(r.result.subscription.status==='pending'?'بانتظار المصالحة اليدوية':'مفعّل')+' · فاتورة '+r.result.invoice.id));}
+    if(r.replaced_by)card.append(h('p',{},'استُبدل بالطلب '+r.replaced_by));
     if(r.recurrence){card.append(h('p',{},'سلسلة محدودة: '+r.recurrence.cycles+' دورات · المنفذ/المتجاوز: '+(r.cycles||[]).length+' · سقف '+price({...r.definition.price,amount_minor:r.recurrence.amount_cap_minor})),h('p',{},r.recurrence.late_policy==='skip_expired'?'تجاوز الفترات المنتهية دون فواتير':'إيقاف التنفيذ عند انتهاء الفترة المطلوبة'));for(const c of r.cycles||[])card.append(h('p',{},'الدورة '+(c.index+1)+' · '+(c.status==='applied'?'فاتورة '+c.result.invoice.id:'فترة متجاوزة دون فاتورة')));}
     card.append(h('p',{},r.worker_consent?(r.recurrence?'مسموح للعامل تنفيذ الدورات المحدودة المعتمدة':'مسموح للعامل تطبيق هذا الطلب مرة واحدة'):'تطبيق يدوي فقط'));
     if((r.worker_attempts||[]).filter(a=>(a.cycle||0)===(r.cycles||[]).length).length>=5&&r.status==='scheduled')card.append(h('p',{},'توقفت المحاولات الآلية بعد خمس محاولات. راجع السبب ثم ألغِ الطلب وأكد طلبًا جديدًا أو طبقه يدويًا.'));
@@ -31,6 +34,7 @@ export async function tenantRenewalPage(main,id){
     }
     main.append(card);
   }
+  await scheduledPlanChangePanel(main,base,billing,pending,refresh);
   if(pending)return;
   if(s&&!['active','cancelled'].includes(s.status)){main.append(h('p',{},'يلزم إنهاء معالجة الاشتراك الحالي قبل جدولة التجديد.'));return;}
   // URL supplies identifiers only. The authenticated endpoint supplies immutable terms.

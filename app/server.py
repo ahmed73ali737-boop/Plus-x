@@ -186,6 +186,14 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_device_acceptance_routes(app,engine,identify)
     from app.api.tenant_billing_routes import install_tenant_billing_routes
     install_tenant_billing_routes(app,engine,identify)
+    from app.api.subscription_reactivation_routes import install_subscription_reactivation_routes
+    install_subscription_reactivation_routes(app,engine,identify)
+    from app.api.billing_party_routes import install_billing_party_routes
+    from app.api.tenant_usage_routes import install_tenant_usage_routes
+    from app.api.subscription_reminder_routes import install_subscription_reminder_routes
+    install_billing_party_routes(app,engine,identify)
+    install_tenant_usage_routes(app,engine,identify)
+    install_subscription_reminder_routes(app,engine,identify)
     from app.api.tenant_overview_routes import install_tenant_overview_routes
     install_tenant_overview_routes(app,engine,identify)
     from app.api.tenant_audit_export_routes import install_tenant_audit_export_routes
