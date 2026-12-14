@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "browser": "143.0.7499.4",
+  "backend": "SQLite",
+  "checks": [
+    "personal_tenant_choice_persists_without_changing_another_account",
+    "member_recovery_request_and_explicit_acceptance_do_not_transfer_ownership",
+    "owner_objection_blocks_recovery_and_new_claim_without_reversing_or_deleting_history",
+    "required_collection_consent_cannot_exempt_client_reported_channels",
+    "guest_notice_requires_separate_unchecked_acknowledgement_and_writes_bound_receipt"
+  ],
+  "network": "local application and synthetic accounts only",
+  "provider_acceptance": false,
+  "owner_transfer_after_window": "covered separately by service cases; this browser path proves objection"
+}

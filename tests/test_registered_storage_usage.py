@@ -4,6 +4,7 @@ Uses the existing isolated SQLite/native-PostgreSQL billing fixture. Requires
 root wiring of SQL057/060 tables and the scoped media route before execution.
 No remote service, provider, real message, or payment is used.
 """
+import os
 import base64
 import copy
 import hashlib
@@ -160,10 +161,10 @@ def test_file_storage_failure_rolls_back_registration_and_can_retry(system,tmp_p
     assert result['storage']['logical_added_bytes']==result['bytes']
 
 
-def test_export_rejects_exact_size_before_publish_and_releases_job(system,tmp_path,monkeypatch):
+def test_export_rejects_exact_size_before_publish_and_releases_job(system,tmp_path,monkeypatch,quota_store):
     state=configure(system,tmp_path,export_bytes=1)
     request_export(state);job=exports.claim(state['app'].state.engine)
-    artifacts=PrivateAuditArtifacts(tmp_path/'private-exports')
+    artifacts=quota_store(tmp_path/'private-exports')
     published=[]
     monkeypatch.setattr(artifacts,'publish',lambda name:published.append(name))
     try:assert not exports.build(state['app'].state.engine,artifacts,job,heartbeat=False)
@@ -178,10 +179,10 @@ def test_export_rejects_exact_size_before_publish_and_releases_job(system,tmp_pa
         assert saved['artifact'] is None
 
 
-def test_publication_failure_release_retry_and_successful_byte_receipt(system,tmp_path,monkeypatch):
+def test_publication_failure_release_retry_and_successful_byte_receipt(system,tmp_path,monkeypatch,quota_store):
     state=configure(system,tmp_path)
     requested=request_export(state);job=exports.claim(state['app'].state.engine)
-    artifacts=PrivateAuditArtifacts(tmp_path/'private-exports');publish=artifacts.publish
+    artifacts=quota_store(tmp_path/'private-exports');publish=artifacts.publish
     def fail(_name):raise OSError('synthetic publish failure')
     monkeypatch.setattr(artifacts,'publish',fail)
     try:
@@ -206,10 +207,10 @@ def test_publication_failure_release_retry_and_successful_byte_receipt(system,tm
     finally:artifacts.close()
 
 
-def test_expired_hold_preserves_artifact_then_releases_only_retained_bytes(system,tmp_path):
+def test_expired_hold_preserves_artifact_then_releases_only_retained_bytes(system,tmp_path,quota_store):
     state=configure(system,tmp_path)
     request_export(state);job=exports.claim(state['app'].state.engine)
-    artifacts=PrivateAuditArtifacts(tmp_path/'private-exports')
+    artifacts=quota_store(tmp_path/'private-exports')
     try:
         assert exports.build(state['app'].state.engine,artifacts,job,heartbeat=False)
         used=snapshot(system,state)['metrics']['export_bytes']['used']
@@ -231,7 +232,7 @@ def test_expired_hold_preserves_artifact_then_releases_only_retained_bytes(syste
     finally:artifacts.close()
 
 
-def test_expired_held_unpublished_job_releases_reservations_without_invented_file(system,tmp_path):
+def test_expired_held_unpublished_job_releases_reservations_without_invented_file(system,tmp_path,quota_store):
     state=configure(system,tmp_path)
     request_export(state);job=exports.claim(state['app'].state.engine)
     with state['app'].state.engine.begin() as tx:
@@ -241,7 +242,7 @@ def test_expired_held_unpublished_job_releases_reservations_without_invented_fil
     hold(state,True)
     with state['app'].state.engine.begin() as tx:
         tx.execute(update(jobs).where(jobs.c.id==job['id']).values(expires_at='2000'))
-    artifacts=PrivateAuditArtifacts(tmp_path/'private-exports')
+    artifacts=quota_store(tmp_path/'private-exports')
     try:assert exports.cleanup(state['app'].state.engine,artifacts)==0
     finally:artifacts.close()
     value=snapshot(system,state)
@@ -291,3 +292,53 @@ def test_snapshot_inventory_uses_stored_tenant_and_counts_expired_rows(system,tm
     assert value['storage_inventory']['analytics_snapshots']==size
     assert value['metrics']['storage_bytes']['used']==size
     assert value['storage_inventory']['excluded_bytes'] is None
+
+
+class QuotaTestStore:
+    """Test-only files for byte accounting where private POSIX storage is unavailable."""
+    def __init__(self, root):
+        self.root = root
+        root.mkdir()
+
+    def create(self, job):
+        name = job['id'] + '.' + job['lease_token'] + '.part'
+        return name, (self.root / name).open('xb')
+
+    def publish(self, name):
+        final = name[:-5] + '.json'
+        (self.root / name).rename(self.root / final)
+        return final
+
+    def cleanup(self, job):
+        for path in self.root.glob(job['id'] + '.*'):
+            path.unlink()
+
+    def check_capacity(self):
+        pass
+
+    def close(self):
+        pass
+
+
+@pytest.fixture(params=['native', 'portable'] if os.name == 'posix' else ['portable'])
+def quota_store(request, tmp_path):
+    if request.param == 'native':
+        return PrivateAuditArtifacts
+    if os.name != 'posix':
+        with pytest.raises(DomainError, match='AUDIT_EXPORT_POSIX_REQUIRED'):
+            PrivateAuditArtifacts(tmp_path / 'private-exports')
+    return QuotaTestStore
+
+
+def test_public_media_link_publish_replay_and_collision(tmp_path):
+    store = RegisteredPublicMedia(tmp_path)
+    data = b'published'
+    name = hashlib.sha256(data).hexdigest() + '.png'
+    store._write_windows(name, data)
+    store._write_windows(name, data)
+    target = tmp_path / name
+    target.write_bytes(b'collision')
+    with pytest.raises(ValueError, match='MEDIA_CONTENT_MISMATCH'):
+        store._write_windows(name, data)
+    assert target.read_bytes() == b'collision'
+    assert list(tmp_path.iterdir()) == [target]

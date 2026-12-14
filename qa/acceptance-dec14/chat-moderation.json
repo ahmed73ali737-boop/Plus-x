@@ -1,0 +1,40 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "checks": [
+    "owner_excluded_from_private_room_and_attachment",
+    "explicit_consent_required_before_report_creation",
+    "legacy_report_requires_explicit_reporter_renewal_before_delegation",
+    "reporter_sees_own_pending_report",
+    "owner_reviews_only_consented_snapshot_without_room_or_files",
+    "hide_updates_loaded_feed_search_and_attachment_list_without_navigation",
+    "author_submits_appeal_without_reporter_reason_disclosure",
+    "prior_deciding_owner_is_blocked_and_appeal_consent_requirement_is_visible",
+    "author_explicitly_renews_appeal_text_scope_separately",
+    "independent_reviewer_queue_and_detail_do_not_grant_room_or_attachment_access",
+    "restore_updates_loaded_messages_and_restores_attachment_access",
+    "reporter_sees_restored_decision_in_own_report_list",
+    "reversible_history_preserved_and_owner_access_not_expanded",
+    "explicit_revocation_removes_the_reviewer_queue_and_snapshot_authority",
+    "no_browser_errors_or_external_requests"
+  ],
+  "screenshots": [
+    "reporter-pending-report.png",
+    "owner-consented-snapshot.png",
+    "reporter-hidden-loaded-message.png",
+    "owner-independent-appeal-grant.png",
+    "reviewer-scoped-independent-appeal.png",
+    "author-restored-message.png",
+    "reporter-restored-decision.png"
+  ],
+  "page_errors": [],
+  "blocked_external_requests": [],
+  "source_sha": "d7f850428ebb556e0d1eabb0235411a48dfd18a6",
+  "script_sha256": "1e1115dcd8ce838407d9e745b4df7383175ad095f8bc8d55e5fca3ca035435ce",
+  "limitations": [
+    "Synthetic loopback accounts and disposable SQLite only",
+    "No provider activation or external message delivery",
+    "No PostgreSQL, physical device, production or deployment acceptance"
+  ],
+  "browser_version": "143.0.7499.4"
+}

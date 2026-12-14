@@ -1,7 +1,6 @@
 """Reauthorized history and the shared evaluator for explicit local alert actions."""
 from __future__ import annotations
 
-import json
 from datetime import timedelta
 
 from app.application.access import require_read_scope, resource_tenant
@@ -10,7 +9,7 @@ from app.application.metrics_service import _source_sites, metrics_for_actor
 from app.application.ports import persistence
 from app.application import tenant_usage
 from app.application.tenant_billing import require_resource_feature
-from app.domain import Conflict, Gone, NotFound, Unavailable, fail, now
+from app.domain import analytics_policy as policy, now
 from app.domain import analytics_history as rules
 from app.domain import analytics_schedule as timing
 from app.domain.metrics_export import metrics_csv
@@ -51,8 +50,7 @@ def _context(tx, user, site_id):
         if ident in tenant_ids:
             tenant_authorities[ident] = _view(owner or {}, ('user_id', 'revision', 'state_revision', 'state'))
     stamps = {ident: persistence.tenants.membership_stamp(tx, ident, user['id']) for ident in tenant_ids}
-    if any(stamp is None for stamp in stamps.values()):
-        fail('ANALYTICS_SCOPE_CHANGED', Conflict)
+    policy.require_memberships(stamps)
     grant_fields = ('id', 'site_id', 'role', 'status', 'valid_from', 'valid_until', 'created_at')
     grants = {ident: sorted([_view(row, grant_fields) for row in persistence.access.assignments(tx, user['id'], ident)],
                             key=rules.encoded) for ident in sorted(set(sources) | {site_id})}
@@ -70,8 +68,7 @@ def _context(tx, user, site_id):
 
 
 def _unchanged(tx, user, context):
-    if _context(tx, user, context['site_id'])['scope_hash'] != context['scope_hash']:
-        fail('ANALYTICS_SCOPE_CHANGED', Conflict)
+    policy.require_same_scope(_context(tx, user, context['site_id']), context)
 
 
 def _require_new(tx, context, operations):
@@ -84,20 +81,6 @@ def _require_new(tx, context, operations):
             require_new(tx, context['tenant_id'], operation)
 
 
-def _owned(row, context):
-    if row is None or row['scope_hash'] != context['scope_hash']:
-        fail('ANALYTICS_ITEM_NOT_FOUND', NotFound)
-    return row
-
-
-def _replay(row, context, request_hash):
-    if row is not None:
-        _owned(row, context)
-        if row['request_hash'] != request_hash:
-            fail('ANALYTICS_REQUEST_KEY_REUSED', Conflict)
-    return row
-
-
 def _prune(tx, context, at):
     cutoff = (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat()
     persistence.analytics_history.prune(tx, context['owner_id'], context['site_id'], at, cutoff,
@@ -106,7 +89,7 @@ def _prune(tx, context, at):
 
 def _retention(tx, context):
     state = persistence.analytics_history.snapshot_retention(tx, context['owner_id'], context['site_id'], context['tenant_id'])
-    return {**state, 'creation_blocked': state['legal_hold'] and state['retained_count'] >= rules.SNAPSHOT_LIMIT}
+    return policy.snapshot_retention(state)
 
 
 def history_for_actor(tx, user, site_id):
@@ -146,17 +129,15 @@ def create_snapshot(tx, user, site_id, body):
     repository = persistence.analytics_history
     sequence = repository.lock(tx, user['id'], site_id)
     request_hash = rules.fingerprint(request)
-    existing = _replay(repository.snapshot_by_key(tx, user['id'], site_id, request['request_key']), context, request_hash)
+    existing = policy.replay(repository.snapshot_by_key(tx, user['id'], site_id, request['request_key']), context, request_hash)
     at = now()
     if existing:
-        if rules.instant(existing['expires_at']) <= rules.instant(at):
-            fail('ANALYTICS_SNAPSHOT_EXPIRED', Gone)
+        policy.require_snapshot_current(existing, at)
         return {'snapshot': _view(existing, SNAPSHOT_VIEW), 'replayed': True}
     _require_new(tx, context, ('export_jobs', 'storage_bytes'))
     _prune(tx, context, at)
     retention = _retention(tx, context)
-    if retention['creation_blocked']:
-        fail('ANALYTICS_SNAPSHOT_HOLD_CAPACITY', Conflict)
+    policy.require_capacity(retention)
     selected = request['filters']
     if selected['received_until'] is None:
         selected = {**selected, 'received_until': at}
@@ -177,20 +158,8 @@ def create_snapshot(tx, user, site_id, body):
 
 
 def _read_snapshot(tx, context, ident):
-    row = _owned(persistence.analytics_history.snapshot(tx, context['owner_id'], context['site_id'], ident), context)
-    if rules.instant(row['expires_at']) <= rules.instant(now()):
-        fail('ANALYTICS_SNAPSHOT_EXPIRED', Gone)
-    if row['schema_version'] != 2:
-        fail('ANALYTICS_SNAPSHOT_SCHEMA_UNSUPPORTED', Unavailable)
-    if not isinstance(row['payload'], str) or len(row['payload'].encode('utf-8')) > rules.SNAPSHOT_MAX_BYTES:
-        fail('ANALYTICS_SNAPSHOT_INVALID', Unavailable)
-    try:
-        report = json.loads(row['payload'])
-    except (TypeError, ValueError):
-        fail('ANALYTICS_SNAPSHOT_INVALID', Unavailable)
-    if not isinstance(report, dict) or report.get('schema_version') != row['schema_version']:
-        fail('ANALYTICS_SNAPSHOT_INVALID', Unavailable)
-    return {'snapshot': _view(row, SNAPSHOT_VIEW), 'report': {key: report[key] for key in rules.SNAPSHOT_FIELDS if key in report}}
+    row = policy.owned(persistence.analytics_history.snapshot(tx, context['owner_id'], context['site_id'], ident), context)
+    return {'snapshot': _view(row, SNAPSHOT_VIEW), 'report': policy.snapshot_report(row, now())}
 
 
 def read_snapshot(tx, user, site_id, ident):
@@ -210,10 +179,8 @@ def delete_snapshot(tx, user, site_id, ident):
     repository = persistence.analytics_history
     repository.lock(tx, user['id'], site_id)
     row = repository.snapshot(tx, user['id'], site_id, ident)
-    if row and row['legal_hold']:
-        fail('ANALYTICS_SNAPSHOT_LEGAL_HOLD', Conflict)
-    if not repository.delete_snapshot(tx, user['id'], site_id, ident):
-        fail('ANALYTICS_ITEM_NOT_FOUND', NotFound)
+    policy.require_deletable(row)
+    policy.require_removed(repository.delete_snapshot(tx, user['id'], site_id, ident))
     write_audit(tx, user, site_id, 'metrics_snapshot_deleted', {**_audit_tenant(context), 'snapshot_id': ident})
     return {'deleted': True}
 
@@ -224,19 +191,15 @@ def create_rule(tx, user, site_id, body):
     repository = persistence.analytics_history
     repository.lock(tx, user['id'], site_id)
     request_hash = rules.fingerprint(request)
-    existing = _replay(repository.rule_by_key(tx, user['id'], site_id, request['request_key']), context, request_hash)
+    existing = policy.replay(repository.rule_by_key(tx, user['id'], site_id, request['request_key']), context, request_hash)
     if existing:
         return {'rule': _view(existing, RULE_VIEW), 'replayed': True}
     _require_new(tx, context, ('reports',))
-    if len(repository.rules(tx, user['id'], site_id)) >= rules.RULE_LIMIT:
-        fail('ANALYTICS_RULE_LIMIT', Conflict)
+    policy.require_rule_capacity(repository.rules(tx, user['id'], site_id))
     at = now()
     report = metrics_for_actor(tx, user, site_id, filters=rules.rolling_filters(request, at), aggregate_only=True)
     _unchanged(tx, user, context)
-    measure = next((item for item in rules.metric_catalog(report) if item['id'] == request['metric_id']), None)
-    if measure is None:
-        fail('ANALYTICS_METRIC_UNAVAILABLE')
-    definition = {key: value for key, value in measure.items() if key not in ('value', 'denominator')}
+    definition = policy.metric_definition(report, request['metric_id'])
     row = {**context, **request, 'id': new_id(), 'definition': definition, 'revision': 1,
            'created_at': at, 'updated_at': at, 'last_triggered_at': None, 'last_evaluation': None,
            'request_hash': request_hash}
@@ -252,13 +215,12 @@ def update_rule(tx, user, site_id, ident, body):
     context = _context(tx, user, site_id)
     repository = persistence.analytics_history
     repository.lock(tx, user['id'], site_id)
-    row = _owned(repository.rule(tx, user['id'], site_id, ident), context)
+    row = policy.owned(repository.rule(tx, user['id'], site_id, ident), context)
     if not (set(body) <= {'revision', 'enabled'} and body.get('enabled') is False):
         _require_new(tx, context, ('reports',))
     values = rules.rule_values({**row, **body})
     changes = {**values, 'updated_at': now()}
-    if not repository.update_rule(tx, user['id'], site_id, ident, revision, changes):
-        fail('ANALYTICS_RULE_CHANGED', Conflict)
+    policy.require_rule_write(repository.update_rule(tx, user['id'], site_id, ident, revision, changes))
     repository.pause_schedule(tx, user['id'], site_id, ident,
                               'rule_disabled' if not values['enabled'] else 'rule_changed', changes['updated_at'])
     write_audit(tx, user, site_id, 'metrics_local_rule_updated', {**_audit_tenant(context), 'rule_id': ident, 'revision': revision + 1})
@@ -271,10 +233,8 @@ def delete_rule(tx, user, site_id, ident, body):
     context = _context(tx, user, site_id)
     repository = persistence.analytics_history
     repository.lock(tx, user['id'], site_id)
-    if repository.rule(tx, user['id'], site_id, ident) is None:
-        fail('ANALYTICS_ITEM_NOT_FOUND', NotFound)
-    if not repository.delete_rule(tx, user['id'], site_id, ident, revision):
-        fail('ANALYTICS_RULE_CHANGED', Conflict)
+    policy.require_item(repository.rule(tx, user['id'], site_id, ident))
+    policy.require_rule_write(repository.delete_rule(tx, user['id'], site_id, ident, revision))
     repository.remove_schedule(tx, user['id'], site_id, ident)
     write_audit(tx, user, site_id, 'metrics_local_rule_deleted', {**_audit_tenant(context), 'rule_id': ident})
     return {'deleted': True}
@@ -284,7 +244,7 @@ def evaluate_rule(tx, user, site_id, ident):
     context = _context(tx, user, site_id)
     repository = persistence.analytics_history
     sequence = repository.lock(tx, user['id'], site_id)
-    row = _owned(repository.rule(tx, user['id'], site_id, ident), context)
+    row = policy.owned(repository.rule(tx, user['id'], site_id, ident), context)
     return _evaluate_locked(tx, user, context, row, sequence, now())
 
 
@@ -302,8 +262,8 @@ def _evaluate_locked(tx, user, context, row, sequence, at, *, evaluation_mode='e
     changes = {'last_evaluation': evaluation, 'updated_at': at}
     if evaluation['status'] == 'triggered':
         changes['last_triggered_at'] = at
-    if row['revision'] >= 2147483647 or not repository.update_rule(tx, user['id'], site_id, ident, row['revision'], changes):
-        fail('ANALYTICS_RULE_CHANGED', Conflict)
+    policy.require_incrementable(row)
+    policy.require_rule_write(repository.update_rule(tx, user['id'], site_id, ident, row['revision'], changes))
     if evaluation['status'] == 'triggered':
         repository.add_event(tx, {**context, 'id': new_id(), 'rule_id': ident, 'title': row['title'], 'sequence': sequence,
                                 'definition': {**row['definition'], 'operator': row['operator'], 'threshold': row['threshold']},

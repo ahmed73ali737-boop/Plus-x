@@ -125,6 +125,7 @@ def test_feedback_scope_is_enforced_through_the_use_case(collection):
         sites.add_version(None, sid, 1, default_config(sid, 'agency'), 't')
     feedback = visit(kind='feedback', payload={'rating': 4})
     assert collection_service.collect('db', [{**feedback, 'target': 'agency:general'}])[0]['status'] == 'accepted'
+    assert sites.consent_lock_order == ['agency', 'event']
     for target, error in (('other:general', 'FEEDBACK_SCOPE'), ('foreign:general', 'FEEDBACK_SCOPE'),
                           ('nowhere:general', 'SITE_NOT_FOUND'), ('agency:nothing', 'FEEDBACK_TARGET')):
         receipt = collection_service.collect('db', [{**feedback, 'id': str(uuid.uuid4()), 'target': target}])[0]

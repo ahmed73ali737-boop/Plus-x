@@ -127,7 +127,7 @@ def main():
                 page.get_by_label('نوع البيانات', exact=True).select_option('follow')
                 page.get_by_role('button', name='تطبيق الفلاتر', exact=True).click()
                 export = page.get_by_role('link', name='تنزيل ملخص الأرقام CSV — بالفلاتر المطبقة', exact=True)
-                expect(export).to_have_attribute('href', '/api/admin/sites/agency-01/metrics.csv?kind=follow')
+                expect(export).to_have_attribute('href', '/api/admin/sites/agency-01/metrics.csv?kind=follow&bucket=auto&comparison=none&group_by=none')
                 csv = context.request.get(export.get_attribute('href'))
                 assert csv.ok
                 assert 'metrics-secret@example.test' not in csv.text() and 'Private follow content' not in csv.text()

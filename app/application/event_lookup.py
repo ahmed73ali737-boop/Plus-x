@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from app.application.ports import persistence
 from app.application.event_visibility import require_active_event
-from app.domain.errors import fail
+from app.domain.sites import explicit_notice_ack
 from app.domain.sites import (NOTICE_FIELDS, notice_receipt, require_event_record,
                               require_notice_version, require_published_event)
 
@@ -38,11 +38,7 @@ def consent_notice_receipt(tx, event, body, *, attested_by=None):
     acceptance of the notice. An operator attestation is labelled by this server
     argument, never by a client-supplied assurance or actor identifier.
     """
-    explicit = body.get('notice_consent') is True
-    if 'notice_consent' in body and type(body['notice_consent']) is not bool:
-        fail('PUBLISHED_NOTICE_ACK_INVALID')
-    if explicit and (body.get('consent') is not True or 'notice_version' not in body):
-        fail('PUBLISHED_NOTICE_ACK_INVALID')
+    explicit = explicit_notice_ack(body)
     if body.get('consent') is not True or 'notice_version' not in body:
         return {}
     version = body['notice_version']

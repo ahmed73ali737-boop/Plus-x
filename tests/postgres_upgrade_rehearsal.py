@@ -11,9 +11,10 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from sqlalchemy import create_engine, insert, inspect, select, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DataError
 from app.db import make_engine, sites, guests, event_guests, guest_checkins
 from app.domain import default_config, now
-from app.core.migrations import MIGRATION_PATHS, expected_migration_checksums
+from app.core.migrations import MIGRATION_PATHS, expected_migration_checksums, migration_checksum
 from app.application.guest_service import event_guest_by_number
 from app.application import invitation_service as svc
 from tools import migrate_postgres as runner
@@ -77,10 +78,11 @@ def main():
             folder=Path(folder)
             failing=folder/'010_test_failure.sql'
             failing.write_text('CREATE TABLE px_rehearsal_probe(id integer); INSERT INTO px_rehearsal_probe VALUES (1); SELECT 1/0;')
-            expected={**expected_migration_checksums(),failing.name:'test-only'}
+            expected={**expected_migration_checksums(),failing.name:migration_checksum(failing)}
             try:
                 with patch.object(runner,'MIGRATIONS',[*MIGRATION_PATHS,failing]),patch.object(runner,'expected_migration_checksums',lambda:expected):runner.apply_migrations(source)
-            except Exception:
+            except DataError as exc:
+                mark('failure_injection_reached_division_by_zero',exc.orig.sqlstate=='22012')
                 with source.connect() as c:
                     mark('failed_migration_rolls_back_ddl','px_rehearsal_probe' not in inspect(c).get_table_names())
                     mark('failed_migration_not_recorded',c.execute(text('SELECT count(*) FROM px_schema_migrations WHERE migration_id=:id'),{'id':failing.name}).scalar_one()==0)
@@ -92,7 +94,21 @@ def main():
             started=time.monotonic()
             cli('pg_restore',names[1],'--exit-on-error','--no-owner','--no-acl',input_bytes=dump.read_bytes())
             report['restore_seconds']=round(time.monotonic()-started,3)
-            with restored.connect() as c:mark('restored_all_table_fingerprints_match',state_fingerprints(c)==snapshot)
+            with restored.connect() as c:
+                mark('restored_all_table_fingerprints_match',state_fingerprints(c)==snapshot)
+                # Empty tables can have equal fingerprints despite a missing
+                # version fence or a missing single-pending-approval index.
+                schema=inspect(c)
+                mark('restored_metadata_scope_and_version',any(
+                    fk['constrained_columns']==['tenant_id','definition_id','definition_version']
+                    and fk['referred_table']=='px_metadata_definition_versions'
+                    and fk['referred_columns']==['tenant_id','definition_id','version']
+                    for fk in schema.get_foreign_keys('px_metadata_records')))
+                mark('restored_one_pending_approval_per_record',any(
+                    index['unique'] and index['column_names']==['tenant_id','record_id']
+                    and "'pending'" in str(index.get('dialect_options',{}).get('postgresql_where'))
+                    for index in schema.get_indexes('px_metadata_record_pending')))
+            mark('restored_migrations_idempotent',not runner.apply_migrations(restored)['applied'])
             with source.begin() as c:
                 c.execute(insert(guest_checkins).values(id='post-snapshot-scan',event_id=ev['id'],guest_id='old-guest',guest_number=new_pass,source='device',direction='exit',checkpoint='main',scanned_at=now()))
                 mark('post_snapshot_ledger_divergence_detected',state_fingerprints(c)!=snapshot)

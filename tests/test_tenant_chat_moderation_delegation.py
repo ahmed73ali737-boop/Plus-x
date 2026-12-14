@@ -16,7 +16,7 @@ from app.infrastructure.persistence.tables import audit
 from app.infrastructure.persistence.tenant_chat_moderation_tables import consents, reports, reviewer_grants, actions
 from tests.test_tenant_chat_files import app, base_app
 from tests.test_tenant_support import actors, space, join
-from tests.test_tenant_chat_moderation import setup_chat, submit_report, decision
+from tests.test_tenant_chat_moderation import setup_chat, submit_report, decision, moderation_storage
 
 
 def report_path(env, ident):
@@ -99,7 +99,7 @@ def test_v1_is_owner_only_until_reporter_explicitly_renews_and_original_receipt_
         assert tx.execute(select(consents.c.id)).all() and after['consent_version'] == rules.LEGACY_POLICY_VERSION
 
 
-def test_delegate_queue_and_actions_are_one_report_without_room_search_or_file_authority(actors, app):
+def test_delegate_queue_and_actions_are_one_report_without_room_search_or_file_authority(actors, app, moderation_storage):
     env = setup_chat(actors)
     join_reviewer(env)
     report, _ = submit_report(env)

@@ -33,7 +33,8 @@ APP_ROUTES = [
     (":'platform'", 'public.platform'),
     ("class:'error-page'", 'app.error'),
 ]
-EXTRA = {'account.owner_recovery': ("path[1]==='owner-recovery'", 'tenants.mjs'),
+EXTRA = {'account.metadata_workbench': ("path[1]==='workbench'", 'tenants.mjs'),
+         'account.owner_recovery': ("path[1]==='owner-recovery'", 'tenants.mjs'),
          'account.billing': ("path[1]==='billing'", 'tenants.mjs'),
          'account.billing_party': ("path[1]==='billing-party'", 'tenants.mjs'),
          'account.exports': ("path[1]==='exports'", 'tenants.mjs'),

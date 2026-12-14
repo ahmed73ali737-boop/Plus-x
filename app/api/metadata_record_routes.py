@@ -15,6 +15,25 @@ def _queries(request, allowed=()):
 
 
 def install_metadata_record_routes(app, engine, identify):
+    @app.post(PREFIX + '/records-import-preview')
+    def preview_import(tenant_id: str, body: dict, request: Request, response: Response):
+        response.headers['Cache-Control'] = PRIVATE
+        _queries(request)
+        with engine.begin() as tx:
+            user = metadata_access.request_actor(identify, request, tx, True)
+            result = metadata_records.import_records(tx, user, tenant_id, body, preview=True)
+            # Exercise every creation rule and aggregate quota, discard all effects.
+            tx.rollback()
+            return result
+
+    @app.post(PREFIX + '/records-import')
+    def apply_import(tenant_id: str, body: dict, request: Request, response: Response):
+        response.headers['Cache-Control'] = PRIVATE
+        _queries(request)
+        with engine.begin() as tx:
+            user = metadata_access.request_actor(identify, request, tx, True)
+            return metadata_records.import_records(tx, user, tenant_id, body, preview=False)
+
     @app.get(PREFIX + '/records')
     def listing(tenant_id: str, request: Request, response: Response,
                 definition_id: str | None = Query(None, max_length=64), state: str | None = Query(None, max_length=64),

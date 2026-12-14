@@ -38,7 +38,7 @@ export async function renderAccessPolicies({host,user,isActive=()=>true}){
   const base='/api/admin/unsubscribed-policy';let generation=0;
   async function load(){
     const epoch=++generation,data=await api(base);if(!isActive()||epoch!==generation)return;
-    host.replaceChildren(h('h1',{},'سياسة المساحات غير المشتركة'),h('p',{class:'lead'},'تُراجع السياسة قبل نشرها. نشرها يتيح استخدامها في انتقال صريح لكل مساحة بعد معاينة الأثر.'));
+    host.replaceChildren(h('div',{class:'admin-heading'},h('h1',{},'سياسة غير المشتركين')),h('p',{class:'lead'},'تُراجع السياسة قبل نشرها. نشرها يتيح استخدامها في انتقال صريح لكل مساحة بعد معاينة الأثر.'));
     const draft=data.draft,value=draft?.definition||{mode:'unmetered',grace_days:30,operations:operations.map(x=>x[0]),notice_ar:''};
     const mode=selectField('المعاملة',[['unmetered','إتاحة دون اشتراك'],['grace_then_block_new','مهلة ثم منع عمليات جديدة']],value.mode),days=field('أيام السماح','number',value.grace_days,{min:1,max:365,required:true}),notice=field('نص إشعار السياسة','textarea',value.notice_ar,{maxlength:2000,required:true});
     const selected=operations.map(([key,label])=>({key,field:check(label,value.operations.includes(key))}));

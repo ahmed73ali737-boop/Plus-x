@@ -19,7 +19,9 @@ PASS=re.compile(r'^G-[0-9A-F]{30}$')
 def inventory(conn):
     inspector=inspect(conn)
     present=set(inspector.get_table_names())
-    tables={name:Table(name,MetaData(),autoload_with=conn) for name in sorted(present) if name.startswith('px_')}
+    # Only column data is read. Recursively reflecting the FK graph here
+    # repeats the same catalog queries for every dependent table.
+    tables={name:Table(name,MetaData(),autoload_with=conn,resolve_fks=False) for name in sorted(present) if name.startswith('px_')}
     counts={name:conn.execute(select(func.count()).select_from(table)).scalar_one() for name,table in tables.items()}
     events={}
     regs=tables.get('px_event_guests')
@@ -73,7 +75,7 @@ def state_fingerprints(conn):
     result={}
     for name in sorted(inspect(conn).get_table_names()):
         if not name.startswith('px_'):continue
-        table=Table(name,MetaData(),autoload_with=conn)
+        table=Table(name,MetaData(),autoload_with=conn,resolve_fks=False)
         rows=[json.dumps(dict(r),sort_keys=True,default=str,separators=(',',':')) for r in conn.execute(select(table)).mappings()]
         result[name]={'rows':len(rows),'sha256':hashlib.sha256('\n'.join(sorted(rows)).encode()).hexdigest()}
     return result

@@ -14,7 +14,7 @@ checks={
  'theme_gallery':'template-grid' in admin and 'theme-preview' in admin,
  'theme_controls':'button_style' in admin and 'content_width' in admin and 'heading_scale' in admin,
  'professional_css':'.theme-studio-grid' in css and 'body[data-width=full]' in css,
- 'rating_studio':'RATING STUDIO' in admin and 'حفظ معايير التقييم' in admin,
+ 'rating_studio':'معايير التقييم وطريقة احتسابها' in admin and 'حفظ معايير التقييم' in admin,
  'time_field':'time:\'time\'' in questions,
 }
 failed=[k for k,v in checks.items() if not v]

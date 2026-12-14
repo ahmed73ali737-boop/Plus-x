@@ -517,11 +517,11 @@ def _change(tx, ctx, row, changes, kind, at, *, text='', contribute=True):
     return updated
 
 
-def create(tx, user, tenant_id, body):
+def create(tx, user, tenant_id, body, *, batch=None):
     key = rules.command(body, allowed={'assignee_id'}, required={'definition_id', 'values'}, revision=False)
     definition_id = rules.identifier(body['definition_id'])
     assignee = rules.identifier(body.get('assignee_id'), nullable=True)
-    expected = rules.fingerprint('create', None, body)
+    expected = rules.fingerprint('create', batch, body)
     ctx = _context(tx, user, tenant_id, write=True, extra=(assignee,))
     definition = _definition(tx, tenant_id, definition_id)
     schema = definition['published_schema']
@@ -781,3 +781,32 @@ def references(tx, user, tenant_id, *, kind, definition_id=None, q='', record_id
         items = [{'id': member['id'], 'label': member['name']} for member in members]
     return {'items': items[:rules.MAX_CHOICES], 'truncated': source_truncated or len(items) > rules.MAX_CHOICES,
             'limit': rules.MAX_CHOICES}
+
+
+def import_records(tx, user, tenant_id, body, *, preview):
+    key = rules.command(body, allowed=set(), required={'definition_id', 'rows'} |
+                        (set() if preview else {'preview_hash'}), revision=False)
+    rows = body['rows']
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 25 or not all(isinstance(r, dict) for r in rows):
+        raise InvalidInput('METADATA_IMPORT_ROWS')
+    ident = rules.identifier(body['definition_id'])
+    ctx = _context(tx, user, tenant_id, write=True)
+    definition = _definition(tx, tenant_id, ident)
+    version = definition['published_version']
+    batch = rules.digest([tenant_id, ctx['actor_id'], ctx['membership_stamp'],
+                          ctx['scope_fingerprint'], ident, version, key, rows])
+    if not preview and body['preview_hash'] != batch:
+        raise Conflict('METADATA_IMPORT_STALE')
+    results = []
+    for index, values in enumerate(rows, 1):
+        command = {'definition_id': ident, 'values': values,
+                   'request_key': rules.digest(['import', key, index])}
+        try:
+            result = create(tx, user, tenant_id, command, batch=batch)
+        except InvalidInput as error:
+            raise InvalidInput(f'METADATA_ROW_{index}_{error.code}') from error
+        results.append(result)
+    if preview:
+        return {'preview_hash': batch, 'version': version, 'count': len(rows)}
+    return {'record_ids': [item['record']['id'] for item in results],
+            'replayed': all(item.get('replayed') for item in results)}

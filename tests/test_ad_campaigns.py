@@ -251,3 +251,16 @@ def test_public_campaign_authority_reads_stay_set_based(env):
         finally:
             event.remove(env['engine'], 'before_cursor_execute', observed)
     assert len(statements) <= 6
+
+
+def test_campaign_authority_retains_member_without_grant_and_all_local_grants(env):
+    with env['engine'].begin() as tx:
+        site = persistence.sites.get(tx, 'event')
+        for ident, user in [('extra', 'reviewer'), ('foreign', 'outsider')]:
+            tx.execute(insert(assignments).values(id=ident, user_id=user, site_id='event',
+                                                  role='viewer', status='inactive', created_at=START))
+        facts = persistence.ad_campaigns.authority_context(tx, site, ['author', 'reviewer', 'outsider'])
+        assert set(facts['actors']) == {'author', 'reviewer'}
+        assert facts['actors']['reviewer']['role'] == 'member'
+        assert {(row['id'], row['role'], row['status']) for row in facts['assignments']} == {
+            ('review-grant', 'editor', 'active'), ('extra', 'viewer', 'inactive')}

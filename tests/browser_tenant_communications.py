@@ -65,7 +65,7 @@ def chat(owner, member, excluded, url, member_name):
     card.get_by_label('إرفاق ملف بالرسالة').set_input_files({
         'name': 'local-proof.txt', 'mimeType': 'text/plain', 'buffer': content})
     button(card, 'رفع المرفق').click()
-    expect(owner.get_by_role('status')).to_have_text('تم إرفاق الملف.')
+    expect(owner.get_by_role('status').filter(has_text='تم إرفاق الملف.')).to_have_text('تم إرفاق الملف.')
 
     member.goto(url + '/chat')
     button(member, room).click()

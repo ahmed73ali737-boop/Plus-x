@@ -8,7 +8,7 @@ from app.application.audit_service import write_audit
 from app.application.event_visibility import event_id_for_site, require_public_event
 from app.application.ports import persistence
 from app.application.publishing import get_site_version
-from app.domain import Forbidden, NotFound, fail, now, submissions, text
+from app.domain import legal_consent, now, submissions, text
 from app.domain.legal_consent import ACTIONS, policy_projection, validate_acceptances
 from app.domain.submissions import kind_and_source, published_version_number
 
@@ -25,8 +25,8 @@ def _scope(tx, body):
             other = get_site(tx, target)
             if submissions.feedback_targets_other_site(site, target):
                 submissions.require_feedback_scope(site, other)
-            if resource_tenant(tx, site['kind'], site['id']) != resource_tenant(tx, other['kind'], other['id']):
-                fail('FEEDBACK_SCOPE', Forbidden)
+            legal_consent.require_same_tenant(resource_tenant(tx, site['kind'], site['id']),
+                                              resource_tenant(tx, other['kind'], other['id']))
             require_public_event(tx, event_id_for_site(tx, other))
             scopes.append(other)
     return scopes, kind, source
@@ -48,9 +48,7 @@ def current_context(tx, body, *, lock=False):
 
 
 def prepare_receipts(tx, body, submission):
-    if submission['kind'] not in ACTIONS:
-        if body.get('legal_consent'):
-            fail('LEGAL_CONSENT_SCOPE')
+    if not legal_consent.requires_receipts(submission['kind'], body):
         return []
     context = current_context(tx, body, lock=True)
     submission['received_at'] = now()
@@ -70,8 +68,7 @@ def prepare_receipts(tx, body, submission):
 
 def admin_receipts(tx, user, site_id, offset=0, limit=30):
     require_scope(tx, user, site_id)
-    if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 100:
-        fail('PAGINATION_INVALID')
+    legal_consent.require_page(offset, limit)
     return {'receipts': persistence.legal_consent.list(tx, site_id, offset, limit),
             'summary': persistence.legal_consent.summary(tx, site_id), 'offset': offset, 'limit': limit,
             'subject_assurance': 'browser_identifier_unverified', 'historical_consent_backfilled': False}
@@ -80,7 +77,6 @@ def admin_receipts(tx, user, site_id, offset=0, limit=30):
 def admin_receipt(tx, user, site_id, ident):
     require_scope(tx, user, site_id)
     row = persistence.legal_consent.get(tx, site_id, ident)
-    if not row:
-        fail('LEGAL_RECEIPT_NOT_FOUND', NotFound)
+    legal_consent.require_receipt(row)
     write_audit(tx, user, site_id, 'legal_consent_evidence_read', {'receipt_id': ident})
     return {key: value for key, value in row.items() if key not in ('visitor_id', 'session_id')}

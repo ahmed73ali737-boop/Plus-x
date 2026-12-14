@@ -1,4 +1,5 @@
 """Reported-message moderation acceptance; synthetic private rooms and no transport."""
+import io
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -197,8 +198,34 @@ def test_owner_transfer_revokes_queue_authority_without_adding_room_access(actor
     assert env['reporter'].get(env['base'] + '/chat/moderation/' + report['id']).is_success
 
 
-@pytest.mark.skipif(os.name != 'posix', reason='private file storage uses POSIX permissions')
-def test_hidden_attachments_cannot_be_listed_downloaded_or_uploaded_and_restore_keeps_bytes(actors, app):
+@pytest.fixture(params=['native', 'memory'] if os.name == 'posix' else ['memory'])
+def moderation_storage(request, monkeypatch):
+    # Keep the production size and digest verification in PrivateChatArtifacts.read.
+    if request.param == 'native':
+        return
+    from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts
+    from app.domain.errors import Unavailable
+    if os.name != 'posix':
+        with pytest.raises(Unavailable, match='CHAT_FILES_POSIX_REQUIRED'):
+            PrivateChatArtifacts(None)
+    files = {}
+
+    def write(_store, data):
+        key = uuid4().hex + '.blob'
+        files[key] = data
+        return key
+
+    def open_blob(store, key, size):
+        return io.BytesIO(files[store._name(key)])
+
+    monkeypatch.setattr(PrivateChatArtifacts, '__init__', lambda self, root: None)
+    monkeypatch.setattr(PrivateChatArtifacts, 'write', write)
+    monkeypatch.setattr(PrivateChatArtifacts, 'open', open_blob)
+    monkeypatch.setattr(PrivateChatArtifacts, 'close', lambda self: None)
+
+
+
+def test_hidden_attachments_cannot_be_listed_downloaded_or_uploaded_and_restore_keeps_bytes(actors, app, moderation_storage):
     env = setup_chat(actors)
     upload = env['path'] + '/messages/' + env['message_id'] + '/files'
     params = {'filename': 'private.txt', 'media_type': 'text/plain', 'request_key': uuid4().hex}
