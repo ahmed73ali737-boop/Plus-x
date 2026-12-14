@@ -2,12 +2,17 @@
 event participations."""
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 from collections.abc import Callable
+from urllib.parse import urlparse
 
 from app.domain.errors import Conflict, Forbidden, NotFound, fail
 from app.domain.guards import reject_existing, require_found
-from app.domain.values import EMAIL, SLUG, boolean, text
+from app.domain.values import EMAIL, SLUG, boolean, ordered_range, stamp, text, url
 
+ORGANIZATION_STATUSES = ('active', 'inactive', 'archived')
 PERSON_ROLES = ('owner', 'manager', 'member', 'representative', 'staff', 'speaker')
 PERSON_STATUSES = ('active', 'inactive', 'archived')
 MEMBERSHIP_ROLES = ('owner', 'admin', 'editor', 'analyst')
@@ -16,6 +21,43 @@ PARTICIPATION_TYPES = ('exhibitor', 'sponsor', 'partner', 'speaker', 'media', 's
 SIGNUP_PARTICIPATION_TYPES = ('exhibitor', 'sponsor', 'partner', 'speaker', 'media', 'vendor')
 PARTICIPATION_STATUSES = ('pending', 'active', 'suspended', 'expired', 'archived')
 DEFAULT_PRIMARY = '#176B73'
+PROFILE_FIELDS = ('description', 'logo', 'primary', 'website')
+
+
+def _profile_url(value, *, media: bool) -> str:
+    """Profile links use the site's HTTPS/media rules, never contact schemes."""
+    value = text(value, 2048)
+    if re.search(r'[\x00-\x20\x7f\\]', value):
+        fail('HTTPS_URL_REQUIRED')
+    try:
+        value = url(value)
+        if value and not value.startswith('/media/'):
+            # Parsing the port also rejects malformed URLs such as ':invalid'.
+            parsed = urlparse(value)
+            if not parsed.hostname:
+                fail('HTTPS_URL_REQUIRED')
+            _ = parsed.port
+    except ValueError:
+        fail('HTTPS_URL_REQUIRED')
+    if value and not media and urlparse(value).scheme != 'https':
+        fail('HTTPS_URL_REQUIRED')
+    return value
+
+
+def _profile_changes(body: dict) -> dict:
+    if not isinstance(body, dict) or any(key not in PROFILE_FIELDS for key in body):
+        fail('ORGANIZATION_PROFILE_INVALID')
+    values = {}
+    if 'description' in body:
+        values['description'] = text(body['description'], 3000)
+    for key in ('logo', 'website'):
+        if key in body:
+            values[key] = _profile_url(body[key], media=key == 'logo')
+    if 'primary' in body:
+        values['primary'] = text(body['primary'], 7)
+        if not re.fullmatch(r'#[0-9A-Fa-f]{6}', values['primary']):
+            fail('COLOR_INVALID')
+    return values
 
 
 def new_organization(organization_id: str, body: dict, at: str) -> dict:
@@ -23,8 +65,55 @@ def new_organization(organization_id: str, body: dict, at: str) -> dict:
     slug = text(body.get('slug'), 80, True).lower()
     if not SLUG.fullmatch(slug):
         fail('SLUG_INVALID')
-    profile = {'description': text(body.get('description'), 3000), 'logo': '', 'primary': DEFAULT_PRIMARY, 'website': ''}
+    profile = {'description': '', 'logo': '', 'primary': DEFAULT_PRIMARY, 'website': ''}
+    profile.update(_profile_changes({key: body[key] for key in PROFILE_FIELDS if key in body}))
+    if 'profile' in body:
+        profile.update(_profile_changes(body['profile']))
     return {'id': organization_id, 'slug': slug, 'name': name, 'profile': profile, 'status': 'active', 'created_at': at}
+
+
+def organization_changes(organization: dict, body: dict) -> dict:
+    """Edit the reusable profile without rewriting any event-page snapshot."""
+    if 'slug' in body and body['slug'] != organization['slug']:
+        fail('ORGANIZATION_SLUG_IMMUTABLE')
+    values = {}
+    if 'name' in body:
+        values['name'] = text(body['name'], 200, True)
+    if 'profile' in body:
+        changes = _profile_changes(body['profile'])
+        if changes:
+            values['profile'] = {**organization.get('profile', {}), **changes}
+    if 'status' in body:
+        if body['status'] not in ORGANIZATION_STATUSES:
+            fail('ORGANIZATION_STATUS_INVALID')
+        # Inactivation hides live people and opt-in active directories. It does
+        # not delete participations, accounts, published versions or archives.
+        values['status'] = body['status']
+    if not values:
+        fail('NO_CHANGES')
+    return values
+
+
+def organization_profile_revision(organization: dict) -> str:
+    """Stable optimistic token over the reusable fields, independent of pages."""
+    values = {key: organization[key] for key in ('name', 'profile', 'status')}
+    canonical = json.dumps(values, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+
+
+def require_profile_revision(organization: dict, expected) -> None:
+    if not isinstance(expected, str) or expected != organization_profile_revision(organization):
+        fail('ORGANIZATION_REVISION_CONFLICT', Conflict)
+
+
+def may_manage_profile(user: dict, membership_role: str | None) -> bool:
+    """An event organizer's incidental visibility is not global profile authority."""
+    return user['role'] == 'platform' or membership_role in ('owner', 'admin')
+
+
+def require_profile_manager(allowed: bool) -> None:
+    if not allowed:
+        fail('FORBIDDEN_ROLE', Forbidden)
 
 
 def new_participation(participation_id: str, event: dict, organization_id: str, agency_site_id: str,
@@ -46,15 +135,21 @@ def require_event_operator(user: dict, event: dict) -> None:
         fail('FORBIDDEN_ROLE', Forbidden)
 
 
-def participation_changes(body: dict) -> dict:
+def participation_changes(body: dict, participation: dict | None = None) -> dict:
     values = {}
     if body.get('status') in PARTICIPATION_STATUSES:
         values['status'] = body['status']
     if body.get('participation_type') in PARTICIPATION_TYPES:
         values['participation_type'] = body['participation_type']
-    for key, limit in (('booth', 120), ('summary', 2000), ('valid_from', 64), ('valid_until', 64)):
+    for key, limit in (('booth', 120), ('summary', 2000)):
         if key in body:
             values[key] = text(body.get(key), limit)
+    for key in ('valid_from', 'valid_until'):
+        if key in body:
+            values[key] = stamp(text(body[key], 64))
+    if 'valid_from' in values or 'valid_until' in values:
+        merged = {**(participation or {}), **values}
+        ordered_range(stamp(merged.get('valid_from')), stamp(merged.get('valid_until')), 'PARTICIPATION_DATE_RANGE_INVALID')
     if not values:
         fail('NO_CHANGES')
     return values

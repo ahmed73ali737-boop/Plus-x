@@ -169,7 +169,26 @@ def test_branch_cycle_rejected():
 def test_script_url_rejected():
     with pytest.raises(DomainError):normalize_record({'kind':'ad','code':'X','title':'x','url':'javascript:alert(1)'})
 def test_media_svg_upload_rejected(client,app):
-    login(client,app,2);r=client.post('/api/admin/media',json={'base64':base64.b64encode(b'<svg><script>alert(1)</script></svg>').decode()});assert r.status_code==422
+    login(client,app,1)
+    # Use a separately owned page without remapping the shared legacy seed sites.
+    tenant=client.post('/api/account/tenants',json={
+        'name':'Unsafe media scope','request_key':uuid.uuid4().hex})
+    assert tenant.status_code==200,tenant.text
+    tenant_id=tenant.json()['id']
+    site=client.post('/api/admin/sites',json={
+        'parent_id':'event-demo','kind':'agency','slug':'unsafe-media-'+uuid.uuid4().hex,
+        'title':'Unsafe media page','tenant_id':tenant_id})
+    assert site.status_code==200,site.text
+    site_id=site.json()['id']
+    scope=client.get('/api/admin/sites/'+site_id+'/media-scope')
+    assert scope.status_code==200,scope.text
+    assert scope.json()['site_id']==site_id
+    assert scope.json()['tenant_id']==tenant_id
+    r=client.post('/api/admin/media',json={
+        'site_id':site_id,'tenant_id':tenant_id,'request_key':uuid.uuid4().hex,
+        'base64':base64.b64encode(b'<svg><script>alert(1)</script></svg>').decode()})
+    assert r.status_code==422
+    assert r.json()['detail']=='MEDIA_PNG_JPEG_WEBP_MP4_ONLY'
 def test_qr_created(client,app):
     login(client,app,2);r=client.get('/api/admin/sites/agency-01/qr');assert r.status_code==200 and r.content.startswith(b'\x89PNG')
 def test_password_change_revokes_session(client,app):

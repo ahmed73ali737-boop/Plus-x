@@ -1,0 +1,911 @@
+{
+  "schema_version": 1,
+  "kind": "manual_continuation_source_inventory_not_acceptance",
+  "date": "2026-12-14",
+  "report": "docs/CONTINUATION_20261214_AR.md",
+  "source_reading_base": "11a061530d7342e0a55143525d46e8f936d3cf6a",
+  "branch": "codex/plusx-continuation-20261214",
+  "authorship": "Manually authored source inventory, then integrated with local composition and explicit scheduling source. Documentation generation produced API descriptions only; no test, check, HTTP acceptance, worker or migration script was run.",
+  "scope_note_ar": "وجود مصدر لرحلة محددة لا يرقّي معيارًا أوسع ولا يثبت اكتمال النظام أو قبول التشغيل.",
+  "counts": {
+    "basis": "authored_matrix_rows_not_test_verification",
+    "workflow_rows": 14,
+    "source_authored_rows": 14,
+    "partial_manual_only_rows": 0,
+    "workflow_acceptance_deferred_rows": 14,
+    "remaining_rows": 8,
+    "listed_migration_files": 10,
+    "current_runtime_acceptance_claims": 0,
+    "current_deployment_claims": 0,
+    "followup_tracking_rows": 10,
+    "local_source_followups_integrated": 2
+  },
+  "canonical_readiness_declaration": {
+    "path": "ops/plusx-readiness.json",
+    "reference": "c9c9503",
+    "modified_by_this_documentation_task": false,
+    "basis": "read_source_declaration_only",
+    "source_criteria_total": 62,
+    "source_implemented_declared": 54,
+    "source_partial_declared": 7,
+    "source_open_declared": 1,
+    "source_coverage_percent_declared_rounded": 87.1,
+    "operational_criteria_total": 11,
+    "operational_criteria_unverified": 11,
+    "optional_websocket": "open_outside_source_denominator",
+    "changed_criterion_verification": "deferred_by_user",
+    "historical_evidence_reference": "aa45bf6",
+    "historical_evidence_applies_to_this_continuation": false,
+    "remaining_source_criteria": [
+      {
+        "id": "tenant_identity_context",
+        "status": "partial",
+        "remaining_ar": "هوية الضيف والموافقة المشتركة عبر الفعاليات والمساحات؛ اختيار المساحة تفضيل لا تفويض."
+      },
+      {
+        "id": "proration",
+        "status": "partial",
+        "remaining_ar": "دفتر الرصيد والتطبيق المالي والتسوية والعكس واعتماد السياسة؛ المعاينة محاكاة والتغيير الحالي بالسعر الكامل."
+      },
+      {
+        "id": "consumption_quotas",
+        "status": "partial",
+        "remaining_ar": "أصول الشهادات والوسائط واللقطات غير المسندة وقاعدة البيانات والنسخ الاحتياطية والمؤقتات خارج الجرد المعروف؛ CSV الفوري والتنزيل خارج export_bytes."
+      },
+      {
+        "id": "provider_payment",
+        "status": "partial",
+        "remaining_ar": "محول checkout وأحداث موقعة ومنع تكرار ودفتر استرداد ومصالحة مزود؛ الإعدادات الحالية لا تفعّل الدفع."
+      },
+      {
+        "id": "final_erasure",
+        "status": "partial",
+        "remaining_ar": "سياسة حسب الصنف والولاية وموافقات مستقلة وإيصال تنفيذ ونطاق النسخ الاحتياطية والهوية المشتركة والمال؛ المعاينة غير مدمرة."
+      },
+      {
+        "id": "historical_analytics",
+        "status": "partial",
+        "remaining_ar": "الجدولة المحلية الاختيارية أضيفت إلى المصدر؛ يبقى التسليم الخارجي والمراقبة واعتماد وتشغيل المضيف والقبول الحجمي والمتصفح والتزامن."
+      },
+      {
+        "id": "chat_moderation",
+        "status": "partial",
+        "remaining_ar": "سياسة الاحتفاظ والإزالة النهائية ونموذج غرف الفعاليات خارج دورة الغرف الخاصة الحالية."
+      },
+      {
+        "id": "tax_invoice_policy",
+        "status": "open",
+        "remaining_ar": "الولاية والإعفاء والتقريب والرقم النظامي والنسخة القانونية والإشعار الدائن؛ سجل الاشتراك ليس اعتماد فاتورة ضريبية."
+      }
+    ]
+  },
+  "execution": {
+    "user_deferral_in_force": true,
+    "automated_tests": "unrun_deferred_by_user",
+    "syntax_lint_compile": "unrun_deferred_by_user",
+    "browser": "unrun_deferred_by_user",
+    "migrations": "unrun_deferred_by_user",
+    "scanners": "unrun_deferred_by_user",
+    "readiness_generator": "not_run",
+    "operational_workers_and_cleanup": "not_run",
+    "external_system_integrations": "deferred_not_activated",
+    "provider_calls": "not_performed",
+    "actual_messages_or_financial_effect": "not_performed",
+    "prepared_cases_are_pass_evidence": false,
+    "documentation_generation_is_acceptance_evidence": false,
+    "api_description_generation": "written_from_definitions_temporary_sqlite_metadata_no_http_or_migration_scripts"
+  },
+  "publication": {
+    "remote_push_pr_comments_ci_merge_deploy": "not_performed_coordination_requirement_and_deferred_acceptance",
+    "policy_source": "AGENTS.md",
+    "explicit_account_wide_publisher_reference": null,
+    "real_coordination_lease_reference": null,
+    "root_agent_is_default_publisher": false,
+    "status": "blocked_missing_explicit_publisher_and_real_lease",
+    "all_system_parts_complete": false,
+    "production_acceptance_claimed": false,
+    "local_candidate_only": true,
+    "hooks_for_local_commits": "disabled_to_preserve_user_test_deferral; required repository gates unchanged"
+  },
+  "post_base_coordination_notes": [
+    {
+      "topic": "storage_composition",
+      "status": "integrated_local_source",
+      "note_ar": "رُبطت الوسائط والحصص والتصدير والسجل والأصول والمساعدة، وجُدد وصف API توثيقيًا؛ لا قبول تشغيلي."
+    },
+    {
+      "topic": "periodic_local_analytics",
+      "status": "integrated_local_source_unrun",
+      "migration_number_reserved": 63,
+      "planned_scope_ar": "تفعيل صريح لدورية محلية وعامل مرة واحدة محدود ومعاينة افتراضية وحواجز صلاحية وتزامن، دون جدولة مضيف أو موفر.",
+      "committed_source_reference": "c0fb78b4bebd3fdc2d152235a242ab3a5ffeccdd",
+      "operational_schedule_activated": false
+    }
+  ],
+  "workflows": [
+    {
+      "id": "C01",
+      "key": "versioned_legal_consent",
+      "title_ar": "السياسة وإيصالات الموافقة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "Studio / السياسة وإثبات الموافقة",
+        "web/admin-legal.mjs",
+        "web/legal-consent.mjs"
+      ],
+      "roles": [
+        "current_site_manager",
+        "public_submitter_explicit_acceptance"
+      ],
+      "routes": [
+        "POST /api/public/legal-context",
+        "GET /api/admin/sites/{sid}/legal-consent",
+        "GET /api/admin/sites/{sid}/legal-consent/{ident}"
+      ],
+      "states": [
+        "notice",
+        "required",
+        "policy_changed_requires_explicit_reacceptance"
+      ],
+      "limits": {
+        "privacy_characters_per_language": 1500,
+        "terms_characters_per_language": 3000,
+        "maximum_policy_acceptances": 2,
+        "receipt_page_limit": 100
+      },
+      "implemented_ar": "نص وبصمة ونسخة ولغة ووقت خادم محفوظة مع المشاركة؛ الإلزام يشمل web/qr/kiosk ولا تتغير موافقة المزامنة تلقائيًا.",
+      "boundary_ar": "معرف المتصفح ليس هوية متحققة؛ لا موافقة رجعية أو تسويقية مستنتجة أو اعتماد قانوني للنص.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "sources": [
+        "app/domain/legal_consent.py",
+        "app/application/legal_consent_service.py",
+        "app/api/legal_consent_routes.py",
+        "ops/056_versioned_legal_consent.sql"
+      ]
+    },
+    {
+      "id": "C02",
+      "key": "account_tenant_preference",
+      "title_ar": "مساحة العمل المفضلة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "دليل المساحات",
+        "تفضيلات الحساب",
+        "web/tenant-context.mjs"
+      ],
+      "roles": [
+        "authenticated_account_current_active_membership"
+      ],
+      "routes": [
+        "GET /api/account/tenant-context",
+        "PUT /api/account/tenant-context"
+      ],
+      "states": [
+        "no_preference",
+        "available",
+        "unavailable",
+        "revision_conflict"
+      ],
+      "implemented_ar": "اختيار أو مسح بمراجعة، مع جيل العضوية والحالة الحالية؛ الإزالة ثم الإضافة لا تعيد الاختيار السابق تلقائيًا.",
+      "boundary_ar": "تفضيل تنقل لا يغير التفويض أو كلمات المرور أو الجلسات؛ معيار الهوية المشتركة الأوسع يبقى جزئيًا.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05"
+      ],
+      "sources": [
+        "app/application/tenant_context.py",
+        "app/api/tenant_context_routes.py",
+        "ops/058_account_tenant_context.sql"
+      ]
+    },
+    {
+      "id": "C03",
+      "key": "unsubscribed_policy",
+      "title_ar": "سياسة غير المشتركين ومهلة العمليات الجديدة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "Studio / سياسة غير المشتركين",
+        "صفحة المستأجر",
+        "web/access-policy.mjs"
+      ],
+      "roles": [
+        "platform_author_and_independent_reviewer",
+        "tenant_owner_initial_explicit_transition",
+        "tenant_members_read"
+      ],
+      "routes": [
+        "GET/PUT /api/admin/unsubscribed-policy",
+        "POST /api/admin/unsubscribed-policy/submit",
+        "POST /api/admin/unsubscribed-policy/review",
+        "POST /api/admin/unsubscribed-policy/tenants/{tid}/preview",
+        "POST /api/admin/unsubscribed-policy/tenants/{tid}/apply",
+        "GET /api/account/tenants/{tid}/access-transition",
+        "POST /api/account/tenants/{tid}/access-transition/preview",
+        "POST /api/account/tenants/{tid}/access-transition/apply"
+      ],
+      "states": [
+        "unmetered",
+        "grace",
+        "new_operations_blocked",
+        "subscription_rules"
+      ],
+      "limits": {
+        "grace_days_min": 1,
+        "grace_days_max": 365,
+        "notice_ar_max_characters": 2000
+      },
+      "implemented_ar": "إصدار ثابت ومراجعة مستقلة، ثم معاينة وانتقال صريح وإشعار داخلي؛ الاستبدال بعد الانتقال الأول يحتاج المنصة.",
+      "boundary_ar": "لا تطبيق عالمي أو إعادة مهلة من المالك أو أثر مالي أو تسليم خارجي؛ التاريخ والإلغاء محفوظان وفق الصلاحيات.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R08"
+      ],
+      "sources": [
+        "app/domain/unsubscribed_policy.py",
+        "app/application/unsubscribed_policy.py",
+        "app/api/unsubscribed_policy_routes.py",
+        "ops/059_unsubscribed_access_policy.sql"
+      ]
+    },
+    {
+      "id": "C04",
+      "key": "local_campaign_editorial",
+      "title_ar": "تحرير الحملة ومراجعتها المستقلة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "Studio / الحملات ومراجعة العرض",
+        "web/admin-campaigns.mjs"
+      ],
+      "roles": [
+        "site_manager_current_tenant_member",
+        "independent_site_reviewer"
+      ],
+      "routes": [
+        "/api/admin/sites/{site_id}/ad-campaigns",
+        "PUT /api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/draft",
+        "POST /api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/actions/{action}"
+      ],
+      "states": [
+        "draft",
+        "submitted",
+        "rejected",
+        "approved",
+        "scheduled",
+        "paused",
+        "revoked",
+        "ended",
+        "archived"
+      ],
+      "limits": {
+        "campaign_bindings_per_site": 200,
+        "draft_contributors": 32,
+        "maximum_window_days": 366,
+        "list_page_limit": 100
+      },
+      "implemented_ar": "ربط دائم بإعلان محفوظ، صورة اعتماد ثابتة، رفض تعارض المراجعة، مراجعة وتكرار طلب آمن، جدولة وإيقاف وسحب وإنهاء وأرشفة.",
+      "boundary_ar": "الرمز المرتبط لا يعود إلى النص المتغير؛ الإعلان غير المرتبط يبقى على سلوكه السابق؛ لا إعلانات مدفوعة أو ميزانية.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R08",
+        "R09"
+      ],
+      "sources": [
+        "app/application/ad_campaigns.py",
+        "app/domain/ad_campaigns.py",
+        "app/api/ad_campaign_routes.py",
+        "ops/054_ad_campaigns.sql",
+        "docs/operations/local-ad-campaigns.md"
+      ]
+    },
+    {
+      "id": "C05",
+      "key": "campaign_public_projection_and_measurement",
+      "title_ar": "عرض الحملة وقياس الوقائع المحلية",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "الصفحة العامة",
+        "تفصيل قياس الحملة",
+        "web/public-campaigns.mjs"
+      ],
+      "roles": [
+        "anonymous_current_public_projection",
+        "authorized_site_report_reader"
+      ],
+      "routes": [
+        "GET /api/public/site/{slug}/ad-campaigns",
+        "GET /api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/measurement"
+      ],
+      "states": [
+        "running",
+        "expired",
+        "authority_changed",
+        "not_published",
+        "freshness_unconfirmed_hidden"
+      ],
+      "limits": {
+        "visible_refresh_seconds": 15,
+        "maximum_monotonic_freshness_seconds": 30,
+        "default_measurement_days": 30,
+        "maximum_measurement_days": 366,
+        "breakdown_rows": 100
+      },
+      "implemented_ar": "مادة معتمدة فقط ضمن المصدر والموعد والمستأجر والصلاحية؛ نسب ad_view/ad_click من الخادم إلى نسخة الاعتماد.",
+      "boundary_ar": "لا جمهور موثق أو إنفاق أو إعادة نسبة للتاريخ؛ النسخ القديمة قبل الربط لا تعلم إلغاءً لم تتلقه دون اتصال.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R08",
+        "R09"
+      ],
+      "sources": [
+        "app/application/ad_campaigns.py",
+        "app/application/public_service.py",
+        "app/application/collection_service.py",
+        "web/public-campaigns.mjs",
+        "docs/operations/local-ad-campaigns.md"
+      ]
+    },
+    {
+      "id": "C06",
+      "key": "advanced_aggregate_metrics",
+      "title_ar": "المقارنات الزمنية والتجميعات المحمية",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "Studio / النتائج والتقارير",
+        "web/admin-metrics.mjs",
+        "web/admin-metrics-details.mjs"
+      ],
+      "roles": [
+        "current_site_read_scope",
+        "agency_manager_only_for_private_live_rows"
+      ],
+      "routes": [
+        "GET /api/admin/sites/{sid}/metrics",
+        "GET /api/admin/sites/{sid}/metrics.csv"
+      ],
+      "limits": {
+        "time_buckets": 366,
+        "groups": 100,
+        "score_cells_per_group": 100,
+        "cohort_options": 200,
+        "minimum_score_responses": 5
+      },
+      "implemented_ar": "مرشحات زمن استلام UTC ومقارنة سابقة مساوية ومجموعات مصدر/موقع/إجابة من الاستجابة نفسها وتصدير مجمع.",
+      "boundary_ar": "لا وصل هوية؛ خلايا الدرجات الصغيرة محجوبة بينما أعداد الفئات ظاهرة؛ لا ادعاء أشخاص متحققين أو قبول حجمي.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R08"
+      ],
+      "sources": [
+        "app/domain/metrics_filters.py",
+        "app/domain/metrics_time.py",
+        "app/domain/metrics_groups.py",
+        "app/application/metrics_service.py"
+      ]
+    },
+    {
+      "id": "C07",
+      "key": "historical_analytics",
+      "title_ar": "اللقطات التاريخية والتنبيه المحلي والجدولة الاختيارية",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "قسم السجل والتنبيهات داخل النتائج",
+        "web/admin-metrics-history.mjs",
+        "web/admin-metrics-schedule.mjs"
+      ],
+      "roles": [
+        "current_read_scope",
+        "same_actor_and_site_artifact_owner"
+      ],
+      "routes": [
+        "GET /api/admin/sites/{sid}/metrics/history",
+        "POST /api/admin/sites/{sid}/metrics/history/snapshots",
+        "GET/DELETE /api/admin/sites/{sid}/metrics/history/snapshots/{ident}",
+        "GET /api/admin/sites/{sid}/metrics/history/snapshots/{ident}.csv",
+        "POST /api/admin/sites/{sid}/metrics/history/rules",
+        "PATCH/DELETE /api/admin/sites/{sid}/metrics/history/rules/{ident}",
+        "POST /api/admin/sites/{sid}/metrics/history/rules/{ident}/evaluate",
+        "PUT /api/admin/sites/{sid}/metrics/history/rules/{ident}/schedule"
+      ],
+      "evaluation_mode": "manual_or_explicit_opt_in_one_shot",
+      "states": [
+        "disabled",
+        "metric_unavailable",
+        "insufficient_data",
+        "clear",
+        "cooldown",
+        "triggered"
+      ],
+      "limits": {
+        "snapshots_per_actor_site": 20,
+        "snapshot_days": 30,
+        "snapshot_utf8_bytes": 524288,
+        "rules": 20,
+        "metric_catalog": 300,
+        "rolling_hours_min": 1,
+        "rolling_hours_max": 720,
+        "cooldown_minutes_min": 1,
+        "cooldown_minutes_max": 10080,
+        "events": 100,
+        "event_days": 30,
+        "schedule_interval_min": 15,
+        "schedule_interval_max": 10080,
+        "schedule_batch_default": 25,
+        "schedule_batch_max": 100,
+        "schedule_consent_version": 1
+      },
+      "implemented_ar": "لقطات مجمعة ثابتة وصلاحية حالية وقواعد حد وتقييم يدوي وسجل وتهدئة؛ جدولة اختيارية بموافقة صاحب القاعدة وفاصل صريح، وعامل دفعة واحدة يعيد التحقق من كلمة المرور والسلطة والملكية والحالة ويوقف عند تغيرها. حماية لقطات المستأجر الأصلي والبايتات تحت الحجز القانوني.",
+      "boundary_ar": "سجل الجدولة إعداد وموافقة حاليان وليس أرشيف موافقات ثابتًا؛ حذف القاعدة يحذف جدولتَها ويبقى التدقيق. العامل لم يشغل ولم تثبت جدولة مضيف أو رسالة خارجية أو قبول الأداء والتزامن.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R08",
+        "R10"
+      ],
+      "sources": [
+        "app/domain/analytics_history.py",
+        "app/application/analytics_history_service.py",
+        "app/api/analytics_history_routes.py",
+        "ops/057_analytics_history.sql",
+        "app/domain/analytics_schedule.py",
+        "app/application/analytics_schedule_service.py",
+        "app/application/analytics_schedule_worker.py",
+        "tools/analytics_schedule_worker.py",
+        "ops/063_analytics_schedules.sql",
+        "docs/analytics-schedules-20261214.md"
+      ],
+      "schedule_states": [
+        "unconfigured",
+        "scheduled",
+        "due",
+        "paused",
+        "cancelled",
+        "blocked",
+        "error"
+      ]
+    },
+    {
+      "id": "C08",
+      "key": "private_chat_report_and_appeal",
+      "title_ar": "بلاغات الشات والاعتراض",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "web/tenant-chat.mjs",
+        "web/chat-moderation.mjs",
+        "حالة بلاغاتي",
+        "القرار والاعتراض"
+      ],
+      "roles": [
+        "reporter",
+        "message_author",
+        "independent_current_tenant_owner"
+      ],
+      "routes": [
+        "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/report",
+        "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/reports",
+        "/api/account/tenants/{tenant_id}/chat/moderation",
+        "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/decision",
+        "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/appeal"
+      ],
+      "states": [
+        "pending",
+        "hidden",
+        "appealed",
+        "dismissed",
+        "restored"
+      ],
+      "implemented_ar": "لقطة مبلّغ عنها وقرارات إخفاء/رفض/استعادة/تثبيت بمراجعة وإيصالات؛ المؤلف والمبلّغ لا يقرران بلاغهما.",
+      "boundary_ar": "لا حذف للمحتوى أو المرفق أو التاريخ؛ المعيار الأوسع جزئي لسياسة الاحتفاظ والإزالة وغرف الفعاليات.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "sources": [
+        "app/application/tenant_chat_moderation.py",
+        "app/domain/tenant_chat_moderation.py",
+        "app/api/tenant_chat_routes.py",
+        "ops/053_tenant_chat_moderation.sql"
+      ]
+    },
+    {
+      "id": "C09",
+      "key": "report_scoped_moderation_delegation",
+      "title_ar": "تفويض مراجعة محدد ببلاغ وموافقة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "قائمة المراجعة للأعضاء المخولين",
+        "web/chat-moderation.mjs"
+      ],
+      "roles": [
+        "current_tenant_owner_assigns",
+        "eligible_active_tenant_member_reviews",
+        "reporter_and_author_separate_consents"
+      ],
+      "routes": [
+        "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/reviewers",
+        "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/reviewers/{grant_id}/revoke",
+        "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/access"
+      ],
+      "states": [
+        "active",
+        "expired",
+        "revoked",
+        "invalidated"
+      ],
+      "limits": {
+        "grant_minutes_min": 15,
+        "grant_minutes_default": 60,
+        "grant_minutes_max": 1440,
+        "applicable_grants_per_report": 1,
+        "open_view_authority_poll_seconds": 10
+      },
+      "implemented_ar": "v1 محفوظ للمالك؛ v2 يحتاج إقرارًا صريحًا وموافقة مستقلة للاعتراض؛ التفويض مربوط بالأجيال والمراجعات والجولة والمدة.",
+      "boundary_ar": "لا غرفة أو بحث أو مرفق؛ لا إحياء تفويض بعد تغيير الموافقة؛ صاحب قرار سابق لا يراجع اعتراضه؛ النسخ المستلمة لا تُسترجع.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "sources": [
+        "app/application/tenant_chat_moderation.py",
+        "app/infrastructure/persistence/tenant_chat_moderation_repository.py",
+        "ops/055_chat_moderation_delegation.sql",
+        "docs/operations/chat-moderation-delegation.md"
+      ]
+    },
+    {
+      "id": "C10",
+      "key": "lost_owner_recovery",
+      "title_ar": "استعادة ملكية المستأجر",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "/account/tenants/{tenant_id}/owner-recovery",
+        "Studio / استعادة ملكية المساحات",
+        "web/tenant-owner-recovery.mjs"
+      ],
+      "roles": [
+        "existing_active_member_requester",
+        "existing_active_member_successor",
+        "affected_owner",
+        "independent_platform_examiner",
+        "independent_platform_approver",
+        "independent_platform_executor"
+      ],
+      "routes": [
+        "/api/account/tenants/{tenant_id}/owner-recovery",
+        "/api/admin/tenant-owner-recovery",
+        "GET /api/admin/tenant-owner-recovery/{case_id}/apply-preview"
+      ],
+      "states": [
+        "collecting",
+        "notice_pending",
+        "objection_window",
+        "applied",
+        "cancelled",
+        "rejected",
+        "expired",
+        "invalidated",
+        "objected",
+        "applied_disputed"
+      ],
+      "limits": {
+        "minimum_distinct_platform_operators": 3,
+        "objection_hours_min": 24,
+        "objection_hours_max": 720,
+        "default_objection_hours": null,
+        "case_lifetime_days": 90,
+        "reference_ascii_characters": 160,
+        "list_page_limit": 100
+      },
+      "implemented_ar": "قبول خلف وإقرارات أدلة مستقلة وإخطار مقبول واعتراض ومعاينة وتطبيق CAS تحت أقفال وأجيال؛ الاعتراض لا يُلتف عليه بمفتاح جديد.",
+      "boundary_ar": "الهوية غير متحققة استقلالًا؛ قراءة إشعار ليست تبليغًا؛ تغيير المالك لا يغير العضويات أو المال أو صلاحية الغرف؛ الاعتراض المتأخر لا يعكس الملكية آليًا.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R06"
+      ],
+      "sources": [
+        "app/domain/tenant_owner_recovery.py",
+        "app/application/tenant_owner_recovery.py",
+        "app/api/tenant_owner_recovery_routes.py",
+        "ops/061_tenant_owner_recovery.sql",
+        "docs/operations/tenant-owner-recovery.md"
+      ]
+    },
+    {
+      "id": "C11",
+      "key": "registered_public_media",
+      "title_ar": "رفع وسائط عامة بملكية صريحة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "رفع Studio والحملات",
+        "web/registered-media.mjs"
+      ],
+      "roles": [
+        "current_site_manager_and_tenant_member"
+      ],
+      "routes": [
+        "GET /api/admin/sites/{site_id}/media-scope",
+        "POST /api/admin/media"
+      ],
+      "limits": {
+        "maximum_file_bytes": 4194304,
+        "request_key_characters": 96
+      },
+      "required_fields": [
+        "site_id",
+        "tenant_id",
+        "request_key",
+        "base64"
+      ],
+      "implemented_ar": "ملكية صريحة ومراجعة صلاحية حية، بصمة وتكرار منطقي لكل مستأجر، كتابة غير مستبدلة وإيصال مطابق لجيل العضوية.",
+      "boundary_ar": "الرابط عام؛ لا إسناد تخميني أو حذف للقديم؛ تراجع قاعدة البيانات بعد كتابة الملف قد يبقي ملفًا غير مسجل وغير محتسب.",
+      "remaining_refs": [
+        "R01",
+        "R03",
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "sources": [
+        "app/application/registered_media.py",
+        "app/api/registered_media_routes.py",
+        "app/infrastructure/registered_public_media.py",
+        "ops/060_registered_storage_usage.sql"
+      ]
+    },
+    {
+      "id": "C12",
+      "key": "registered_storage_and_export_bytes",
+      "title_ar": "حصص المخزون المسجل وبايتات التصدير",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "دليل الباقات",
+        "حساب المالك / الاستخدام والتصدير",
+        "web/tenant-usage.mjs",
+        "web/tenant-exports.mjs"
+      ],
+      "roles": [
+        "platform_plan_editor",
+        "tenant_owner_reads_and_requests_export",
+        "authorized_storage_operation_actor"
+      ],
+      "routes": [
+        "GET /api/account/tenants/{tenant_id}/usage",
+        "/api/account/tenants/{tenant_id}/audit/exports"
+      ],
+      "states": [
+        "reserved",
+        "consumed",
+        "released",
+        "published"
+      ],
+      "limits": {
+        "export_file_max_bytes": 10737418240,
+        "export_rows": 10000000,
+        "retained_jobs_per_tenant": 4,
+        "retained_jobs_global": 32,
+        "attempts": 5,
+        "export_ttl_default_seconds": 86400,
+        "export_ttl_min_seconds": 3600,
+        "export_ttl_max_seconds": 604800
+      },
+      "implemented_ar": "chat_files-v1 القديم محفوظ؛ registered-v2 صريح؛ حجز الحجم الدقيق ثم إعادة فحص قبل النشر، وتحرير غير المستهلك، وإيصالات شروط ومحاولات بلا رسوم.",
+      "boundary_ar": "المعيار الأوسع جزئي. غياب export_bytes تاريخ غير معروف؛ العد خاص بتصدير التدقيق الخلفي وليس CSV الفوري أو التنزيل أو القرص كله.",
+      "remaining_refs": [
+        "R01",
+        "R03",
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "sources": [
+        "app/domain/tenant_usage.py",
+        "app/application/tenant_usage.py",
+        "app/application/tenant_audit_exports.py",
+        "app/infrastructure/persistence/tenant_usage_repository.py",
+        "docs/operations/registered-storage-usage.md"
+      ]
+    },
+    {
+      "id": "C13",
+      "key": "retention_preview_and_hold",
+      "title_ar": "معاينة الاحتفاظ ومنع الحذف",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "الإغلاق والاحتفاظ",
+        "web/tenant-closure.mjs",
+        "web/retention-preview.mjs"
+      ],
+      "roles": [
+        "current_tenant_owner"
+      ],
+      "routes": [
+        "/api/account/tenants/{tenant_id}/closure",
+        "POST /api/account/tenants/{tenant_id}/closure/reopen",
+        "PUT /api/account/tenants/{tenant_id}/closure/hold",
+        "GET /api/account/tenants/{tenant_id}/closure/retention-preview"
+      ],
+      "limits": {
+        "retention_days_min": 1,
+        "retention_days_max": 36500
+      },
+      "implemented_ar": "معاينة أصناف وملكية ومخزون معروف وموانع وبصمة، مع حفظ ملفات التصدير واللقطات الواقعة تحت منع حذف وحسابها حتى الإزالة.",
+      "boundary_ar": "destruction_authorized=false وdeletion_performed=false؛ لا فحص نسخ احتياطية أو محو هوية مشتركة أو مال أو موافقة.",
+      "remaining_refs": [
+        "R03",
+        "R04",
+        "R05",
+        "R07"
+      ],
+      "sources": [
+        "app/application/tenant_closure.py",
+        "app/infrastructure/persistence/tenant_retention_inventory.py",
+        "app/application/tenant_audit_exports.py",
+        "app/application/analytics_history_service.py"
+      ]
+    },
+    {
+      "id": "C14",
+      "key": "durable_authority_generations",
+      "title_ar": "أجيال الصلاحيات الدائمة",
+      "source_status": "source_authored",
+      "verification": "deferred_by_user",
+      "ui": [
+        "حماية خلفية للرحلات، بلا صلاحية واجهة جديدة"
+      ],
+      "roles": [
+        "existing_identity_assignment_membership_and_participation_mutators"
+      ],
+      "implemented_ar": "أجيال متزايدة عند التغير الحقيقي لصلاحية المستخدم والتكليف والعضوية والمشاركة؛ رجوع القيم القديمة لا يحيي إثبات قرار سابق.",
+      "boundary_ar": "لا عداد مستقل لقبول الأمان؛ ترحيل الأجيال ومهايئات التغيير ودورات الإلغاء والتزامن كلها تحتاج القبول النهائي المؤجل.",
+      "remaining_refs": [
+        "R01",
+        "R03",
+        "R04"
+      ],
+      "sources": [
+        "app/infrastructure/persistence/authority_epochs.py",
+        "ops/062_authority_generations.sql",
+        "tests/test_campaign_authority_generations.py"
+      ]
+    }
+  ],
+  "remaining": [
+    {
+      "id": "R01",
+      "category": "local_composition",
+      "title_ar": "تثبيت المرشح المحلي والعقود والأصول",
+      "closure_ar": "رُبطت المسارات والمهايئات وSQL054–063 والأصول والمساعدة والتدقيق، وكتب وصف API من التعريفات. الفحوص والقبول مؤجلان؛ هوية التسليم النهائية في manifest الحزمة.",
+      "status": "source_integrated_acceptance_deferred"
+    },
+    {
+      "id": "R02",
+      "category": "source_followup",
+      "title_ar": "الدورية المحلية الاختيارية للتنبيه",
+      "closure_ar": "أضيف المصدر c0fb78b للجدولة الاختيارية والعامل المحدود، مع المعاينة والموافقة وحواجز السلطة؛ لم يشغل العامل أو ينشأ جدول مضيف.",
+      "status": "source_integrated_acceptance_deferred"
+    },
+    {
+      "id": "R03",
+      "category": "deferred_verification",
+      "title_ar": "قبول API وقواعد البيانات والأقفال والحجوم",
+      "closure_ar": "طور لاحق مخول على المصدر النهائي نفسه؛ لا تشغيل أو إعادة استخدام دليل قديم في هذه الدفعة.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R04",
+      "category": "deferred_verification",
+      "title_ar": "قبول المتصفح وRTL والهاتف والرحلات",
+      "closure_ar": "رحلات فعلية لاحقًا للموافقة والرفض والتفويض والانتهاء والرفع والتصدير والاستعادة؛ الملفات المحضرة لا تعد نجاحًا.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R05",
+      "category": "policy_decision",
+      "title_ar": "السياسة القانونية والمالية والتشغيلية",
+      "closure_ar": "اعتماد النص والأغراض والمهل والرصيد والضريبة والفاتورة وأي أثر مالي؛ لا افتراض من حدود تقنية أو إعداد مسودة.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R06",
+      "category": "human_evidence",
+      "title_ar": "استيفاء قضية استعادة حقيقية",
+      "closure_ar": "دليل ومشغّلون مستقلون وعدم تعارض وسياسة وإخطار مقبول ونافذة اعتراض؛ لا تحقق هوية آلي مزعوم.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R07",
+      "category": "policy_decision",
+      "title_ar": "الإتلاف النهائي والبيانات المشتركة",
+      "closure_ar": "سياسة وصلاحية وموافقات وإيصال تنفيذ ونطاق نسخ احتياطية وهوية ومال، مع احترام منع الحذف؛ المعاينة لا تجيز المحو.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R08",
+      "category": "external_integration",
+      "title_ar": "الدفع والمراسلة والتفويض بين الأنظمة",
+      "closure_ar": "عقود أعمال ذات نسخ ومحولات وتفعيل وقبول موفر في طور مخول؛ لا تعد النية المحلية تسليمًا.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R09",
+      "category": "operational_decision",
+      "title_ar": "طرح الكاش والإعلانات القديمة دون اتصال",
+      "closure_ar": "قرار صريح لتقاعد أو تحديث النسخ السابقة للربط؛ لا ادعاء سحب إلغاء لم يصل إلى جهاز.",
+      "status": "open_or_deferred"
+    },
+    {
+      "id": "R10",
+      "category": "publication_gate",
+      "title_ar": "الناشر الصريح وlease التنسيق",
+      "closure_ar": "تكليف منسق على مستوى الحساب ودليل قفل/مهلة حقيقي ثم بوابات النشر المقررة؛ لا ناشر افتراضي أو مرجع مختلق.",
+      "status": "open_or_deferred"
+    }
+  ],
+  "migration_files": [
+    "ops/054_ad_campaigns.sql",
+    "ops/055_chat_moderation_delegation.sql",
+    "ops/056_versioned_legal_consent.sql",
+    "ops/057_analytics_history.sql",
+    "ops/058_account_tenant_context.sql",
+    "ops/059_unsubscribed_access_policy.sql",
+    "ops/060_registered_storage_usage.sql",
+    "ops/061_tenant_owner_recovery.sql",
+    "ops/062_authority_generations.sql",
+    "ops/063_analytics_schedules.sql"
+  ],
+  "prepared_case_sources_not_results": [
+    "tests/test_legal_consent.py",
+    "tests/test_tenant_context.py",
+    "tests/test_unsubscribed_policy.py",
+    "tests/test_ad_campaigns.py",
+    "tests/test_campaign_authority_generations.py",
+    "tests/ad_campaign_public.mjs",
+    "tests/test_metrics_advanced.py",
+    "tests/test_metrics_reporting_privacy.py",
+    "tests/test_analytics_history.py",
+    "tests/test_tenant_chat_moderation.py",
+    "tests/test_tenant_chat_moderation_delegation.py",
+    "tests/browser_chat_moderation.py",
+    "tests/test_tenant_owner_recovery.py",
+    "tests/test_registered_storage_usage.py",
+    "tests/test_analytics_schedules.py",
+    "tests/browser_analytics_history.py",
+    "tests/browser_continuation_journeys.py",
+    "tests/test_explicit_notice_acknowledgement.py",
+    "tests/metrics_dashboard_contract.mjs",
+    "tests/test_windows05.py",
+    "tests/test_pilot.py"
+  ],
+  "documentation_authoring_branch": "codex/plusx-continuation-docs-20261214",
+  "integrated_source_anchor": "c0fb78b4bebd3fdc2d152235a242ab3a5ffeccdd"
+}

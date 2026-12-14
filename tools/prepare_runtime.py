@@ -65,7 +65,11 @@ def environment_probe(profile: str) -> dict:
             if name in expected and expected[name] != version:
                 raise RuntimeError('CONFLICTING_PROFILE_LOCKS')
             expected[name] = version
-    installed = {canonicalize_name(dist.metadata['Name']): dist.version for dist in distributions()}
+    installed = {}
+    for dist in distributions():
+        # Discovery follows interpreter search order, as metadata.version() does.
+        # A later system distribution can be shadowed by the active venv package.
+        installed.setdefault(canonicalize_name(dist.metadata['Name']), dist.version)
     mismatches = {name: {'expected': version, 'actual': installed.get(name)}
                   for name, version in expected.items() if installed.get(name) != version}
     # Python 3.11 ensurepip can include setuptools/wheel. They are bootstrap

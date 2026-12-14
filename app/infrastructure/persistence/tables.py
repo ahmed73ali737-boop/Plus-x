@@ -315,6 +315,11 @@ from app.infrastructure.persistence import tenant_closure_tables as _tenant_clos
 
 from app.infrastructure.persistence import device_tenant_tables as _device_tenant_tables
 from app.infrastructure.persistence import tenant_chat_tables as _tenant_chat_tables
+from app.infrastructure.persistence import legal_consent_tables as _legal_consent_tables
+from app.infrastructure.persistence import tenant_context_tables as _tenant_context_tables
+from app.infrastructure.persistence import unsubscribed_policy_tables as _unsubscribed_policy_tables
+from app.infrastructure.persistence import ad_campaign_tables as _ad_campaign_tables
+from app.infrastructure.persistence import authority_epochs as _authority_epochs
 
 from app.infrastructure.persistence import tenant_billing_tables as _tenant_billing_tables
 
@@ -340,3 +345,10 @@ from app.infrastructure.persistence import tenant_channel_cost_tables as _tenant
 from app.infrastructure.persistence import tenant_usage_tables as _tenant_usage_tables
 from app.infrastructure.persistence import billing_party_tables as _billing_party_tables
 from app.infrastructure.persistence import subscription_reminder_tables as _subscription_reminder_tables
+
+from app.infrastructure.persistence import analytics_history_tables as _analytics_history_tables
+from app.infrastructure.persistence import analytics_schedule_tables as _analytics_schedule_tables
+from app.infrastructure.persistence import registered_storage_tables as _registered_storage_tables
+from app.infrastructure.persistence import tenant_owner_recovery_tables as _tenant_owner_recovery_tables
+from app.infrastructure.persistence import metadata_definition_tables as _metadata_definition_tables
+from app.infrastructure.persistence import metadata_record_tables as _metadata_record_tables

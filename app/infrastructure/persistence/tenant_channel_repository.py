@@ -5,6 +5,7 @@ from app.infrastructure.persistence.tenant_chat_tables import messages, particip
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as owners
 from app.infrastructure.persistence.tables import users, user_phones, phone_verifications
 from app.infrastructure.persistence.tenant_chat_repository import SqlTenantChat
+from app.infrastructure.persistence.tenant_chat_moderation_repository import message_is_visible
 from app.domain.values import new_id, now
 
 MAX_ATTEMPTS=5
@@ -112,6 +113,7 @@ class SqlTenantChannels:
             intents.c.id==row['id']).with_for_update()).mappings().one()
         if (current['state']!='claimed' or current['lease_token']!=row['lease_token'] or
                 current['lease_until'] is None or current['lease_until']<=now()): return None
+        if not tx.execute(select(message_is_visible(row['tenant_id'],row['message_id']))).scalar_one(): return None
         config=tx.execute(select(channels).where(channels.c.tenant_id==row['tenant_id'],channels.c.channel==row['channel'])).mappings().first()
         if not config or not config['enabled'] or config['provider_ref']!=row['provider_ref']: return None
         q=select(users.c.email).select_from(participants).join(members,and_(members.c.tenant_id==participants.c.tenant_id,

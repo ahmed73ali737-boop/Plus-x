@@ -31,3 +31,4 @@ outbox = Table('px_tenant_channel_outbox', metadata,
     ForeignKeyConstraint(['tenant_id','message_id'],['px_tenant_chat_messages.tenant_id','px_tenant_chat_messages.id']),
     UniqueConstraint('message_id','channel'),CheckConstraint("state IN ('pending','claimed','delivered')"))
 Index('px_chat_outbox_pending',outbox.c.state,outbox.c.available_at)
+from app.infrastructure.persistence import tenant_chat_moderation_tables  # register additive visibility and reports

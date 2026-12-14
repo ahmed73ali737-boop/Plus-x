@@ -1,7 +1,8 @@
 """Quota writes share the tenant lock and the business transaction.
 
-Only configured contracts are metered. Existing message/export history is not
-fabricated on opt-in. Storage always includes all retained registered chat files.
+Only configured metrics are metered. Existing message/export history is not
+fabricated on opt-in. Historical storage scope remains chat files; registered-v2
+is an explicit immutable plan-version choice.
 """
 import json
 from app.application.ports import persistence
@@ -37,13 +38,56 @@ def require_service(tx,tid):
     return context(tx,tid,require_service=True)
 
 
+def _new_operation(tx,tid,operation):
+    tenant=persistence.tenants.lock_owner(tx,tid)
+    require_active(tenant)
+    from app.application.unsubscribed_policy import require_new
+    # Export byte accounting is part of the already-defined export operation.
+    require_new(tx,tid,'export_jobs' if operation=='export_bytes' else operation)
+
+
+def _storage_used(tx,tid,value,inventory=None):
+    if rules.storage_scope(value)=='registered-v2':
+        return (inventory or persistence.tenant_usage.storage_inventory(tx,tid))['capacity_bytes']
+    return inventory['chat_files'] if inventory is not None else persistence.tenant_usage.retained_bytes(tx,tid)
+
+
+def _admission(ctx,metric):
+    contract=ctx['contract']
+    return {'plan_code':contract['plan_code'],'plan_version':contract['version'],
+        'period_start':contract['period_start'],'period_end':contract['period_end'],
+        'limit':ctx['policy']['limits'][metric],'financial_effect':'none','at':ctx['at'],
+        **({'storage_scope':rules.storage_scope(ctx['policy'])} if metric=='storage_bytes' else {})}
+
+
+def check_retained_capacity(tx,tid,*,operation='storage_bytes'):
+    """Guard a newly added registered component in the same business transaction.
+
+    Caller holds the tenant lock before mutation (and before per-resource locks).
+    Snapshot/media additions use this after insertion/pruning so rollback is
+    atomic. Legacy chat-only plans do not acquire a new denominator implicitly.
+    This inventory guard deliberately creates no historical usage events.
+    """
+    _new_operation(tx,tid,operation)
+    ctx=context(tx,tid,require_service=True)
+    value=ctx['policy'] if ctx else None
+    covered=bool(ctx and rules.storage_scope(value)=='registered-v2')
+    inventory=persistence.tenant_usage.storage_inventory(tx,tid)
+    limit=value['limits']['storage_bytes'] if covered else None
+    contracts.check(not covered or limit is None or inventory['capacity_bytes']<=limit,
+                    'TENANT_USAGE_STORAGE_BYTES_EXCEEDED')
+    return {'metered':covered,'storage_scope':rules.storage_scope(value),'limit':limit,
+            'covered_bytes':inventory['capacity_bytes'] if covered else None,
+            'known_retained_bytes':inventory['retained_bytes'],'financial_effect':'none',
+            'admission':_admission(ctx,'storage_bytes') if covered else None}
+
+
 def record(tx,tid,metric,resource_id,amount=1,*,reserved=False):
     # Callers authorize their operation first. This lock serializes all members,
     # plan changes and quota consumers; it never grants a role or room permission.
-    tenant=persistence.tenants.lock_owner(tx,tid)
-    require_active(tenant)
+    _new_operation(tx,tid,metric)
     ctx=context(tx,tid,require_service=True)
-    if ctx is None:return None
+    if ctx is None or not rules.metered(ctx['policy'],metric):return None
     repo=persistence.tenant_usage
     key=rules.operation(resource_id)
     existing=repo.active(tx,tid,metric,key)
@@ -51,13 +95,10 @@ def record(tx,tid,metric,resource_id,amount=1,*,reserved=False):
         contracts.check(existing['amount']==amount,'USAGE_OPERATION_CONFLICT')
         return existing
     bucket='retained' if metric=='storage_bytes' else ctx['period_key']
-    used=repo.retained_bytes(tx,tid) if metric=='storage_bytes' else repo.total(tx,tid,metric,bucket)
+    used=_storage_used(tx,tid,ctx['policy']) if metric=='storage_bytes' else repo.total(tx,tid,metric,bucket)
     rules.capacity(metric,used,amount,ctx['policy']['limits'][metric])
     state='reserved' if reserved else 'consumed'
-    contract=ctx['contract']
-    admission={'plan_code':contract['plan_code'],'plan_version':contract['version'],
-        'period_start':contract['period_start'],'period_end':contract['period_end'],
-        'limit':ctx['policy']['limits'][metric],'financial_effect':'none','at':ctx['at']}
+    admission=_admission(ctx,metric)
     previous=repo.get(tx,tid,metric,key,bucket)
     if previous:
         contracts.check(previous['amount']==amount,'USAGE_OPERATION_CONFLICT')
@@ -74,17 +115,82 @@ def record(tx,tid,metric,resource_id,amount=1,*,reserved=False):
          'created_at':ctx['at'],'updated_at':ctx['at'],'snapshot':{
              'plan_code':contract['plan_code'],'plan_version':contract['version'],
              'period_start':contract['period_start'],'period_end':contract['period_end'],
-             'limit':ctx['policy']['limits'][metric],'financial_effect':'none'}}
+             'limit':ctx['policy']['limits'][metric],'financial_effect':'none',
+             **({'storage_scope':rules.storage_scope(ctx['policy'])} if metric=='storage_bytes' else {})}}
     if reserved:row['snapshot'].update(latest_reservation=admission,reservation_history=[admission])
     repo.add(tx,row)
     return row
 
 
+def reserve_export_bytes(tx,tid,ident,size):
+    """Reserve exact staged UTF-8 bytes under the live tenant and export-job locks.
+
+    Called again immediately before publication. A period change reallocates
+    an unconsumed reservation to the currently effective period, preserving the
+    released record. Successful exports count once in their publication period.
+    """
+    contracts.check(type(size) is int and 0<size<=rules.MAX_LIMIT,'USAGE_AMOUNT_INVALID')
+    _new_operation(tx,tid,'export_bytes')
+    ctx=context(tx,tid,require_service=True)
+    repo=persistence.tenant_usage
+    at=billing.now();value=ctx['policy'] if ctx else None
+    inventory=repo.storage_inventory(tx,tid)
+    previous_storage=repo.storage_reservation(tx,tid,ident)
+    previous_size=previous_storage['size_bytes'] if previous_storage and previous_storage['state']=='reserved' else 0
+    covered=bool(ctx and rules.storage_scope(value)=='registered-v2')
+    storage_limit=value['limits']['storage_bytes'] if covered else None
+    if covered:rules.capacity('storage_bytes',inventory['capacity_bytes']-previous_size,size,storage_limit)
+    key=rules.operation(ident)
+    previous=repo.active(tx,tid,'export_bytes',key)
+    metered=rules.metered(value,'export_bytes')
+    if previous:
+        contracts.check(previous['state']=='reserved','USAGE_OPERATION_CONFLICT')
+        if not metered or previous['period_key']!=ctx['period_key']:
+            repo.state(tx,previous,'released',at)
+            previous=None
+    if metered:
+        bucket=ctx['period_key']
+        used=repo.total(tx,tid,'export_bytes',bucket)-(previous['amount'] if previous else 0)
+        rules.capacity('export_bytes',used,size,value['limits']['export_bytes'])
+        old=previous or repo.get(tx,tid,'export_bytes',key,bucket)
+        admission={**_admission(ctx,'export_bytes'),'amount':size}
+        if old:
+            snapshot=dict(old['snapshot'])
+            history=list(snapshot.get('reservation_history',[]))
+            latest=snapshot.get('latest_reservation',{})
+            if old['state']=='released' or any(latest.get(k)!=v for k,v in admission.items() if k!='at'):
+                history.append(admission)
+            snapshot.update(latest_reservation=admission,reservation_history=history)
+            repo.state(tx,old,'reserved',at,snapshot=snapshot,amount=size)
+        else:
+            repo.add(tx,{'tenant_id':tid,'metric':'export_bytes','operation_key':key,'period_key':bucket,
+                'amount':size,'state':'reserved','created_at':at,'updated_at':at,
+                'snapshot':{**{k:v for k,v in admission.items() if k not in ('at','amount')},
+                    'latest_reservation':admission,'reservation_history':[admission]}})
+    receipt={'bytes':size,'storage_scope':rules.storage_scope(value),'storage_metered':covered,
+        'storage_limit':storage_limit,'export_metered':metered,
+        'export_limit':value['limits']['export_bytes'] if metered else None,
+        'period':{k:ctx['contract'][k] for k in ('plan_code','version','period_start','period_end')} if ctx else None,
+        'financial_effect':'none','at':at}
+    history=list(previous_storage['receipt'].get('admission_history',[])) if previous_storage else []
+    latest=history[-1] if history else {}
+    if (not previous_storage or previous_storage['state']=='released'
+            or any(latest.get(k)!=v for k,v in receipt.items() if k!='at')):
+        history.append(dict(receipt))
+    receipt['admission_history']=history
+    repo.save_storage_reservation(tx,{'tenant_id':tid,'export_id':ident,'size_bytes':size,'state':'reserved',
+        'created_at':at,'updated_at':at,'receipt':receipt})
+    return receipt
+
+
 def finish_export(tx,tid,ident,*,completed):
     persistence.tenants.lock_owner(tx,tid)
     repo=persistence.tenant_usage
-    row=repo.active(tx,tid,'export_jobs',rules.operation(ident))
-    if row and row['state']=='reserved':repo.state(tx,row,'consumed' if completed else 'released',billing.now())
+    at=billing.now()
+    for metric in ('export_jobs','export_bytes'):
+        row=repo.active(tx,tid,metric,rules.operation(ident))
+        if row and row['state']=='reserved':repo.state(tx,row,'consumed' if completed else 'released',at)
+    repo.finish_storage_reservation(tx,tid,ident,'published' if completed else 'released',at)
 
 
 def status(tx,user,tid,after='',limit=25):
@@ -107,16 +213,30 @@ def status(tx,user,tid,after='',limit=25):
     display_policy=ctx['policy'] if ctx else _policy(tx,display)
     allowance_available=bool(ctx and service_available)
     repo=persistence.tenant_usage
+    inventory=repo.storage_inventory(tx,tid)
+    storage_scope=rules.storage_scope(display_policy)
     metrics={}
     for metric in rules.METRICS:
-        used=repo.retained_bytes(tx,tid) if metric=='storage_bytes' else repo.total(tx,tid,metric,rules.period(display)) if display else 0
-        cap=display_policy['limits'][metric] if display_policy else None
-        metrics[metric]={'used':used,'limit':cap,'remaining':None if not allowance_available or cap is None else max(0,cap-used),
-            'over_limit':cap is not None and used>cap,'reset_at':display['period_end'] if allowance_available and metric!='storage_bytes' else None,
-            'kind':'retained_registered_bytes' if metric=='storage_bytes' else 'period_consumed_and_reserved'}
+        known=_storage_used(tx,tid,display_policy,inventory) if metric=='storage_bytes' else repo.total(tx,tid,metric,rules.period(display)) if display else 0
+        metered=rules.metered(display_policy,metric)
+        cap=display_policy['limits'][metric] if metered else None
+        # Missing export_bytes means unknown pre-opt-in history, never a claim
+        # that zero bytes were exported or that an unlimited entitlement exists.
+        used=None if metric=='export_bytes' and not metered else known
+        metrics[metric]={'used':used,'known_recorded':known,'metered':metered,'limit':cap,
+            'remaining':None if not allowance_available or not metered or cap is None else max(0,cap-known),
+            'over_limit':cap is not None and known>cap,
+            'reset_at':display['period_end'] if allowance_available and metered and metric!='storage_bytes' else None,
+            'kind':'retained_registered_bytes' if metric=='storage_bytes' else 'period_consumed_and_reserved',
+            'history_coverage':'known_inventory' if metric=='storage_bytes' else 'opt_in_only' if metered else 'not_metered_unknown_history'}
+        if metric=='storage_bytes':metrics[metric]['storage_scope']=storage_scope
     rows=repo.history(tx,tid,cursor,limit+1);page=rows[:limit]
     next_after=json.dumps([page[-1][k] for k in ('created_at','metric','operation_key','period_key')],separators=(',',':')) if len(rows)>limit else None
     return {'service_available':service_available,'allowance_available':allowance_available,'period_source':'effective' if ctx else 'historical' if display else 'none','enabled':ctx is not None,'tenant_active':tenant['state']=='active','service_status':contracts.effective_status(current,billing.now()),
             'period':None if display is None else {k:display[k] for k in ('period_start','period_end','plan_code','version')},
             'metrics':metrics,'history':page,'next_after':next_after,'financial_effect':'none',
-            'accounting':'opt_in_events_only; retained_storage_includes_existing_files; export_reservations_release_on_failure_cancel_expiry'}
+            'storage_inventory':{**inventory,'semantics':'tenant_logical_bytes','quota_scope':storage_scope,
+                'excluded':['unregistered_legacy_public_media','unmapped_platform_snapshots','private_export_temporary_files',
+                            'certificate_assets','external_media','database_and_operational_files'],
+                'excluded_bytes':None},
+            'accounting':'opt_in_events_only; immutable_storage_scope; no_backfill; export_bytes_at_publication; reservations_release_on_failure_cancel_expiry'}

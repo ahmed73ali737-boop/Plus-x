@@ -1,0 +1,254 @@
+{
+  "schema": "plusx.gap-closure/1",
+  "date": "2026-12-14",
+  "timezone": "Asia/Aden",
+  "base_sha": "fe5a05200e04b4de1700474835b4bd230d9263d2",
+  "scope": "دفعة إغلاق فجوات مترابطة؛ لا تحل محل مقام الجرد الشامل أو معايير الإنتاج",
+  "execution_policy": "نُفذت التغييرات أولًا؛ كل اختبارات التطبيق مؤجلة إلى نهاية الدفعة",
+  "verification": "locally_verified_with_recorded_limits",
+  "deployed": false,
+  "provider_acceptance": false,
+  "gaps": [
+    {
+      "id": "G-PUB-01",
+      "title": "صلاحية التقارير والبيانات الخاصة",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/application/metrics_service.py",
+      "implemented": "تقرير الفعالية والمنصة مجمّع؛ الملاحظات والتواصل لمدير الجهة المصرح فقط، مع حجب القيم الحساسة وتصدير رقمي مستقل.",
+      "remaining_or_limit": "",
+      "verification_refs": [
+        "tests/test_metrics_reporting_privacy.py"
+      ]
+    },
+    {
+      "id": "G-PUB-02",
+      "title": "سياسة نشر المشاركات",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/domain/public_people.py",
+      "implemented": "سياسة archive-v1 المتوافقة افتراضيًا وسياسة active-v1 الصريحة؛ يشمل المنع الصفحة ونتائج التصويت ويشرح معاينة المسودة.",
+      "remaining_or_limit": "",
+      "verification_refs": [
+        "tests/test_public_people_profiles.py",
+        "tests/test_organization_scope.py"
+      ]
+    },
+    {
+      "id": "G-PUB-03",
+      "title": "الأشخاص وصفحاتهم العامة",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/application/public_service.py",
+      "implemented": "قائمة محصورة الحقول من أشخاص نشطين موافقين على الظهور، مرتبطة بالجهة والمشاركة؛ بطاقة ورابط وبحث وسحب ظهور.",
+      "remaining_or_limit": "السحب يحدث عند إعادة التحقق؛ لا يمكن استرجاع نسخ حفظها طرف آخر.",
+      "verification_refs": [
+        "tests/test_public_people_profiles.py",
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-04",
+      "title": "استهلاك حقول الهوية",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/public.mjs",
+      "implemented": "أيقونة الصفحة والشعار البديل المناسب للخلفية والعدد المستهدف المسمى بوضوح ونصوص السياسات.",
+      "remaining_or_limit": "اعتماد النصوص والمحتوى الفعلي مسؤولية مالكه.",
+      "verification_refs": [
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-05",
+      "title": "غلاف الصورة والفيديو",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/public.mjs",
+      "implemented": "نوع صريح للغلاف، فيديو بتحكم المستخدم دون تشغيل تلقائي وحالة فشل تحميل مرئية.",
+      "remaining_or_limit": "توافر رابط الوسائط أو الجهاز الفعلي لا يثبته المصدر.",
+      "verification_refs": [
+        "tests/test_fact_series_config.py",
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-06",
+      "title": "نافذة العرض الزمنية",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/public.mjs",
+      "implemented": "تطبيق البداية والنهاية للعروض والإعلانات في القوائم والتفاصيل وقوالب العرض.",
+      "remaining_or_limit": "",
+      "verification_refs": [
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-07",
+      "title": "الرسوم والوقائع",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/domain/site_config.py",
+      "implemented": "قيم صريحة للمقارنة والاتجاه ووقائع مؤرخة وخيارات محرر؛ لا استنتاج منحنى من رقم منفرد، ومقام صريح للنسبة.",
+      "remaining_or_limit": "الأرقام مؤلفة من الجهة بمصدرها؛ لا تثبت حضورًا تشغيليًا.",
+      "verification_refs": [
+        "tests/test_fact_series_config.py",
+        "tests/browser_public_discovery.py",
+        "tests/browser_gap_closure_admin.py"
+      ]
+    },
+    {
+      "id": "G-PUB-08",
+      "title": "تحديث نتائج التصويت",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/public.mjs",
+      "implemented": "إزالة نتائج سُحبت أو تغير نشرها؛ إيقاف الإرسال عند اختلاف النسخة وعرض إعادة تحميل مع حفظ مسار العرض.",
+      "remaining_or_limit": "",
+      "verification_refs": [
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-09",
+      "title": "حداثة التقرير",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/admin-metrics.mjs",
+      "implemented": "وقت إنشاء التقرير وآخر استلام وآخر نجاح؛ رفض النتائج المتأخرة وإظهار القدم وحجب الخاص عند تعذر التحديث.",
+      "remaining_or_limit": "التحديث دوري أثناء ظهور الصفحة؛ ليس بثًا لحظيًا.",
+      "verification_refs": [
+        "tests/browser_gap_closure_admin.py"
+      ]
+    },
+    {
+      "id": "G-PUB-10",
+      "title": "النسخ والأوزان",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/domain/metrics.py",
+      "implemented": "تقرير المعايير من نسختها المنشورة؛ ترجيح صريح للمعايير المكتملة بأوزان محدودة؛ التقييمات القديمة العابرة للمواقع دون نسخة تُوسم مجهولة.",
+      "remaining_or_limit": "لا إعادة تفسير بيانات قديمة بمعايير المسودة الحالية.",
+      "verification_refs": [
+        "tests/test_metrics_reporting_privacy.py",
+        "tests/test_domain_submissions_collection.py"
+      ]
+    },
+    {
+      "id": "G-PUB-11",
+      "title": "ملف المؤسسة وتحرير الأشخاص",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/application/site_admin.py",
+      "implemented": "GET/PATCH للملف بمراجعة تفاؤلية وصفحات تحرير للمؤسسة والشخص مع حالات وتفويض مناسب.",
+      "remaining_or_limit": "ملف المؤسسة الدائم لا يعيد كتابة صفحات المشاركات المنشورة.",
+      "verification_refs": [
+        "tests/test_public_people_profiles.py",
+        "tests/test_organization_scope.py",
+        "tests/browser_gap_closure_admin.py"
+      ]
+    },
+    {
+      "id": "G-PUB-12",
+      "title": "أنواع الخدمات",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/public.mjs",
+      "implemented": "إظهار نوع خدمة أو منتج أو منصة أو تطبيق أو حل أو ميزة أو باقة أو عرض، وتصفية النوع مع روابط التفاصيل.",
+      "remaining_or_limit": "",
+      "verification_refs": [
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-13",
+      "title": "البحث والتصفية العامة",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/public.mjs",
+      "implemented": "بحث عربي وتصفية في الجهات والأشخاص والخدمات والفعاليات، وحفظ الفلاتر في الجلسة والرابط.",
+      "remaining_or_limit": "",
+      "verification_refs": [
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-PUB-14",
+      "title": "NPS والتحليلات المتقدمة",
+      "status": "partial_locally_verified",
+      "primary_evidence": "app/domain/metrics.py",
+      "implemented": "NPS بمقام وأعداد صالحة ومفقودة، وتفصيل الإجابات والعناصر، وفلاتر الفترة والنوع والمصدر.",
+      "remaining_or_limit": "المصفوفات التفصيلية والتحليلات المقارنة المتقدمة ومجموعات المتابعة ليست منفذة ضمن هذه الدفعة.",
+      "verification_refs": [
+        "tests/test_metrics_reporting_privacy.py"
+      ]
+    },
+    {
+      "id": "G-PUB-15",
+      "title": "زيارات الصفحات والتصدير المجمّع",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/domain/metrics_export.py",
+      "implemented": "تفصيل الزيارات والمتصفحات والأجهزة حسب الموقع وتصدير CSV من التقرير المصرح نفسه وبالفلاتر نفسها.",
+      "remaining_or_limit": "التجميع الحالي في الذاكرة؛ قبول الحجم التشغيلي الفعلي مستقل.",
+      "verification_refs": [
+        "tests/test_metrics_reporting_privacy.py",
+        "tests/browser_gap_closure_admin.py"
+      ]
+    },
+    {
+      "id": "G-PUB-16",
+      "title": "الأشخاص الحقيقيون الموثقون",
+      "status": "open",
+      "primary_evidence": "app/domain/metrics.py",
+      "implemented": "يبقى verified_people غير متاح وتظهر الزيارات كجلسات ومعرفات تقريبية.",
+      "remaining_or_limit": "يتطلب نموذج ربط هوية وموافقة ومعيار تفرد مستقل؛ لا يجوز تحويل معرف متصفح إلى شخص موثق.",
+      "verification_refs": []
+    },
+    {
+      "id": "G-PUB-17",
+      "title": "قوالب الإعلانات",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "app/domain/site_config.py",
+      "implemented": "تطبيع ومحرر لأربعة قوالب قائمة فعلًا: spotlight وbanner وvisual وcompact.",
+      "remaining_or_limit": "لا يشمل إدارة حملة أو تعاقدًا أو فوترة إعلانات.",
+      "verification_refs": [
+        "tests/test_fact_series_config.py"
+      ]
+    },
+    {
+      "id": "G-PUB-18",
+      "title": "محتوى العلامات والتوضيح",
+      "status": "partial_locally_verified",
+      "primary_evidence": "web/exhibition.mjs",
+      "implemented": "إزالة الخدمات والحقائق والأرقام الافتراضية غير المؤلفة من القوالب، واحترام أقسام المحتوى ونوافذ النشر.",
+      "remaining_or_limit": "يلزم اعتماد صاحب المحتوى للأوصاف والأرقام والأصول المنشورة الفعلية قبل الجمهور.",
+      "verification_refs": [
+        "tests/browser_public_discovery.py"
+      ]
+    },
+    {
+      "id": "G-ADM-01",
+      "title": "توثيق الهاتف الاختياري",
+      "status": "implemented_locally_verified",
+      "primary_evidence": "web/account-page.mjs",
+      "implemented": "بدء تحقق وإدخال رمز وإعادة إرسال واستكمال بعد إعادة الدخول، وحالات رفض وانتهاء ومجهول النتيجة دون إعلان نجاح وهمي.",
+      "remaining_or_limit": "وصول المزود الحي والهاتف الفعلي تحت OPS-04؛ ليسا مثبتين باختبارات محلية.",
+      "verification_refs": [
+        "tests/test_phone_verification_ui_contract.py"
+      ]
+    },
+    {
+      "id": "SRC-10",
+      "title": "الإبلاغ والإشراف في محادثات المستأجر",
+      "status": "partial_locally_verified",
+      "primary_evidence": "app/application/tenant_chat_moderation.py",
+      "implemented": "مسار بلاغ بموافقة محددة ومراجعة الرسالة المبلغ عنها فقط وإخفاء واستعادة واعتراض وتدقيق.",
+      "remaining_or_limit": "التفويض المؤقت لمراجع وسياسة الاحتفاظ والإزالة النهائية وغرف الفعاليات ليست ضمن هذا المسار.",
+      "verification_refs": [
+        "tests/test_tenant_chat_moderation.py",
+        "tests/browser_chat_moderation.py"
+      ]
+    }
+  ],
+  "verification_record": "ops/plusx-gap-closure-verification-20261214.json",
+  "implementation_sha": "71b36a52e2deba6e1465dbed929459b726c1291e",
+  "remote_published": false,
+  "bounded_batch_counts": {
+    "implemented_locally_verified": 16,
+    "open": 1,
+    "partial_locally_verified": 3
+  },
+  "historical_evidence_basis": {
+    "source_commit": "aa45bf6d5b648bcc3ec4b625b4385aba61dba31d",
+    "continuation": "ops/plusx-continuation-20261214.json",
+    "rule": "Historical results only. Do not use as verification of later changed source; all continuation checks are deferred by the user."
+  }
+}

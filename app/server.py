@@ -8,8 +8,6 @@ Build identity is centralized in app.core.build_info.
 """
 from __future__ import annotations
 
-import base64
-import hashlib
 import mimetypes
 import os
 import re
@@ -17,7 +15,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -40,6 +38,15 @@ from .api.routers.downloads import create_download_router
 from .api.routers.health import create_health_router
 from .api.self_certificate_routes import install_self_certificate_routes
 from .api.site_admin_routes import install_site_admin_routes
+from .api.legal_consent_routes import install_legal_consent_routes
+from .api.tenant_context_routes import install_tenant_context_routes
+from .api.unsubscribed_policy_routes import install_unsubscribed_policy_routes
+from .api.ad_campaign_routes import install_ad_campaign_routes
+from .api.analytics_history_routes import install_analytics_history_routes
+from .api.tenant_owner_recovery_routes import install_tenant_owner_recovery_routes
+from .api.registered_media_routes import install_registered_media_routes
+from .infrastructure.persistence.tenant_owner_recovery_repository import SqlTenantOwnerRecovery
+from .infrastructure.registered_public_media import RegisteredPublicMedia
 from .application.access import get_site as site_row
 from .application.access import require_event_permission
 from .application.audit_service import AuditedDenial, DenialAuditWriter
@@ -53,7 +60,6 @@ from .core.settings import load_settings
 from .infrastructure.persistence.tables import ensure_compat_schema, make_engine, metadata
 from .domain import NotFound, fail
 from .domain.accounts import check_request_path
-from .domain.media import MEDIA_MAX_BYTES, media_extension
 from .infrastructure.g_observability import FASTAPI_TELEMETRY, install_observability
 from .infrastructure.seed import seed_demo_data as seed
 
@@ -217,23 +223,19 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_session_routes(app, engine, identify, dummy, settings.session_idle_seconds)
     install_plan_catalog_routes(app, engine, identify)
     install_public_routes(app, engine, public_origin)
+    install_legal_consent_routes(app, engine, identify)
+    install_tenant_context_routes(app, engine, identify)
+    from app.api.metadata_definition_routes import install_metadata_definition_routes
+    from app.api.metadata_record_routes import install_metadata_record_routes
+    install_metadata_definition_routes(app, engine, identify)
+    install_metadata_record_routes(app, engine, identify)
+    install_unsubscribed_policy_routes(app, engine, identify)
+    install_ad_campaign_routes(app, engine, identify)
+    install_analytics_history_routes(app, engine, identify)
+    install_tenant_owner_recovery_routes(app, engine, identify, SqlTenantOwnerRecovery())
+    install_registered_media_routes(app, engine, identify, RegisteredPublicMedia(media_dir))
     install_site_admin_routes(app, engine, public_origin, identify, shared_mode=shared_mode,
                               shared_authorizer=shared_authorizer, canon=canon)
-
-    @app.post('/api/admin/media')
-    def upload_media(body: dict, request: Request):
-        with engine.connect() as tx:
-            identify(request, tx, True)
-        try:
-            data = base64.b64decode(body.get('base64', ''), validate=True)
-        except Exception:
-            fail('MEDIA_INVALID')
-        if not data or len(data) > MEDIA_MAX_BYTES:
-            fail('MEDIA_MAX_4_MB')
-        extension = media_extension(data)
-        name = hashlib.sha256(data).hexdigest() + '.' + extension
-        (media_dir / name).write_bytes(data)
-        return {'url': '/media/' + name, 'bytes': len(data), 'type': 'video' if extension == 'mp4' else 'image'}
 
     @app.get('/media/{name}')
     def media(name: str):

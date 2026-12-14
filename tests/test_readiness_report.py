@@ -61,9 +61,26 @@ def test_declared_verified_rows_never_attest_production():
 def test_inventory_retains_known_unfinished_backlog():
     import json
     rows={r['id']:r for r in json.loads(Path('ops/plusx-readiness.json').read_text())['criteria']}
-    for ident in ('lost_owner_recovery','chat_moderation','unsubscribed_policy','tax_invoice_policy'):
+    for ident in ('tenant_identity_context','proration','consumption_quotas','provider_payment',
+                  'final_erasure','historical_analytics','chat_moderation','tax_invoice_policy'):
         assert ident in rows,ident
         assert rows[ident]['scope']=='source' and rows[ident]['status']!='implemented'
+
+
+def test_continuation_source_progress_never_implies_fresh_verification():
+    import json
+    data=json.loads(Path('ops/plusx-readiness.json').read_text())
+    rows={r['id']:r for r in data['criteria']}
+    for ident in ('ad_campaigns','versioned_legal_consent','lost_owner_recovery','unsubscribed_policy'):
+        assert rows[ident]['status']=='implemented'
+        assert rows[ident]['current_verification']=='deferred_by_user'
+    continuation=data['continuation_20261214']
+    assert continuation['tests_and_checks']=='deferred_by_user_until_implementation_complete'
+    assert continuation['external_integrations']=='deferred_by_user'
+    assert continuation['publication']=='local_candidate_not_published'
+    assert continuation['deployment'] is False
+    assert all(row['status']=='unverified' for row in rows.values() if row['scope']=='operational')
+    assert load_module().evaluate(data)['production_verified'] is False
 
 
 def test_channel_cost_completion_retains_manual_evidence_limits():

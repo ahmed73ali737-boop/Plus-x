@@ -4,6 +4,7 @@ from app.application.ports import persistence
 from app.application import tenant_usage
 from app.application.tenants import require_tenant_member
 from app.domain import tenant_chat as rules
+from app.domain.tenant_chat_moderation import participant_message
 from app.domain.tenants import require_owner
 from app.domain.values import new_id, now
 
@@ -34,15 +35,22 @@ def create(tx, tenant, uid, body):
     return {'id':row['id']}
 
 
-def detail(tx, tenant, uid, rid, after, limit):
+def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     store=persistence.tenant_chat
     row=rules.found(store.room(tx,tenant['id'],rid,uid))
     rules.sequence(after,row['sequence'])
     rows=store.messages(tx,tenant['id'],rid,after,limit+1)
     page=rows[:limit]
+    moderation_revision=store.moderation_revision(tx,tenant['id'],rid)
+    rules.sequence(after_moderation,moderation_revision)
+    changes=store.moderation_changes(tx,tenant['id'],rid,after_moderation,limit+1)
+    changes_page=changes[:limit]
     return {'room':view(row,'id name sequence created_at'),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
-        'messages':[view(x,'id author_id sequence body created_at') for x in page],
-        'next_cursor':page[-1]['sequence'] if page else after,'has_more':len(rows)>limit,'transport':'polling'}
+        'messages':[participant_message(x) for x in page],
+        'next_cursor':page[-1]['sequence'] if page else after,'has_more':len(rows)>limit,'transport':'polling',
+        'moderation_changes':[participant_message(x) for x in changes_page],
+        'next_moderation_cursor':changes_page[-1]['moderation_cursor'] if changes_page else after_moderation,
+        'moderation_has_more':len(changes)>limit,'moderation_revision':moderation_revision}
 
 
 def send(tx, tenant, uid, rid, body):

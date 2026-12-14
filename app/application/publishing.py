@@ -8,6 +8,12 @@ from app.domain.sites import publish, require_publication_advanced, require_site
 
 
 def publish_site_version(tx, site, user) -> int:
+    from app.application.access import resource_tenant
+    from app.application.unsubscribed_policy import require_new
+    tenant_id = resource_tenant(tx, site['kind'], site['id'])
+    if tenant_id:
+        persistence.tenants.lock_owner(tx, tenant_id)
+        require_new(tx, tenant_id, 'publish')
     publication = publish(site)
     # Optimistic concurrency: the draft revision and version must be unchanged.
     require_publication_advanced(persistence.sites.advance_published_version(tx, site, publication.version))

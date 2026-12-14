@@ -1,4 +1,4 @@
-import {usagePolicyTerms,usageLabels} from './tenant-usage.mjs';
+import {usagePolicyTerms,usageLabels,storageScopeLabels} from './tenant-usage.mjs';
 import {policyTerms} from './subscription-access.mjs';
 import {tenantDirectoryPanel} from './tenant-directory.mjs';
 import {reconciliationPanel} from './tenant-reconciliation.mjs';
@@ -34,6 +34,10 @@ export async function planCatalog(host, selected=''){
   const pendingAccess=selectField('الوصول أثناء انتظار تسوية البديل',[['deny','إيقاف الوصول حتى تفعيل البديل'],['previous_contract','استمرار العقد السابق ضمن موعده وحدوده']],draft?.access_policy?.pending_access||'deny');
   const usageEnabled=check('تفعيل حصص الاستخدام لهذا الإصدار',draft?.usage_policy?.enabled??false);
   const usageLimits=Object.fromEntries(Object.entries(usageLabels).map(([key,label])=>[key,field(label,'number',draft?.usage_policy?.limits[key],{min:0,max:Number.MAX_SAFE_INTEGER,step:1})]));
+  const storageScope=selectField('الأصناف الداخلة في حد التخزين',Object.entries(storageScopeLabels),draft?.usage_policy?.storage_scope||(row?'chat_files-v1':'registered-v2'));
+  const exportBytesEnabled=check('قياس بايتات ملفات التصدير الخلفية في هذا الإصدار',draft?.usage_policy?Object.prototype.hasOwnProperty.call(draft.usage_policy.limits,'export_bytes'):!row);
+  usageLimits.export_bytes.input.disabled=!exportBytesEnabled.input.checked;
+  exportBytesEnabled.input.addEventListener('change',()=>{usageLimits.export_bytes.input.disabled=!exportBytesEnabled.input.checked;});
   const previewEnabled=check('إتاحة محاكاة الاحتساب النسبي فقط',draft?.proration_preview?.enabled??false);
   const previewBasis=selectField('أساس المحاكاة',[['seconds','الزمن الدقيق'],['days','أيام كاملة وحدود منتصف الليل UTC']],draft?.proration_preview?.basis||'seconds');
   const previewRounding=selectField('تقريب كل قيمة جزئية',[['half_up','النصف لأعلى'],['down','لأسفل']],draft?.proration_preview?.rounding||'half_up');
@@ -41,7 +45,10 @@ export async function planCatalog(host, selected=''){
   const form=h('form',{class:'card form-card'},code.node,name.node,currency.node,amount.node,hint,interval.node,
     h('h3',{},'حدود الباقة'),h('p',{class:'muted small'},'اترك الحد فارغًا لعدد غير محدود.'),
     Object.values(quotas).map(x=>x.node),h('h3',{},'الميزات المضمّنة'),Object.values(flags).map(x=>x.node),h('h3',{},'سياسة الوصول بعد انتهاء الفترة'),grace.node,pendingAccess.node,
-    h('p',{},'من ٠ إلى ٣٦٥ يومًا؛ الصفر يعطل السماح. السياسة تثبت في الإصدار والعقد ولا تغير العقود القائمة. الاستمرار لا يمنح ميزات بديل غير مسوّى.'),h('h3',{},'حصص الاستخدام الاختيارية'),usageEnabled.node,Object.values(usageLimits).map(x=>x.node),h('p',{},'الرسائل ومهام التصدير لكل فترة اشتراك. التخزين بالبايت للملفات المحتفظ بها ولا يتجدد مع الفترة. الفارغ غير محدود والصفر يمنع الاستخدام الجديد. لا حذف للبيانات ولا رسوم إضافية.'),h('h3',{},'سياسة المحاكاة المالية'),previewEnabled.node,previewBasis.node,previewRounding.node,h('p',{},'محاكاة محفوظة فقط؛ لا تمنح رصيدًا ولا تغير الفاتورة أو الاشتراك. السعر الكامل يبقى مطبقًا على التغيير الفعلي.'),save);
+    h('p',{},'من ٠ إلى ٣٦٥ يومًا؛ الصفر يعطل السماح. السياسة تثبت في الإصدار والعقد ولا تغير العقود القائمة. الاستمرار لا يمنح ميزات بديل غير مسوّى.'),h('h3',{},'حصص الاستخدام الاختيارية'),usageEnabled.node,storageScope.node,
+    h('p',{},'اختيار المخزون المسجل يشمل الوسائط المرفوعة بملكية صريحة والصادرات المحتفظ بها ولقطات التحليل المملوكة، مع ملفات الشات والحجوزات. الإصدارات القديمة تظل على ملفات الشات وحدها حتى اختيار نطاق جديد في إصدار جديد.'),
+    usageLimits.chat_messages.node,usageLimits.export_jobs.node,usageLimits.storage_bytes.node,exportBytesEnabled.node,usageLimits.export_bytes.node,
+    h('p',{},'الرسائل ومهام التصدير وبايتات الملفات المُنجزة لكل فترة اشتراك. تعطيل قياس البايتات يعني أن التاريخ السابق غير معروف؛ لا يعني صفرًا. التخزين المحتفظ به لا يتجدد مع الفترة. الفارغ في مقياس مفعّل غير محدود والصفر يمنع الإضافة. لا حذف للبيانات ولا رسوم إضافية.'),h('h3',{},'سياسة المحاكاة المالية'),previewEnabled.node,previewBasis.node,previewRounding.node,h('p',{},'محاكاة محفوظة فقط؛ لا تمنح رصيدًا ولا تغير الفاتورة أو الاشتراك. السعر الكامل يبقى مطبقًا على التغيير الفعلي.'),save);
   function lockEditor(){
     const controls=[chooser.input,...form.elements].filter(input=>!input.disabled);
     for(const input of controls)input.disabled=true;
@@ -63,8 +70,9 @@ export async function planCatalog(host, selected=''){
     const minor=Number(amount.input.value);
     if(!Number.isSafeInteger(minor)){toast('السعر يتجاوز حد الأعداد الصحيحة المدعومة.',true);return;}
     const usageValues=Object.fromEntries(Object.entries(usageLimits).map(([key,x])=>[key,x.input.value===''?null:Number(x.input.value)]));
+    if(!exportBytesEnabled.input.checked)delete usageValues.export_bytes;
     if(Object.values(usageValues).some(x=>x!==null&&!Number.isSafeInteger(x))){toast('حد الاستخدام يجب أن يكون عددًا صحيحًا آمنًا.',true);return;}
-    const definition={usage_policy:{enabled:usageEnabled.input.checked,limits:usageValues},name:name.input.value,proration_preview:{enabled:previewEnabled.input.checked,basis:previewBasis.input.value,rounding:previewRounding.input.value},access_policy:{grace_days:Number(grace.input.value),pending_access:pendingAccess.input.value},price:{interval:interval.input.value,currency:currency.input.value,amount_minor:minor},
+    const definition={usage_policy:{enabled:usageEnabled.input.checked,limits:usageValues,storage_scope:storageScope.input.value},name:name.input.value,proration_preview:{enabled:previewEnabled.input.checked,basis:previewBasis.input.value,rounding:previewRounding.input.value},access_policy:{grace_days:Number(grace.input.value),pending_access:pendingAccess.input.value},price:{interval:interval.input.value,currency:currency.input.value,amount_minor:minor},
       limits:Object.fromEntries(Object.entries(quotas).map(([key,x])=>[key,x.input.value===''?null:Number(x.input.value)])),
       features:Object.fromEntries(Object.entries(flags).map(([key,x])=>[key,x.input.checked]))};
     const unlock=lockEditor();

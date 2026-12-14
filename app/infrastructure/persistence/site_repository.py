@@ -12,6 +12,13 @@ def _one(tx, query):
 
 
 class SqlSiteRepository:
+    def lock_for_consent(self, tx, site_ids):
+        for ident in sorted(set(site_ids)):
+            if tx.dialect.name == 'postgresql':
+                tx.execute(select(sites.c.id).where(sites.c.id == ident).with_for_update()).first()
+            else:
+                tx.execute(update(sites).where(sites.c.id == ident).values(published_version=sites.c.published_version))
+
     def get(self, tx, site_id):
         return _one(tx, select(sites).where(sites.c.id == site_id))
 

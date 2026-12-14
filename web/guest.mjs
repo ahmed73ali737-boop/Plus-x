@@ -103,7 +103,7 @@ async function registerGuestOfflineFirst(slug,values){
   const pending=(await all('guest_outbox')).find(x=>x.slug===slug&&x.local_id===id&&x.status==='pending');
   if(!pending){
     const client_id=crypto.randomUUID();
-    await put('guest_outbox',{id:client_id,slug,local_id:id,phone_key:phoneKey,status:'pending',body:{client_id,phone,country_code:values.country_code,name:local.name,job_title:local.job_title,organization:local.organization,pass_token:local.pass_token,consent:true,notice_version:values.notice_version}});
+    await put('guest_outbox',{id:client_id,slug,local_id:id,phone_key:phoneKey,status:'pending',body:{client_id,phone,country_code:values.country_code,name:local.name,job_title:local.job_title,organization:local.organization,pass_token:local.pass_token,consent:true,notice_version:values.notice_version,...(values.notice_consent===true?{notice_consent:true}:{})}});
   }
   await syncGuestRegistrations(slug);
   const reconciled=await get('guests',id);
@@ -194,9 +194,10 @@ export async function guestPage(slug,number=''){
   const job=field('المسمى الوظيفي — اختياري','text','',{maxlength:160});
   const notice=eventConsentNotice(page.config,page.version);
   const consent=check('أوافق على استخدام رقم الهاتف لإنشاء هوية زائر فريدة ومنع التسجيل المكرر.');
-  const form=h('form',{class:'guest-register-card card',onsubmit:async e=>{e.preventDefault();if(!consent.input.checked){toast('الموافقة مطلوبة لإنشاء بطاقة مرتبطة بالهاتف.',true);return;}const submit=e.currentTarget.querySelector('button[type=submit]');submit.disabled=true;try{const g=await registerGuestOfflineFirst(slug,{notice_version:notice?page.version:undefined,country_code:country.input.value,phone:phone.input.value,name:name.input.value.trim(),organization:org.input.value.trim(),job_title:job.input.value.trim()});history.replaceState({},'', '/e/'+slug+'/guest/'+g.guest_number);await renderPass(page,slug,g);}catch(err){toast(err.message||String(err),true);submit.disabled=false;}}},
+  const noticeConsent=notice?check('اطلعت على الخصوصية وشروط الاستخدام المعروضة وأوافق عليها، الإصدار '+page.version+'.',false):null;
+  const form=h('form',{class:'guest-register-card card',onsubmit:async e=>{e.preventDefault();if(!consent.input.checked){toast('الموافقة مطلوبة لإنشاء بطاقة مرتبطة بالهاتف.',true);return;}if(noticeConsent&&!noticeConsent.input.checked){toast('اقرأ النص المعروض وأقرّ موافقتك قبل التسجيل.',true);return;}const submit=e.currentTarget.querySelector('button[type=submit]');submit.disabled=true;try{const g=await registerGuestOfflineFirst(slug,{notice_version:notice?page.version:undefined,notice_consent:noticeConsent?.input.checked===true,country_code:country.input.value,phone:phone.input.value,name:name.input.value.trim(),organization:org.input.value.trim(),job_title:job.input.value.trim()});history.replaceState({},'', '/e/'+slug+'/guest/'+g.guest_number);await renderPass(page,slug,g);}catch(err){toast(err.message||String(err),true);submit.disabled=false;}}},
     h('span',{class:'eyebrow'},'ONE PHONE · ONE GUEST'),h('h1',{},'بطاقتك للفعالية'),h('p',{class:'lead'},'أدخل رقم هاتفك مرة واحدة. لن ننشئ سجلًا ثانيًا للهاتف نفسه؛ وعلى جهازك الأصلي ستفتح بطاقتك نفسها، بينما جهاز جديد يحتاج إثبات البطاقة أو مساعدة المنظم.'),
-    h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,notice,consent.node,
+    h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,notice,noticeConsent?.node,consent.node,
     h('p',{class:'muted small'},navigator.onLine?'سيتم التحقق من عدم التكرار وإثبات ملكية البطاقة على هذا الجهاز.':'أنت دون اتصال: سنحفظ طلبًا محليًا مؤقتًا، ولا يصدر QR نهائي إلا بعد المصالحة مع خادم الفعالية.'),
     h('button',{type:'submit',class:'btn guest-submit'},'إنشاء / فتح بطاقة الزائر'));
   host.append(form,h('section',{class:'guest-side'},h('div',{class:'guest-orbit'},h('span',{},'QR'),h('small',{},'SCAN · ENTER · ENGAGE')),h('h2',{},'الدخول أسرع. التجربة تستمر.'),h('p',{},'البطاقة تعمل مع المسح عند البوابة، وربط التفاعلات، والاستبيانات، والتصويت، والمتابعة داخل الفعالية.')));

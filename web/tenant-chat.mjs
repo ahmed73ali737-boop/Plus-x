@@ -1,15 +1,17 @@
 import {api,apiFile,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
+import {messageModerationActions,renderChatModeration,showOwnChatReports} from './chat-moderation.mjs';
 export async function tenantChatPage(main,id,userId){
   const base='/api/account/tenants/'+encodeURIComponent(id),data=await api(base),owner=data.tenant.role==='owner';
   const status=h('p',{role:'status'}),rooms=h('section',{class:'access-form'}),feed=h('section',{class:'access-form'}),manage=h('section',{class:'access-form'});
-  let selected=null,cursor=0,generation=0,sendKey=newRequestKey(),roomOffset=0,fileCursor='',searchCursor=0,searchTerm='',searchRequest=0,filesRequest=0;
+  let selected=null,cursor=0,moderationCursor=0,generation=0,sendKey=newRequestKey(),roomOffset=0,fileCursor='',searchCursor=0,searchTerm='',searchRequest=0,filesRequest=0;
+  const messageNodes=new Map();
   const inFlight=new Set(),text=field('نص الرسالة','textarea','',{maxlength:5000,required:true});
   text.input.addEventListener('input',()=>{sendKey=newRequestKey();});
   const messages=h('div',{'aria-live':'polite'}),title=h('h2',{},'اختر محادثة'),files=h('div'),results=h('div');
   const names=new Map(data.members.map(m=>[m.user_id,m.name]));
   const path=rid=>base+'/chat/rooms/'+encodeURIComponent(rid);
   const current=(g,rid)=>g===generation&&rid===selected&&main.isConnected;
-  function clearRoom(){generation++;selected=null;cursor=0;messages.replaceChildren();files.replaceChildren();results.replaceChildren();manage.replaceChildren();text.input.value='';sendKey=newRequestKey();title.textContent='اختر محادثة';fileMore.hidden=true;searchMore.hidden=true;query.input.value='';searchTerm='';searchCursor=0;fileCursor='';}
+  function clearRoom(){generation++;selected=null;cursor=0;moderationCursor=0;messageNodes.clear();messages.replaceChildren();files.replaceChildren();results.replaceChildren();manage.replaceChildren();text.input.value='';sendKey=newRequestKey();title.textContent='اختر محادثة';fileMore.hidden=true;searchMore.hidden=true;query.input.value='';searchTerm='';searchCursor=0;fileCursor='';}
   function error(e,g,rid){if(!current(g,rid))return;status.textContent=msg(e);if([401,403,404].includes(e.status))clearRoom();}
   async function download(file,g,rid){
     try{const response=await apiFile(path(rid)+'/files/'+encodeURIComponent(file.id),undefined,false,'GET');
@@ -27,8 +29,9 @@ export async function tenantChatPage(main,id,userId){
     }catch(e){error(e,g,rid);}
   }
   function messageCard(m,g,rid,attach=false){
-    const card=h('article',{class:'card'},h('strong',{},names.get(m.author_id)||m.author_id),h('p',{},m.body),h('small',{},new Date(m.created_at).toLocaleString('ar')));
-    if(attach&&m.author_id===userId){
+    const card=h('article',{class:'card'},h('strong',{},names.get(m.author_id)||m.author_id),h('p',{},m.hidden?'أُخفيت هذه الرسالة بعد مراجعة بلاغ.':m.body),h('small',{},new Date(m.created_at).toLocaleString('ar')));
+    card.append(messageModerationActions({tenantId:id,roomId:rid,message:m,userId,isCurrent:()=>current(g,rid),onChange:async()=>{if(current(g,rid)){status.textContent='تم حفظ طلب المراجعة.';await poll();}}}));
+    if(attach&&!m.hidden&&m.author_id===userId){
       const file=field('إرفاق ملف بالرسالة','file','',{accept:'.txt,.png,.jpg'});let key=newRequestKey();
       file.input.addEventListener('change',()=>{key=newRequestKey();});
       card.append(file.node,button('رفع المرفق',async()=>{
@@ -45,9 +48,12 @@ export async function tenantChatPage(main,id,userId){
   }
   async function poll(){
     if(!selected||inFlight.has(generation))return;const g=generation,rid=selected;inFlight.add(g);
-    try{const result=await api(path(rid)+'?after='+cursor+'&limit=100');if(!current(g,rid))return;
+    try{const result=await api(path(rid)+'?after='+cursor+'&after_moderation='+moderationCursor+'&limit=100');if(!current(g,rid))return;
       title.textContent=result.room.name;
-      for(const m of result.messages)messages.append(messageCard(m,g,rid,true));cursor=result.next_cursor;
+      for(const m of result.messages){const card=messageCard(m,g,rid,true),previous=messageNodes.get(m.id);if(previous)previous.replaceWith(card);else messages.append(card);messageNodes.set(m.id,card);}cursor=result.next_cursor;
+      for(const m of result.moderation_changes||[]){const previous=messageNodes.get(m.id);if(previous){const card=messageCard(m,g,rid,true);previous.replaceWith(card);messageNodes.set(m.id,card);}}
+      moderationCursor=result.next_moderation_cursor??moderationCursor;
+      if(result.moderation_changes?.length){searchRequest++;results.replaceChildren();searchCursor=0;searchMore.hidden=true;files.replaceChildren();fileCursor='';filesRequest++;await loadFiles(true);if(!current(g,rid))return;}
       if(cursor)await api(path(rid)+'/read',{sequence:cursor},'PUT');
     }catch(e){error(e,g,rid);}finally{inFlight.delete(g);}
   }
@@ -77,7 +83,7 @@ export async function tenantChatPage(main,id,userId){
     }catch(e){error(e,g,rid);}
   }
   const fileMore=button('مرفقات إضافية',()=>loadFiles(false),'btn secondary'),searchMore=button('نتائج إضافية',()=>search(false),'btn secondary');fileMore.hidden=true;searchMore.hidden=true;
-  feed.append(title,messages,text.node,button('إرسال الرسالة',async()=>{
+  feed.append(title,button('حالة بلاغاتي',()=>selected?showOwnChatReports({tenantId:id,roomId:selected,isCurrent:(()=>{const g=generation,rid=selected;return()=>current(g,rid);})()}):undefined,'btn secondary'),messages,text.node,button('إرسال الرسالة',async()=>{
     if(!selected||!text.input.reportValidity())return;const g=generation,rid=selected,key=sendKey,value=text.input.value;
     try{await api(path(rid)+'/messages',{body:value,request_key:key});if(!current(g,rid))return;if(sendKey===key){text.input.value='';sendKey=newRequestKey();}await poll();}catch(e){error(e,g,rid);}
   }),h('h3',{},'المرفقات الخاصة'),h('p',{},'أرفق الملفات برسائلك بعد إرسالها. TXT وPNG وJPG فقط، حتى 2 ميغابايت وخمسة ملفات لكل رسالة.'),button('تحديث المرفقات',()=>loadFiles(true),'btn secondary'),files,fileMore,query.node,button('بحث',()=>search(true),'btn secondary'),results,searchMore);
@@ -87,8 +93,9 @@ export async function tenantChatPage(main,id,userId){
     const creation=h('section',{class:'access-form'},h('h2',{},'محادثة جديدة'),name.node,...members.map(m=>h('label',{},m.input,m.name)));
     let roomKey=newRequestKey();creation.addEventListener('input',()=>{roomKey=newRequestKey();});
     creation.append(button('إنشاء المحادثة',async()=>{try{if(!name.input.reportValidity())return;await api(base+'/chat/rooms',{name:name.input.value,participant_ids:members.filter(m=>m.input.checked).map(m=>m.id),request_key:roomKey});roomKey=newRequestKey();await list();}catch(e){status.textContent=msg(e);}}));main.append(creation);
-
   }
+  const moderationHost=h('section',{class:'access-form'});main.append(moderationHost);
+  await renderChatModeration(moderationHost,{tenantId:id,owner,onChange:()=>poll()});
   main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/channel-operations'},'القنوات وموافقة الإشعارات'));
   await list();const timer=setInterval(()=>{if(!main.isConnected){clearInterval(timer);clearRoom();return;}if(document.visibilityState==='visible')poll();},3000);window.addEventListener('pagehide',()=>{clearInterval(timer);clearRoom();},{once:true});
 }

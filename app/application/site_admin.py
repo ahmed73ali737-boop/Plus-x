@@ -17,12 +17,15 @@ from app.application.publishing import publish_site_version
 from app.domain import DomainError, normalize_config, now, text
 from app.domain.organizations import (
     may_manage_people,
+    may_manage_profile,
     may_link_participation,
     require_participation_linker,
     organization_participation_scope,
     membership_changes,
     new_organization,
     new_participation,
+    organization_changes,
+    organization_profile_revision,
     participation_changes,
     person_changes,
     person_values,
@@ -35,6 +38,9 @@ from app.domain.organizations import (
     require_participation,
     require_participation_event,
     require_people_manager,
+    require_profile_manager,
+    require_profile_revision,
+    require_organization,
     require_person_of_visible_organization,
     require_unlinked_person,
     require_visible_organization,
@@ -252,15 +258,60 @@ def organizations_for(tx, user) -> list[dict]:
     for organization in persistence.site_admin.organizations(tx):
         if not organization_visible(tx, user, organization['id']):
             continue
-        membership_role = persistence.access.membership_role(tx, user['id'], organization['id'])
-        event_scope = organization_participation_scope(user, membership_role is not None)
-        result.append({
-            **organization,
-            'can_link_participation': may_link_participation(user, membership_role),
-            'can_request_account': account_request_service.org_reviewer(tx, user, organization['id'], False),
-            'participations': persistence.site_admin.participations_of_organization(tx, organization['id'], event_id=event_scope),
-        })
+        result.append(_organization_view(tx, user, organization))
     return result
+
+
+def _organization_view(tx, user, organization: dict) -> dict:
+    """Read model for an organization whose visibility has already been checked."""
+    organization_id = organization['id']
+    membership_role = persistence.access.membership_role(tx, user['id'], organization_id)
+    event_scope = organization_participation_scope(user, membership_role is not None)
+    participations = persistence.site_admin.participations_of_organization(tx, organization_id, event_id=event_scope)
+    return {
+        **organization,
+        'profile_revision': organization_profile_revision(organization),
+        'can_manage_profile': may_manage_profile(user, membership_role),
+        'can_manage_people': may_manage_people(user, lambda: True, lambda: membership_role),
+        'can_link_participation': may_link_participation(user, membership_role),
+        'can_request_account': account_request_service.org_reviewer(tx, user, organization_id, False),
+        'participations': [{**participation, 'can_manage': _can_manage_participation(tx, user, participation)}
+                           for participation in participations],
+    }
+
+
+def _can_manage_participation(tx, user, participation: dict) -> bool:
+    """Mirror the event and resource authority used by update_participation."""
+    if user['role'] not in ('platform', 'organizer'):
+        return False
+    if user['role'] == 'organizer' and user.get('scope_id') != participation['event_id']:
+        return False
+    event = persistence.sites.get(tx, participation['event_id'])
+    return bool(event and event['kind'] == 'event' and can_manage(tx, user, event)
+                and resource_allowed(tx, user, 'organization', participation['organization_id'])
+                and resource_tenant(tx, 'event', event['id'])
+                == resource_tenant(tx, 'organization', participation['organization_id']))
+
+
+def read_organization(tx, user, organization_id: str) -> dict:
+    return _organization_view(tx, user, _visible_organization(tx, user, organization_id))
+
+
+def update_organization(tx, user, organization_id: str, body: dict) -> dict:
+    _visible_organization(tx, user, organization_id)
+    membership_role = (None if user['role'] == 'platform' else
+                       persistence.access.membership_role(tx, user['id'], organization_id, for_update=True))
+    require_profile_manager(may_manage_profile(user, membership_role))
+    organization = require_organization(persistence.site_admin.organization(tx, organization_id, for_update=True))
+    require_profile_revision(organization, body.get('expected_profile_revision'))
+    values = organization_changes(organization, body)
+    persistence.site_admin.update_organization(tx, organization_id, values)
+    write_audit(tx, user, user.get('scope_id'), 'organization_updated', {
+        'organization_id': organization_id, 'fields': sorted(values),
+        'profile_fields': sorted(body.get('profile', {})),
+        'status': values.get('status', organization['status']),
+    })
+    return _organization_view(tx, user, {**organization, **values})
 
 
 def _unique_agency_slug(tx, organization_slug: str, event_slug: str) -> str:
@@ -323,7 +374,7 @@ def update_participation(tx, user, participation_id: str, body: dict) -> dict:
     event = require_scope(tx, user, participation['event_id'])
     require_event_operator(user, event)
     require_same_resource_tenant(tx, user, 'event', participation['event_id'], 'organization', participation['organization_id'])
-    values = participation_changes(body)
+    values = participation_changes(body, participation)
     persistence.site_admin.update_participation(tx, participation_id, values)
     write_audit(tx, user, participation['event_id'], 'participation_updated', {'participation_id': participation_id, **values})
     return {'ok': True, **values}

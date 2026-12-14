@@ -4,6 +4,12 @@ from app.application import tenant_closure
 
 def install_tenant_closure_routes(app,engine,identify):
     router=APIRouter(prefix='/api/account/tenants/{tenant_id}/closure')
+    @router.get('/retention-preview')
+    def preview(tenant_id: str, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            return tenant_closure.retention_preview(tx, user, tenant_id)
+
     @router.get('')
     def get(tenant_id:str,request:Request):
         with engine.connect() as tx:

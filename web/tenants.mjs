@@ -1,4 +1,6 @@
 import {closurePanel} from './tenant-closure.mjs';
+import {tenantContextPanel} from './tenant-context.mjs';
+import {tenantAccessPolicyPanel} from './access-policy.mjs';
 import {lifecyclePanel} from './tenant-lifecycle.mjs';
 import {ownershipPanel} from './tenant-ownership.mjs';
 import {api,button,field,h,modal,msg,newRequestKey,setCSRF} from './ui.mjs';
@@ -31,7 +33,9 @@ export async function tenantPage(main){
         await directory(main);
       }else if(path.length===1){
         await detail(main,path[0],me.user.id);
-      }else if(path.length===2 && ['overview','support-policy','renewal','notifications','chat','billing','billing-party','exports','service-settings','faqs','channel-operations'].includes(path[1])){
+      }else if(path.length===2 && ['workbench','owner-recovery','overview','support-policy','renewal','notifications','chat','billing','billing-party','exports','service-settings','faqs','channel-operations'].includes(path[1])){
+        if(path[1]==='workbench'){const {renderMetadataWorkbench}=await import('./metadata-workbench.mjs');await renderMetadataWorkbench(main,path[0]);}
+        if(path[1]==='owner-recovery'){const {tenantOwnerRecoveryPage}=await import('./tenant-owner-recovery.mjs');await tenantOwnerRecoveryPage(main,path[0]);}
         if(path[1]==='overview'){const {tenantOverviewPage}=await import('./tenant-overview.mjs');await tenantOverviewPage(main,path[0]);}
         if(path[1]==='support-policy'){const {tenantSupportPolicyPage}=await import('./tenant-support-policy.mjs');await tenantSupportPolicyPage(main,path[0]);}
         if(path[1]==='renewal'){const {tenantRenewalPage}=await import('./tenant-renewal.mjs');await tenantRenewalPage(main,path[0]);}
@@ -92,6 +96,7 @@ async function directory(main){
     finally{create.disabled=false;name.input.disabled=false;}
   });
   main.append(list,form,actionLink('/account','حسابي'));
+  await tenantContextPanel(main);
 }
 
 async function detail(main,id,viewer){
@@ -101,8 +106,9 @@ async function detail(main,id,viewer){
   const overview=h('section',{class:'access-form'},actionLink(base,'جميع المساحات'),h('h1',{},data.tenant.name),
     h('p',{},owner?'أنت مالك المساحة.':'أنت عضو في المساحة.'),
     h('p',{},'تدير هنا عضويات المساحة وخدماتها. ربط الموارد القديمة يتطلب خريطة ملكية صريحة وترحيلًا معتمدًا.'),
-    owner?actionLink(tenantLink(id)+'/overview','لوحة المساحة'):null,owner?actionLink(tenantLink(id)+'/support-policy','مواعيد الدعم والتصعيد'):null,owner?actionLink(tenantLink(id)+'/renewal','جدولة التجديد'):null,actionLink(tenantLink(id)+'/notifications','مركز الإشعارات'),actionLink(tenantLink(id)+'/channel-operations','القنوات وموافقة الإشعارات'),actionLink(tenantLink(id)+'/faqs','الأسئلة الشائعة'),actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'));
+    owner?actionLink(tenantLink(id)+'/overview','لوحة المساحة'):null,owner?actionLink(tenantLink(id)+'/support-policy','مواعيد الدعم والتصعيد'):null,owner?actionLink(tenantLink(id)+'/renewal','جدولة التجديد'):null,actionLink(tenantLink(id)+'/notifications','مركز الإشعارات'),actionLink(tenantLink(id)+'/channel-operations','القنوات وموافقة الإشعارات'),actionLink(tenantLink(id)+'/faqs','الأسئلة الشائعة'),actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'),actionLink(tenantLink(id)+'/owner-recovery','استعادة الملكية والاعتراض'));
   const roster=h('section',{class:'access-form'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
+  overview.append(actionLink(tenantLink(id)+'/workbench','التعريفات والسجلات والإجراءات'));
   for(const member of data.members){
     const row=h('div',{},h('span',{},member.name+' · '+(member.role==='owner'?'مالك':'عضو')));
     if(member.role!=='owner'){
@@ -118,6 +124,7 @@ async function detail(main,id,viewer){
   main.replaceChildren(overview,lifecyclePanel(id,data.tenant,()=>detail(main,id,viewer)),roster);
   const ownership=ownershipPanel(id,data,viewer,()=>detail(main,id,viewer));
   if(ownership)main.append(ownership);
+  await tenantAccessPolicyPanel(main,id);
   if(!owner)return;
   main.append(closurePanel(id,data,()=>detail(main,id,viewer)));
   overview.append(actionLink(tenantLink(id)+'/service-settings','إعدادات الخدمات والاحتفاظ'));

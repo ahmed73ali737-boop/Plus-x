@@ -1,0 +1,161 @@
+{
+  "schema": "plusx.metadata-api-authoring/1",
+  "date": "2026-12-14",
+  "method": "Manual source-contract authoring using frozen route signatures; no application imports or requests.",
+  "source_files": [
+    "app/api/metadata_definition_routes.py",
+    "app/api/metadata_record_routes.py"
+  ],
+  "application_imported": false,
+  "application_started": false,
+  "database_or_migration_executed": false,
+  "tests_checks_lint_compilation": "deferred_by_owner",
+  "generated_artifact_equivalence": "unverified_until_deferred_acceptance",
+  "new_paths": 24,
+  "new_operations": 28,
+  "authored_api_catalog_paths": 345,
+  "authored_api_catalog_operations": 395,
+  "routes": [
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/templates",
+      "method": "get",
+      "endpoint_name": "metadata_definition_templates"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions",
+      "method": "get",
+      "endpoint_name": "metadata_definition_list"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions",
+      "method": "post",
+      "endpoint_name": "metadata_definition_create"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}",
+      "method": "get",
+      "endpoint_name": "metadata_definition_detail"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}",
+      "method": "put",
+      "endpoint_name": "metadata_definition_save"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/submit",
+      "method": "post",
+      "endpoint_name": "metadata_definition_submit"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/decision",
+      "method": "post",
+      "endpoint_name": "metadata_definition_decision"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/withdraw",
+      "method": "post",
+      "endpoint_name": "metadata_definition_withdraw"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/archive",
+      "method": "post",
+      "endpoint_name": "metadata_definition_archive"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/schema",
+      "method": "get",
+      "endpoint_name": "metadata_definition_schema"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/versions",
+      "method": "get",
+      "endpoint_name": "metadata_definition_versions"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/versions/{version}",
+      "method": "get",
+      "endpoint_name": "metadata_definition_version"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/reviews",
+      "method": "get",
+      "endpoint_name": "metadata_definition_reviews"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records",
+      "method": "get",
+      "endpoint_name": "listing"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records",
+      "method": "post",
+      "endpoint_name": "create"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records-summary",
+      "method": "get",
+      "endpoint_name": "summary"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records-export",
+      "method": "get",
+      "endpoint_name": "export"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/references",
+      "method": "get",
+      "endpoint_name": "references"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}",
+      "method": "get",
+      "endpoint_name": "detail"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}",
+      "method": "patch",
+      "endpoint_name": "update"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/history",
+      "method": "get",
+      "endpoint_name": "history"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/assign",
+      "method": "post",
+      "endpoint_name": "metadata_record_assign"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/comments",
+      "method": "post",
+      "endpoint_name": "metadata_record_comment"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/archive",
+      "method": "post",
+      "endpoint_name": "metadata_record_archive"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/actions",
+      "method": "post",
+      "endpoint_name": "metadata_record_actions"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/decision",
+      "method": "post",
+      "endpoint_name": "metadata_record_decision"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/cancel",
+      "method": "post",
+      "endpoint_name": "metadata_record_cancel"
+    },
+    {
+      "path": "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/expire",
+      "method": "post",
+      "endpoint_name": "metadata_record_expire"
+    }
+  ],
+  "scope": "Generic authenticated command envelopes; tenant-specific fields are projected by the metadata schema endpoint."
+}

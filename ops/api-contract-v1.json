@@ -30,6 +30,10 @@
   "/api/account/security-history": [
     "get"
   ],
+  "/api/account/tenant-context": [
+    "get",
+    "put"
+  ],
   "/api/account/tenants": [
     "get",
     "post"
@@ -175,6 +179,31 @@
   "/api/account/tenants/{tenant_id}/channels/{channel}": [
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/chat/moderation": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/policy": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/access": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/decision": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/reviewer-candidates": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/reviewers": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/reviewers/{grant_id}/revoke": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms": [
     "get",
     "post"
@@ -191,7 +220,25 @@
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/appeal": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/appeal-consent": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/appeals": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/appeals/{report_id}/consent": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/files": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/moderation": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/messages/{message_id}/report": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/participants/{user_id}": [
@@ -200,6 +247,12 @@
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/read": [
     "put"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/reports": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/reports/{report_id}/consent": [
+    "post"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/search": [
     "get"
@@ -213,6 +266,9 @@
   ],
   "/api/account/tenants/{tenant_id}/closure/reopen": [
     "post"
+  ],
+  "/api/account/tenants/{tenant_id}/closure/retention-preview": [
+    "get"
   ],
   "/api/account/tenants/{tenant_id}/faqs": [
     "get"
@@ -238,6 +294,82 @@
   "/api/account/tenants/{tenant_id}/members/{user_id}": [
     "delete"
   ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}": [
+    "get",
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/archive": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/decision": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/reviews": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/schema": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/submit": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/versions": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/versions/{version}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/withdraw": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records-export": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records-summary": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}": [
+    "get",
+    "patch"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/actions": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/archive": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/assign": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/cancel": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/comments": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/decision": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/expire": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/history": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/references": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/templates": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/notifications": [
     "get"
   ],
@@ -255,6 +387,31 @@
   ],
   "/api/account/tenants/{tenant_id}/overview": [
     "get"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}/accept": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}/acknowledge": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}/cancel": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}/expire": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}/invalidate": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/owner-recovery/{case_id}/object": [
+    "post"
   ],
   "/api/account/tenants/{tenant_id}/ownership-transfers": [
     "post"
@@ -331,6 +488,15 @@
   ],
   "/api/account/tenants/{tenant_id}/usage": [
     "get"
+  ],
+  "/api/account/tenants/{tid}/access-transition": [
+    "get"
+  ],
+  "/api/account/tenants/{tid}/access-transition/apply": [
+    "post"
+  ],
+  "/api/account/tenants/{tid}/access-transition/preview": [
+    "post"
   ],
   "/api/admin/account-requests": [
     "get"
@@ -473,6 +639,10 @@
     "get",
     "post"
   ],
+  "/api/admin/organizations/{oid}": [
+    "get",
+    "patch"
+  ],
   "/api/admin/organizations/{oid}/members": [
     "get"
   ],
@@ -543,7 +713,42 @@
   "/api/admin/sites/{sid}/imports/{iid}/commit": [
     "post"
   ],
+  "/api/admin/sites/{sid}/legal-consent": [
+    "get"
+  ],
+  "/api/admin/sites/{sid}/legal-consent/{ident}": [
+    "get"
+  ],
   "/api/admin/sites/{sid}/metrics": [
+    "get"
+  ],
+  "/api/admin/sites/{sid}/metrics.csv": [
+    "get"
+  ],
+  "/api/admin/sites/{sid}/metrics/history": [
+    "get"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/rules": [
+    "post"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/rules/{ident}": [
+    "delete",
+    "patch"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/rules/{ident}/evaluate": [
+    "post"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/rules/{ident}/schedule": [
+    "put"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/snapshots": [
+    "post"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/snapshots/{ident}": [
+    "delete",
+    "get"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/snapshots/{ident}.csv": [
     "get"
   ],
   "/api/admin/sites/{sid}/preview": [
@@ -562,6 +767,64 @@
   "/api/admin/sites/{sid}/users/{user_id}": [
     "patch"
   ],
+  "/api/admin/sites/{site_id}/ad-campaigns": [
+    "get",
+    "post"
+  ],
+  "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}": [
+    "get"
+  ],
+  "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/actions/{action}": [
+    "post"
+  ],
+  "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/draft": [
+    "put"
+  ],
+  "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/history": [
+    "get"
+  ],
+  "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/measurement": [
+    "get"
+  ],
+  "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/snapshots/{revision}": [
+    "get"
+  ],
+  "/api/admin/sites/{site_id}/media-scope": [
+    "get"
+  ],
+  "/api/admin/tenant-owner-recovery": [
+    "get"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}": [
+    "get"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/apply": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/apply-preview": [
+    "get"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/approve": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/evidence": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/expire": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/invalidate": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/notice": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/open-window": [
+    "post"
+  ],
+  "/api/admin/tenant-owner-recovery/{case_id}/reject": [
+    "post"
+  ],
   "/api/admin/tenant-ownership-setup": [
     "get"
   ],
@@ -578,6 +841,22 @@
     "get"
   ],
   "/api/admin/tenants/{tenant_id}/billing/invoices/{invoice_id}/reconcile": [
+    "post"
+  ],
+  "/api/admin/unsubscribed-policy": [
+    "get",
+    "put"
+  ],
+  "/api/admin/unsubscribed-policy/review": [
+    "post"
+  ],
+  "/api/admin/unsubscribed-policy/submit": [
+    "post"
+  ],
+  "/api/admin/unsubscribed-policy/tenants/{tid}/apply": [
+    "post"
+  ],
+  "/api/admin/unsubscribed-policy/tenants/{tid}/preview": [
     "post"
   ],
   "/api/admin/users": [
@@ -707,6 +986,9 @@
   "/api/public/invitations/{token}/rsvp": [
     "post"
   ],
+  "/api/public/legal-context": [
+    "post"
+  ],
   "/api/public/self-certificates/receive/{token}": [
     "get"
   ],
@@ -729,6 +1011,9 @@
     "get"
   ],
   "/api/public/site/{slug}": [
+    "get"
+  ],
+  "/api/public/site/{slug}/ad-campaigns": [
     "get"
   ],
   "/api/public/site/{slug}/results": [

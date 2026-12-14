@@ -1,3 +1,4 @@
+import {tenantAccessPolicyPanel} from './access-policy.mjs';
 import {tenantUsagePanel} from './tenant-usage.mjs';
 import {reactivationPanel} from './subscription-reactivation.mjs';
 import {billingHistory} from './tenant-billing-history.mjs';
@@ -25,6 +26,7 @@ export async function tenantBillingPage(main,id){
     main.append(invoices);await billingHistory(main,base);return;
   }
   main.append(tenantUsagePanel(id));
+  await tenantAccessPolicyPanel(main,id);
   await reactivationPanel(main,base,data,refresh);
   main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/renewal',class:'btn secondary'},'تأكيد باقة أو جدولة تجديد واحد'));
   const catalog=await api('/api/public/commercial/plans?limit=100');

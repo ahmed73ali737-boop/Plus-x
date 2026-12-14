@@ -15,11 +15,12 @@ from app.application import account_service as accounts
 from app.application import site_admin
 from app.application.access import require_read_scope, require_scope
 from app.application.audit_service import write_audit
-from app.application.collection_service import build_metrics
+from app.application.collection_service import metrics_for_actor, metrics_csv_for_actor
 from app.application.device_service import create_device, list_devices, site_device, update_device
 from app.application.public_service import build_public_bundle
 from app.application.shared_authorization import authorize_organizer_action
 from app.domain import Forbidden, fail, normalize_config
+from app.domain.metrics_filters import FILTER_KEYS as METRICS_FILTER_KEYS
 from app.imports import parse as parse_import
 
 FORMULA_PREFIX = re.compile(r'^[\s\x00-\x1f]*[=+@-]')
@@ -29,6 +30,13 @@ EXPORT_COLUMNS = ['id', 'site_id', 'version', 'kind', 'source', 'target', 'paylo
 def csv_safe(value: str) -> str:
     """Neutralize spreadsheet formulas in exported cells."""
     return "'" + value if FORMULA_PREFIX.match(value) else value
+
+
+def metrics_query(request, filters):
+    keys = [key for key, _ in request.query_params.multi_items()]
+    if set(keys) - METRICS_FILTER_KEYS or len(keys) != len(set(keys)):
+        fail('METRICS_FILTER_INVALID')
+    return filters
 
 
 def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mode, shared_authorizer, canon):
@@ -153,6 +161,18 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
             user, _ = identify(request, tx, True)
             return site_admin.create_organization(tx, user, body)
 
+    @app.get('/api/admin/organizations/{oid}')
+    def get_organization(oid: str, request: Request):
+        with engine.connect() as tx:
+            user, _ = identify(request, tx)
+            return site_admin.read_organization(tx, user, oid)
+
+    @app.patch('/api/admin/organizations/{oid}')
+    def patch_organization(oid: str, body: dict, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return site_admin.update_organization(tx, user, oid, body)
+
     @app.get('/api/admin/events/{event_id}/participations')
     def list_participations(event_id: str, request: Request):
         with engine.connect() as tx:
@@ -234,10 +254,34 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
             return site_admin.commit_import(tx, user, sid, iid)
 
     @app.get('/api/admin/sites/{sid}/metrics')
-    def admin_metrics(sid: str, request: Request):
-        with engine.connect() as tx:
+    def admin_metrics(sid: str, request: Request, received_from: str | None = None,
+                      received_until: str | None = None, kind: str | None = None,
+                      source: str | None = None, bucket: str | None = None,
+                      comparison: str | None = None, group_by: str | None = None,
+                      cohort: str | None = None):
+        with engine.begin() as tx:
             user, _ = identify(request, tx)
-            return build_metrics(tx, require_read_scope(tx, user, sid), True)
+            return metrics_for_actor(tx, user, sid, filters=metrics_query(request, {
+                'received_from': received_from, 'received_until': received_until,
+                'kind': kind, 'source': source, 'bucket': bucket, 'comparison': comparison,
+                'group_by': group_by, 'cohort': cohort,
+            }))
+
+    @app.get('/api/admin/sites/{sid}/metrics.csv')
+    def export_metrics(sid: str, request: Request, received_from: str | None = None,
+                       received_until: str | None = None, kind: str | None = None,
+                       source: str | None = None, bucket: str | None = None,
+                       comparison: str | None = None, group_by: str | None = None,
+                       cohort: str | None = None):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            result = metrics_csv_for_actor(tx, user, sid, filters=metrics_query(request, {
+                'received_from': received_from, 'received_until': received_until,
+                'kind': kind, 'source': source, 'bucket': bucket, 'comparison': comparison,
+                'group_by': group_by, 'cohort': cohort,
+            }))
+        return Response('\ufeff' + result, media_type='text/csv; charset=utf-8',
+                        headers={'Content-Disposition': f'attachment; filename="pulsex-{sid}-metrics.csv"'})
 
     @app.get('/api/admin/sites/{sid}/export')
     def export(sid: str, request: Request):

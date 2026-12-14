@@ -59,6 +59,19 @@ MIGRATION_PATHS = (
     ROOT / "ops/050_tenant_usage.sql",
     ROOT / "ops/051_billing_party.sql",
     ROOT / "ops/052_subscription_reminders.sql",
+    ROOT / "ops/053_tenant_chat_moderation.sql",
+    ROOT / "ops/054_ad_campaigns.sql",
+    ROOT / "ops/055_chat_moderation_delegation.sql",
+    ROOT / "ops/056_versioned_legal_consent.sql",
+    ROOT / "ops/057_analytics_history.sql",
+    ROOT / "ops/058_account_tenant_context.sql",
+    ROOT / "ops/059_unsubscribed_access_policy.sql",
+    ROOT / "ops/060_registered_storage_usage.sql",
+    ROOT / "ops/061_tenant_owner_recovery.sql",
+    ROOT / "ops/062_authority_generations.sql",
+    ROOT / "ops/063_analytics_schedules.sql",
+    ROOT / "ops/064_metadata_definitions.sql",
+    ROOT / "ops/065_metadata_records.sql",
 
 )
 

@@ -77,7 +77,7 @@ def test_metrics_count_sessions_answers_ratings_and_notes():
               received_at='2026-10-02T00:00:00Z'),
         entry('follow', payload={'name': 'N', 'marketing': 1}),
     ]
-    result = metrics.build_metrics(entries, {('a', 1): CONFIG}, 'NOW')
+    result = metrics.build_metrics(entries, {('a', 1): CONFIG}, 'NOW', private_site_id='a')
     assert result['as_of'] == 'NOW' and result['verified_people'] is None
     assert result['counts'] == {'visit': 3, 'survey': 1, 'poll': 1, 'feedback': 2, 'follow': 1}
     assert result['page_sessions'] == 3
@@ -98,6 +98,6 @@ def test_metrics_count_sessions_answers_ratings_and_notes():
 def test_metrics_keep_only_the_newest_hundred_notes_and_follow_requests():
     entries = [entry('feedback', target='a', payload={'note': f'n{i}'}, received_at=f'2026-10-01T00:{i // 60:02d}:{i % 60:02d}Z')
                for i in range(120)]
-    result = metrics.build_metrics(entries, {('a', 1): CONFIG}, 'NOW')
+    result = metrics.build_metrics(entries, {('a', 1): CONFIG}, 'NOW', private_site_id='a')
     assert len(result['feedback_notes']) == 100
     assert result['feedback_notes'][0]['note'] == 'n119'

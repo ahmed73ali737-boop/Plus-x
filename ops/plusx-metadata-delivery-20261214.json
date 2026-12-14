@@ -1,0 +1,77 @@
+{
+  "schema": "plusx.metadata-delivery/1",
+  "as_of": "2026-12-14",
+  "timezone": "Asia/Aden",
+  "repository": "ahmed73ali737-boop/Plus-x",
+  "target_branch": "main",
+  "remote_main_at_start": "fe5a05200e04b4de1700474835b4bd230d9263d2",
+  "prior_continuation_source": "89c3bc6759bace29b2d906063253ac3433aa17a2",
+  "implementation_status": "source_authored_and_locally_integrated",
+  "publication": {
+    "state": "prepared_for_single_expected_head_update",
+    "authorization": "Current explicit owner instruction to merge all branches to main and push, with tests and checks deferred.",
+    "evidence_rule": "Only a successful remote ref update and the observed remote main head establish publication. This manifest alone is not a publication receipt.",
+    "force_push": false,
+    "remote_branch_deletion": false,
+    "security_schedules_release_gates_or_budget_controls_weakened": false,
+    "inherited_workflow_source_additions": "The earlier gap-closure candidate adds public-discovery, editor, moderation and people-profile acceptance commands/evidence to pulsex-ci.yml. They remain deferred for this publication; no workflow dispatch or acceptance result is implied.",
+    "final_commit_ci_intent": "[skip ci] to honor the owner-requested deferral; skipped or unrun checks are not successful acceptance.",
+    "historical_coordination_note": "Earlier handoff was local-only under the repository publication guidance. The owner subsequently explicitly directed this coordinator to merge and push. No account-wide lease is fabricated or claimed; actual server access controls remain enforced.",
+    "transport": "Authorized GitHub Git-data connection: combined source tree and all captured remote branch ancestry, followed by an expected-head non-forced main update.",
+    "native_push_result": "No remote update: HTTPS Git username unavailable with terminal prompts disabled.",
+    "local_history_rule": "Local work commits remain provenance for the combined candidate. Connector publication receives a new commit identifier and does not claim those local identifiers themselves were uploaded."
+  },
+  "source_scope": {
+    "families": 8,
+    "starter_templates": 18,
+    "field_types": 13,
+    "metadata_http_operations": 28,
+    "metadata_http_paths": 24,
+    "new_tables": 9,
+    "migrations": [
+      "ops/064_metadata_definitions.sql",
+      "ops/065_metadata_records.sql"
+    ],
+    "workbench_route": "/account/tenants/:id/workbench",
+    "audit_actions": 20,
+    "governance_history": "Owner-only paginated summaries and lazy immutable-version read; assigned reviewers retain only the snapshot/comparison required by their current review.",
+    "record_effects": "local_business_records_only",
+    "new_external_runtime_dependencies": []
+  },
+  "execution": {
+    "tests": "deferred_by_owner",
+    "checks_lint_compilation_scanners": "deferred_by_owner",
+    "migrations_executed": false,
+    "application_started": false,
+    "browser_or_http_acceptance": "not_run",
+    "new_external_integrations_activated": false,
+    "production_deployment": false,
+    "production_data_changed": false,
+    "historical_test_results_inherited": false,
+    "api_documentation_method": "Source-contract authoring, without application imports; equivalence to runtime OpenAPI remains unverified."
+  },
+  "canonical_readiness_preserved": {
+    "source_total": 62,
+    "source_implemented": 54,
+    "source_partial": 7,
+    "source_open": 1,
+    "operational_unverified": 11,
+    "optional_open": 1,
+    "note": "Metadata capabilities are recorded separately. These counts are a historical source inventory, not production acceptance or a reweighted completion percentage."
+  },
+  "documents": [
+    "docs/METADATA_WORKBENCH_CONTRACT_20261214.md",
+    "docs/METADATA_WORKBENCH_20261214_AR.md",
+    "docs/METADATA_ACTORS_JOURNEYS_MATRIX_AR.md",
+    "docs/METADATA_DEFERRED_ACCEPTANCE_AR.md",
+    "docs/operations/metadata-record-runtime.md",
+    "docs/PLUSX_IMPLEMENTATION_AND_REMAINING_20261214_AR.md",
+    "docs/BRANCH_CONSOLIDATION_20261214_AR.md"
+  ],
+  "inventories": [
+    "ops/plusx-metadata-capabilities-20261214.json",
+    "ops/plusx-branch-consolidation-20261214.json",
+    "ops/metadata-api-documentation-20261214.json",
+    "ops/plusx-readiness.json"
+  ]
+}

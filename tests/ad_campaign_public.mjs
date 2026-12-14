@@ -1,0 +1,21 @@
+// Prepared client-state cases; deliberately not executed during implementation.
+import assert from 'node:assert/strict';
+globalThis.document={getElementById:()=>null};
+Object.defineProperty(globalThis,'navigator',{value:{onLine:true},configurable:true});
+const {campaignVisible,campaignMeasurement,adMeasurementKey,initializeCampaignProjection}=await import('../web/public-campaigns.mjs');
+const record={kind:'ad',code:'promo',enabled:true,start:'2030-06-10T11:00:00+00:00',end:'2030-06-10T13:00:00+00:00',campaign:{id:'campaign',site_id:'event',approved_revision:3,snapshot_hash:'frozen',sources:['qr']}};
+const page=initializeCampaignProjection({id:'event',kind:'event',offline:false,config:{records:[record]},ad_campaigns:{source:'qr',bound_codes:['promo'],as_of:'2030-06-10T12:00:00+00:00',fresh_until:'2030-06-10T12:00:30+00:00'}});
+const at=page._campaignReceivedAt;
+assert.equal(campaignVisible(record,page,'qr',{at}),true);
+assert.equal(campaignVisible(record,page,'web',{at}),false);
+assert.equal(campaignVisible(record,page,'qr',{at:at+30001}),false);
+assert.equal(campaignVisible(record,{...page,offline:true},'qr',{at}),false);
+assert.equal(campaignVisible(record,{...page,id:'other'},'qr',{at}),false);
+assert.equal(campaignVisible({...record,campaign:{...record.campaign,approved_revision:4}},page,'qr',{at}),false);
+assert.equal(campaignVisible({...record,campaign:undefined},page,'qr',{at}),false);
+assert.equal(campaignVisible({kind:'ad',code:'legacy',enabled:true},page,'qr',{at}),true);
+assert.equal(campaignVisible(record,{...page,config:{records:[]}},'qr',{at}),false);
+assert.deepEqual(campaignMeasurement(record),{campaign_id:'campaign',approved_revision:3,snapshot_hash:'frozen'});
+assert.deepEqual(campaignMeasurement({code:'legacy'}),{});
+assert.notEqual(adMeasurementKey(record),adMeasurementKey({...record,campaign:{...record.campaign,approved_revision:4}}));
+assert.equal(campaignVisible(record,{...page,offline:true},'qr',{preview:true,at}),true);

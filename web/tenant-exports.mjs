@@ -1,7 +1,9 @@
-import {api,button,field,h,msg,newRequestKey} from './ui.mjs';
+import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
+import {tenantAuditActions} from './tenant-audit-catalog.mjs';
+import {usageError} from './tenant-usage.mjs';
 export async function tenantExportsPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id)+'/audit/exports';
-  const status=h('p',{role:'status'}),rows=h('div'),action=field('نوع الحدث — اختياري'),actor=field('معرّف الفاعل — اختياري');
+  const status=h('p',{role:'status'}),rows=h('div'),action=selectField('نوع الحدث — اختياري',[['','جميع الأنشطة'],...Object.entries(tenantAuditActions)]),actor=field('معرّف الفاعل — اختياري');
   let key=newRequestKey(),busy=false;
   const refresh=async()=>{
     if(busy)return;busy=true;
@@ -11,17 +13,27 @@ export async function tenantExportsPage(main,id){
       for(const job of data.jobs){
         const labels={queued:'في الانتظار',running:'قيد التجهيز',complete:'جاهز',failed:'تعذر التجهيز',cancelled:'ملغى',expired:'منتهي'};
         const row=h('article',{class:'card'},h('strong',{},labels[job.state]||job.state),h('p',{},'تنتهي: '+new Date(job.expires_at).toLocaleString('ar')));
+        if(job.retained_under_hold)row.append(h('p',{class:'notice'},'يوجد منع حذف فعال للمستأجر. يُحتفظ بالملف وحجمه حتى رفع المنع والتنظيف؛ تنتهي إمكانية تنزيله في موعدها المعتاد.'));
         if(job.state==='complete')row.append(h('p',{},String(job.count)+' حدث · '+String(job.size_bytes)+' بايت'),h('a',{href:base+'/'+encodeURIComponent(job.id)+'/download',class:'btn'},'تنزيل الملف الخاص'));
-        if(['queued','running'].includes(job.state))row.append(button('إلغاء المهمة',async()=>{await api(base+'/'+job.id+'/cancel',{});await refresh();},'btn secondary'));
-        if(['failed','cancelled'].includes(job.state))row.append(button('إعادة التجهيز',async()=>{await api(base+'/'+job.id+'/retry',{});await refresh();},'btn secondary'));
-        if(job.error)row.append(h('p',{role:'alert'},msg(new Error(job.error))));rows.append(row);
+        if(job.byte_reservation){
+          const reservation=job.byte_reservation,receipt=reservation.receipt;
+          row.append(h('p',{},'الحجم الذي جرى فحصه: '+reservation.size_bytes+' بايت · '+({reserved:'محجوز قبل الإتاحة',published:'اكتمل تحويله إلى ملف محتفظ به',released:'حُرر الحجز أو انتهى احتفاظ الملف'}[reservation.state])),
+            h('p',{},receipt.export_metered?'بايتات هذا الملف تحت حد الفترة المثبت في الإيصال: '+(receipt.export_limit??'غير محدود')+'.':'قياس بايتات التصدير غير مفعّل في إصدار الإيصال؛ لا يُختلق له احتساب سابق.'),
+            h('p',{},receipt.storage_metered?'السعة المحتفظ بها تدخل في نطاق التخزين المسجل.':'السعة معروفة في المخزون، وخارج مقام حد التخزين في إصدار الإيصال.'));
+        }
+        if(['queued','running'].includes(job.state))row.append(button('إلغاء المهمة',()=>changeJob(job.id,'cancel'),'btn secondary'));
+        if(['failed','cancelled'].includes(job.state))row.append(button('إعادة التجهيز',()=>changeJob(job.id,'retry'),'btn secondary'));
+        if(job.error)row.append(h('p',{role:'alert'},usageError(new Error(job.error))));
+        if(['failed','cancelled'].includes(job.state))row.append(h('p',{},'أعيدت الحجوزات غير المستهلكة. إعادة التجهيز تستخدم الصلاحيات والحدود النافذة ولقطة جديدة؛ الطلب الأصلي يبقى محفوظًا.'));
+        rows.append(row);
       }
-      status.textContent='';
-    }catch(e){status.textContent=msg(e);}finally{busy=false;}
+    }catch(e){status.textContent=usageError(e);}finally{busy=false;}
   };
-  const form=h('section',{class:'access-form'},h('h1',{},'التصدير الكبير'),h('p',{},'يُجهز ملف خاص في الخلفية من لقطة متسقة، ثم يُنزّل مباشرة. الصلاحية الافتراضية يوم واحد، ولا يُعرض ملف جزئي.'),action.node,actor.node);
+  async function changeJob(jobId,operation){try{await api(base+'/'+jobId+'/'+operation,{});status.textContent='';await refresh();}catch(error){status.textContent=usageError(error);}}
+  const form=h('section',{class:'access-form'},h('h1',{},'التصدير الكبير'),h('p',{},'يُجهز ملف خاص في الخلفية من لقطة متسقة. يُفحص حجمه الدقيق مقابل حدود التخزين وبايتات الفترة قبل إتاحته. الصلاحية الافتراضية يوم واحد، ولا يُعرض ملف جزئي. تنزيل الملف مجددًا لا يحتسب حجمه مرتين.'),h('p',{},'الملفات المؤقتة أثناء التجهيز تخضع لحدود القرص التشغيلية، وتظهر في الحصة المسجلة بعد حجز الحجم الدقيق. بعد انتهاء الصلاحية تزول السعة عند التنظيف الفعلي؛ يبقى حجم التصدير الناجح في سجل الفترة.'),action.node,actor.node);
   form.addEventListener('input',()=>{key=newRequestKey();});
-  form.append(button('طلب تصدير جديد',async()=>{try{await api(base,{request_key:key,...(action.input.value?{action:action.input.value}:{}),...(actor.input.value?{actor_id:actor.input.value}:{})});key=newRequestKey();await refresh();}catch(e){status.textContent=msg(e);}}),button('تحديث المهام',refresh,'btn secondary'));
+  action.input.addEventListener('change',()=>{key=newRequestKey();});
+  form.append(button('طلب تصدير جديد',async()=>{try{await api(base,{request_key:key,...(action.input.value?{action:action.input.value}:{}),...(actor.input.value?{actor_id:actor.input.value}:{})});key=newRequestKey();status.textContent='';await refresh();}catch(e){status.textContent=usageError(e);}}),button('تحديث المهام',refresh,'btn secondary'));
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),form,status,rows);
   await refresh();
   const timer=setInterval(()=>{if(document.visibilityState==='visible')refresh();},4000);

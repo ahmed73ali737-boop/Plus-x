@@ -145,7 +145,7 @@ def test_offline_frontend_has_indexeddb_outbox_receipts_online_retry_qr_and_kios
 def test_admin_ui_exposes_people_without_account_and_later_account_creation():
     from pathlib import Path
     admin=Path('web/admin.mjs').read_text(encoding='utf-8')
-    for token in ['الفريق / أعضاء بدون حساب','إضافة عضو بدون حساب','طلب حساب إدارة لهذا الشخص','يمكنه المشاركة كزائر في الاستبيان والتقييم دون حساب']:
+    for token in ['الفريق / أعضاء بدون حساب','إضافة عضو بدون حساب','طلب حساب إدارة لهذا الشخص','الأشخاص مستقلون عن حسابات الدخول']:
         assert token in admin
 
 def test_additive_compat_migration_adds_password_change_flag_to_old_sqlite(tmp_path):

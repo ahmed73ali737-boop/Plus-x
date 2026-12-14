@@ -1,40 +1,123 @@
-from sqlalchemy import select,insert,update,func,and_,or_
+from sqlalchemy import select,insert,update,func,and_,or_,union_all
 from app.infrastructure.persistence.tenant_usage_tables import usage
 from app.infrastructure.persistence.tenant_chat_file_tables import files
+from app.infrastructure.persistence.tenant_audit_export_tables import jobs
+from app.infrastructure.persistence.registered_storage_tables import (
+    export_bytes, media, media_sites, media_receipts, storage_reservations)
+
+
+def _ledger(metric):
+    return export_bytes if metric=='export_bytes' else usage
+
+
+def _one(tx,query):
+    row=tx.execute(query).mappings().first()
+    return dict(row) if row else None
+
+
+def _sum(tx,table,column,tid,*conditions):
+    return int(tx.execute(select(func.coalesce(func.sum(column),0)).where(
+        table.c.tenant_id==tid,*conditions)).scalar_one())
 
 
 class SqlTenantUsage:
     def active(self,tx,tid,metric,operation_key):
-        row=tx.execute(select(usage).where(usage.c.tenant_id==tid,usage.c.metric==metric,
-            usage.c.operation_key==operation_key,usage.c.state.in_(('reserved','consumed')))).mappings().first()
-        return dict(row) if row else None
+        table=_ledger(metric)
+        return _one(tx,select(table).where(table.c.tenant_id==tid,table.c.metric==metric,
+            table.c.operation_key==operation_key,table.c.state.in_(('reserved','consumed'))))
 
     def get(self,tx,tid,metric,operation_key,period_key):
-        row=tx.execute(select(usage).where(usage.c.tenant_id==tid,usage.c.metric==metric,
-            usage.c.operation_key==operation_key,usage.c.period_key==period_key)).mappings().first()
-        return dict(row) if row else None
+        table=_ledger(metric)
+        return _one(tx,select(table).where(table.c.tenant_id==tid,table.c.metric==metric,
+            table.c.operation_key==operation_key,table.c.period_key==period_key))
 
     def add(self,tx,row):
-        tx.execute(insert(usage).values(**row))
+        tx.execute(insert(_ledger(row['metric'])).values(**row))
 
-    def state(self,tx,row,state,at,*,snapshot=None):
-        tx.execute(update(usage).where(usage.c.tenant_id==row['tenant_id'],usage.c.metric==row['metric'],
-            usage.c.operation_key==row['operation_key'],usage.c.period_key==row['period_key']).values(state=state,updated_at=at,**({'snapshot':snapshot} if snapshot is not None else {})))
+    def state(self,tx,row,state,at,*,snapshot=None,amount=None):
+        table=_ledger(row['metric'])
+        values={'state':state,'updated_at':at}
+        if snapshot is not None:values['snapshot']=snapshot
+        if amount is not None:values['amount']=amount
+        tx.execute(update(table).where(table.c.tenant_id==row['tenant_id'],table.c.metric==row['metric'],
+            table.c.operation_key==row['operation_key'],table.c.period_key==row['period_key']).values(**values))
 
     def total(self,tx,tid,metric,period_key):
-        return int(tx.execute(select(func.coalesce(func.sum(usage.c.amount),0)).where(
-            usage.c.tenant_id==tid,usage.c.metric==metric,usage.c.period_key==period_key,
-            usage.c.state.in_(('reserved','consumed')))).scalar_one())
+        table=_ledger(metric)
+        return _sum(tx,table,table.c.amount,tid,table.c.metric==metric,table.c.period_key==period_key,
+                    table.c.state.in_(('reserved','consumed')))
 
     def retained_bytes(self,tx,tid):
-        return int(tx.execute(select(func.coalesce(func.sum(files.c.size),0)).where(files.c.tenant_id==tid)).scalar_one())
+        # Exact original denominator; do not widen historical plan versions.
+        return _sum(tx,files,files.c.size,tid)
+
+    def storage_inventory(self,tx,tid):
+        from app.infrastructure.persistence.analytics_history_tables import snapshots
+        values={'chat_files':self.retained_bytes(tx,tid),
+            'public_media':_sum(tx,media,media.c.size_bytes,tid),
+            'audit_exports':_sum(tx,jobs,jobs.c.size_bytes,tid,jobs.c.artifact.is_not(None)),
+            # Count retained rows even after logical expiry, until actual pruning.
+            'analytics_snapshots':_sum(tx,snapshots,snapshots.c.size_bytes,tid),
+            'export_reservations':_sum(tx,storage_reservations,storage_reservations.c.size_bytes,tid,
+                                      storage_reservations.c.state=='reserved')}
+        values['retained_bytes']=sum(values[key] for key in ('chat_files','public_media','audit_exports','analytics_snapshots'))
+        values['capacity_bytes']=values['retained_bytes']+values['export_reservations']
+        return values
+
+    def storage_reservation(self,tx,tid,ident):
+        return _one(tx,select(storage_reservations).where(storage_reservations.c.tenant_id==tid,
+                                                         storage_reservations.c.export_id==ident))
+
+    def export_reservations(self,tx,tid,ids):
+        if not ids:return {}
+        rows=tx.execute(select(storage_reservations).where(storage_reservations.c.tenant_id==tid,
+                                                          storage_reservations.c.export_id.in_(ids))).mappings()
+        return {row['export_id']:dict(row) for row in rows}
+
+    def save_storage_reservation(self,tx,row):
+        previous=self.storage_reservation(tx,row['tenant_id'],row['export_id'])
+        if previous:
+            tx.execute(update(storage_reservations).where(storage_reservations.c.tenant_id==row['tenant_id'],
+                storage_reservations.c.export_id==row['export_id']).values(**{k:v for k,v in row.items() if k!='created_at'}))
+        else:tx.execute(insert(storage_reservations).values(**row))
+
+    def finish_storage_reservation(self,tx,tid,ident,state,at):
+        tx.execute(update(storage_reservations).where(storage_reservations.c.tenant_id==tid,
+            storage_reservations.c.export_id==ident,storage_reservations.c.state=='reserved').values(state=state,updated_at=at))
+
+    def expire_storage_reservation(self,tx,tid,ident,at):
+        tx.execute(update(storage_reservations).where(storage_reservations.c.tenant_id==tid,
+            storage_reservations.c.export_id==ident,storage_reservations.c.state=='published').values(state='released',updated_at=at))
+
+    def media_asset(self,tx,tid,digest):
+        return _one(tx,select(media).where(media.c.tenant_id==tid,media.c.sha256==digest))
+
+    def add_media_asset(self,tx,row):
+        tx.execute(insert(media).values(**row))
+
+    def media_site(self,tx,tid,digest,site_id):
+        return _one(tx,select(media_sites).where(media_sites.c.tenant_id==tid,media_sites.c.sha256==digest,
+                                                media_sites.c.site_id==site_id))
+
+    def add_media_site(self,tx,row):
+        tx.execute(insert(media_sites).values(**row))
+
+    def media_receipt(self,tx,tid,site_id,uid,stamp,key):
+        return _one(tx,select(media_receipts).where(media_receipts.c.tenant_id==tid,media_receipts.c.site_id==site_id,
+            media_receipts.c.user_id==uid,media_receipts.c.membership_stamp==stamp,media_receipts.c.request_key==key))
+
+    def add_media_receipt(self,tx,row):
+        tx.execute(insert(media_receipts).values(**row))
 
     def history(self,tx,tid,after,limit):
-        query=select(usage).where(usage.c.tenant_id==tid)
+        combined=union_all(select(usage).where(usage.c.tenant_id==tid),
+                           select(export_bytes).where(export_bytes.c.tenant_id==tid)).subquery()
+        query=select(combined)
         if after:
             at,metric,operation_key,period_key=after
-            query=query.where(or_(usage.c.created_at>at,
-                and_(usage.c.created_at==at,usage.c.metric>metric),
-                and_(usage.c.created_at==at,usage.c.metric==metric,usage.c.operation_key>operation_key),
-                and_(usage.c.created_at==at,usage.c.metric==metric,usage.c.operation_key==operation_key,usage.c.period_key>period_key)))
-        return [dict(row) for row in tx.execute(query.order_by(usage.c.created_at,usage.c.metric,usage.c.operation_key,usage.c.period_key).limit(limit)).mappings()]
+            query=query.where(or_(combined.c.created_at>at,
+                and_(combined.c.created_at==at,combined.c.metric>metric),
+                and_(combined.c.created_at==at,combined.c.metric==metric,combined.c.operation_key>operation_key),
+                and_(combined.c.created_at==at,combined.c.metric==metric,combined.c.operation_key==operation_key,combined.c.period_key>period_key)))
+        return [dict(row) for row in tx.execute(query.order_by(combined.c.created_at,combined.c.metric,
+            combined.c.operation_key,combined.c.period_key).limit(limit)).mappings()]

@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import copy
 import re
+from datetime import date
 
 from app.domain.access_control import AccessPolicy
 from app.domain.errors import fail
+from app.domain.legal_consent import normalize_policy
 from app.domain.values import CODE, boolean, number, ordered_range, stamp, text, url
 
 KINDS = ('participant', 'sponsor', 'session', 'place', 'fact', 'service', 'question', 'poll',
@@ -29,6 +31,9 @@ OPTION_TYPES = ('single_choice', 'multiple_choice', 'dropdown', 'image_choice', 
 POLL_TYPES = ('single_choice', 'multiple_choice', 'image_choice', 'rating', 'ranking', 'emoji')
 SCALE_TYPES = ('rating', 'matrix', 'emoji')
 FACT_DISPLAYS = ('number', 'bar', 'text', 'percentage', 'trend', 'comparison', 'timeline', 'donut')
+AD_FORMATS = ('spotlight', 'banner', 'visual', 'compact')
+PUBLIC_PARTICIPATION_POLICIES = ('archive-v1', 'active-v1')
+FACT_POINTS_LIMIT = 24
 TEMPLATES = ('fintech', 'technology', 'corporate', 'exhibition', 'minimal', 'dynamic', 'sponsor',
              'startup', 'rts_tech', 'easy_finance', 'tharawat_finance')
 COLORS = (('primary', '#176B73'), ('secondary', '#0F3D46'), ('accent', '#29B8A8'),
@@ -69,11 +74,14 @@ def default_config(title='صفحة جديدة', kind='agency') -> dict:
         'font': 'system', 'template': 'fintech', 'card_style': 'soft', 'hero_style': 'split',
         'button_style': 'rounded', 'nav_style': 'clean', 'density': 'comfortable',
         'content_width': 'wide', 'heading_scale': 'balanced', 'radius': 22,
-        'logo': '', 'logo_dark': '', 'favicon': '', 'cover': '', 'welcome': True,
+        'logo': '', 'logo_dark': '', 'favicon': '', 'cover': '', 'cover_type': 'image', 'welcome': True,
         'start': '', 'end': '', 'location': '', 'phone': '', 'website': '',
         'expected_entities': 70 if kind == 'event' else 0,
         'privacy': 'بيانات التعريف اختيارية. لا تُشارك مع الجهات الأخرى تلقائيًا.',
+        'legal_policy': normalize_policy(),
         'rating_criteria': [dict(item) for item in DEFAULT_RATING_CRITERIA],
+        'rating_scoring': 'arithmetic',
+        'public_participation_policy': 'archive-v1',
         'access_control': AccessPolicy.defaults().to_dict(),
         'surveys': [default_survey()],
         'sections': [
@@ -166,6 +174,41 @@ def _question_fields(kind: str, raw: dict) -> dict:
     return fields
 
 
+def _fact_series(raw) -> list[dict]:
+    """Published numeric observations; missing measurements must not become zero."""
+    if not isinstance(raw, list) or len(raw) > FACT_POINTS_LIMIT:
+        fail('FACT_SERIES_LIMIT')
+    result = []
+    for item in raw:
+        if not isinstance(item, dict):
+            fail('FACT_SERIES_INVALID')
+        if item.get('value') is None or item.get('value') == '':
+            fail('FACT_SERIES_VALUE_REQUIRED')
+        result.append({'label': text(item.get('label'), 120, True), 'value': number(item['value'])})
+    return result
+
+
+def _fact_timeline(raw) -> list[dict]:
+    """A calendar date or aware timestamp attached to an explicitly authored fact."""
+    if not isinstance(raw, list) or len(raw) > FACT_POINTS_LIMIT:
+        fail('FACT_TIMELINE_LIMIT')
+    result = []
+    for item in raw:
+        if not isinstance(item, dict):
+            fail('FACT_TIMELINE_INVALID')
+        when = text(item.get('date'), 80, True)
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', when):
+            try:
+                date.fromisoformat(when)
+            except ValueError:
+                fail('FACT_TIMELINE_DATE_INVALID')
+        else:
+            when = stamp(when)
+        result.append({'date': when, 'title': text(item.get('title'), 200, True),
+                       'body': text(item.get('body'), 1000)})
+    return result
+
+
 def normalize_record(raw) -> dict:
     """Record value-object factory: validates and canonicalizes one content record."""
     if not isinstance(raw, dict):
@@ -192,6 +235,10 @@ def normalize_record(raw) -> dict:
     ordered_range(record['start'], record['end'], 'DATE_RANGE')
     record['placement'] = text(raw.get('placement') or 'offers', 64)
     record['media_type'] = 'video' if raw.get('media_type') == 'video' else 'image'
+    if kind == 'ad':
+        record['format'] = raw.get('format', 'spotlight')
+        if record['format'] not in AD_FORMATS:
+            fail('AD_FORMAT_INVALID')
     if kind == 'fact':
         record.update(
             value=number(raw.get('value')),
@@ -200,6 +247,12 @@ def normalize_record(raw) -> dict:
             display=raw.get('display') if raw.get('display') in FACT_DISPLAYS else 'number',
             maximum=number(raw.get('maximum'), 100, 1, 1e12),
         )
+        # Preserve the scalar legacy record shape. Structured observations are
+        # explicit authored data, never inferred from a single historic value.
+        if 'series' in raw:
+            record['series'] = _fact_series(raw['series'])
+        if 'timeline' in raw:
+            record['timeline'] = _fact_timeline(raw['timeline'])
     if kind in ('question', 'poll'):
         record.update(_question_fields(kind, raw))
     return record
@@ -294,6 +347,9 @@ def normalize_config(raw) -> dict:
         config[key] = text(raw.get(key), limit)
     for key in ('logo', 'cover', 'website'):
         config[key] = url(raw.get(key))
+    config['legal_policy'] = normalize_policy(raw.get('legal_policy'))
+    if config['legal_policy']['mode'] == 'required' and not (config['privacy'] or config['terms_ar']):
+        fail('LEGAL_POLICY_TEXT_REQUIRED')
     for key, default in COLORS:
         config[key] = text(raw.get(key) or default, 7)
         if not re.fullmatch(r'#[0-9A-Fa-f]{6}', config[key]):
@@ -304,7 +360,16 @@ def normalize_config(raw) -> dict:
     config['radius'] = number(raw.get('radius'), 22, 0, 48)
     config['logo_dark'] = url(raw.get('logo_dark'))
     config['favicon'] = url(raw.get('favicon'))
+    config['cover_type'] = raw.get('cover_type', 'image')
+    if config['cover_type'] not in ('image', 'video'):
+        fail('COVER_TYPE_INVALID')
     config['rating_criteria'] = _rating_criteria(raw)
+    config['rating_scoring'] = raw.get('rating_scoring', 'arithmetic')
+    if config['rating_scoring'] not in ('arithmetic', 'weighted'):
+        fail('RATING_SCORING_INVALID')
+    config['public_participation_policy'] = raw.get('public_participation_policy', 'archive-v1')
+    if config['public_participation_policy'] not in PUBLIC_PARTICIPATION_POLICIES:
+        fail('PUBLIC_PARTICIPATION_POLICY_INVALID')
     config['access_control'] = AccessPolicy.parse(raw.get('access_control')).to_dict()
     config['welcome'] = boolean(raw.get('welcome', True))
     config['start'], config['end'] = stamp(raw.get('start')), stamp(raw.get('end'))

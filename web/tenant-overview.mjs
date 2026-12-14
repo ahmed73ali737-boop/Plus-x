@@ -12,7 +12,7 @@ export async function tenantOverviewPage(main,id){
    const section=(title,...items)=>h('section',{class:'card'},h('h2',{},title),...items);
    const line=(label,value)=>h('p',{},label+': '+value);
    main.replaceChildren(back(),h('h1',{},'لوحة المساحة · '+d.tenant.name),
-    h('p',{},'وقت القراءة: '+new Date(d.as_of).toLocaleString('ar')),button('تحديث المؤشرات',load),
+    h('p',{},'وقت القراءة: '+new Date(d.as_of).toLocaleString('ar')),button('تحديث المؤشرات',load),h('a',{href:base+'/workbench',class:'text-btn'},'التعريفات والسجلات والإجراءات'),
     section('حالة المساحة',line('الحالة',d.closure.closed_at?'مغلقة':d.tenant.state==='active'?'نشطة':'معلقة'),
      line('أعضاء نشطون',d.members.active),line('حسابات غير نشطة مرتبطة',d.members.inactive)),
     section('الاشتراك والحصص',line('الاشتراك',statuses[d.effective_status]||d.effective_status),

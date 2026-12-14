@@ -1,0 +1,197 @@
+{
+  "schema": "plusx.local-verification/1",
+  "as_of": "2026-12-14",
+  "timezone": "Asia/Aden",
+  "base_sha": "fe5a05200e04b4de1700474835b4bd230d9263d2",
+  "implementation_sha": "71b36a52e2deba6e1465dbed929459b726c1291e",
+  "state": "local_candidate_with_scoped_verified_evidence",
+  "all_initial_failures_reverified_passed": true,
+  "full_suite": {
+    "source_sha": "987720a6055ffa682cba25a70c1d0d49cdb68af0",
+    "command": "PYTHONPATH=.:tests python -m pytest -q --junitxml=full-python/junit.xml",
+    "passed": 1999,
+    "failed": 8,
+    "skipped": 94,
+    "subtests_passed": 14,
+    "duration_seconds": 1412.16,
+    "exit_code": 1,
+    "rerun_in_full": false,
+    "artifact": "evidence/full-python/summary_987720a.json"
+  },
+  "targeted_reverification": {
+    "initial_failures": 8,
+    "all_initial_failures_reverified_passed": true,
+    "targeted_unique_passed": 159,
+    "targeted_reports": [
+      "final-integration/junit_dd4ce8d.xml",
+      "final-integration/junit_labels_repair.xml",
+      "final-integration/junit_legacy_repair.xml",
+      "full-python/fixes/focused.xml"
+    ],
+    "resolutions": [
+      {
+        "classname": "tests.test_dependency_profiles",
+        "name": "test_transitive_drift_is_reported_even_when_direct_pins_match",
+        "resolved_by_report": "full-python/fixes/focused.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_journey_boundaries",
+        "name": "test_transformed_runtime_boundaries",
+        "resolved_by_report": "full-python/fixes/focused.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_uhef_help",
+        "name": "test_every_routed_screen_and_studio_tab_is_documented",
+        "resolved_by_report": "final-integration/junit_labels_repair.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_uhef_help",
+        "name": "test_quoted_ui_labels_exist_in_the_web_sources",
+        "resolved_by_report": "final-integration/junit_labels_repair.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_windows04",
+        "name": "test_public_ui_contains_signup_and_section_layout_support",
+        "resolved_by_report": "final-integration/junit_legacy_repair.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_windows04",
+        "name": "test_admin_ui_exposes_templates_audit_orgs_quiz_score_and_notes",
+        "resolved_by_report": "final-integration/junit_legacy_repair.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_windows08",
+        "name": "test_windows08_version_and_ui_contract",
+        "resolved_by_report": "final-integration/junit_legacy_repair.xml",
+        "passed": true
+      },
+      {
+        "classname": "tests.test_windows11",
+        "name": "test_admin_ui_exposes_people_without_account_and_later_account_creation",
+        "resolved_by_report": "final-integration/junit_legacy_repair.xml",
+        "passed": true
+      }
+    ]
+  },
+  "skip_groups": [
+    {
+      "reason": "Linux Landlock ABI3+ and libseccomp isolation",
+      "count": 36
+    },
+    {
+      "reason": "Isolated Linux image decoder",
+      "count": 18
+    },
+    {
+      "reason": "Native PostgreSQL/disposable database/concurrency/backup gates",
+      "count": 23
+    },
+    {
+      "reason": "Explicit installed-Chromium acceptance",
+      "count": 13
+    },
+    {
+      "reason": "Opt-in load and memory rehearsals",
+      "count": 3
+    },
+    {
+      "reason": "Dedicated Docker Compose validation",
+      "count": 1
+    }
+  ],
+  "native_postgresql": {
+    "server_version": "16.2",
+    "server_version_num": 160002,
+    "source_sha": "987720a6055ffa682cba25a70c1d0d49cdb68af0",
+    "requested_suite_passed": 43,
+    "supplemental_passed": 3,
+    "checks": [
+      "actual native fixture schemas",
+      "SQL053 creates four absent tables with scoped constraints",
+      "all53 migrations and recorded checksum",
+      "all53 migrations skipped on replay",
+      "profile mutation waits for membership-revocation lock then denies with unchanged profile"
+    ],
+    "target_postgresql18_verified": false,
+    "artifact": "evidence/postgres/native_evidence.json"
+  },
+  "browser": [
+    {
+      "scope": "public discovery",
+      "source_equivalent_commit": "47d7f250016d9a367c3448015e9c76f6fd0b9c4b",
+      "passed_journeys": 15,
+      "contrast_samples": 10,
+      "minimum_sample_contrast": 7.15,
+      "artifact": "evidence/public-contrast-final-r2/report.json"
+    },
+    {
+      "scope": "connected admin editors and scoped reports",
+      "tested_source_sha": "cf9d2aaab10041c41d6198de371486acc3cf1b4d",
+      "passed_journeys": 6,
+      "artifact": "evidence/admin-browser/admin-browser.json"
+    },
+    {
+      "scope": "consented moderation, hide, appeal and restore",
+      "tested_source_sha": "cf9d2aaab10041c41d6198de371486acc3cf1b4d",
+      "passed_journeys": 10,
+      "artifact": "evidence/browser_chat_moderation/browser.json"
+    }
+  ],
+  "browser_environment": {
+    "chromium": "158.0.8127.0",
+    "backend": "local SQLite",
+    "data": "synthetic loopback fixtures",
+    "public_service_workers": "blocked",
+    "fault_injections": "public result omission/failure and admin refresh failure are explicit simulations",
+    "provider_acceptance": false
+  },
+  "phone_focused_suite": {
+    "passed": 48,
+    "included_in_full_suite": true,
+    "artifact": "evidence/phone/junit.xml"
+  },
+  "help_contract": {
+    "routes": 29,
+    "hash_routes": 3,
+    "screens": 66,
+    "journeys": 9,
+    "status": "passed"
+  },
+  "runtime": {
+    "python": "3.12.16",
+    "node": "v24.24.0",
+    "locked_package_mismatches": {},
+    "extra_distributions_reported": 99,
+    "strict_profile_isolation_verified": false
+  },
+  "evidence_applicability": {
+    "application_sdk_locks_and_sql_unchanged_since_full_and_native_runs": true,
+    "public_runtime_files_match_passed_contrast_candidate": true,
+    "admin_and_chat_runtime_code_unchanged_since_browser_runs": true,
+    "later_changes": "help labels and route coverage; current report-module references in legacy contracts; effective-distribution probe, its regressions, workflow wiring and readiness documentation",
+    "method": "Checked exact path diffs and repaired each failed case with a recorded passing result; original failed/skipped evidence is retained. Counts from overlapping scopes must not be summed."
+  },
+  "workflow_integration": {
+    "existing_job": "browser-components",
+    "new_browser_reports_required": 3,
+    "new_native_files": [
+      "tests/test_public_people_profiles.py",
+      "tests/test_tenant_chat_moderation.py"
+    ],
+    "existing_triggers_jobs_runners_permissions_services_preserved": true,
+    "hosted_ci_executed": false
+  },
+  "delivery": {
+    "remote_published": false,
+    "deployed": false,
+    "live_providers_activated": false,
+    "blocker": "AGENTS.md requires an explicitly assigned account-wide publisher and a verifiable actual coordination lease; no current locator was found.",
+    "required_handoff": "Current coordinator identity and actual coordination record/lease locator covering this batch."
+  }
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 from sqlalchemy import select, update
 
 from app.infrastructure.persistence.tables import assignments, user_phones, users
+from app.infrastructure.persistence.authority_epochs import bump, changed
 
 
 class SqlCommitteeRepository:
@@ -21,4 +22,7 @@ class SqlCommitteeRepository:
         return dict(row) if row else None
 
     def update_assignment(self, tx, assignment_id, values):
+        previous = tx.execute(select(assignments).where(assignments.c.id == assignment_id).with_for_update()).mappings().first()
         tx.execute(update(assignments).where(assignments.c.id == assignment_id).values(**values))
+        if changed(previous, values, ('role', 'status', 'valid_from', 'valid_until')):
+            bump(tx, 'assignment', assignment_id)

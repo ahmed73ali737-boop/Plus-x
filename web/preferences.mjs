@@ -1,4 +1,5 @@
 import {revokeOtherSessionsButton,securityHistoryButton} from './account.mjs';
+import {tenantContextPanel} from './tenant-context.mjs';
 import {h,api,button,selectField,check,modal,msg,setCSRF} from './ui.mjs';
 const defaults={theme:'system',text_size:'normal',reduce_motion:false,high_contrast:false,notifications_enabled:true};
 const guestKey='eventna-guest-preferences-v2';
@@ -49,6 +50,7 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
   await loadPreferences();
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
   const sessionStatus=h('p',{role:'status'});
+  await tenantContextPanel(host);
   host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),revokeOtherSessionsButton(sessionStatus),securityHistoryButton(),sessionStatus));
   const inbox=h('section',{class:'card preference-card','aria-label':'صندوق الإشعارات'});host.append(inbox);
   async function refresh(){

@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class TenantContextRepository(Protocol):
+    def get(self, tx, user_id): ...
+    def save(self, tx, user_id, expected, values): ...

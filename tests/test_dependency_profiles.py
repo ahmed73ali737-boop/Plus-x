@@ -6,6 +6,7 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from tools import launcher, prepare_runtime
@@ -43,6 +44,29 @@ def test_transitive_drift_is_reported_even_when_direct_pins_match(monkeypatch):
     assert result['mismatches']['pydantic']['actual'] == '0.0.0'
     assert 'fastapi' not in result['mismatches']
     assert result['tzdata_without_system_zoneinfo'] is True
+
+
+@pytest.mark.parametrize('effective_matches', [True, False])
+def test_shadowed_distribution_cannot_replace_effective_version(monkeypatch, effective_matches):
+    expected = next(line.split()[0].split('==', 1)[1]
+                    for line in (prepare_runtime.LOCKS / 'runtime.txt').read_text().splitlines()
+                    if line.startswith('fastapi=='))
+    effective, shadowed = (expected, '0.0.0') if effective_matches else ('0.0.0', expected)
+    installed = [
+        SimpleNamespace(metadata={'Name': 'FastAPI'}, version=effective),
+        SimpleNamespace(metadata={'Name': 'fastapi'}, version=shadowed),
+        SimpleNamespace(metadata={'Name': 'px-unexpected'}, version='1.0.0'),
+    ]
+    monkeypatch.setattr(metadata, 'distributions', lambda: iter(installed))
+    result = prepare_runtime.environment_probe('runtime')
+    assert result['inventory']['fastapi'] == effective
+    if effective_matches:
+        assert 'fastapi' not in result['mismatches']
+    else:
+        assert result['mismatches']['fastapi'] == {'expected': expected, 'actual': effective}
+    # Shadow handling must not hide missing dependencies or distinct extras.
+    assert result['mismatches']['pydantic']['actual'] is None
+    assert result['unexpected'] == ['px-unexpected']
 
 
 def test_prepare_refuses_foreign_environment_before_any_install(monkeypatch, tmp_path):

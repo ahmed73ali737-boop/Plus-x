@@ -24,6 +24,11 @@
     hint = hint || {}; if (hint.error) return 'app.error';
     const path = loc.pathname || '/', parts = path.split('/').filter(Boolean);
     if (path === '/help') return 'public.faq';
+    if (parts.length === 4 && parts[0] === 'account' && parts[1] === 'tenants') {
+      if (parts[3] === 'billing') return 'account.billing';
+      if (parts[3] === 'billing-party') return 'account.billing_party';
+      if (parts[3] === 'exports') return 'account.exports';
+    }
     if (path.startsWith('/account/tenants/') && path.endsWith('/overview')) return 'account.overview';
     if (path==='/account/plan-selection') return 'account.plan_selection';
     if (path.startsWith('/account/tenants/') && path.endsWith('/notifications')) return 'account.notifications';
@@ -31,6 +36,8 @@
     if (path.startsWith('/account/tenants/') && path.endsWith('/renewal')) return 'account.renewal';
     if (path.startsWith('/account/tenants/') && path.endsWith('/faqs')) return 'account.faq';
     if (path.startsWith('/account/tenants/') && path.endsWith('/channel-operations')) return 'account.channels';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/owner-recovery')) return 'account.owner_recovery';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/workbench')) return 'account.metadata_workbench';
     if (path.startsWith('/account/tenants/') && path.endsWith('/chat')) return 'account.chat';
     if (path === '/plans') return 'public.plans';
     if (path.startsWith('/account/tenants/') && path.endsWith('/service-settings')) return 'account.service_settings';
@@ -49,6 +56,7 @@
     if (parts[0] === 'live' && parts.length === 2) return 'live.wall';
     if (parts[0] === 'e' && parts[2] === 'guest') return parts[3] ? 'guest.pass' : 'guest.register';
     if (parts[0] === 'e' && parts[2] === 'scan') return 'gate.scan';
+    if (parts[0] === 'e' && (/^#person\//.test(loc.hash || '') || /^#section\/people(?:\?|$)/.test(loc.hash || ''))) return 'public.people';
     if (parts.includes('p')) return 'public.agency';
     if (parts[0] === 'e') return 'public.event';
     return 'public.platform';

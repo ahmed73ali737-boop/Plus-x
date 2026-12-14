@@ -14,6 +14,7 @@ from app.infrastructure.persistence.tables import (
     organizations,
     requests,
     signup_requests,
+    sites,
     users,
 )
 
@@ -72,14 +73,61 @@ class SqlSiteAdminRepository:
     def organizations(self, tx):
         return _all(tx, select(organizations).order_by(organizations.c.name))
 
-    def organization(self, tx, organization_id):
-        return _one(tx, select(organizations).where(organizations.c.id == organization_id))
+    def organization(self, tx, organization_id, *, for_update=False):
+        query = select(organizations).where(organizations.c.id == organization_id)
+        if for_update:
+            query = query.with_for_update()
+        return _one(tx, query)
 
     def organization_by_slug(self, tx, slug):
         return _one(tx, select(organizations).where(organizations.c.slug == slug))
 
     def add_organization(self, tx, row):
         tx.execute(insert(organizations).values(**row))
+
+    def update_organization(self, tx, organization_id, values):
+        from app.infrastructure.persistence.authority_epochs import bump, changed
+        previous = tx.execute(select(organizations).where(organizations.c.id == organization_id).with_for_update()).mappings().first()
+        tx.execute(update(organizations).where(organizations.c.id == organization_id).values(**values))
+        if changed(previous, values, ('status',)):
+            bump(tx, 'organization', organization_id)
+
+    def active_organization_ids(self, tx, organization_ids):
+        if not organization_ids:
+            return set()
+        query = select(organizations.c.id).where(organizations.c.id.in_(organization_ids),
+                                                organizations.c.status == 'active')
+        return set(tx.execute(query).scalars().all())
+
+    def public_people(self, tx, event_id, agency_ids, *, participation_ids):
+        """Public candidates: private contact/account fields are never selected."""
+        if not agency_ids or not participation_ids:
+            return []
+        query = (
+            select(
+                organization_people.c.id, organization_people.c.name,
+                organization_people.c.job_title, organization_people.c.person_role,
+                organizations.c.id.label('organization_id'), organizations.c.slug.label('organization_slug'),
+                organizations.c.name.label('organization_name'),
+                event_participations.c.id.label('participation_id'), event_participations.c.event_id,
+                event_participations.c.agency_site_id, event_participations.c.participation_type,
+                event_participations.c.booth, event_participations.c.summary,
+                event_participations.c.valid_from, event_participations.c.valid_until,
+            )
+            .select_from(organization_people.join(organizations,
+                organization_people.c.organization_id == organizations.c.id)
+                .join(event_participations, event_participations.c.organization_id == organizations.c.id)
+                .join(sites, sites.c.id == event_participations.c.agency_site_id))
+            .where(organization_people.c.status == 'active', organization_people.c.public_visible == 1,
+                   organizations.c.status == 'active', event_participations.c.status == 'active',
+                   event_participations.c.event_id == event_id,
+                   event_participations.c.id.in_(participation_ids),
+                   event_participations.c.agency_site_id.in_(agency_ids),
+                   sites.c.kind == 'agency', sites.c.parent_id == event_id, sites.c.event_id == event_id,
+                   sites.c.published_version > 0)
+            .order_by(organization_people.c.name, organization_people.c.id, event_participations.c.id)
+        )
+        return _all(tx, query)
 
     def people(self, tx, organization_id):
         return _all(tx, select(organization_people).where(organization_people.c.organization_id == organization_id)
@@ -110,8 +158,13 @@ class SqlSiteAdminRepository:
         return tx.execute(query).first() is not None
 
     def update_membership(self, tx, user_id, organization_id, values):
+        from app.infrastructure.persistence.authority_epochs import bump, changed, membership_subject
+        previous = tx.execute(select(memberships).where(memberships.c.user_id == user_id,
+            memberships.c.organization_id == organization_id).with_for_update()).mappings().first()
         tx.execute(update(memberships).where(memberships.c.user_id == user_id,
                                              memberships.c.organization_id == organization_id).values(**values))
+        if changed(previous, values, ('role', 'status')):
+            bump(tx, 'membership', membership_subject(organization_id, user_id))
 
     # Event participations --------------------------------------------------
     def participations_of_organization(self, tx, organization_id, *, event_id=None):
@@ -138,4 +191,8 @@ class SqlSiteAdminRepository:
         tx.execute(insert(event_participations).values(**row))
 
     def update_participation(self, tx, participation_id, values):
+        from app.infrastructure.persistence.authority_epochs import bump, changed
+        previous = tx.execute(select(event_participations).where(event_participations.c.id == participation_id).with_for_update()).mappings().first()
         tx.execute(update(event_participations).where(event_participations.c.id == participation_id).values(**values))
+        if changed(previous, values, ('status', 'valid_from', 'valid_until', 'agency_site_id', 'organization_id', 'event_id')):
+            bump(tx, 'participation', participation_id)

@@ -33,7 +33,12 @@ APP_ROUTES = [
     (":'platform'", 'public.platform'),
     ("class:'error-page'", 'app.error'),
 ]
-EXTRA = {'account.overview': ("path[1]==='overview'", 'tenants.mjs'),
+EXTRA = {'account.owner_recovery': ("path[1]==='owner-recovery'", 'tenants.mjs'),
+         'account.billing': ("path[1]==='billing'", 'tenants.mjs'),
+         'account.billing_party': ("path[1]==='billing-party'", 'tenants.mjs'),
+         'account.exports': ("path[1]==='exports'", 'tenants.mjs'),
+         'account.overview': ("path[1]==='overview'", 'tenants.mjs'),
+         'public.people': ("if(state.type==='person')", 'public.mjs'),
          'account.plan_selection': ("location.pathname==='/account/plan-selection'", 'account-page.mjs'),
          'account.notifications': ("path[1]==='notifications'", 'tenants.mjs'),
          'account.support_policy': ("path[1]==='support-policy'", 'tenants.mjs'),
@@ -156,6 +161,73 @@ def test_main_journeys_have_actors_and_reach_many_screens():
         assert all(step['actor'] and step['action'] for step in j['steps'])
     covered = {s['screen'] for j in K['journeys'].values() for s in j['steps']}
     assert {'guest.register', 'gate.scan', 'invite.rsvp', 'admin.account_requests', 'selfcert.request'} <= covered
+
+
+def test_finance_export_and_retention_help_matches_real_controls():
+    """Prepared source contract: route-specific help and bounded financial effects."""
+    K = knowledge()
+    screens = K['screens']
+    for key, suffix in (('account.billing', 'billing'),
+                        ('account.billing_party', 'billing-party'),
+                        ('account.exports', 'exports')):
+        assert screens[key]['route'] == '/account/tenants/:id/' + suffix
+        assert key in expected_screens()
+    sources = {
+        'account.billing': ['tenant-billing.mjs', 'proration-preview.mjs', 'subscription-reactivation.mjs'],
+        'account.billing_party': ['billing-party.mjs'],
+        'account.exports': ['tenant-exports.mjs'],
+    }
+    for key, files in sources.items():
+        actual = '\n'.join((WEB / name).read_text(encoding='utf-8') for name in files)
+        for element in screens[key]['elements'].values():
+            assert element['name'] in actual, (key, element['name'])
+            assert element['howTo'], (key, element['name'])
+
+    action = screens['account.exports']['elements']['action']
+    assert action['kind'] == 'select'
+    assert 'جميع الأنشطة' in action['howTo']
+    export_source = (WEB / 'tenant-exports.mjs').read_text(encoding='utf-8')
+    assert 'selectField' in export_source and 'tenantAuditActions' in export_source
+    assert 'دون رصيد أو تحصيل أو تغيير للاشتراك' in screens['account.billing']['impact']
+    assert 'دون تحقق قانوني' in ' '.join(screens['account.billing_party']['prerequisites'])
+    assert 'الفواتير الجديدة فقط' in ' '.join(screens['account.billing_party']['afterwards'])
+
+    # Closure is a panel on the tenant detail, not an invented standalone screen.
+    assert 'account.closure' not in screens
+    closure = next(part for part in screens['account.tenants']['parts']
+                   if part['name'] == 'الإغلاق والاحتفاظ والحجز القانوني')
+    assert 'داخل صفحة المساحة' in closure['desc']
+    inventory = next(part for part in screens['account.tenants']['parts']
+                     if part['name'] == 'جرد الاحتفاظ الكامل والنطاقات المجهولة')
+    assert 'النسخ الاحتياطية' in ' '.join(inventory['use'])
+    assert 'لا يوجد إجراء محو' in ' '.join(inventory['use'])
+    assert {'account.billing_party', 'account.billing', 'account.exports'} <= {
+        step['screen'] for step in K['journeys']['tenant-billing-export']['steps']}
+
+
+def test_saved_metrics_media_and_storage_help_preserves_scope_boundaries():
+    screens = knowledge()['screens']
+    metrics = screens['admin.metrics']
+    fields = metrics['elements']
+    assert {'snapshot_name', 'rule_name', 'rule_metric', 'rule_operator',
+            'rule_threshold', 'rule_window', 'rule_cooldown', 'rule_minimum'} <= set(fields)
+    history_source = (WEB / 'admin-metrics-history.mjs').read_text(encoding='utf-8')
+    for key in ('snapshot_name', 'rule_name', 'rule_metric', 'rule_operator',
+                'rule_threshold', 'rule_window', 'rule_cooldown', 'rule_minimum'):
+        assert fields[key]['name'] in history_source
+    snapshot = next(part for part in metrics['parts'] if part['name'] == 'لقطات التقارير المحفوظة')
+    assert 'دون بيانات الاتصال أو الملاحظات المكتوبة' in snapshot['desc']
+    hold = next(part for part in metrics['parts'] if part['name'] == 'الحجز القانوني وسعة اللقطات')
+    assert 'بعد انتهاء صلاحية عرضها' in hold['desc']
+    assert 'لا يغير الإرسالات الأصلية' in ' '.join(hold['use'])
+
+    upload = screens['admin.identity']
+    assert {'upload_site', 'upload_tenant', 'public_media_file'} <= set(upload['elements'])
+    assert 'عام عبر رابطه فور رفعه' in upload['impact']
+    catalog = screens['admin.plan_catalog']
+    assert {'usage_enabled', 'storage_scope', 'storage_bytes', 'export_bytes_enabled', 'export_bytes'} <= set(catalog['elements'])
+    assert 'لا تصفر عند التجديد' in catalog['elements']['storage_bytes']['howTo']
+    assert 'لا يعادل حدًا غير محدود' in catalog['elements']['export_bytes_enabled']['howTo']
 
 
 def test_gate_catches_gaps():

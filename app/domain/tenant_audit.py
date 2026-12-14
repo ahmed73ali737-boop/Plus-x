@@ -2,6 +2,27 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    **{'metadata_definition_'+action: ('tenant_id','definition_id','revision','review_id','reviewer_id','version') for action in
+       ('created','saved','archived','submitted','approved','rejected','withdrawn','schema_exported')},
+    **{'metadata_record_'+action: ('tenant_id','definition_id','record_id','revision','pending_id') for action in
+       ('created','updated','assigned','commented','archived','transitioned','proposed','approved','rejected','cancelled','expired','invalidated')},
+    'metrics_snapshot_created': ('tenant_id', 'snapshot_id'),
+    'metrics_snapshot_export': ('tenant_id', 'snapshot_id'),
+    'metrics_snapshot_deleted': ('tenant_id', 'snapshot_id'),
+    'metrics_local_rule_created': ('tenant_id', 'rule_id'),
+    'metrics_local_rule_updated': ('tenant_id', 'rule_id', 'revision'),
+    'metrics_local_rule_deleted': ('tenant_id', 'rule_id'),
+    'metrics_local_rule_evaluated': ('tenant_id', 'rule_id'),
+    'metrics_local_schedule_changed': ('tenant_id', 'rule_id', 'revision'),
+    'metrics_local_schedule_evaluated': ('tenant_id', 'rule_id', 'revision'),
+    'metrics_local_schedule_stopped': ('tenant_id', 'rule_id', 'revision'),
+    **{'tenant_owner_recovery_'+action: ('tenant_id','recovery_id','revision') for action in
+       ('create','accept','evidence','approve','reject','notice','acknowledge','open_window','object','cancel','expire','invalidate','apply')},
+    **{'ad_campaign_'+action: ('tenant_id','campaign_id','revision') for action in
+       ('create','save','submit','approve','reject','schedule','pause','resume','revise','revoke','end','archive')},
+    'tenant_media_registered': ('tenant_id','site_id','media_id'),
+    'tenant_media_linked': ('tenant_id','site_id','media_id'),
+    'unsubscribed_access_transitioned': ('tenant_id', 'revision', 'version'),
     'tenant_plan_change_scheduled': ('tenant_id','renewal_id','plan_code','revision'),
     'tenant_billing_party_saved': ('tenant_id','revision'),
     **{'tenant_billing_view_'+action: ('tenant_id','user_id','revision') for action in ('granted','revoked')},
@@ -49,7 +70,7 @@ def safe_details(action, details):
         value = details.get(key)
         if key == 'kind':
             valid = value in ('complaint', 'suggestion', 'request')
-        elif key in ('revision', 'score'):
+        elif key in ('revision', 'version', 'score'):
             valid = type(value) is int and 1 <= value <= (5 if key == 'score' else 2147483647)
         else:
             # IDs are opaque bounded identifiers, never nested arbitrary payloads.

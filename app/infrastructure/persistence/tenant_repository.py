@@ -31,7 +31,11 @@ class SqlTenantRepository:
         )).mappings().one(), added
 
     def join(self, tx, tenant_id, user_id, at):
-        insert_once(tx, members, dict(tenant_id=tenant_id, user_id=user_id, joined_at=at), ['tenant_id','user_id'])
+        added = insert_once(tx, members, dict(tenant_id=tenant_id, user_id=user_id, joined_at=at), ['tenant_id','user_id'])
+        if added:
+            from app.infrastructure.persistence.authority_epochs import bump, membership_subject
+            bump(tx, 'tenant_membership', membership_subject(tenant_id, user_id))
+        return added
 
     def scope(self, tx, user_id, tenant_id=None):
         role = case((ownerships.c.user_id == members.c.user_id, 'owner'), else_='member').label('role')
@@ -50,7 +54,12 @@ class SqlTenantRepository:
         return tx.execute(query.order_by(users.c.name,members.c.user_id)).mappings().all()
 
     def remove_member(self, tx, tenant_id, user_id):
-        return tx.execute(delete(members).where(members.c.tenant_id==tenant_id,members.c.user_id==user_id)).rowcount
+        removed = tx.execute(delete(members).where(members.c.tenant_id==tenant_id,
+            members.c.user_id==user_id).returning(members.c.user_id)).scalar_one_or_none()
+        if removed is not None:
+            from app.infrastructure.persistence.authority_epochs import bump, membership_subject
+            bump(tx, 'tenant_membership', membership_subject(tenant_id, user_id))
+        return 1 if removed is not None else 0
 
     def issue(self, tx, row):
         tx.execute(insert(invites).values(**row))

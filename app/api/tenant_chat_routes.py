@@ -1,23 +1,26 @@
-from fastapi import Query, Request
+from fastapi import Query, Request, Response
 from app.application import tenant_chat as chat
+from app.application import tenant_chat_moderation as moderation
 from app.application.tenants import require_tenant_member
 from app.domain.tenants import require_active
 
 BASE='/api/account/tenants/{tenant_id}'
+PRIVATE={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 
 
 def install_tenant_chat_routes(app, engine, identify):
     def access(tx, request, tenant_id, write=False):
         user,_=identify(request,tx,write)
-        tenant=require_tenant_member(tx,user,tenant_id,lock=write)
+        tenant=require_tenant_member(tx,user,tenant_id,lock=True)
         if write:
             require_active(tenant)
         return tenant,user['id']
 
     @app.get(BASE+'/chat/rooms')
-    def rooms(tenant_id:str,request:Request,offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
-        with engine.connect() as tx:
+    def rooms(tenant_id:str,request:Request,response:Response,offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id)
+            response.headers.update(PRIVATE)
             return chat.list_rooms(tx,tenant,uid,offset,limit)
 
     @app.post(BASE+'/chat/rooms')
@@ -27,10 +30,12 @@ def install_tenant_chat_routes(app, engine, identify):
             return chat.create(tx,tenant,uid,body)
 
     @app.get(BASE+'/chat/rooms/{room_id}')
-    def detail(tenant_id:str,room_id:str,request:Request,after:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100)):
-        with engine.connect() as tx:
+    def detail(tenant_id:str,room_id:str,request:Request,response:Response,after:int=Query(0,ge=0),
+               limit:int=Query(50,ge=1,le=100),after_moderation:int=Query(0,ge=0)):
+        with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id)
-            return chat.detail(tx,tenant,uid,room_id,after,limit)
+            response.headers.update(PRIVATE)
+            return chat.detail(tx,tenant,uid,room_id,after,limit,after_moderation)
 
     @app.post(BASE+'/chat/rooms/{room_id}/messages')
     def send(tenant_id:str,room_id:str,body:dict,request:Request):
@@ -58,7 +63,7 @@ def install_tenant_chat_routes(app, engine, identify):
 
     @app.get(BASE+'/channels')
     def channels(tenant_id:str,request:Request):
-        with engine.connect() as tx:
+        with engine.begin() as tx:
             tenant,_=access(tx,request,tenant_id)
             return chat.list_channels(tx,tenant)
 
@@ -67,3 +72,119 @@ def install_tenant_chat_routes(app, engine, identify):
         with engine.begin() as tx:
             tenant,_=access(tx,request,tenant_id,True)
             return chat.configure(tx,tenant,channel,body)
+
+    @app.get(BASE+'/chat/moderation/policy')
+    def moderation_policy(tenant_id:str,request:Request,response:Response):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.policy(tx,user,tenant_id)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/messages/{message_id}/report')
+    def report_message(tenant_id:str,room_id:str,message_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.report_message(tx,user,tenant_id,room_id,message_id,body)
+
+    @app.get(BASE+'/chat/rooms/{room_id}/reports')
+    def own_reports(tenant_id:str,room_id:str,request:Request,response:Response,
+                    offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.own_reports(tx,user,tenant_id,room_id,offset,limit)
+
+    @app.get(BASE+'/chat/moderation')
+    def moderation_queue(tenant_id:str,request:Request,response:Response,status:str='pending',
+                         offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.queue(tx,user,tenant_id,offset,limit,status)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/reports/{report_id}/consent')
+    def report_consent(tenant_id:str,room_id:str,report_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.change_consent(tx,user,tenant_id,room_id,report_id,body)
+
+    @app.get(BASE+'/chat/moderation/{report_id}/access')
+    def moderation_access(tenant_id:str,report_id:str,request:Request,response:Response):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.report_access(tx,user,tenant_id,report_id)
+
+    @app.get(BASE+'/chat/moderation/{report_id}/reviewer-candidates')
+    def reviewer_candidates(tenant_id:str,report_id:str,request:Request,response:Response,
+                            offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=100)):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.reviewer_candidates(tx,user,tenant_id,report_id,offset,limit)
+
+    @app.get(BASE+'/chat/moderation/{report_id}/reviewers')
+    def reviewer_grants(tenant_id:str,report_id:str,request:Request,response:Response,
+                        offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.reviewer_grants(tx,user,tenant_id,report_id,offset,limit)
+
+    @app.post(BASE+'/chat/moderation/{report_id}/reviewers')
+    def assign_reviewer(tenant_id:str,report_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.assign_reviewer(tx,user,tenant_id,report_id,body)
+
+    @app.post(BASE+'/chat/moderation/{report_id}/reviewers/{grant_id}/revoke')
+    def revoke_reviewer(tenant_id:str,report_id:str,grant_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.revoke_reviewer(tx,user,tenant_id,report_id,grant_id,body)
+
+    @app.get(BASE+'/chat/moderation/{report_id}')
+    def moderation_detail(tenant_id:str,report_id:str,request:Request,response:Response):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.report_detail(tx,user,tenant_id,report_id)
+
+    @app.post(BASE+'/chat/moderation/{report_id}/decision')
+    def moderation_decision(tenant_id:str,report_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.decide(tx,user,tenant_id,report_id,body)
+
+    @app.get(BASE+'/chat/rooms/{room_id}/messages/{message_id}/moderation')
+    def message_moderation(tenant_id:str,room_id:str,message_id:str,request:Request,response:Response):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.author_status(tx,user,tenant_id,room_id,message_id)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/messages/{message_id}/appeal')
+    def moderation_appeal(tenant_id:str,room_id:str,message_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.appeal(tx,user,tenant_id,room_id,message_id,body)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/messages/{message_id}/appeal-consent')
+    def appeal_consent(tenant_id:str,room_id:str,message_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.change_appeal_consent(tx,user,tenant_id,room_id,message_id,body)
+
+    @app.get(BASE+'/chat/rooms/{room_id}/messages/{message_id}/appeals')
+    def author_appeal_scopes(tenant_id:str,room_id:str,message_id:str,request:Request,response:Response,
+                            offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
+            user,_=identify(request,tx)
+            response.headers.update(PRIVATE)
+            return moderation.author_appeal_scopes(tx,user,tenant_id,room_id,message_id,offset,limit)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/messages/{message_id}/appeals/{report_id}/consent')
+    def specific_appeal_consent(tenant_id:str,room_id:str,message_id:str,report_id:str,body:dict,request:Request):
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return moderation.change_appeal_consent(tx,user,tenant_id,room_id,message_id,body,report_id)

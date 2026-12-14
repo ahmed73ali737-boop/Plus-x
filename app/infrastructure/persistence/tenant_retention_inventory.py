@@ -1,0 +1,84 @@
+"""Bounded, body-free inventory. A row count never authorizes destruction."""
+from sqlalchemy import select, func
+from app.infrastructure.persistence.tables import metadata, sites, versions, submissions, audit
+from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships
+from app.infrastructure.persistence.tenant_audit_export_tables import jobs
+
+SCOPED = (
+    ('metadata_definitions', 'px_metadata_definitions', 'preserve_evidence'),
+    ('metadata_definition_versions', 'px_metadata_definition_versions', 'preserve_evidence'),
+    ('metadata_definition_reviews', 'px_metadata_definition_reviews', 'preserve_evidence'),
+    ('metadata_definition_receipts', 'px_metadata_definition_receipts', 'preserve_evidence'),
+    ('metadata_records', 'px_metadata_records', 'review_required'),
+    ('metadata_record_counters', 'px_metadata_record_counters', 'preserve_evidence'),
+    ('metadata_record_events', 'px_metadata_record_events', 'preserve_evidence'),
+    ('metadata_record_pending', 'px_metadata_record_pending', 'preserve_evidence'),
+    ('metadata_record_receipts', 'px_metadata_record_receipts', 'preserve_evidence'),
+    ('chat_rooms', 'px_tenant_chat_rooms', 'review_required'),
+    ('chat_messages', 'px_tenant_chat_messages', 'review_required'),
+    ('chat_files', 'px_tenant_chat_files', 'review_required'),
+    ('moderation_reports', 'px_tenant_chat_reports', 'review_required'),
+    ('support_tickets', 'px_tenant_support_tickets', 'review_required'),
+    ('support_messages', 'px_tenant_support_messages', 'review_required'),
+    ('audit_exports', 'px_tenant_audit_exports', 'review_required'),
+    ('consent_receipts', 'px_legal_consent_receipts', 'preserve_evidence'),
+    ('subscriptions', 'px_tenant_subscriptions', 'preserve_financial'),
+    ('invoices', 'px_tenant_invoices', 'preserve_financial'),
+    ('billing_receipts', 'px_tenant_billing_receipts', 'preserve_financial'),
+    ('moderation_consents', 'px_tenant_chat_moderation_consents', 'preserve_evidence'),
+    ('moderation_delegations', 'px_tenant_chat_reviewer_grants', 'preserve_evidence'),
+    ('moderation_decisions', 'px_tenant_chat_moderation_actions', 'preserve_evidence'),
+    ('ad_campaigns', 'px_ad_campaigns', 'review_required'),
+    ('campaign_receipts', 'px_ad_campaign_receipts', 'preserve_evidence'),
+    ('access_transitions', 'px_unsubscribed_transitions', 'preserve_evidence'),
+    ('access_receipts', 'px_unsubscribed_transition_receipts', 'preserve_evidence'),
+    ('analytics_snapshots', 'px_analytics_snapshots', 'review_required'),
+    ('analytics_rules', 'px_analytics_rules', 'review_required'),
+    ('analytics_schedules', 'px_analytics_schedules', 'review_required'),
+    ('analytics_alert_events', 'px_analytics_events', 'review_required'),
+    ('registered_media', 'px_registered_public_media', 'review_required'),
+    ('registered_media_receipts', 'px_registered_media_receipts', 'preserve_evidence'),
+    ('export_byte_receipts', 'px_tenant_export_byte_usage', 'preserve_evidence'),
+    ('storage_reservations', 'px_registered_storage_reservations', 'preserve_evidence'),
+    ('owner_recovery_cases', 'px_tenant_owner_recovery_cases', 'preserve_evidence'),
+    ('owner_recovery_attestations', 'px_tenant_owner_recovery_attestations', 'preserve_evidence'),
+    ('owner_recovery_decisions', 'px_tenant_owner_recovery_actions', 'preserve_evidence'),
+)
+
+
+def inventory(tx, tenant_id):
+    result = []
+    for key, name, treatment in SCOPED:
+        table = metadata.tables[name]
+        count = tx.execute(select(func.count()).select_from(table).where(table.c.tenant_id == tenant_id)).scalar_one()
+        result.append({'category': key, 'records': count, 'treatment': treatment})
+    owned = select(resource_ownerships.c.resource_id).where(resource_ownerships.c.tenant_id == tenant_id,
+                resource_ownerships.c.kind.in_(('event', 'agency')))
+    for key, table, column in (('site_pages', sites, sites.c.id), ('published_versions', versions, versions.c.site_id),
+                               ('visitor_submissions', submissions, submissions.c.site_id)):
+        count = tx.execute(select(func.count()).select_from(table).where(column.in_(owned))).scalar_one()
+        result.append({'category': key, 'records': count, 'treatment': 'review_required'})
+    campaigns = metadata.tables['px_ad_campaigns']
+    campaign_ids = select(campaigns.c.id).where(campaigns.c.tenant_id == tenant_id)
+    for key, name in (('campaign_material_versions', 'px_ad_campaign_snapshots'),
+                      ('campaign_approvals', 'px_ad_campaign_approvals'), ('campaign_decisions', 'px_ad_campaign_events')):
+        table = metadata.tables[name]
+        count = tx.execute(select(func.count()).select_from(table).where(table.c.campaign_id.in_(campaign_ids))).scalar_one()
+        result.append({'category': key, 'records': count, 'treatment': 'preserve_evidence'})
+    notice_events = tx.execute(select(func.count()).select_from(audit).where(audit.c.site_id.in_(owned),
+        audit.c.action.in_(('guest_registration_consent', 'onsite_registration', 'invitation_rsvp',
+                           'public_registration_requested')))).scalar_one()
+    result.append({'category': 'registration_notice_events', 'records': notice_events, 'treatment': 'preserve_evidence'})
+    # Reuse the same registered-byte definition shown by the usage screen. This
+    # does not infer ownership of legacy shared assets or measure physical disk.
+    from app.infrastructure.persistence.tenant_usage_repository import SqlTenantUsage
+    storage = SqlTenantUsage().storage_inventory(tx, tenant_id)
+    active_jobs = tx.execute(select(func.count()).select_from(jobs).where(jobs.c.tenant_id == tenant_id,
+                            jobs.c.state.in_(('queued', 'running')))).scalar_one()
+    return {'categories': result, 'registered_chat_bytes': storage['chat_files'],
+            'registered_export_bytes': storage['audit_exports'], 'registered_storage': storage,
+            'active_export_jobs': active_jobs,
+            'physical_files_examined': False, 'backups_examined': False,
+            'unknown_scopes': ['backups', 'unattributed_legacy_media', 'unmapped_platform_analytics',
+                               'shared_guest_identity', 'global_account_records',
+                               'self_certificate_assets', 'global_audit_retention']}

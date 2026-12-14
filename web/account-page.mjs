@@ -62,13 +62,196 @@ function profile(main,user){
   const sessionStatus=h('p',{role:'status'});
   main.append(form,h('section',{class:'access-form'},h('h2',{},'أمان الجلسات'),
     revokeOtherSessionsButton(sessionStatus),revokeAllSessionsButton(),securityHistoryButton(),sessionStatus));
+  if(user.phone)phoneVerification(main,user);
   if(!user.phone){
-    const phone=field('رقم الهاتف للدخول','tel','',{required:true,inputmode:'tel',autocomplete:'tel',dir:'ltr'}),password=field('كلمة مرور الحساب الحالية','password','',{required:true,autocomplete:'current-password'}),output=h('p',{role:'status','aria-live':'polite'});
-    const link=h('form',{class:'access-form'},h('h2',{},'الدخول برقم الهاتف'),h('p',{class:'muted'},'أضف رقمك لحسابك الحالي. يبقى حسابك وصلاحياتك كما هما، ويُطلب الدخول من جديد.'),phone.node,password.node,output,h('button',{type:'submit',class:'btn'},'ربط الهاتف بحسابي'));
-    let linking=false;
-    link.addEventListener('submit',async event=>{event.preventDefault();if(linking||!link.reportValidity())return;linking=true;const submit=link.querySelector('button[type=submit]');submit.disabled=true;try{await api('/api/auth/phone',{phone:phone.input.value,current:password.input.value});setCSRF('');location.href='/admin';}catch(error){output.textContent=msg(error);}finally{linking=false;submit.disabled=false;}});
+    const phone=field('رقم الهاتف للدخول','tel','',{required:true,maxlength:40,inputmode:'tel',autocomplete:'tel',dir:'ltr'}),password=field('كلمة مرور الحساب الحالية','password','',{required:true,maxlength:256,autocomplete:'current-password'}),output=h('p',{role:'status','aria-live':'polite'});
+    const submit=h('button',{type:'submit',class:'btn'},'ربط الهاتف بحسابي');
+    const resume=h('div',{class:'actions',hidden:true},h('a',{href:'/account/login',target:'_blank',rel:'noopener',class:'btn secondary'},'تسجيل الدخول في تبويب آخر'));
+    const link=h('form',{class:'access-form',id:'phone-login',method:'post'},h('h2',{},'الدخول برقم الهاتف'),h('p',{class:'muted'},'أضف رقمك لحسابك الحالي. تنتهي جلسات الحساب بعد الربط؛ سجّل الدخول مجددًا، ثم تابع هنا للتحقق الاختياري من ملكية الرقم.'),phone.node,password.node,output,submit,resume);
+    let linking=false,linked=false;
+    resume.append(button('متابعة بعد تسجيل الدخول',async()=>{
+      try{
+        const currentUser=await ownAccountState(user);
+        if(!currentUser.phone){output.textContent='لم يظهر رقم مرتبط بالحساب بعد. يمكنك مراجعة الرقم وكلمة المرور ثم إعادة الربط.';return;}
+        main.replaceChildren();profile(main,currentUser);
+      }catch(error){output.textContent=phoneError(error);}
+    },'btn secondary'));
+    link.addEventListener('submit',async event=>{
+      event.preventDefault();if(linking||linked||!link.reportValidity())return;linking=true;submit.disabled=true;output.textContent='جارٍ ربط رقم الدخول…';
+      try{
+        const result=await api('/api/auth/phone',{phone:phone.input.value,current:password.input.value});
+        if(result.ok!==true||result.login_required!==true||typeof result.phone!=='string'||!result.phone)throw new Error('PHONE_RESPONSE_UNCONFIRMED');
+        linked=true;phone.input.value=result.phone;password.input.value='';phone.input.disabled=true;password.input.disabled=true;setCSRF('');
+        output.textContent='تم ربط رقم الدخول وإنهاء الجلسات السابقة. سجّل الدخول برقمك وكلمة مرورك، ثم تابع هنا. إثبات ملكية الرقم خطوة اختيارية بعد الدخول.';
+        resume.hidden=false;
+      }catch(error){
+        if(phoneOperationUncertain(error)){
+          output.textContent='تعذر تأكيد نتيجة الربط. قد يكون الرقم رُبط وانتهت الجلسة. سجّل الدخول في تبويب آخر ثم تحقق من حالة الحساب قبل إعادة الطلب.';
+          resume.hidden=false;
+        }else{
+          output.textContent=phoneError(error);
+          if((error.status===401||error.status===403)&&error.message!=='INVALID_CREDENTIALS')resume.hidden=false;
+        }
+      }finally{linking=false;submit.disabled=linked;}
+    });
     main.append(link);
   }
+}
+
+function phoneOperationUncertain(error){
+  if(['PHONE_VERIFICATION_UNAVAILABLE','PHONE_VERIFICATION_REFUSED'].includes(error.message))return false;
+  return error instanceof TypeError||error.name==='AbortError'||error.status>=500||['SERVER_RESPONSE_INVALID','PHONE_RESPONSE_UNCONFIRMED'].includes(error.message);
+}
+
+function phoneError(error){
+  const messages={
+    CODE_INVALID:'أدخل رمز الرسالة المكوّن من 4 إلى 8 أرقام.',
+    INVALID_CODE:'الرمز غير صحيح. راجع آخر رسالة وحاول مجددًا؛ المحاولات محدودة.',
+    VERIFICATION_EXPIRED:'انتهت صلاحية الرمز. اطلب رمزًا جديدًا ثم أدخل آخر رمز يصلك.',
+    NO_PENDING_VERIFICATION:'لا يوجد طلب تحقق صالح لهذا الرقم. حدّث الحالة للتحقق من اكتماله، أو اطلب رمزًا جديدًا.',
+    VERIFICATION_ATTEMPTS_EXHAUSTED:'نفدت محاولات هذا الرمز. اطلب رمزًا جديدًا عندما يسمح حد الإرسال.',
+    VERIFICATION_RATE_LIMITED:'بلغت طلبات الرموز الحد المسموح حاليًا. انتظر ثم أعد المحاولة؛ إعادة تحميل الصفحة لا تتجاوز هذا الحد.',
+    PHONE_VERIFICATION_UNAVAILABLE:'خدمة التحقق غير متاحة الآن. يمكنك تحديث الحالة وإعادة المحاولة لاحقًا.',
+    PHONE_VERIFICATION_REFUSED:'تعذر إتمام الطلب لدى خدمة التحقق. أعد المحاولة لاحقًا، أو تواصل مع مسؤول المنصة إذا استمرت المشكلة.',
+    PHONE_RESPONSE_UNCONFIRMED:'لم يصل تأكيد صالح من الخادم. حدّث الحالة قبل إعادة المحاولة.',
+    PHONE_REQUIRED:'لا يوجد رقم هاتف مرتبط بالحساب حاليًا. حدّث الحالة ثم افتح صفحة الحساب لربط رقمك.',
+    INVALID_CREDENTIALS:'كلمة مرور الحساب الحالية غير صحيحة. راجعها ثم أعد المحاولة.',
+    ACCOUNT_CHANGED:'الحساب المفتوح تغيّر في تبويب آخر. أعد فتح صفحة حسابك قبل متابعة التحقق.',
+  };
+  if(messages[error.message])return messages[error.message];
+  if(error.status===401||error.status===403)return 'يلزم تسجيل الدخول مجددًا. افتح تسجيل الدخول في تبويب آخر، ثم حدّث الحالة هنا.';
+  return msg(error);
+}
+
+async function ownAccountState(user){
+  const state=await api('/api/auth/me');
+  if(!state.user||state.user.id!==user.id)throw new Error('ACCOUNT_CHANGED');
+  setCSRF(state.csrf,state.idle_timeout_seconds);
+  return state.user;
+}
+
+function phoneVerification(main,user){
+  const phone=h('p',{dir:'ltr'},user.phone),proof=h('p',{role:'status','aria-live':'polite'});
+  const capability=h('p',{class:'muted'}),feedback=h('p',{role:'status','aria-live':'polite'}),expiry=h('p',{class:'small'}),attempts=h('p',{class:'small'});
+  const refresh=h('button',{type:'button',class:'btn secondary'},'خيارات التحقق من الهاتف');
+  const send=h('button',{type:'button',class:'btn'},'طلب رمز SMS');
+  const resume=h('button',{type:'button',class:'text-btn'},'لدي رمز تحقق');
+  const code=field('رمز التحقق من الهاتف','text','',{required:true,minlength:4,maxlength:8,inputmode:'numeric',autocomplete:'one-time-code',pattern:'[0-9٠-٩۰-۹]{4,8}',dir:'ltr'});
+  const confirm=h('button',{type:'submit',class:'btn'},'تأكيد رمز التحقق');
+  const entry=h('form',{method:'post',hidden:true},code.node,expiry,attempts,confirm);
+  const signIn=h('a',{href:'/account/login',target:'_blank',rel:'noopener',class:'text-btn',hidden:true},'تسجيل الدخول في تبويب آخر');
+  const panel=h('section',{class:'access-form',id:'phone-verification'},h('h2',{},'التحقق من رقم الهاتف'),phone,proof,
+    h('p',{class:'muted'},'تحقق اختياري لإثبات ملكية رقم حسابك. يبقى تسجيل الدخول بكلمة المرور متاحًا، وتختار موافقات الرسائل من إعداداتها.'),
+    capability,h('div',{class:'actions'},refresh,send,resume,signIn),entry,feedback);
+  main.append(panel);
+  let opened=false,configured=null,busy=false,sessionBlocked=false,stage='idle',requested=false,expiresAt=null,expiryTimer=null,initialAttempts=null;
+
+  function render(){
+    const verified=user.phone_verified===true;
+    proof.textContent=verified?'تم التحقق من ملكية رقم الهاتف.':'رقم الدخول غير موثّق بعد.';
+    phone.textContent=user.phone||'';
+    refresh.textContent=opened?'تحديث حالة التحقق':'خيارات التحقق من الهاتف';
+    refresh.disabled=busy;
+    send.hidden=!opened||verified||configured!==true;
+    send.disabled=busy||sessionBlocked||configured!==true;
+    send.textContent=requested?'إعادة إرسال رمز SMS':'طلب رمز SMS';
+    resume.hidden=!opened||verified||configured!==true||['entry','pending'].includes(stage);
+    resume.disabled=busy||sessionBlocked;
+    entry.hidden=verified||!['entry','pending','expired','exhausted'].includes(stage);
+    code.input.readOnly=busy;
+    confirm.disabled=busy||sessionBlocked||configured!==true||!['entry','pending'].includes(stage);
+    signIn.hidden=!sessionBlocked;
+    if(verified)capability.textContent='حالة التحقق مؤكدة من الخادم لهذا الرقم.';
+    else if(!opened)capability.textContent='افتح الخيارات لمعرفة توفر خدمة التحقق. فتح الخيارات لا يرسل رسالة.';
+    else if(configured===true)capability.textContent='خدمة التحقق مهيأة. إرسال الرسالة يبدأ بطلبك؛ توفر الإعدادات لا يؤكد وصول رسالة.';
+    else if(configured===false)capability.textContent='التحقق الاختياري غير متاح في إعدادات المنصة الحالية. يمكنك الاستمرار بحسابك وتحديث الحالة لاحقًا.';
+    else capability.textContent=busy?'جارٍ قراءة حالة التحقق وإعداداتها…':'تعذر معرفة توفر خدمة التحقق. حدّث الحالة لإعادة المحاولة.';
+    expiry.textContent=expiresAt?('الموعد المعلن لانتهاء الرمز: '+new Date(expiresAt).toLocaleString('ar-YE')):entry.hidden?'':'تحدد خدمة الرسائل صلاحية الرمز؛ إذا انتهى فاطلب رمزًا جديدًا.';
+    attempts.textContent=initialAttempts===null?'':'المحاولات المتاحة عند الإرسال: '+initialAttempts;
+  }
+
+  function stopExpiry(){if(expiryTimer!==null)clearTimeout(expiryTimer);expiryTimer=null;}
+  function watchExpiry(){
+    stopExpiry();
+    if(!expiresAt||stage!=='pending'||user.phone_verified===true)return;
+    const remaining=expiresAt-Date.now();
+    if(remaining<=0){stage='expired';if(!busy&&!sessionBlocked)feedback.textContent='وصل الموعد المعلن لانتهاء الرمز. اطلب رمزًا جديدًا للمتابعة.';render();return;}
+    expiryTimer=setTimeout(watchExpiry,Math.min(remaining,2147483647));
+  }
+  function verified(result){
+    if(result.verified!==true||result.phone!==user.phone)throw new Error('PHONE_RESPONSE_UNCONFIRMED');
+    user.phone_verified=true;stage='verified';code.input.value='';expiresAt=null;initialAttempts=null;stopExpiry();
+    feedback.textContent='أكد الخادم اكتمال التحقق من ملكية رقمك.';
+  }
+  async function refreshState(){
+    if(busy)return;busy=true;opened=true;feedback.textContent='';render();
+    try{
+      const currentUser=await ownAccountState(user);
+      if(currentUser.phone!==user.phone){code.input.value='';stage='idle';expiresAt=null;initialAttempts=null;requested=false;stopExpiry();}
+      Object.assign(user,currentUser);sessionBlocked=false;
+      if(!user.phone){sessionBlocked=true;configured=false;feedback.textContent='لم يعد هناك رقم مرتبط بالحساب. أعد فتح صفحة الحساب لربط رقمك.';return;}
+      if(user.phone_verified===true){verified({verified:true,phone:user.phone});return;}
+      if(stage==='verified')stage='idle';
+      const options=await api('/api/auth/options');
+      if(typeof options.phone_verification_available!=='boolean')throw new Error('PHONE_RESPONSE_UNCONFIRMED');
+      configured=options.phone_verification_available;
+      if(configured)feedback.textContent='يمكنك طلب رمز جديد أو إدخال رمز وصل سابقًا. استخدم آخر رمز يصلك.';
+    }catch(error){
+      configured=null;
+      if(error.status===401||error.status===403||error.message==='ACCOUNT_CHANGED')sessionBlocked=true;
+      feedback.textContent=phoneError(error);
+    }finally{busy=false;watchExpiry();render();}
+  }
+  refresh.addEventListener('click',refreshState);
+  resume.addEventListener('click',()=>{
+    if(busy||sessionBlocked||configured!==true)return;
+    stage='entry';expiresAt=null;initialAttempts=null;stopExpiry();feedback.textContent='أدخل آخر رمز وصل إلى رقم حسابك. يتحقق الخادم من صلاحيته ومن المحاولات المتبقية.';render();code.input.focus();
+  });
+  send.addEventListener('click',async()=>{
+    if(busy||sessionBlocked||configured!==true||user.phone_verified===true)return;
+    busy=true;feedback.textContent='جارٍ طلب إرسال الرمز…';render();
+    try{
+      const result=await api('/api/auth/phone/verify/start',{});
+      if(result.verified===true){verified(result);return;}
+      if(result.sent!==true)throw new Error('PHONE_RESPONSE_UNCONFIRMED');
+      requested=true;stage='pending';code.input.value='';
+      const deadline=typeof result.expires_at==='string'?Date.parse(result.expires_at):NaN;
+      expiresAt=Number.isFinite(deadline)?deadline:null;
+      initialAttempts=Number.isInteger(result.attempts_left)&&result.attempts_left>=0?result.attempts_left:null;
+      feedback.textContent='قبلت خدمة التحقق طلب إرسال SMS إلى رقمك. أدخل آخر رمز يصلك؛ طلب الإرسال لا يؤكد تسليم الرسالة.';
+      if(initialAttempts===0){stage='exhausted';feedback.textContent=phoneError(new Error('VERIFICATION_ATTEMPTS_EXHAUSTED'));}
+    }catch(error){
+      if(error.status===401||error.status===403)sessionBlocked=true;
+      feedback.textContent=phoneOperationUncertain(error)
+        ?'تعذر تأكيد طلب الإرسال. ربما تصل رسالة؛ احتفظ بهذه الصفحة وأدخل آخر رمز إن وصلك، أو حدّث الحالة قبل طلب رمز آخر.'
+        :phoneError(error);
+      if(phoneOperationUncertain(error)){stage='entry';expiresAt=null;initialAttempts=null;stopExpiry();}
+    }finally{busy=false;watchExpiry();render();if(stage==='pending')code.input.focus();}
+  });
+  entry.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(busy||sessionBlocked||configured!==true||!['entry','pending'].includes(stage))return;
+    code.input.value=code.input.value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)%16)).trim();
+    if(!/^[0-9]{4,8}$/.test(code.input.value)){feedback.textContent=phoneError(new Error('CODE_INVALID'));code.input.focus();return;}
+    if(!entry.reportValidity())return;
+    busy=true;feedback.textContent='جارٍ التحقق من الرمز…';render();
+    try{verified(await api('/api/auth/phone/verify/check',{code:code.input.value}));}
+    catch(error){
+      // The check error carries no authoritative remaining-attempt count.
+      initialAttempts=null;
+      if(error.status===401||error.status===403)sessionBlocked=true;
+      if(error.message==='VERIFICATION_EXPIRED'){stage='expired';stopExpiry();}
+      if(error.message==='VERIFICATION_ATTEMPTS_EXHAUSTED'){stage='exhausted';stopExpiry();}
+      if(error.message==='NO_PENDING_VERIFICATION'){stage='expired';expiresAt=null;stopExpiry();}
+      feedback.textContent=phoneOperationUncertain(error)
+        ?'تعذر تأكيد نتيجة التحقق. احتُفظ بالرمز في هذه الصفحة فقط. حدّث حالة التحقق قبل إعادة المحاولة؛ قد تكون العملية اكتملت.'
+        :phoneError(error);
+    }finally{busy=false;watchExpiry();render();}
+  });
+  globalThis.addEventListener?.('pagehide',()=>{stopExpiry();code.input.value='';});
+  globalThis.addEventListener?.('pageshow',watchExpiry);
+  globalThis.addEventListener?.('focus',watchExpiry);
+  render();
 }
 
 async function requestPage(main){

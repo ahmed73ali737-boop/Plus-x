@@ -7,6 +7,13 @@ from __future__ import annotations
 
 
 def install_sql_persistence() -> None:
+    from app.infrastructure.persistence.metadata_definition_repository import SqlMetadataDefinitions
+    from app.infrastructure.persistence.metadata_record_repository import SqlMetadataRecords
+    from app.infrastructure.persistence.analytics_history_repository import SqlAnalyticsHistory
+    from app.infrastructure.persistence.ad_campaign_repository import SqlAdCampaignRepository
+    from app.infrastructure.persistence.unsubscribed_policy_repository import SqlUnsubscribedPolicy
+    from app.infrastructure.persistence.tenant_context_repository import SqlTenantContext
+    from app.infrastructure.persistence.legal_consent_repository import SqlLegalConsent
     from app.application.ports import persistence
     from app.infrastructure.persistence.tenant_support_repository import SqlTenantSupport
     from app.infrastructure.persistence.plan_catalog_repository import SqlPlanCatalog
@@ -47,6 +54,13 @@ def install_sql_persistence() -> None:
     from app.infrastructure.persistence.tenant_usage_repository import SqlTenantUsage
     from app.infrastructure.persistence.billing_party_repository import SqlBillingParty
     persistence.install(
+        metadata_definitions=SqlMetadataDefinitions(),
+        metadata_records=SqlMetadataRecords(),
+        analytics_history=SqlAnalyticsHistory(),
+        ad_campaigns=SqlAdCampaignRepository(),
+        unsubscribed_policy=SqlUnsubscribedPolicy(),
+        tenant_context=SqlTenantContext(),
+        legal_consent=SqlLegalConsent(),
         tenant_usage=SqlTenantUsage(),
         billing_party=SqlBillingParty(),
         tenant_channel_costs=SqlTenantChannelCosts(),

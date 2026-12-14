@@ -47,10 +47,14 @@ class SqlIdentityRepository:
         return set(tx.execute(query).scalars())
 
     def set_active(self, tx, user_id, active: bool):
+        from app.infrastructure.persistence.authority_epochs import bump
+        previous = tx.execute(select(users.c.active).where(users.c.id == user_id).with_for_update()).scalar_one_or_none()
         values = {'active': int(bool(active))}
         if not active:
             values.update(recovery_digest=None, recovery_expires_at=None)
         tx.execute(update(users).where(users.c.id == user_id).values(**values))
+        if previous is not None and bool(previous) != bool(active):
+            bump(tx, 'user', user_id)
 
     def cancel_account_setup(self, tx, user_id):
         tx.execute(update(request_workflows).where(request_workflows.c.user_id == user_id)

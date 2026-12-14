@@ -48,7 +48,14 @@ class SqlTenantAuditExports:
             jobs.c.lease_until > at,jobs.c.expires_at > at).values(**changes)).rowcount == 1
 
     def expired(self, tx, at):
-        return [dict(r) for r in tx.execute(select(jobs).where(jobs.c.expires_at <= at,jobs.c.state != 'expired').limit(100).with_for_update(skip_locked=True)).mappings()]
+        from app.infrastructure.persistence.tenant_closure_tables import closures
+        held=select(closures.c.tenant_id).where(closures.c.tenant_id==jobs.c.tenant_id,closures.c.legal_hold==1).exists()
+        # Held completed/failed files must not starve unrelated cleanup batches.
+        # An expired held queued/running job is still visited once to release its
+        # pending reservations, then retained until the hold is explicitly lifted.
+        return [dict(r) for r in tx.execute(select(jobs).where(jobs.c.expires_at <= at,jobs.c.state != 'expired',
+            or_(~held,jobs.c.state.in_(('queued','running')))).order_by(jobs.c.expires_at,jobs.c.id)
+            .limit(100).with_for_update(skip_locked=True)).mappings()]
 
     def events(self, tx, tenant_id, limit, action=None, actor_id=None, before_at=None, before_id=None):
         # Do not load arbitrary historical detail objects or oversized values into

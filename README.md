@@ -6,6 +6,21 @@ Website: https://eventna.app | [Deployment guide](ops/eventna/README.md)
 
 هذا المستودع يجمع مصدر تطبيق Eventna إيفنتنا ولوحة إدارته للمعارض والفعاليات. تجميع المصدر لا يعني اعتماد الإنتاج؛ راجع [تقرير التوحيد والتحقق](docs/UNIFICATION_20261019_AR.md).
 
+### استكمال 14 ديسمبر 2026: التعريفات والسجلات والإجراءات
+
+أضيف مركز تهيئة لكل مساحة في `/account/tenants/:id/workbench`: أنواع أطراف
+ومنتجات وخدمات وطلبات وعمليات وأصول ووثائق، مع حقول ونماذج وشروط وصلاحيات
+وحالات وإجراءات قابلة للتعريف، وإصدارات واعتماد مستقل وسجلات وإسناد وتاريخ
+ومؤشرات وتصدير. يبدأ من 18 قالبًا أو نوع مخصص، وتبقى آثاره سجلات أعمال محلية.
+
+- [ما نُفذ وما بقي وحالة القبول](docs/PLUSX_IMPLEMENTATION_AND_REMAINING_20261214_AR.md).
+- [دليل مركز التعريفات وحدوده](docs/METADATA_WORKBENCH_20261214_AR.md).
+- [مصفوفة الأطراف والشاشات والرحلات](docs/METADATA_ACTORS_JOURNEYS_MATRIX_AR.md).
+- [تسوية الفروع وتجميع تاريخها](docs/BRANCH_CONSOLIDATION_20261214_AR.md).
+
+اختبارات وفحوص هذا الاستكمال وتشغيل ترحيلاته والربط الخارجي مؤجلة بتوجيه
+المالك؛ وجود المصدر في `main` لا يثبت تشغيله على VPS أو قبوله إنتاجيًا.
+
 ### النطاق الموحّد
 - إدارة Platform / Organization / Event / Experience / participating entities.
 - تجربة الزائر عبر Web / Mobile / Tablet / Kiosk / QR.
@@ -21,11 +36,12 @@ Website: https://eventna.app | [Deployment guide](ops/eventna/README.md)
 - مواقع وتجارب معرض مستقلة بصريًا ووظيفيًا لـ **Tharawat / Easy / RTS** فوق محرك Eventna إيفنتنا المشترك.
 
 ### التشغيل على Windows
-شغّل:
+جهّز بيئة Python أولًا باستخدام `python -m tools.prepare_runtime --profile local`، ثم شغّل:
 `Start-Windows.cmd`
 
 ### التشغيل على Linux
 ```bash
+python3 -m tools.prepare_runtime --profile local
 chmod +x Start-Linux.sh
 ./Start-Linux.sh
 ```
@@ -74,3 +90,32 @@ chmod +x Start-Linux.sh
 | شاشة النتائج العامة | `/live/demo` |
 
 التطبيق Web/PWA قابل للتثبيت من المتصفح المدعوم. يوجد الآن مشروع Android وحزمة APK معاينة بواجهة بدء عربية وماسح QR محلي، تتصل بخادم Eventna إيفنتنا الحالي؛ راجع [دليل Android](android/README_AR.md). لا توجد حزمة MSI مؤكدة. حسابات التشغيل التجريبي تُنشأ محليًا في ملف credentials المحدد؛ لا تستخدمها للإنتاج. أدوار الإدارة الحالية: المنصة والمنظم والجهة وصلاحيات البوابة واللجان المحددة، مع صلاحيات نطاقية؛ وجودها لا يثبت اكتمال جميع الأدوار المستقبلية.
+
+## English onboarding
+
+Eventna supports event organizers, participating organizations, visitors and authorized gate operators. Its source includes event content, guest registration and QR passes, scoped administration, offline synchronization, reports and SDK clients. Review the [unification evidence](docs/UNIFICATION_20261019_AR.md) and [production readiness record](PRODUCTION_READINESS_AR.md) for acceptance boundaries.
+
+### Local setup
+
+From the repository root, prepare the isolated, hash-locked Python runtime before starting the application.
+
+On Linux with Python 3 installed, run the Linux commands above. On Windows, run the following commands in a terminal with Python available.
+
+```bat
+python -m tools.prepare_runtime --profile local
+Start-Windows.cmd
+```
+
+Open <http://127.0.0.1:4310>. The visitor application is at `/`, administration at `/admin`, and the demo guest registration and gate scanner at `/e/demo/guest` and `/e/demo/scan`. Gate scanning requires an authorized device. Use locally generated credentials for the development instance.
+
+For Docker deployment, follow the [deployment guide](ops/eventna/README.md) and configure the required environment values in [compose.yaml](compose.yaml), including the database password, guest identity secret, public domain and bootstrap administrator. Production startup has explicit acceptance gates.
+
+### Architecture and API references / المعمارية وواجهات التكامل
+
+- [Architecture and dependency boundaries / المعمارية](ARCHITECTURE_AR.md)
+- [API and SDK guide / دليل الواجهات](SDK_API_AR.md)
+- [Generated OpenAPI document / مواصفات OpenAPI](ops/openapi.generated.json)
+- [Python and JavaScript SDKs / مكتبات التكامل](sdk/README.md)
+- [Delivery and operator guide / دليل التشغيل والاستخدام](DELIVERY_GUIDE_AR.md)
+
+The SDKs cover guest registration, synchronization, visitor status and gate operations. Authentication uses cookies and CSRF protection. Gate clients use the device token header described in the SDK guide. Field devices, venue networking and production acceptance require their own recorded verification.

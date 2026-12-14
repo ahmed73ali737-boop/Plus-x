@@ -4,10 +4,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.infrastructure.persistence.tables import users
 from app.infrastructure.persistence.tenant_chat_tables import rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tenant_chat_moderation_repository import ChatModerationStorage, message_projection
+from app.infrastructure.persistence.tenant_chat_moderation_tables import visibility
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
 
 
-class SqlTenantChat:
+class SqlTenantChat(ChatModerationStorage):
     def _insert(self, tx, table):
         return (pg_insert if tx.dialect.name == 'postgresql' else sqlite_insert)(table)
 
@@ -48,7 +50,7 @@ class SqlTenantChat:
             order_by(participants.c.user_id)).mappings().all()
 
     def messages(self, tx, tid, rid, after, limit):
-        return tx.execute(select(messages).where(messages.c.tenant_id==tid,messages.c.room_id==rid,messages.c.sequence>after).
+        return tx.execute(message_projection().where(messages.c.tenant_id==tid,messages.c.room_id==rid,messages.c.sequence>after).
             order_by(messages.c.sequence).limit(limit)).mappings().all()
 
     def replay(self, tx, tid, rid, uid, key):
@@ -83,7 +85,11 @@ class SqlTenantChat:
         configured=select(channels.c.tenant_id).where(channels.c.tenant_id==outbox.c.tenant_id,
             channels.c.channel==outbox.c.channel,channels.c.enabled.is_(True),channels.c.provider_ref==outbox.c.provider_ref).exists()
         active=select(ownerships.c.tenant_id).where(ownerships.c.tenant_id==outbox.c.tenant_id,ownerships.c.state=='active').exists()
-        return tx.execute(update(outbox).where(outbox.c.id==ident,configured,active,outbox.c.available_at<=at,
+        # Restoring visibility never silently retries a legacy notification that
+        # was suppressed by moderation. The original outbox history is retained.
+        unsuppressed=~select(visibility.c.message_id).where(visibility.c.tenant_id==outbox.c.tenant_id,
+            visibility.c.message_id==outbox.c.message_id).exists()
+        return tx.execute(update(outbox).where(outbox.c.id==ident,configured,active,unsuppressed,outbox.c.available_at<=at,
             or_(outbox.c.state=='pending',and_(outbox.c.state=='claimed',outbox.c.lease_until<=at))).values(
             state='claimed',lease_token=token,lease_until=until,attempts=outbox.c.attempts+1).returning(outbox)).mappings().first()
 

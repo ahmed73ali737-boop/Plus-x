@@ -1,0 +1,657 @@
+{
+  "captured_date": "2026-12-14",
+  "timezone": "Asia/Aden",
+  "remote_main_at_start": "fe5a05200e04b4de1700474835b4bd230d9263d2",
+  "remote_branch_count": 113,
+  "source_only": true,
+  "tests_checks_migrations_and_integrations": "deferred_by_owner",
+  "remote_publication": "pending",
+  "resolution_document": "docs/BRANCH_CONSOLIDATION_20261214_AR.md",
+  "branches": [
+    {
+      "branch": "audit/2026-10-05-structure-qa",
+      "head": "5a00b06731a7e1d3418dc9e2940e4b026f094db9",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "backup/pre-haithm-first-20261118",
+      "head": "c0a7b86efa2b762d529a27c5b880fc0026edf9f8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "branding/arabic-only-20261118",
+      "head": "efd4b1285ac9c6fd87f56930f014dd1653337262",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "candidate/oci-receipt-20261122",
+      "head": "a29125daa8245df593c81735c688a529cc7e45b0",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "candidate/release-receipt-20261121T091551Z",
+      "head": "a562dd335b9c3b966b05d79ffdca4c2e2441ba03",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "candidate/runtime-state-20261123",
+      "head": "72b24a781c8d4c9b148d5c0b061df89dc771aa8f",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "ci-cost-policy",
+      "head": "f03e1be236d6fbf878aef0270b40dd792bed16ba",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "ci/windows11-verification-20261005",
+      "head": "124e0597665bdd604202a5fe4cec4d6ffc88cde4",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "claude/ci-cost-minimal",
+      "head": "2dcb047432eef0f6d3fbc6a21bb09e3acc443f55",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "claude/ci-cost-runid",
+      "head": "42f33cb79bfd02050b6d4c60d25ef7594ef42916",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "claude/uhef-help-20261104",
+      "head": "60c20caae26154189721c6583d376dd43db1f4db",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "codex/account-settings-inbox-20261020",
+      "head": "0b25901f527cbf7849984b9bdf62b6625c54838c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "codex/android-security-review-20261020",
+      "head": "57d61dba2b1de472e5163e590543633687a95c19",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "codex/certificates-preview-share-ux",
+      "head": "bdfe145f8e544f3534df96fb5ed4ffe0211ff5b6",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "codex/certificates-self-service-v3",
+      "head": "f120dfb20f40e88d2623d342a789baa6503a4238",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "codex/database-observability-safety-20261012",
+      "head": "56630410da1b60524a08f829760f4626ea955aa8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "codex/eventna-brand-domain",
+      "head": "730c54253917651523e17d41f8b1bfd21f1c0f06",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/fix-failing-github-actions-job",
+      "head": "8e0ad4499a87a646c10f62b7a5722b424dd62cc7",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/fix-failing-github-actions-job-again",
+      "head": "20780483f22513e8c30c797dd8cc9355faac1134",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/fix-failing-github-actions-job-another-one",
+      "head": "6ff22e03699b6ac5d3a361a2a3680c4a98d98cd7",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/fix-github-actions-job",
+      "head": "a1436852657190cdc98541775ca5d66779c7c42f",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/fix-github-actions-job-again",
+      "head": "ae5fa677a5ca1402e44c3e71f6e67d847fed4831",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/fix-github-actions-job-another-one",
+      "head": "fff32d9f82c84476ba9907697f3d9583c63d6312",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "copilot/task-336713477-1400764561-43e5fdf4-b577-4dd6-ab16-48f80c634dc9",
+      "head": "b58dd3d34bedc303dcb9895a8a256858d92fbb9f",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "deployment/plusx-development-20261116",
+      "head": "3c2e48cba1057c4ef1051dc1b921c190662b5c51",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "docs/bilingual-onboarding",
+      "head": "a0ac5c6dba9aeb0a67dd87b6a851d1c92b4dc56c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "docs/closure-evidence-20261006",
+      "head": "a9c1e5e72506d207fe6c9a719cad952d51aff42e",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "docs/offline-ci-evidence-20261020",
+      "head": "2b9122bddb1731def261f0919a5fb5b886864e11",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feat/close-certificates-ci-coverage-gaps",
+      "head": "9cfb7105abb565232a889a763d1313c655cd69f5",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feat/guest-qr-offline-brand-sites",
+      "head": "29422416a40a824ac0b933b8bc6f2f3bc6e93cdd",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feat/local-status-contract-20261202",
+      "head": "e2b960b55882f003b3522c441d74f1e63ed57953",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feat/messaging-provider-settings",
+      "head": "984f58e8f4b42d65ecb156a47a1c9e8a5a8d4c9a",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feat/phone-verification-via-channel-gateway",
+      "head": "86759a248b8990e39252a0c19678a7dcd484ed0c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/29-uip-guest-status-preview",
+      "head": "eb0a63647f98bc6ad8d3275e0afef28c21ba5e65",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/account-requests-phase1",
+      "head": "771daa3ff96a9f0c555b2c3c7908bc4db1e09a4d",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/certificates-20261021",
+      "head": "a9f94e92eba1a48f83c296d45da30823749cb4fc",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/channel-costs",
+      "head": "d5e1317779058cbcf1b59dfc60698e064a454aba",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/channels-chat-device-acceptance",
+      "head": "5196bfee85c50a19980c3680ee0ac0a3e3ffe314",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/enterprise-adoption-compose-r1",
+      "head": "2a67a833ac471783bcb88e74fcb450a8fb323e0b",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/event-delivery",
+      "head": "401e150c7ea5bc9e0e2a5ee472e720c46be02555",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/event-guest-profiles",
+      "head": "c4ed674d9df25d3f5c2989e013f019b975ac0b79",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/iam-consumer-adoption-v1",
+      "head": "6a5a515506881c98018cb9c792d48aafee4a85cd",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/organization-scope",
+      "head": "6b7de287d2189dc179bc7b411debf9cd7dee453c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/party-network-asset-consumer-v1",
+      "head": "78eafc1880976138d78ee301e1177186247ead23",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/public-experience-v2",
+      "head": "5e593e96da332166c6c7c3efd481c356440d813e",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/s0-cancel-integration",
+      "head": "d4c945bc733b59c807a7bb997a91553669f6f839",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/s0-completion-20261213",
+      "head": "a1a82ab769733b55af39b7e815a040b0252ed63d",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/s0-recurring-history",
+      "head": "168e06efdce5df2ae4a42a3fe8f2afffa509083d",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/s0-subscriptions",
+      "head": "b7fd45991e5263668477e5b09840a1ccbc1ee863",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/subscription-access",
+      "head": "3912a0b50080f63ac8bcc4851b8e547adddb1441",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/support-automation",
+      "head": "cc7da28b6e929c84a2251ea2847b8ef8f25a3806",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/support-calendar-exceptions",
+      "head": "f0fa1983643a696f87a774632b6273489a97a462",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-audit-public-plans",
+      "head": "622dbaa3d36a5a39538e755ef807161d3db1eeda",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-commerce-support-20261203",
+      "head": "f7b429976adf49e3375fcf2667d8145059ff69ea",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-completion",
+      "head": "ced58208bd78284f3bb89535b0638f04c99b5038",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-export-readiness",
+      "head": "7f2f72118738311f43ca88f7959f9fe583233b7a",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-lifecycle",
+      "head": "b2b1c457411a09c7eb17ad9cacbbf45aca6202e8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-notifications-renewal-support",
+      "head": "25c620ad68f3151cf5e80415d52715b719b58856",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-operational-overview",
+      "head": "a2efbc172b8965cb20358b812d5573d6fbbb897a",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-ownership-transfer",
+      "head": "ab4f4430bdac3695a9b83ea2bc0eec8df63c91c8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-readiness-support-followup-20261203",
+      "head": "cafc58de7059a5cde9859ffef5490547a0d612bb",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-setup-screens",
+      "head": "109d2fe9f575344d70e75caa2d69e0be1cc75b83",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/tenant-support-rating",
+      "head": "1fa4193f3ad83d35c5bf0d9558f09270f4ac97df",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "feature/useas-party-network-consumer-v1",
+      "head": "b252b7be4aeb8423b68be38391cef1a2954bf4ed",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/27-auth-self-service-session-revoke-20261014",
+      "head": "a02bb93e6f695e2a5afc063e4236c8105bcc2b19",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/android-verified-download-20261203",
+      "head": "6765c80887a2d4a2ae63e0254fbcdd8f09cbac63",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/audit-2026-10-07-360-regressions",
+      "head": "ceb84ccc5a36963b4f0d1e3210148567a1257189",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/audit-2026-10-07-p0",
+      "head": "55ea74d7f92bf66862f138bed2f55ed2c036bc00",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/audit-update1-release-admission-20261008",
+      "head": "208ba752b7a4d349bb48acdd96a6a4d02baf3bde",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/b02-denial-audit",
+      "head": "d7a9e94143c11ec18d6ff51b605dd7675667731b",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/certificate-provenance-cross-report-skip-tolerance",
+      "head": "ba75d2f69506a8b509a874173e92c98401d64d1e",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/clean-checkout-offline-20261020",
+      "head": "cebc056aeb1ebc6c7c0804178219234d74d14aad",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/deployment-provenance-20261120",
+      "head": "ac873c85f7c290f1c3063b4e969f30d8d90ac9cf",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/guest-account-preferences-20261202",
+      "head": "29e794084435bb1fbccfde68f4206b7c2a610a24",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/identity-handover-20261202",
+      "head": "bdc5ad53a5aa57fc569dc40511539ee153ea8ca0",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/main-red-tests-20261123",
+      "head": "25af50e984dcfef3418f4bea945914feb7f974da",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/phone-account-journey",
+      "head": "f702c32fbf501573b85989ae33a9548bb58fceb3",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/plusx-network-preferences-20261203",
+      "head": "7ff18db61d1213f0e9cac04f3919aea38c24c8b7",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/pulsex-party-evidence-r15-20261009",
+      "head": "e220ee57f33906ec50ab4d7557f65b6c006d63e6",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/qa-gate-documented-skip-exclusions",
+      "head": "233acece847469cd0f4a7a857a03021d31b2d473",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/reactivate-pulsex-ci-20261019",
+      "head": "86b06ff4bc77e4b2ee81435f4484b216c63de403",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/rebrand-exact-legacy-title-match",
+      "head": "6b1048815761c289c2331778d7e8195ed0ca2148",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/revoke-other-sessions-20261202",
+      "head": "3b1c8186c351a1967ff67860a3795a4c21d4dc7c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/support-calendar-horizon-20261210",
+      "head": "008b6124385c58d838c2f1f3c416e661ca1fffc5",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/tenant-postgres-evidence",
+      "head": "641a6c152c37a6ae116c90d9051c580882c763a8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "fix/user-journey-boundaries-20261119",
+      "head": "8f24f87b99b8efab02578e60fd6ad29e78797cc2",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "integration/pulsex-consolidated-20261014",
+      "head": "71c6689ef10d22624de1b5c2e1425dac85fdb303",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "integration/shared-observability-20261011",
+      "head": "bb31d562abb462d68e19f863a1118b5a19d2c798",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "main",
+      "head": "fe5a05200e04b4de1700474835b4bd230d9263d2",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "maint/security-redaction-20261116",
+      "head": "ec8c98517c8f8c3e80b64e940edc5e31b168c5f5",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "recovery/pre-reset-main-20261127-pr63",
+      "head": "443b4b44d977f82e4cad20ba096312edfdaa191d",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "refactor/ddd-clean-architecture",
+      "head": "444c9ecd204e0e55678f0b244aedaf1bbd66b3cd",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "refactor/ddd-phase3",
+      "head": "4d0d45ad798816fafa0f4fbcc48191caa2ceef5e",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "release/linux-ubuntu2404-standalone-candidate-20261010",
+      "head": "35f3347e5aeaa256a47e1898f7b0229c9526419a",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "release/unified-v1.0.1",
+      "head": "d47dd315234c52441537b83a29ef2ea65cc7d71c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "release/v1.0.0",
+      "head": "99a3709a278c2ba096f0ee6f17de1713d3a18bda",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "release/v1.0.1-delivery-pack",
+      "head": "6d0455e397cc53e9688a19d1af1cf6ffbbdaae2c",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "reuse-manifest-v1",
+      "head": "9371fa2cb2d7ed1258b73a885c1424a5d3d22821",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "review/plusx-parity-20261202",
+      "head": "e8c7b53664a0f9e82c587a70008729bb840c1f63",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "review/plusx-verified-journeys-20261203",
+      "head": "a16e67809655e7883260d65ac1d57f33553dc415",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "review/pulsex-shutdown-gate-r22-20261010",
+      "head": "df19dd383630410ab7b0b5d044b555aad3e4d19a",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "review/pulsex-sqlite-url-win-r23-20261010",
+      "head": "ae40111bccc72a211d160138b2331698743057e8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "review/pulsex-two-version-requirements-20261013",
+      "head": "2f0bec559f7518ecc4895de0f9d5b23a6e2f55ff",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "security/audit-fixes-2026-11",
+      "head": "fe854d18bcecf84e8fe9ff2f8519e1e5f080346a",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "uhef-v1.3",
+      "head": "ebd5902339933ce2c69949ba77551d9f41e72912",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "windows-native-gate-v1",
+      "head": "7516485c11222e1dc0ec1d064de9ad7c68e66f72",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/android-apk-20261020",
+      "head": "cc9dcd9a757bbb740c46c252e03d5f6c2584337f",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/invitations-completion-20261019",
+      "head": "a822727501c0979011aa21e94380295db6681a45",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/live-delivery-check-20261020",
+      "head": "2f56fe1e4482a80996cd1132cdbddea5d57d9af9",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/offline-merge-verification-20261020",
+      "head": "785f16a2a8c6946b59d518497d50bce1742dfde8",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/phase01-baseline-20261020",
+      "head": "a9599c48fc26e506e72898767c68089c4e3ba5b9",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/phase01-test-handoff-20261020",
+      "head": "d9162a2a222cfe0b6de4645491848fdc74067e7d",
+      "incorporated_in_candidate_history": true
+    },
+    {
+      "branch": "work/phases02-08-app-entry-20261020",
+      "head": "54705535fcdd7bc20a6253ef6d4e4e6e10ef1a1b",
+      "incorporated_in_candidate_history": true
+    }
+  ],
+  "heads_refreshed_before_publication": true,
+  "remote_main_before_publication": "fe5a05200e04b4de1700474835b4bd230d9263d2",
+  "publication_evidence_rule": "Publication requires the successful expected-head main update and separately observed remote head. The ancestry flags describe the assembled local candidate.",
+  "prior_local_patch_equivalent_heads": [
+    {
+      "branch": "codex/plusx-analytics-continuation-20261214",
+      "head": "baaf816efb3a3a5fb62152ac5221f743048afb16",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-analytics-scheduling-20261214",
+      "head": "2628a6b4a1a7880675a25e1863bbf3d16724a21e",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-campaigns-continuation-20261214",
+      "head": "83ba6db7f0c679a70a0cbd5dc773f90d50c24bc3",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-contextual-help-20261214",
+      "head": "23692522934079e9f64e990ca91e6f15bfce65be",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-continuation-docs-20261214",
+      "head": "43ef824a495b8a109b739692c0d2c9f8b68b3e89",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-export-audit-filter-20261214",
+      "head": "5b2e7720f8ebae5b0071732b2f8a576f4b3bcf79",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-media-fixtures-20261214",
+      "head": "8e8e59f9f06a20a9cc14e84ef9727ecb4d46cd3c",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-metrics-20261214",
+      "head": "c7a3e83a3a37852e05e304070bbed2652da0ce66",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-metrics-verification-20261214",
+      "head": "130985203acaab6a75389e591fdd5a5c9a1c5776",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-moderation-continuation-20261214",
+      "head": "25eff46583eaaafb45f79ae0c9208598a3e3d349",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-owner-recovery-20261214",
+      "head": "2d58981b654b60f83d8aa7b82a8575e37c7438f1",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-people-20261214",
+      "head": "967bf7a6870cac8b856de4d73a04f02bcaa3141d",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-public-20261214",
+      "head": "ef63a5d96ac4a3812a57665c3c8c797c8c6d0bca",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-public-contrast-20261214",
+      "head": "47d7f250016d9a367c3448015e9c76f6fd0b9c4b",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    },
+    {
+      "branch": "codex/plusx-storage-usage-20261214",
+      "head": "946eb5a2914b81c720d1fb8af821be72757deea1",
+      "resolution": "Changes already adopted by patch-equivalent commits; ancestry merged while preserving the current tree."
+    }
+  ]
+}

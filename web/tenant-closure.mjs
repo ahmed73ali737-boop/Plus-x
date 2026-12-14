@@ -1,4 +1,5 @@
 import {api,button,field,h,msg} from './ui.mjs';
+import {retentionPreviewButton} from './retention-preview.mjs';
 export function closurePanel(id,data,refresh){
   if(data.tenant.role!=='owner')return null;
   const row=data.closure,base='/api/account/tenants/'+encodeURIComponent(id)+'/closure';
@@ -20,5 +21,6 @@ export function closurePanel(id,data,refresh){
     if(!confirm('تأكيد تغيير حالة الحجز القانوني؟'))return;
     await act('/hold',{revision:row.revision,enabled:!row.legal_hold},'PUT');
   },'btn secondary'),status);
+  panel.append(retentionPreviewButton(id));
   return panel;
 }

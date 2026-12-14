@@ -56,7 +56,7 @@ questions="const Questions=(()=>{const {h,field,selectField}=UI;"+code('question
 exhibition="const Exhibition=(()=>{"+code('exhibition.mjs')+";return{exhibitionExperience};})();"
 public=code('public.mjs').replace("if(!preview&&page.kind!=='platform')", "if(false&&page.kind!=='platform')").replace('identity();',"visitor='fixture';session='fixture';")
 public="const Public=(()=>{const{h,root,api,field,selectField,check,button,modal,toast,brand,media,msg,labels}=UI;const{icon}=Icons;const{sectionsMeta,snippet,route,sectionLink,itemLink}=Catalog;const{question,visible}=Questions;const{exhibitionExperience}=Exhibition;const bundle=async slug=>structuredClone(window._routes['/api/public/site/'+slug]);const enqueue=async()=>{throw Error('Read-only component harness forbids writes')};const prepare=enqueue,backup=enqueue,sync=async()=>{},activate=()=>{},status=async()=>({pending:0,rejected:0,items:[]});"+public+";return {publicPage,welcome};})();window.PXPublic=Public;"
-admin="const Admin=(()=>{const{h,root,api,field,selectField,check,button,modal,toast,brand,labels,types,setCSRF,msg,isoToLocalInput,localInputToISO}=UI;const{icon}=Icons;const backup=async()=>{throw Error('Read-only')};"+code('admin.mjs')+";return{adminPage};})();window.PXAdmin=Admin;"
+admin="const Admin=(()=>{const{h,root,api,field,selectField,check,button,modal,toast,brand,labels,types,setCSRF,msg,isoToLocalInput,localInputToISO}=UI;const{icon}=Icons;const backup=async()=>{throw Error('Read-only')};"+code('admin-metrics.mjs')+code('admin.mjs')+";return{adminPage};})();window.PXAdmin=Admin;"
 checks=[];errors=[]
 with sync_playwright() as p:
     browser=p.chromium.launch(args=['--no-sandbox'])

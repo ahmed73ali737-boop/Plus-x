@@ -1,7 +1,7 @@
 {
   "schema": "plusx.readiness/1",
-  "as_of": "2026-12-13",
-  "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة والاختبارات؛ لا يشغّل هذا الملف فحوصًا ولا يثبت صحة خدمة حية.",
+  "as_of": "2026-12-14",
+  "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة وحالات قبول معدّة؛ وجود حالة قبول لا يثبت تنفيذها. جميع اختبارات وفحوص الاستكمال والربط الخارجي مؤجلة بطلب المستخدم. دليل الدمج والرفع هو رأس main المقروء من GitHub؛ لا يمثل الرفع خدمة حية أو قبولًا تشغيليًا.",
   "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
   "criteria": [
     {
@@ -182,7 +182,9 @@
         "app/application/site_admin.py",
         "tests/test_domain_site_admin.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "questions",
@@ -206,7 +208,9 @@
         "tests/test_invitations.py",
         "tests/postgres_invitations_acceptance.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "certificates",
@@ -484,7 +488,9 @@
         "tests/test_tenant_audit.py",
         "app/application/tenant_audit.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "async_exports",
@@ -498,7 +504,9 @@
         "app/application/tenant_usage.py",
         "tests/test_tenant_usage.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "closure",
@@ -522,7 +530,9 @@
         "app/application/tenant_closure.py",
         "tests/test_tenant_service_settings.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "tenant_overview",
@@ -558,7 +568,9 @@
         "tests/browser_offline_indexeddb.py",
         "tests/browser_offline_recovery.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "contextual_help",
@@ -570,7 +582,9 @@
         "tests/test_uhef_help.py",
         "tests/browser_uhef_help.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "schema_upgrade",
@@ -582,7 +596,9 @@
         "app/core/migrations.py",
         "tests/postgres_upgrade_rehearsal.py"
       ],
-      "remaining": ""
+      "remaining": "",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "tenant_identity_context",
@@ -590,9 +606,16 @@
       "status": "partial",
       "title": "سياق الهوية والحساب بين المستأجرين",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "تحديد تفضيل المساحة النشطة دون تحويله إلى تفويض، وسياسات هوية وموافقة الضيف المشتركة؛ المحافظة على استقلال كلمة المرور والجلسات العالمية.",
-      "configuration": "خيارات مالك المنصة؛ اختيار المساحة من الحساب دون صلاحية إعادة تعيين هوية عضو عالمية."
+      "evidence": [
+        "app/application/tenant_context.py",
+        "app/infrastructure/persistence/tenant_context_repository.py",
+        "web/tenant-context.mjs",
+        "tests/test_tenant_context.py"
+      ],
+      "remaining": "نُفذ تفضيل المساحة النشطة للحساب مع مراجعة وأجيال العضوية وإعادة التحقق. يبقى نموذج الهوية والموافقة المشتركة للضيف عبر الفعاليات والمساحات؛ التفضيل لا يمنح تفويضًا ولا يغير كلمات المرور والجلسات العالمية.",
+      "configuration": "تفضيل شخصي صريح يمكن تغييره أو إزالته؛ لا يتحول إلى مساحة مفوضة عند تغير العضوية.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "proration",
@@ -638,12 +661,18 @@
       "evidence": [
         "app/application/tenant_usage.py",
         "app/infrastructure/persistence/tenant_usage_repository.py",
-        "tests/test_tenant_usage.py",
+        "app/application/registered_media.py",
+        "app/application/tenant_audit_exports.py",
         "web/tenant-usage.mjs",
-        "docs/s0/TENANT_USAGE_CONTRACT_20261213.md"
+        "web/registered-media.mjs",
+        "ops/060_registered_storage_usage.sql",
+        "tests/test_registered_storage_usage.py",
+        "docs/operations/registered-storage-usage.md"
       ],
-      "remaining": "نُفذت حصص رسائل الشات ومهام التصدير وملفات الشات المسجلة ذريًا مع سجل الفترة وحجوزات وإعادة محاولة. يبقى تعميم قياس التخزين خارج ملفات الشات وبايتات التصدير؛ لا اختلاق استهلاك سابق للتفعيل ولا رسوم آلية.",
-      "configuration": "usage_policy بإصدار الباقة؛ مقاييس اختيارية وحدود قابلة للتهيئة. رسائل/تصدير لكل فترة، وتخزين محتفظ به لا يصفّر عند التجديد."
+      "remaining": "نُفذ نطاق registered-v2 لملفات المحادثة والوسائط العامة المسجلة والتصدير المحتفظ به ولقطات التحليل المملوكة والحجوزات، وبايتات التصدير الخلفي المكتمل. تبقى أصول الشهادات والوسائط القديمة غير المسندة ولقطات المنصة غير المسندة وقاعدة البيانات والنسخ الاحتياطية والمؤقتات خارج الجرد المعروف؛ لا تُنسب ملكيتها بالتخمين ولا تُعرض صفرًا. CSV التحليل المتزامن وحركة التنزيل ليستا ضمن مقياس export_bytes.",
+      "configuration": "كل إصدار باقة يحدد storage_scope صراحة؛ غيابه يحفظ chat_files-v1. export_bytes اختياري، وغيابه يعني غير مقاس وتاريخًا غير معروف. لا رسوم أو حذف تلقائي.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "provider_payment",
@@ -676,19 +705,39 @@
       "status": "partial",
       "title": "الإتلاف النهائي بعد الاحتفاظ",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "سياسة معتمدة تشمل المرفقات والضيوف والمهام والسجلات المالية والنسخ الاحتياطية، معاينة وحجز قانوني وإيصالات إتلاف دون حذف افتراضي.",
-      "configuration": "إعدادات الاحتفاظ الحالية؛ الإتلاف يتطلب سياسة وصلاحية منفصلة."
+      "evidence": [
+        "app/infrastructure/persistence/tenant_retention_inventory.py",
+        "web/retention-preview.mjs",
+        "app/application/tenant_closure.py",
+        "ops/060_registered_storage_usage.sql"
+      ],
+      "remaining": "نُفذت معاينة أصناف البيانات والبايتات المسجلة والملكية الصريحة والنطاقات المجهولة، وحماية لقطات التقارير والتصدير بالحجز القانوني. يبقى اعتماد سياسة الإتلاف حسب الصنف والولاية والموافقات المستقلة وإيصال التنفيذ ومعالجة النسخ الاحتياطية والهوية المشتركة والسجلات المالية؛ المعاينة لا تجيز الإتلاف ولا تنفذه.",
+      "configuration": "مدة الاحتفاظ والحجز القانوني متاحان. الإتلاف النهائي يحتاج سياسة وصلاحية منفصلتين؛ انتهاء الصلاحية ليس إذن إتلاف.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "ad_campaigns",
       "scope": "source",
-      "status": "partial",
+      "status": "implemented",
       "title": "جدولة الحملات الإعلانية واعتمادها",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "دورة مسودة واعتماد وجدولة واستهداف مقيد بالمستأجر وقياس؛ المحتوى الإعلاني الأساسي لا يغطي هذه الدورة.",
-      "configuration": "واجهة حملات مع نافذة زمنية وجمهور وموافقة؛ الإنفاق خيار منفصل."
+      "evidence": [
+        "app/application/ad_campaigns.py",
+        "app/infrastructure/persistence/ad_campaign_repository.py",
+        "app/domain/ad_campaigns.py",
+        "app/infrastructure/persistence/authority_epochs.py",
+        "web/admin-campaigns.mjs",
+        "web/public-campaigns.mjs",
+        "ops/054_ad_campaigns.sql",
+        "ops/062_authority_generations.sql",
+        "tests/test_ad_campaigns.py",
+        "tests/test_campaign_authority_generations.py"
+      ],
+      "remaining": "",
+      "configuration": "دورة الحملات المحلية: مادة ثابتة ومراجع مستقل ونافذة ومصادر وجدولة وإيقاف واستئناف وسحب وإنهاء وأرشفة. قياس أحداث مستلمة حسب النسخة؛ الإنفاق والتكامل مع منصات الإعلانات والولاء خارج هذا المعيار.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "historical_analytics",
@@ -696,19 +745,50 @@
       "status": "partial",
       "title": "التحليلات التاريخية والتنبيهات التشغيلية",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "لقطات وتجميعات زمنية ومقارنة وفلاتر وتنبيهات بحدود قابلة للتهيئة؛ اللوحة الحالية لحظية.",
-      "configuration": "واجهات الإدارة: الفترة والعتبة والقناة وسياسة كتم التكرار."
+      "evidence": [
+        "app/application/metrics_service.py",
+        "app/application/analytics_history_service.py",
+        "app/domain/analytics_history.py",
+        "web/admin-metrics-details.mjs",
+        "web/admin-metrics-history.mjs",
+        "ops/057_analytics_history.sql",
+        "tests/test_analytics_history.py",
+        "tests/browser_analytics_history.py",
+        "app/application/analytics_schedule_service.py",
+        "app/application/analytics_schedule_worker.py",
+        "web/admin-metrics-schedule.mjs",
+        "tools/analytics_schedule_worker.py",
+        "ops/063_analytics_schedules.sql",
+        "tests/test_analytics_schedules.py",
+        "docs/analytics-schedules-20261214.md"
+      ],
+      "remaining": "نُفذت المقارنات والمجموعات المحمية واللقطات الثابتة وقواعد العتبات والتقييم اليدوي والجدولة المحلية الاختيارية بموافقة صريحة وعامل دفعة واحدة محدود. يبقى ربط التسليم الخارجي للتنبيهات والمراقبة، واعتماد وتشغيل جدول المضيف والقبول الحجمي والمتصفح وPostgreSQL والتزامن. الموعد المستحق ليس دليل تشغيل أو وصول رسالة.",
+      "configuration": "20 لقطة/مستخدم/موقع، 30 يومًا و512 KiB للقطة؛ 20 قاعدة و100 حدث. الجدولة اختيار مستقل بفاصل 15–10080 دقيقة، بلا تفعيل للقديم؛ الدفعة 25 افتراضيًا وبحد 100. تغيّر كلمة المرور والسلطة وحالة المساحة يحجب الموافقة القديمة. الحجز القانوني يحفظ اللقطات والبايتات.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "versioned_legal_consent",
       "scope": "source",
-      "status": "partial",
+      "status": "implemented",
       "title": "الشروط والخصوصية والموافقات بإصدارات",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "محتوى معتمد لكل قناة، نسخ مؤرخة وإثبات موافقة يربط الزائر/المستأجر بالإصدار؛ الواجهات والمحتوى الحالي لا يثبتان هذه الرحلة كاملة.",
-      "configuration": "تحرير نصوص وإصدارات ونشر وموافقة من الواجهات بعد مراجعة المحتوى."
+      "evidence": [
+        "app/application/legal_consent_service.py",
+        "app/domain/legal_consent.py",
+        "app/application/event_lookup.py",
+        "web/legal-consent.mjs",
+        "web/admin-legal.mjs",
+        "web/guest.mjs",
+        "web/invitations.mjs",
+        "ops/056_versioned_legal_consent.sql",
+        "tests/test_legal_consent.py",
+        "tests/test_explicit_notice_acknowledgement.py"
+      ],
+      "remaining": "",
+      "configuration": "سياسة منشورة وإيصال نسخة ونص وبصمة واستلام؛ required يغطي web/qr/kiosk. إقرار الإشعار منفصل وغير محدد مسبقًا عن قبول جمع الاتصال؛ الإقرار ليس توثيق هوية أو موافقة تسويق. اعتماد النص الحقيقي بند تشغيل مستقل.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "target_deployment",
@@ -833,26 +913,43 @@
     {
       "id": "lost_owner_recovery",
       "scope": "source",
-      "status": "open",
+      "status": "implemented",
       "title": "استرداد ملكية مستأجر فقد مالكه",
       "trial_required": false,
       "evidence": [
-        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
-        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+        "app/domain/tenant_owner_recovery.py",
+        "app/application/tenant_owner_recovery.py",
+        "app/infrastructure/persistence/tenant_owner_recovery_repository.py",
+        "app/api/tenant_owner_recovery_routes.py",
+        "web/tenant-owner-recovery.mjs",
+        "ops/061_tenant_owner_recovery.sql",
+        "docs/operations/tenant-owner-recovery.md",
+        "tests/test_tenant_owner_recovery.py"
       ],
-      "remaining": "إثبات أهلية مستقل وموافقة وتدقيق وإشعار وفترة اعتراض؛ استعادة كلمة مرور الحساب لا تنقل ملكية المستأجر."
+      "remaining": "",
+      "configuration": "طلب عضو قائم وقبول خليفة قائم وفاحص وموافق ومنفذ مستقلون؛ أدلة مشغل محفوظة وليست تحقق هوية آليًا. مهلة اعتراض صريحة 24–720 ساعة بلا افتراضي، وسياسة وإخطار موثقان. اعتراض المالك يمنع إعادة فتح القضية بمفتاح جديد؛ الاعتراض المتأخر يصبح نزاعًا محفوظًا. تعيين مراجعين واعتماد السياسة والإثبات الحقيقي بنود تشغيل مستقلة.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "chat_moderation",
       "scope": "source",
-      "status": "open",
+      "status": "partial",
       "title": "سياسة الإشراف على المحادثات",
       "trial_required": false,
       "evidence": [
-        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
-        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+        "app/application/tenant_chat_moderation.py",
+        "app/infrastructure/persistence/tenant_chat_moderation_repository.py",
+        "ops/053_tenant_chat_moderation.sql",
+        "ops/055_chat_moderation_delegation.sql",
+        "web/chat-moderation.mjs",
+        "tests/test_tenant_chat_moderation_delegation.py",
+        "docs/operations/chat-moderation-delegation.md"
       ],
-      "remaining": "إبلاغ ومراجعة مخولة وموافقة وسياسة إخفاء واستئناف وتدقيق دون منح المدير قراءة عامة للرسائل الخاصة."
+      "remaining": "نُفذ تفويض مراجع مستقل محدد ببلاغ وبمدة وموافقة مشاركة صريحة، ومراجعة اعتراض مستقلة مع إعادة تحقق أجيال العضوية والسلطة والموافقة. تبقى سياسة الاحتفاظ والإزالة النهائية ونموذج غرف الفعاليات خارج دورة الغرف الخاصة الحالية. المراجع لا يفتح كامل الغرفة أو ملفاتها.",
+      "configuration": "الإصدارات القديمة تبقى للمالك فقط. v2 يحدد المشاركين في النسخة المشتركة؛ تفويض 15–1440 دقيقة، والافتراضي 60 دقيقة. المبلّغ والمؤلف وأصحاب القرار السابق لا يراجعون نزاعهم.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "channel_cost_reconciliation",
@@ -872,14 +969,21 @@
     {
       "id": "unsubscribed_policy",
       "scope": "source",
-      "status": "open",
+      "status": "implemented",
       "title": "سياسة الاستخدام دون اشتراك",
       "trial_required": false,
       "evidence": [
-        "docs/TENANT_PLATFORM_BACKLOG_AR.md",
-        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+        "app/domain/unsubscribed_policy.py",
+        "app/application/unsubscribed_policy.py",
+        "app/infrastructure/persistence/unsubscribed_policy_repository.py",
+        "web/access-policy.mjs",
+        "ops/059_unsubscribed_access_policy.sql",
+        "tests/test_unsubscribed_policy.py"
       ],
-      "remaining": "تحويل وضع التوافق الحالي غير المقيد إلى سياسة منشورة قابلة للتهيئة مع معاينة الأثر وخطة نقل وإشعار؛ لا قطع تلقائي للموارد القديمة."
+      "remaining": "",
+      "configuration": "مسودة وتقديم ومراجعة مستقلة وإصدار ثابت ومعاينة أثر وبصمة وتطبيق وإشعار داخلي. السماح يبدأ من التطبيق الفعلي، ثم تُمنع العمليات الجديدة المحددة فقط. تبني المالك أول انتقال فقط؛ إعادة المهلة أو تغيير انتقال قائم تتطلب الإدارة. الوضع القديم لا يتغير بلا انتقال صريح.",
+      "current_verification": "deferred_by_user",
+      "source_progress_date": "2026-12-14"
     },
     {
       "id": "tax_invoice_policy",
@@ -894,5 +998,58 @@
       "remaining": "تعريف الولاية الضريبية والإعفاء والتقريب والرقم النظامي والنسخة القانونية والإشعار الدائن بإصدارات واختبارات؛ الفاتورة الحالية سجل اشتراك وليست اعتمادًا ضريبيًا."
     }
   ],
-  "completion_batch_20261213": "Five bounded subscription streams implemented and locally accepted; preserve broader criterion boundaries. Consumption remains partial for wider storage coverage. Source percentage remains50/62; operational criteria unchanged/unverified."
+  "completion_batch_20261213": "Five bounded subscription streams implemented and locally accepted; preserve broader criterion boundaries. Consumption remains partial for wider storage coverage. Source percentage remains50/62; operational criteria unchanged/unverified.",
+  "completion_batch_20261214": {
+    "inventory": "ops/plusx-gap-closure-20261214.json",
+    "report": "docs/GAP_CLOSURE_BATCH_20261214_AR.md",
+    "scope": "دفعة الجمهور والأشخاص وملفات الجهات والتقارير وتوثيق الهاتف والإشراف المحدود. تبقى المقامات الرسمية وشروط التشغيل مستقلة؛ تحسن المعيار الجزئي لا يجعله مكتملًا.",
+    "publication": "local_candidate_not_published",
+    "deployed": false
+  },
+  "continuation_20261214": {
+    "source_base": "aa45bf6d5b648bcc3ec4b625b4385aba61dba31d",
+    "inventory": "ops/plusx-continuation-20261214.json",
+    "report": "docs/CONTINUATION_20261214_AR.md",
+    "tests_and_checks": "deferred_by_user_until_implementation_complete",
+    "external_integrations": "deferred_by_user",
+    "publication": "local_candidate_not_published",
+    "deployment": false,
+    "historical_evidence_rule": "نتائج الدفعة السابقة تخص مصدرها وبيئتها، ولا تنتقل إلى الملفات المعدلة في هذا الاستكمال.",
+    "publication_requirement": "AGENTS.md requires an explicitly assigned account-wide integration coordinator and a verified real coordination lock/lease. Neither is established in this task.",
+    "source_counts_declaration": {
+      "implemented": 54,
+      "partial": 7,
+      "open": 1,
+      "total": 62
+    },
+    "operational_counts_declaration": {
+      "unverified": 11,
+      "verified": 0
+    },
+    "optional_open": 1,
+    "documentation_generation": {
+      "status": "written",
+      "artifacts": [
+        "ops/api-contract-v1.json",
+        "ops/openapi.generated.json"
+      ],
+      "method": "OpenAPI definition generation with temporary in-memory SQLite metadata, seed disabled and no HTTP requests or application lifespan workers",
+      "migration_scripts_executed": false,
+      "acceptance_evidence": false
+    },
+    "bounded_analytics_schedule_source": "c0fb78b4bebd3fdc2d152235a242ab3a5ffeccdd"
+  },
+  "metadata_batch_20261214": {
+    "inventory": "ops/plusx-metadata-capabilities-20261214.json",
+    "delivery": "ops/plusx-metadata-delivery-20261214.json",
+    "report": "docs/PLUSX_IMPLEMENTATION_AND_REMAINING_20261214_AR.md",
+    "source_status": "authored_and_locally_integrated",
+    "publication_target": "main",
+    "publication_evidence": "Successful remote update and observed containing commit on main, reported separately after publication.",
+    "source_counts_unchanged": true,
+    "reason": "قدرات الميتاداتا توسعة مستقلة؛ لا تغلق العقود المالية أو القانونية أو التكاملات أو قبول الأجهزة تلقائيًا، ولا تُضاف إلى المقام السابق لرفع نسبة شكلية.",
+    "historical_handoff_note": "حالات local_candidate_not_published في الدفعات السابقة تصف لحظة تسليمها؛ تعاد الأعمال نفسها ضمن دفعة الدمج الحالية التي طلب المالك رفعها صراحة.",
+    "tests_checks_and_integrations": "deferred_by_owner",
+    "production_deployed": false
+  }
 }

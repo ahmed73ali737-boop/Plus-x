@@ -146,26 +146,39 @@ class SqlAccountRequestRepository:
     def activate_with_password(self, tx, user_id, password_hash):
         result = tx.execute(update(users).where(users.c.id == user_id, users.c.active == 0)
                             .values(password_hash=password_hash, active=1))
-        return result.rowcount == 1
+        activated = result.rowcount == 1
+        if activated:
+            from app.infrastructure.persistence.authority_epochs import bump
+            bump(tx, 'user', user_id)
+        return activated
 
     def upsert_membership(self, tx, user_id, organization_id, values, created_at):
-        exists = tx.execute(select(memberships.c.user_id).where(
-            memberships.c.user_id == user_id, memberships.c.organization_id == organization_id)).first()
+        from app.infrastructure.persistence.authority_epochs import bump, changed, membership_subject
+        exists = tx.execute(select(memberships).where(
+            memberships.c.user_id == user_id, memberships.c.organization_id == organization_id).with_for_update()).mappings().first()
         if exists:
             tx.execute(update(memberships).where(memberships.c.user_id == user_id,
                                                  memberships.c.organization_id == organization_id).values(**values))
+            if changed(exists, values, ('role', 'status')):
+                bump(tx, 'membership', membership_subject(organization_id, user_id))
         else:
             tx.execute(insert(memberships).values(user_id=user_id, organization_id=organization_id,
                                                   created_at=created_at, **values))
+            bump(tx, 'membership', membership_subject(organization_id, user_id))
 
     def upsert_assignment(self, tx, new_id, user_id, site_id, role, values, created_at):
-        existing = tx.execute(select(assignments.c.id).where(
-            assignments.c.user_id == user_id, assignments.c.site_id == site_id, assignments.c.role == role)).scalar()
+        from app.infrastructure.persistence.authority_epochs import bump, changed
+        previous = tx.execute(select(assignments).where(
+            assignments.c.user_id == user_id, assignments.c.site_id == site_id, assignments.c.role == role).with_for_update()).mappings().first()
+        existing = previous['id'] if previous else None
         if existing:
             tx.execute(update(assignments).where(assignments.c.id == existing).values(**values))
+            if changed(previous, values, ('role', 'status', 'valid_from', 'valid_until')):
+                bump(tx, 'assignment', existing)
         else:
             tx.execute(insert(assignments).values(id=new_id, user_id=user_id, site_id=site_id, role=role,
                                                   created_at=created_at, **values))
+            bump(tx, 'assignment', new_id)
 
     def person(self, tx, person_id):
         return _one(tx, select(organization_people).where(organization_people.c.id == person_id))

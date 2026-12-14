@@ -70,12 +70,27 @@ def request(tx, user, tenant_id, body):
 
 
 def status(tx,user,tenant_id,ident):
-    return rules.view(owned(tx,user,tenant_id,ident),now())
+    job=owned(tx,user,tenant_id,ident)
+    closure=persistence.tenant_closure.get(tx,tenant_id)
+    return _view(job,persistence.tenant_usage.storage_reservation(tx,tenant_id,ident),bool(closure and closure['legal_hold']))
+
+
+def _view(job,reservation=None,hold=False):
+    result=rules.view(job,now())
+    result['retained_artifact']=bool(job['artifact'])
+    result['retained_under_hold']=bool(hold and job['artifact'])
+    result['byte_reservation']=None if not reservation else {
+        key:reservation[key] for key in ('size_bytes','state','updated_at','receipt')}
+    return result
 
 
 def listing(tx,user,tenant_id):
     authority(tx,user['id'],tenant_id)
-    return {'jobs':[rules.view(row,now()) for row in persistence.tenant_audit_exports.list(tx,tenant_id)]}
+    jobs=persistence.tenant_audit_exports.list(tx,tenant_id)
+    receipts=persistence.tenant_usage.export_reservations(tx,tenant_id,[job['id'] for job in jobs])
+    closure=persistence.tenant_closure.get(tx,tenant_id)
+    hold=bool(closure and closure['legal_hold'])
+    return {'jobs':[_view(row,receipts.get(row['id']),hold) for row in jobs],'retention_hold':hold}
 
 
 def change(tx,user,tenant_id,ident,operation):
@@ -108,8 +123,14 @@ def claim(database):
         try:
             authority(tx,job['requester_id'],job['tenant_id'],active=True)
             tenant_usage.require_service(tx,job['tenant_id'])
-        except DomainError:
-            repo.update(tx,job['id'],dict(state='failed',error='AUDIT_EXPORT_AUTHORITY_CHANGED',lease_token=None,lease_until=None))
+            if job['state']=='running':
+                # A reclaimed lease starts a new snapshot. Release the old exact
+                # byte reservation before admitting the replacement attempt.
+                tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
+            tenant_usage.record(tx,job['tenant_id'],'export_jobs',job['id'],reserved=True)
+        except DomainError as error:
+            code=error.code if error.code.startswith(('TENANT_USAGE_','SUBSCRIPTION_','UNSUBSCRIBED_')) else 'AUDIT_EXPORT_AUTHORITY_CHANGED'
+            repo.update(tx,job['id'],dict(state='failed',error=code,lease_token=None,lease_until=None))
             tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
             return None
         if job['attempt'] >= rules.MAX_ATTEMPTS:
@@ -167,6 +188,14 @@ def build(database, artifacts, job, *, heartbeat=True):
                     cursor = page['next_cursor']
                 append('],"count":'+str(count)+'}')
             stream.flush(); os.fsync(stream.fileno())
+        # Private staging is bounded by the existing per-job/global disk safety
+        # caps. Reserve exact bytes only after the consistent snapshot is closed;
+        # this avoids cross-connection writes inside a SQLite read transaction.
+        with persistence.transactions.write(database) as tx:
+            authority(tx,job['requester_id'],job['tenant_id'],active=True,lock=True)
+            current=repo.get(tx,job['id'],lock=True)
+            rules.require_publish(current,job,now())
+            tenant_usage.reserve_export_bytes(tx,job['tenant_id'],job['id'],size)
         # Lock live identity and owner, independently of the export snapshot.
         with persistence.transactions.write(database) as tx:
             authority(tx,job['requester_id'],job['tenant_id'],active=True,lock=True)
@@ -174,6 +203,9 @@ def build(database, artifacts, job, *, heartbeat=True):
             tenant_usage.require_service(tx,job['tenant_id'])
             at = now()
             rules.require_publish(current,job,at)
+            # Recheck after the staging transaction: policy/period/cancel may
+            # change before this lock is reacquired. No oversized file is exposed.
+            tenant_usage.reserve_export_bytes(tx,job['tenant_id'],job['id'],size)
             final = artifacts.publish(name)
             rules.require_fence(repo.fenced(tx,job,at,dict(state='complete',artifact=final,count=count,size_bytes=size,
                     sha256=checksum.hexdigest(),lease_token=None,lease_until=None,error=None)))
@@ -185,7 +217,12 @@ def build(database, artifacts, job, *, heartbeat=True):
         with persistence.transactions.write(database) as tx:
             # Failure release needs no actor authority; tenant -> job -> receipt.
             persistence.tenants.lock_owner(tx,job['tenant_id'])
-            if repo.fenced(tx,job,now(),dict(state='failed',error=code,lease_token=None,lease_until=None)):
+            current=repo.get(tx,job['id'],lock=True)
+            if (current and current['state']=='running' and current['lease_token']==job['lease_token']
+                    and current['attempt']==job['attempt']):
+                # An expired lease may release its own unclaimed reservation;
+                # a superseded worker must never release the new attempt's bytes.
+                repo.update(tx,job['id'],dict(state='failed',error=code,lease_token=None,lease_until=None))
                 tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
         return False
 
@@ -202,9 +239,19 @@ def cleanup(database,artifacts):
             persistence.tenants.lock_owner(tx,candidate['tenant_id'])
             job=repo.get(tx,candidate['id'],lock=True)
             if not job or job['state']=='expired' or job['expires_at']>now():continue
+            closure=persistence.tenant_closure.get(tx,job['tenant_id'])
+            if closure and closure['legal_hold']:
+                # Hold changes share this tenant lock. Preserve completed
+                # evidence and private attempts; download expiry still applies.
+                # Unpublished jobs never retain a fictitious storage reservation.
+                if job['state'] in ('queued','running'):
+                    repo.update(tx,job['id'],dict(state='failed',error='AUDIT_EXPORT_EXPIRED',lease_token=None,lease_until=None))
+                tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
+                continue
             artifacts.cleanup(job)
             repo.update(tx,job['id'],dict(state='expired',artifact=None,lease_token=None,lease_until=None))
             tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
+            persistence.tenant_usage.expire_storage_reservation(tx,job['tenant_id'],job['id'],now())
             cleaned+=1
     return cleaned
 

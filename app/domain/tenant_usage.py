@@ -3,17 +3,35 @@ import hashlib
 import json
 from app.domain.tenant_billing import check
 
-METRICS = ('chat_messages', 'export_jobs', 'storage_bytes')
+LEGACY_METRICS = ('chat_messages', 'export_jobs', 'storage_bytes')
+METRICS = (*LEGACY_METRICS, 'export_bytes')
+STORAGE_SCOPES = ('chat_files-v1', 'registered-v2')
 MAX_LIMIT = 2**53 - 1
 
 
 def policy(value):
-    check(isinstance(value, dict) and set(value)=={'enabled','limits'}, 'PLAN_USAGE_POLICY_INVALID')
+    check(isinstance(value, dict) and {'enabled','limits'} <= set(value)
+          and not set(value)-{'enabled','limits','storage_scope'}, 'PLAN_USAGE_POLICY_INVALID')
     check(type(value['enabled']) is bool, 'PLAN_USAGE_POLICY_INVALID')
     limits=value['limits']
-    check(isinstance(limits,dict) and set(limits)==set(METRICS), 'PLAN_USAGE_POLICY_INVALID')
+    check(isinstance(limits,dict) and set(LEGACY_METRICS) <= set(limits)
+          and not set(limits)-set(METRICS), 'PLAN_USAGE_POLICY_INVALID')
     check(all(v is None or type(v) is int and 0<=v<=MAX_LIMIT for v in limits.values()), 'PLAN_USAGE_LIMIT_INVALID')
-    return {'enabled':value['enabled'],'limits':dict(limits)}
+    result={'enabled':value['enabled'],'limits':dict(limits)}
+    if 'storage_scope' in value:
+        check(value['storage_scope'] in STORAGE_SCOPES, 'PLAN_STORAGE_SCOPE_INVALID')
+        result['storage_scope']=value['storage_scope']
+    # Do not add defaults to historical definitions: their immutable snapshots,
+    # hashes, and denominator remain exactly as published.
+    return result
+
+
+def storage_scope(value):
+    return (value or {}).get('storage_scope','chat_files-v1')
+
+
+def metered(value,metric):
+    return bool(value and value.get('enabled') and metric in value['limits'])
 
 
 def period(contract):

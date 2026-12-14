@@ -50,7 +50,10 @@ def test_windows08_version_and_ui_contract(tmp_path):
     questions=(__import__('pathlib').Path(__file__).resolve().parents[1]/'web/questions.mjs').read_text(encoding='utf-8')
     assert 'استبيان جديد' in admin and 'question-type-config' in admin
     assert "'datetime-local'" in admin and "time:'time'" in questions
-    assert 'star-picker' in public and 'طلبات التواصل' in admin
+    metrics=(__import__('pathlib').Path(__file__).resolve().parents[1]/'web/admin-metrics.mjs').read_text(encoding='utf-8')
+    assert 'star-picker' in public
+    assert "import {renderMetricsDashboard} from './admin-metrics.mjs'" in admin
+    assert 'طلبات التواصل الخاصة بهذه الجهة' in metrics and 'visibility.contact_details' in metrics
 
 
 def test_contact_request_is_actionable_in_admin_metrics(tmp_path):

@@ -118,7 +118,7 @@ def install_invitation_routes(app, engine, public_origin, identify, log, authori
             if row['status'] == 'pending_approval' and body.get('approve') is True:
                 permission(conn, request, event_id, 'invitations.review', True)
                 row = svc.review(conn, ev, row['id'], 'approve', user['id'], row['revision'])
-            receipt = consent_notice_receipt(conn, ev, body)
+            receipt = consent_notice_receipt(conn, ev, body, attested_by=user['id'])
             log(conn, user, event_id, 'onsite_registration', {'invitation_id': row['id'], 'status': row['status'], **receipt})
             return {**svc.public_view(conn, ev, row, public_origin), 'token': token, 'invitation_url': f'{public_origin.rstrip("/")}/invite/{token}'}
 

@@ -1,7 +1,7 @@
 """HTTP adapter: anonymous site bundles, results, collection and public requests."""
 from __future__ import annotations
 
-from fastapi import Request
+from fastapi import Query, Request, Response
 
 from app.api.account_request_expiry import account_request_expiry
 from app.api.errors import install_error_handlers
@@ -26,9 +26,10 @@ def install_public_routes(app, engine, public_origin):
             return site_admin.request_signup(tx, body)
 
     @app.get('/api/public/site/{slug}')
-    def public_site(slug: str):
+    def public_site(slug: str, response: Response, source: str = Query('web', max_length=20)):
+        response.headers['Cache-Control'] = 'no-store'
         with engine.connect() as tx:
-            return build_public_bundle(tx, site_admin.site_by_slug(tx, slug), public_origin)
+            return build_public_bundle(tx, site_admin.site_by_slug(tx, slug), public_origin, source=source)
 
     @app.get('/api/public/site/{slug}/results')
     def public_results(slug: str):

@@ -207,6 +207,8 @@ def reserve(tx,tenant_id,resource,key):
     store=persistence.tenant_billing
     subscription=store.get(tx,tenant_id)
     if subscription is None:
+        from app.application.unsubscribed_policy import require_new
+        require_new(tx,tenant_id,resource)
         return
     if store.reserved(tx,tenant_id,resource,key):
         return

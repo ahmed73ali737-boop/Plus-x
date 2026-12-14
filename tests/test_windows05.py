@@ -87,13 +87,40 @@ def test_openapi_contains_hardening_health_paths(tmp_path):
 
 def test_valid_media_upload_uses_content_hash(tmp_path):
     import base64
+    import hashlib
+    from uuid import uuid4
     app = create_app(f"sqlite:///{tmp_path/'media.sqlite3'}", origin='http://testserver', seed_demo=True, credentials_path=tmp_path/'creds.json')
     client = TestClient(app)
-    creds = app.state.seed_credentials[2]
+    creds = app.state.seed_credentials[1]
     auth = client.post('/api/auth/login', json={'email':creds['email'],'password':creds['password']}).json()
     client.headers['X-CSRF'] = auth['csrf']
+    # Declare a new owned page; legacy seed media has no inferred tenant owner.
+    tenant = client.post('/api/account/tenants', json={
+        'name': 'Media upload scope', 'request_key': uuid4().hex})
+    assert tenant.status_code == 200, tenant.text
+    tenant_id = tenant.json()['id']
+    site = client.post('/api/admin/sites', json={
+        'parent_id': 'event-demo', 'kind': 'agency', 'slug': 'media-' + uuid4().hex,
+        'title': 'Media upload page', 'tenant_id': tenant_id})
+    assert site.status_code == 200, site.text
+    site_id = site.json()['id']
+    scope = client.get('/api/admin/sites/' + site_id + '/media-scope')
+    assert scope.status_code == 200, scope.text
+    assert scope.json()['site_id'] == site_id
+    assert scope.json()['tenant_id'] == tenant_id
     # Minimal PNG signature + bounded bytes is accepted by the pilot media gate.
     raw = b'\x89PNG\r\n\x1a\n' + b'X' * 32
-    response = client.post('/api/admin/media', json={'base64': base64.b64encode(raw).decode()})
-    assert response.status_code == 200
-    assert response.json()['url'].endswith('.png')
+    encoded = base64.b64encode(raw).decode()
+    unscoped = client.post('/api/admin/media', json={'base64': encoded})
+    assert unscoped.status_code == 422
+    assert unscoped.json()['detail'] == 'MEDIA_SCOPE_AND_KEY_REQUIRED'
+    response = client.post('/api/admin/media', json={
+        'site_id': site_id, 'tenant_id': tenant_id,
+        'request_key': uuid4().hex, 'base64': encoded})
+    assert response.status_code == 200, response.text
+    expected_hash = hashlib.sha256(raw).hexdigest()
+    assert response.json()['url'] == '/media/' + expected_hash + '.png'
+    assert response.json()['sha256'] == expected_hash
+    assert response.json()['type'] == 'image'
+    assert response.json()['site_id'] == site_id
+    assert response.json()['tenant_id'] == tenant_id
