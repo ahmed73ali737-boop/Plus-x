@@ -214,16 +214,34 @@ def test_unstoreable_correction_text_rejected(actors,app,event_relay,reason):
     assert response.status_code==422,response.text
 
 def test_large_preview_uses_bounded_database_queries(actors,app,event_relay):
+    from contextvars import ContextVar
     from sqlalchemy import event
     owner,_,_,path,_,usage=setup(actors,app,event_relay)
     body=invoice();body['lines']=[dict(line_ref='L'+str(i),external_ref='provider-receipt-1',channel='email',usage_id=usage['id'],units=3,amount_minor=5) for i in range(200)];body['total_minor']=1000
-    statements=[]
-    def count(conn,cursor,statement,parameters,context,many):
-        if statement.lstrip().upper().startswith('SELECT'):statements.append(statement)
-    event.listen(app.state.engine,'before_cursor_execute',count)
-    try:result=owner.post(path+'/invoices/preview',json=body)
-    finally:event.remove(app.state.engine,'before_cursor_execute',count)
-    assert result.status_code==200,result.text
+    # TestClient propagates context to the request, unlike the independent
+    # certificate workers sharing this engine. Count every SELECT in that context.
+    measuring = ContextVar('invoice_preview', default=False)
+    statements = []
+    def count(conn, cursor, statement, parameters, context, many):
+        if measuring.get() and statement.lstrip().upper().startswith('SELECT'):
+            statements.append(statement)
+
+    def independent_read():
+        with app.state.engine.connect() as connection:
+            return connection.execute(select(1)).scalar_one()
+
+    event.listen(app.state.engine, 'before_cursor_execute', count)
+    token = measuring.set(True)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            assert pool.submit(independent_read).result(timeout=10) == 1
+        assert not statements
+        result = owner.post(path + '/invoices/preview', json=body)
+    finally:
+        measuring.reset(token)
+        event.remove(app.state.engine, 'before_cursor_execute', count)
+    assert result.status_code == 200, result.text
+    assert any('px_channel_cost_usage' in sql.lower() for sql in statements)
     assert len(statements)<20,len(statements)
 
 def _wait_lock(engine,pid,future):
