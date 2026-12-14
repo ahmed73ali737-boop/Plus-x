@@ -4,6 +4,7 @@ All accounts, messages, files, clocks, and tenants here are synthetic. No provid
 activation, hosted CI, external delivery, or production migration is involved.
 """
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -99,7 +100,7 @@ def test_v1_is_owner_only_until_reporter_explicitly_renews_and_original_receipt_
         assert tx.execute(select(consents.c.id)).all() and after['consent_version'] == rules.LEGACY_POLICY_VERSION
 
 
-def test_delegate_queue_and_actions_are_one_report_without_room_search_or_file_authority(actors, app):
+def test_delegate_queue_and_actions_are_one_report_without_room_search_or_file_authority(actors, app, monkeypatch):
     env = setup_chat(actors)
     join_reviewer(env)
     report, _ = submit_report(env)
@@ -107,6 +108,21 @@ def test_delegate_queue_and_actions_are_one_report_without_room_search_or_file_a
         'request_key': uuid4().hex, 'reason_code': 'other', 'reason': 'UNRELATED_REASON',
         'consent': True, 'consent_version': rules.POLICY_VERSION})
     unrelated.raise_for_status()
+    if os.name != 'posix':
+        # Keep production storage fail-closed. Exercise the authorization and
+        # attachment metadata on Windows with synthetic bytes held in memory.
+        from app.infrastructure.tenant_chat_artifacts import PrivateChatArtifacts
+        from app.domain.errors import Unavailable
+        with pytest.raises(Unavailable, match='CHAT_FILES_POSIX_REQUIRED'):
+            PrivateChatArtifacts(None)
+        files = {}
+        def write(_store, data):
+            key = uuid4().hex + '.blob'
+            files[key] = data
+            return key
+        monkeypatch.setattr(PrivateChatArtifacts, '__init__', lambda self, root: None)
+        monkeypatch.setattr(PrivateChatArtifacts, 'write', write)
+        monkeypatch.setattr(PrivateChatArtifacts, 'close', lambda self: None)
     attached = env['author'].post(env['path'] + '/messages/' + env['message_id'] + '/files',
         params={'filename': 'secret.txt', 'media_type': 'text/plain', 'request_key': uuid4().hex}, content=b'PRIVATE_FILE')
     attached.raise_for_status()

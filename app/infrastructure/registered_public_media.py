@@ -18,6 +18,8 @@ class RegisteredPublicMedia:
         if hashlib.sha256(data).hexdigest()!=name.split('.')[0]:raise ValueError('MEDIA_CONTENT_MISMATCH')
         directory=None;temporary=None
         try:
+            if os.name == "nt":
+                return self._write_windows(name, data)
             # Pin each directory component. Final paths and any pre-existing
             # shared assets cannot redirect writes through symbolic links.
             directory=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
@@ -52,3 +54,39 @@ class RegisteredPublicMedia:
             info=os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size!=len(data):raise ValueError('MEDIA_CONTENT_MISMATCH')
             if stream.read(len(data)+1)!=data:raise ValueError('MEDIA_CONTENT_MISMATCH')
+
+
+    def _write_windows(self, name, data):
+        # Only public, content-addressed files in an operator-owned media root.
+        # Windows has no dir_fd support. Reject junctions as well as symlinks.
+        for component in (*reversed(self.root.parents), self.root):
+            info = component.lstat()
+            if not stat.S_ISDIR(info.st_mode) or self._redirected(info):
+                raise ValueError('MEDIA_DIRECTORY_INVALID')
+        destination = self.root / name
+        stage = self.root / ('.upload-' + uuid4().hex)
+        with stage.open('xb') as stream:
+            try:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            except BaseException:
+                stream.close()
+                stage.unlink()
+                raise
+        try:
+            # Same-volume link publishes the complete file without overwrite.
+            os.link(stage, destination)
+        except FileExistsError:
+            info = destination.lstat()
+            if self._redirected(info) or not stat.S_ISREG(info.st_mode) or info.st_size != len(data):
+                raise ValueError('MEDIA_CONTENT_MISMATCH')
+            with destination.open('rb') as existing:
+                if not os.path.samestat(info, os.fstat(existing.fileno())) or existing.read(len(data)+1) != data:
+                    raise ValueError('MEDIA_CONTENT_MISMATCH')
+        finally:
+            stage.unlink()
+
+    @staticmethod
+    def _redirected(info):
+        return bool(getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
