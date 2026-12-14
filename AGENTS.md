@@ -54,3 +54,17 @@ Historical repositories remain read-only; this decision does not reactivate them
 - Preserve automation schedules, enabled states, and environments unless the owner explicitly requests a change. Do not create persistent workers or extra independent publishers. Include this policy in delegated tasks.
 - Report actual hosted costs only from billing data; label estimates and never convert run counts or wall-clock duration into asserted charges. Prose instructions alone are not an enforced global spending controller.
 <!-- CI-COST-CONTROLS-20261108-V2:END -->
+
+<!-- BT-REUSE-V1 -->
+## Reuse before development
+For features and tools run `python3 tools/portfolio/reuse.py KEY --inspect`
+and compare synonyms against the authorized portfolio with `--catalog DIR`
+(see tools/portfolio/README.md). Check active handoffs before editing. Record
+owner, paths, snapshot digest, alternatives, common logic, local deltas, source
+commit, licenses, hashes, checks and rollback. Prefer reuse, extension, adapter
+or extraction before rebuilding. Missing search results do not prove absence.
+Keep local source, migrations and independent releases. No sibling tables or
+runtime checkout. Preserve data ownership, local modifications and reviews.
+For journeys cover UI, API, domain, storage, permissions, audit and tests.
+Do not publish private catalog data or handoffs here.
+<!-- /BT-REUSE-V1 -->
