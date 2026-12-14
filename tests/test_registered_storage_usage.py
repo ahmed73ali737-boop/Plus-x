@@ -107,6 +107,8 @@ def test_legacy_policy_round_trip_and_unknown_byte_history(system,tmp_path):
     assert value['metrics']['storage_bytes']['used']==0
     assert value['storage_inventory']['public_media']==len(data)
     assert value['metrics']['export_bytes']['used'] is None
+    assert value['metrics']['export_bytes']['reserved'] is None
+    assert value['metrics']['export_bytes']['committed'] is None
     assert value['metrics']['export_bytes']['history_coverage']=='not_metered_unknown_history'
 
 
@@ -223,11 +225,19 @@ def test_expired_hold_preserves_artifact_then_releases_only_retained_bytes(syste
             assert result['state']=='expired' and result['retained_under_hold']
             with pytest.raises(DomainError,match='AUDIT_EXPORT_EXPIRED'):
                 exports.download(tx,state['actor'],state['tenant_id'],job['id'],artifacts)
-        assert snapshot(system,state)['storage_inventory']['audit_exports']==used
+        held=snapshot(system,state)
+        assert held['storage_inventory']['legal_hold'] is True
+        assert held['storage_inventory']['audit_exports']==held['storage_inventory']['expired_export_bytes']==used
+        assert held['metrics']['storage_bytes']['committed']==used
+        assert held['metrics']['storage_bytes']['reserved']==0
+        assert held['metrics']['export_bytes']['committed']==used
+        assert held['metrics']['export_bytes']['reserved']==0
         hold(state,False)
         assert exports.cleanup(state['app'].state.engine,artifacts)==1
         value=snapshot(system,state)
-        assert value['storage_inventory']['audit_exports']==0
+        assert value['storage_inventory']['legal_hold'] is False
+        assert value['storage_inventory']['audit_exports']==value['storage_inventory']['expired_export_bytes']==0
+        assert value['metrics']['storage_bytes']['committed']==0
         assert value['metrics']['export_bytes']['used']==used
     finally:artifacts.close()
 
@@ -258,11 +268,19 @@ def test_cancel_releases_exact_staged_bytes_and_retry_can_reserve_new_size(syste
         persistence.tenant_audit_exports.get(tx,job['id'],lock=True)
         usage.reserve_export_bytes(tx,state['tenant_id'],job['id'],60)
         usage.reserve_export_bytes(tx,state['tenant_id'],job['id'],60)
-    assert snapshot(system,state)['metrics']['export_bytes']['used']==60
+    staged=system[2].get(state['base']+'/usage?limit=1').json()
+    assert staged['next_after'] and len(staged['history'])==1
+    for key,amount in [('storage_bytes',60),('export_bytes',60),('export_jobs',1)]:
+        metric=staged['metrics'][key]
+        assert metric['used']==metric['reserved']==amount and metric['committed']==0
+        assert metric['remaining']==metric['limit']-amount
     with state['app'].state.engine.begin() as tx:
         exports.change(tx,state['actor'],state['tenant_id'],job['id'],'cancel')
     value=snapshot(system,state)
     assert value['metrics']['export_bytes']['used']==value['storage_inventory']['export_reservations']==0
+    for key in ('storage_bytes','export_bytes','export_jobs'):
+        metric=value['metrics'][key]
+        assert metric['reserved']==metric['committed']==0 and metric['remaining']==metric['limit']
     with state['app'].state.engine.begin() as tx:
         exports.change(tx,state['actor'],state['tenant_id'],job['id'],'retry')
     retried=exports.claim(state['app'].state.engine)
@@ -290,6 +308,7 @@ def test_snapshot_inventory_uses_stored_tenant_and_counts_expired_rows(system,tm
         usage.check_retained_capacity(tx,state['tenant_id'])
     value=snapshot(system,state)
     assert value['storage_inventory']['analytics_snapshots']==size
+    assert value['storage_inventory']['expired_snapshot_bytes']==size
     assert value['metrics']['storage_bytes']['used']==size
     assert value['storage_inventory']['excluded_bytes'] is None
 

@@ -26,10 +26,15 @@ def main():
             meta.append([key, json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value])
     inventory = json.loads((ROOT / 'ops/plusx-readiness.json').read_text())
     broader = workbook.create_sheet('جرد المنصة الأوسع')
-    inventory_keys = ('id', 'title', 'scope', 'status', 'trial_required', 'remaining', 'configuration', 'evidence')
-    broader.append(['المعرف', 'المتطلب', 'النطاق', 'الحالة المعلنة', 'شرط تجربة المصدر', 'المتبقي', 'التهيئة', 'الدليل'])
+    inventory_keys = ('id', 'title', 'scope', 'status', 'trial_required', 'remaining', 'configuration', 'evidence', 'source_update')
+    broader.append(['المعرف', 'المتطلب', 'النطاق', 'الحالة المعلنة', 'شرط تجربة المصدر', 'المتبقي', 'التهيئة', 'الدليل', 'التقدم المرحلي'])
     for item in inventory['criteria']:
         broader.append([json.dumps(item.get(key), ensure_ascii=False) if isinstance(item.get(key), (dict, list)) else item.get(key, '') for key in inventory_keys])
+    batch = workbook.create_sheet('القبول المرحلي')
+    records = json.loads((ROOT / 'qa/financial-previews/journeys.json').read_text())
+    batch.append(list(records[0]))
+    for record in records:
+        batch.append([record[key] for key in records[0]])
     progress = workbook.create_sheet('تقدم المنصة', 0)
     progress.append(['المقياس', 'القيمة', 'طريقة القراءة'])
     source = [row for row in inventory['criteria'] if row['scope']=='source']

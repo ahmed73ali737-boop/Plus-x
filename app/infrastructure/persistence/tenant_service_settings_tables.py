@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, String, Table, CheckConstraint
+from sqlalchemy import Column, ForeignKey, Integer, String, Table, CheckConstraint, Text, UniqueConstraint
 from app.infrastructure.persistence.tables import metadata
 
 service_settings = Table('px_tenant_service_settings', metadata,
@@ -15,3 +15,13 @@ service_settings_receipts = Table('px_tenant_service_settings_receipts', metadat
     Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
     Column('request_key',String(140),primary_key=True),
     Column('fingerprint',String(64),nullable=False), Column('revision',Integer,nullable=False))
+
+tax_drafts = Table('px_tenant_tax_drafts', metadata,
+    Column('tenant_id', String(64), ForeignKey('px_tenants.id'), primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('request_key', String(140), nullable=False),
+    Column('actor_id', String(64), nullable=False),
+    Column('created_at', String(64), nullable=False),
+    Column('snapshot', Text, nullable=False),
+    CheckConstraint('revision > 0', name='px_tax_draft_revision'),
+    UniqueConstraint('tenant_id', 'request_key', name='px_tax_draft_key'))

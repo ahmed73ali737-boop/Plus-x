@@ -30,8 +30,12 @@ function metricLine(data,key,value){
   if(key==='export_bytes'&&!value.metered)return h('p',{},usageLabels[key]+': غير مقاس في هذا الإصدار؛ إجمالي التاريخ السابق غير معروف. لا يعني ذلك صفر بايت أو حصة غير محدودة.');
   const cap=value.metered?(value.limit===null?'غير محدود':amount(value.limit)):'غير محدد بسياسة قياس';
   const remaining=!data.allowance_available||!value.metered?'لا يوجد استحقاق استخدام مقاس نافذ':value.remaining===null?'غير محدود':amount(value.remaining);
-  return h('p',{},usageLabels[key]+': '+amount(value.used)+' / '+cap+' · المتبقي: '+remaining+
-    (value.over_limit?' · المخزون أو الاستهلاك أعلى من الحد؛ البيانات الحالية محفوظة.':'')+
+  const breakdown=value.metered&&value.reserved!=null&&value.committed!=null?
+    ' · '+(key==='storage_bytes'?'المحتفظ به':'المستهلك')+': '+amount(value.committed)+' · المحجوز: '+amount(value.reserved):'';
+  const exhausted=value.remaining===0&&!value.over_limit;
+  return h('p',{},usageLabels[key]+': '+amount(value.used)+' / '+cap+' · المتبقي: '+remaining+breakdown+
+    (exhausted?' · نفدت الحصة. '+(value.reserved?'راجع حجوزات التصدير المعلّقة.':key==='storage_bytes'?'راجع المخزون أو حدود الباقة.':'انتظر التجديد أو راجع حدود الباقة.'):'')+
+    (value.over_limit?' · تجاوز الحد بمقدار '+amount(value.used-value.limit)+'. البيانات الحالية محفوظة. راجع حدود الباقة قبل إضافة استخدام جديد.':'')+
     (value.reset_at?' · الفترة حتى '+new Date(value.reset_at).toLocaleString('ar'):key==='storage_bytes'?' · لا إعادة ضبط عند التجديد':' · لا موعد إعادة ضبط نشط'));
 }
 
@@ -43,6 +47,7 @@ function inventoryPanel(data){
     h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'الصنف'),h('th',{scope:'col'},'بايت'),h('th',{scope:'col'},'ضمن حد هذا الإصدار'))),
       h('tbody',{},Object.entries(inventoryLabels).map(([key,label])=>h('tr',{},h('th',{scope:'row'},label),h('td',{},amount(inventory[key])),h('td',{},wide||key==='chat_files'?'نعم':'خارج نطاق الحد'))))),
     h('p',{},'المحتفظ به فعليًا في السجلات: '+amount(inventory.retained_bytes)+' بايت. الحجوزات: '+amount(inventory.export_reservations)+' بايت. مجموع السعة المسجلة والحجوزات: '+amount(inventory.capacity_bytes)+' بايت.'),
+    inventory.expired_export_bytes==null?null:h('p',{},'ضمن المخزون المحتفظ به، ملفات منتهية الصلاحية للتصدير بحجم '+amount(inventory.expired_export_bytes)+' بايت ولقطات تحليل منتهية بحجم '+amount(inventory.expired_snapshot_bytes)+' بايت. لا تُضاف هذه الأحجام مرتين. '+(inventory.legal_hold?'الحجز القانوني مفعّل ويمنع تنظيف هذه الملفات.':'الحجز القانوني غير مفعّل. يبقى الحجم محسوبًا حتى التنظيف الفعلي.')),
     h('p',{},'تُحسب الوسائط مرة لكل مستأجر وبصمة ملف، ولو استُخدمت في أكثر من صفحة. الملف نفسه لدى مستأجر آخر له احتساب مستقل. انتهاء صلاحية تصدير أو لقطة لا يخفض المخزون حتى التنظيف الفعلي.'),
     h('p',{class:'muted small'},'لا تشمل هذه الأرقام وسائط قديمة بلا تسجيل ملكية، أو أصول الشهادات، أو روابط خارجية، أو لقطات المنصة غير المسندة لمستأجر، أو قاعدة البيانات وملفات التشغيل والتجهيز المؤقتة. أحجام هذه الأصناف غير معروفة هنا، وليست صفرًا.'));
 }
@@ -56,7 +61,8 @@ export function tenantUsagePanel(tenantId){
     host.setAttribute('aria-busy','true');feedback.textContent='جارٍ تحميل الاستخدام…';actions.replaceChildren();
     try{
       const data=await api('/api/account/tenants/'+encodeURIComponent(tenantId)+'/usage?limit=20&after='+encodeURIComponent(after));
-      summary.replaceChildren(h('p',{},!data.service_available?'الخدمة غير متاحة حاليًا؛ الأرقام سجل للفترة السابقة وليست استحقاقًا جديدًا.':data.enabled?'الحدود من إصدار العقد النافذ، وتشمل حجوزات التصدير غير المنجزة.':'لا توجد حصص استخدام مفعلة على عقد نافذ.'),
+      summary.replaceChildren(data.period?h('p',{},'الخطة '+data.period.plan_code+' · الإصدار '+data.period.version+' · '+(data.period_source==='effective'?'الفترة النافذة':'فترة سابقة أو غير نافذة')+' من '+new Date(data.period.period_start).toLocaleString('ar')+' إلى '+new Date(data.period.period_end).toLocaleString('ar')):'',
+        h('p',{},!data.service_available?'الخدمة غير متاحة حاليًا؛ الأرقام سجل للفترة السابقة وليست استحقاقًا جديدًا.':data.enabled?'الحدود من إصدار العقد النافذ، وتشمل حجوزات التصدير غير المنجزة.':'لا توجد حصص استخدام مفعلة على عقد نافذ.'),
         ...Object.entries(data.metrics).map(([key,value])=>metricLine(data,key,value)),inventoryPanel(data),
         h('p',{},'تبدأ العدادات الزمنية عند تفعيل كل مقياس فقط؛ لا تُختلق أرقام قديمة. تُحرر حجوزات المهمة عند الفشل أو الإلغاء أو انتهاء الصلاحية. يبقى حجم التصدير الناجح محسوبًا في فترة إنجازه، بينما تزول سعته المحتفظ بها عند تنظيف الملف. لا رسوم تلقائية من هذا السجل.'));
       if(!after)history.replaceChildren(h('h3',{},'سجل احتساب الاستخدام'));
@@ -68,7 +74,11 @@ export function tenantUsagePanel(tenantId){
       feedback.textContent=data.history.length?'':'لا توجد عمليات محتسبة في هذه الصفحة. المخزون المعروف يظهر أعلاه مستقلًا عن تاريخ تفعيل العدادات.';
       if(data.next_after)actions.append(button('المزيد من الاستخدام',()=>load(data.next_after)));
       actions.append(button('تحديث الاستخدام',()=>load()));
-    }catch(error){feedback.textContent=usageError(error);actions.append(button('إعادة تحميل الاستخدام',()=>load(after)));}
+    }catch(error){
+      // A failed refresh can follow revoked access. Clear the previous account data.
+      summary.replaceChildren();history.replaceChildren();
+      feedback.textContent=usageError(error);actions.append(button('إعادة تحميل الاستخدام',()=>load()));
+    }
     finally{loading=false;host.setAttribute('aria-busy','false');}
   }
   load();return host;

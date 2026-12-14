@@ -23,7 +23,9 @@ def history(tx,user,tenant_id,after='',limit=25):
     rules.check(type(limit) is int and 1<=limit<=100,'BILLING_HISTORY_LIMIT_INVALID')
     rules.check(isinstance(after,str) and len(after)<=160,'BILLING_HISTORY_CURSOR_INVALID')
     rules.check(not any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in after),'BILLING_HISTORY_CURSOR_INVALID')
-    return persistence.tenant_billing.history(tx,tenant_id,after,limit)
+    from app.application.proration_preview import compare_history
+    page = persistence.tenant_billing.history(tx,tenant_id,after,limit)
+    return compare_history(tx, tenant_id, page)
 
 
 def summary(tx,tenant_id,tenant):

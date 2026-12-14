@@ -84,3 +84,66 @@ def test_fractional_second_and_negative_difference_are_integer_exact():
  assert q['proposed_credit_minor']==4503599627370496 and q['proposed_charge_minor']==0
  q=calculate(P,price(1),price(2),'2026-01-01T00:00:00Z','2026-01-03T00:00:00Z','2026-01-02T00:00:00Z')
  assert q['difference_minor']==0 and q['rounding_scope']=='each_component_before_difference'
+
+
+def test_history_compares_only_published_versions_without_rewriting_or_charging(system):
+    from test_billing_party import member, grant
+    _,admin,owner,other=system
+    tenant,path,body=setup(system,0)
+    party=path.removesuffix('/billing')+'/billing-party'
+    uid=member(owner,other,tenant)
+    assert owner.post(path+'/enroll',json=body).is_success
+    assert grant(owner,party,uid).is_success
+    draft=admin.get('/api/admin/commercial/plans').json()['plans'][0]['draft']
+    endpoint='/api/admin/commercial/plans/target'
+
+    def edit(version,amount,currency='KWD',settings=P):
+        definition={**draft,'price':{'amount_minor':amount,'currency':currency,'interval':'month'},
+                    'proration_preview':settings}
+        assert admin.put(endpoint,json={'revision':version-1,'definition':definition}).is_success
+
+    def publish(version):
+        assert admin.post(endpoint+'/publish',json={'revision':version}).is_success
+
+    def entry(client):
+        items=client.get(path+'/history').json()['items']
+        assert len(items)==2
+        return next(item for item in items if 'proration_comparison' in item)
+
+    edit(1,310)
+    publish(1)
+    command=dict(request_key='history',require_latest_target=True,revision=1,plan_code='target',version=1,effective_at='2026-12-11T00:00:00Z')
+    before=owner.get(path).json()
+    saved=owner.post(path+'/preview/proration',json=command).json()
+    assert saved['simulation']['difference_minor']==210
+    assert other.post(path+'/preview/proration',json=command).status_code==403
+    edit(2,620)
+    assert entry(owner)['proration_comparison']==dict(state='same_inputs',published_version=1,
+                                                       simulation=None,reason=None,financial_effect='none')
+    publish(2)
+    assert owner.post(path+'/preview/proration',json=command).json()==saved
+    stale={**command,'request_key':'guarded'}
+    assert owner.post(path+'/preview/proration',json=stale).json()['detail']=='PRORATION_TARGET_STALE'
+    invalid={**stale,'require_latest_target':'false'}
+    assert owner.post(path+'/preview/proration',json=invalid).json()['detail']=='PRORATION_TARGET_GUARD_INVALID'
+    assert owner.post(path+'/preview/proration',json={**command,'require_latest_target':False}).json()['detail']=='BILLING_IDEMPOTENCY_CONFLICT'
+    item=entry(other)
+    assert item['snapshot']['response']==saved
+    comparison=item['proration_comparison']
+    assert comparison['published_version']==2 and comparison['state']=='target_changed'
+    assert comparison['simulation']['difference_minor']==420 and comparison['financial_effect']=='none'
+    assert grant(owner,party,uid,1,False).is_success
+    assert other.get(path+'/history').status_code==403
+    edit(3,620,'USD')
+    publish(3)
+    comparison=entry(owner)['proration_comparison']
+    assert comparison['reason']=='PRORATION_CURRENCY_MISMATCH' and comparison['simulation'] is None
+    edit(4,620,settings={**P,'enabled':False})
+    publish(4)
+    assert entry(owner)['proration_comparison']['reason']=='PRORATION_PREVIEW_DISABLED'
+    assert owner.get(path).json()==before
+    assert owner.post(path+'/cancel',json={'revision':1,'request_key':'cancel'}).is_success
+    items=owner.get(path+'/history').json()['items']
+    item=next(item for item in items if 'proration_comparison' in item)
+    assert item['proration_comparison']['state']=='source_changed'
+    assert item['snapshot']['response']==saved

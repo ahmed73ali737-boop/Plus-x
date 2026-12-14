@@ -99,6 +99,15 @@ def main():
                 # Empty tables can have equal fingerprints despite a missing
                 # version fence or a missing single-pending-approval index.
                 schema=inspect(c)
+                tax_table='px_tenant_tax_drafts'
+                mark('restored_tax_draft_revision_scope',
+                    schema.get_pk_constraint(tax_table)['constrained_columns']==['tenant_id','revision'])
+                mark('restored_tax_draft_replay_scope',any(
+                    key['column_names']==['tenant_id','request_key']
+                    for key in schema.get_unique_constraints(tax_table)))
+                mark('restored_tax_draft_tenant_reference',any(
+                    key['constrained_columns']==['tenant_id'] and key['referred_table']=='px_tenants'
+                    for key in schema.get_foreign_keys(tax_table)))
                 mark('restored_metadata_scope_and_version',any(
                     fk['constrained_columns']==['tenant_id','definition_id','definition_version']
                     and fk['referred_table']=='px_metadata_definition_versions'

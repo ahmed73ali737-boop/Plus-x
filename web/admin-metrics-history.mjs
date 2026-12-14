@@ -1,6 +1,6 @@
 import {api,field,h,msg,selectField} from './ui.mjs';
 import {renderMetricsDetails} from './admin-metrics-details.mjs';
-import {renderAnalyticsSchedule,SCHEDULE_ERRORS} from './admin-metrics-schedule.mjs';
+import {renderAnalyticsSchedule,renderScheduleMonitor,SCHEDULE_ERRORS} from './admin-metrics-schedule.mjs';
 
 const FILTER_KEYS=['received_from','received_until','kind','source','bucket','comparison','group_by','cohort'];
 const KINDS={visit:'زيارات الصفحات',survey:'الاستبيانات',poll:'الأصوات',feedback:'التقييمات',follow:'طلبات المتابعة',profile:'البيانات الاختيارية',ad_view:'الظهور الإعلاني',ad_click:'النقرات الإعلانية'};
@@ -75,7 +75,10 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
       if(!newUseDenied(error)){preview.replaceChildren();previewId=null;}
       if(error.status===401||(error.status===403&&!newUseDenied(error))){block();return;}
       status.textContent=errorText(error);
-      if(error.status===409){try{const value=await api(base);if(active()&&generation===sequence)renderHistory(value);}catch(refreshError){if(active()&&generation===sequence)status.textContent+=' '+errorText(refreshError);}}
+      if(error.status===409){try{const value=await api(base);if(active()&&generation===sequence)renderHistory(value);}catch(refreshError){if(active()&&generation===sequence){
+        if(refreshError.status===401||refreshError.status===403){block();return;}
+        status.textContent+=' '+errorText(refreshError);
+      }}}
     }finally{if(generation===sequence){busy=false;if(active())buttons();}}
   }
   function load(){return perform(async()=>({history:await api(base)}));}
@@ -124,7 +127,7 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     if(!value.snapshots.length)saved.append(h('p',{class:'muted'},'لا توجد لقطات متاحة ضمن صلاحياتك الحالية.'));
     for(const row of value.snapshots)saved.append(h('section',{class:'card mini'},h('strong',{},row.title),h('p',{class:'muted small'},'حُفظت '+when(row.created_at)+' · تنتهي صلاحية العرض '+when(row.expires_at)+' · '+Math.ceil(row.size_bytes/1024)+' كيلوبايت'),h('div',{class:'actions'},action('عرض اللقطة',()=>perform(async()=>({saved:await api(base+'/snapshots/'+row.id)}),'تُعرض لقطة محفوظة بتاريخها، ولا تتغير مع التحديث الدوري.')),h('a',{class:'btn secondary',href:base+'/snapshots/'+encodeURIComponent(row.id)+'.csv'},'تنزيل CSV للّقطة'),row.legal_hold?h('span',{class:'notice small'},'محفوظة تحت تحفظ قانوني — الحذف غير متاح'):action('حذف اللقطة',()=>{if(window.confirm('حذف نسخة التقرير المحفوظة هذه؟ تبقى الإرسالات الأصلية كما هي.'))return mutation('/snapshots/'+row.id,undefined,'DELETE','حُذفت نسخة التقرير.');}))));
     if(previewId&&!value.snapshots.some(row=>row.id===previewId)){preview.replaceChildren();previewId=null;}
-    ruleList.replaceChildren(h('h3',{},'قواعد التنبيه المحلية'),...value.rules.map(ruleCard));
+    ruleList.replaceChildren(h('h3',{},'قواعد التنبيه المحلية'),...(value.schedule_monitor&&value.rules.length?renderScheduleMonitor(value.schedule_monitor,value.rules,ruleCard):value.rules.map(ruleCard)));
     if(!value.rules.length)ruleList.append(h('p',{class:'muted'},'لا توجد قواعد محلية متاحة.'));
     for(const row of value.unavailable_rules||[])ruleList.append(h('div',{class:'notice small'},'قاعدة قديمة غير متاحة بسبب تغير نطاق الصلاحيات. يمكنك إلغاء جدولتها أو حذفها دون عرض تعريفها السابق.',row.schedule_revision?action('إلغاء جدولة القاعدة غير المتاحة',()=>changeSchedule(row.id,{mode:'cancel',revision:row.schedule_revision})):null,action('حذف القاعدة غير المتاحة',()=>mutation('/rules/'+row.id,{revision:row.revision},'DELETE','حُذفت القاعدة القديمة.'))));
     events.replaceChildren(h('h3',{},'أحدث التنبيهات المحلية'),h('p',{class:'muted small'},'تُعرض أحدث '+value.limits.event_count+' نتيجة حققت الحد خلال '+value.limits.event_days+' يومًا. التقييمات الأخرى تظهر في حالة القاعدة.'),value.events.length?table(['القاعدة','وقت التنبيه','القيمة / المقام','نافذة الاستلام UTC'],value.events.map(row=>[row.title,when(row.created_at),show(row.evaluation.value)+' / '+show(row.evaluation.denominator),utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)])):h('p',{class:'muted'},'لا توجد تنبيهات مسجلة.'));

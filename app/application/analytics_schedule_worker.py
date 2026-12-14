@@ -88,10 +88,13 @@ def run_batch(engine, *, limit=25, dry_run=True):
     policy.require_batch(limit, dry_run)
     at = now()
     with persistence.transactions.read(engine) as tx:
-        candidates = persistence.analytics_history.due_schedules(tx, at, limit)
+        window = persistence.analytics_history.due_schedules(tx, at, limit + 1)
+    candidates = window[:limit]
     result = {'dry_run': dry_run, 'selected': len(candidates), 'evaluated': 0, 'triggered': 0,
               'blocked': 0, 'failed': 0, 'skipped': 0, 'outcomes': [],
-              'more_due_possible': len(candidates) == limit, 'delivery': 'in_app_only',
+              'observed_at': at, 'more_due_possible': len(window) > limit,
+              'oldest_due_lag_seconds': rules.lag_seconds(candidates[0]['next_due_at'], at) if candidates else None,
+              'delivery': 'in_app_only',
               'execution': 'bounded_one_shot_only'}
     for hint in candidates:
         diagnostic = {'rule_id': hint['rule_id'], 'site_id': hint['site_id']}

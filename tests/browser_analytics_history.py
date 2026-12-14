@@ -275,12 +275,34 @@ def main():
                                        HISTORY + '/rules', 'POST')['rule']
                         rule_path = HISTORY + '/rules/' + rule['id']
                         card = history.locator('section.card.mini').filter(has=page.get_by_role('heading', name=RULE_NAME, exact=True))
+                        monitor = history.locator('.schedule-monitor')
+                        state_filter = monitor.get_by_label('حالة الجدولة')
+                        state_filter.select_option('due')
+                        expect(history.get_by_text('لا توجد قواعد بهذه الحالة.')).to_be_visible()
+                        state_filter.select_option('unconfigured')
+                        card.get_by_text('اختيار جدولة جديدة أو إعادة تأكيدها').click()
+                        card.get_by_label('الفاصل الذي تختاره').fill('30')
+                        consent = card.locator('.analytics-schedule input[type=checkbox]')
+                        expect(consent).not_to_be_checked()
+                        consent.check()
+                        enabled = ui_json(page, lambda: card.get_by_role('button', name='حفظ الموافقة وتفعيل الجدولة المحلية').click(),
+                                          rule_path + '/schedule', 'PUT')
+                        assert enabled['schedule']['status'] == 'scheduled'
+                        expect(card.get_by_role("button", name="إيقاف الجدولة")).to_be_visible()
+                        state_filter.select_option('scheduled')
+                        expect(card.get_by_role('button', name='إيقاف الجدولة')).to_be_visible()
                         first = ui_json(page, lambda: card.get_by_role('button', name='تقييم الآن', exact=True).click(), rule_path + '/evaluate', 'POST')
                         assert first['evaluation']['status'] == 'triggered' and first['evaluation']['delivery'] == 'in_app_only'
                         assert first['evaluation']['value'] == 4
                         page.reload()
                         history = open_metrics(page)
                         card = history.locator('section.card.mini').filter(has=page.get_by_role('heading', name=RULE_NAME, exact=True))
+                        history.locator('.schedule-monitor').get_by_label('حالة الجدولة').select_option('scheduled')
+                        stopped = ui_json(page, lambda: card.get_by_role('button', name='إيقاف الجدولة').click(),
+                                          rule_path + '/schedule', 'PUT')
+                        assert stopped['schedule']['state'] == 'paused'
+                        expect(card.get_by_text('الجدولة موقوفة', exact=True)).to_be_visible()
+                        mark('schedule_monitor_filter_explicit_consent_reload_and_pause')
                         second = ui_json(page, lambda: card.get_by_role('button', name='تقييم الآن', exact=True).click(), rule_path + '/evaluate', 'POST')
                         assert second['evaluation']['status'] == 'cooldown'
                         assert second['rule']['last_triggered_at'] == first['rule']['last_triggered_at']

@@ -30,7 +30,9 @@ export async function billingHistory(main,base){
             h('p',{},'المبلغ الإضافي المقترح: '+(simulation.proposed_charge_minor??'غير متاح')),
             h('p',{},'الرصيد المقترح: '+(simulation.proposed_credit_minor??'غير متاح')),
             h('p',{},'الفرق المحسوب: '+(simulation.difference_minor??'غير متاح')),
-            h('p',{},'تاريخ حفظ المعاينة: '+(response.created_at||'غير متاح')));
+            h('p',{},'تاريخ حفظ المعاينة: '+(response.created_at||'غير متاح')),
+            h('p',{},'سعر المصدر: '+(simulation.old_price?.amount_minor??'غير متاح')+' · سعر البديل: '+(simulation.new_price?.amount_minor??'غير متاح')+' · الخصم: '+(simulation.discount_minor??'غير متاح')),
+            comparisonPanel(item.proration_comparison,simulation));
         }
         if(response.reactivation){
           const accepted=response.reactivation.accepted_preview||{};
@@ -46,7 +48,29 @@ export async function billingHistory(main,base){
         list.append(article);
       }
       after=data.next_after;more.hidden=!after;status.textContent=list.childElementCount?'تم تحميل السجل.':'لا توجد قرارات اشتراك محفوظة.';
-    }catch(e){status.textContent=msg(e);}finally{busy=false;more.disabled=reload.disabled=false;}
+    }catch(e){list.replaceChildren();after='';more.hidden=true;status.textContent=msg(e);}finally{busy=false;more.disabled=reload.disabled=false;}
   }
   await load(true);
+}
+
+function comparisonPanel(comparison,original){
+  const box=h('section',{'aria-label':'مقارنة المحاكاة بالإصدار المنشور'},h('h4',{},'مراجعة مدخلات المحاكاة'));
+  if(!comparison){box.append(h('p',{},'لم تتوفر مقارنة لهذا الإيصال.'));return box;}
+  if(comparison.published_version)box.append(h('p',{},'الإصدار المنشور الآن: '+comparison.published_version));
+  if(comparison.state==='same_inputs'){
+    box.append(h('p',{},'مدخلات الحساب مطابقة عند تحميل السجل. لا تمثل المحاكاة موافقة على تغيير الباقة.'));
+  }else if(comparison.state==='source_changed'){
+    box.append(h('p',{},'تغيّر الاشتراك أو الفاتورة المصدر. هذه المحاكاة تاريخية فقط. أنشئ محاكاة جديدة للعقد الحالي بعد التسوية.'));
+  }else if(comparison.state==='target_changed'&&comparison.simulation){
+    const current=comparison.simulation;
+    box.append(h('p',{},'تغيّر إصدار الباقة المستهدفة. المقارنة تستخدم وقت المحاكاة الأصلي وتبقي الإيصال المحفوظ دون تغيير.'),
+      h('p',{},'بأصغر وحدة للعملة '+current.currency+' · السعر المستهدف عند الحفظ: '+(original.new_price?.amount_minor??'غير متاح')+' · السعر المنشور: '+current.new_price.amount_minor),
+      h('p',{},'الفرق المحفوظ: '+original.difference_minor+' · الفرق وفق الإصدار المنشور: '+current.difference_minor),
+      h('p',{},'السياسة المنشورة: '+(current.policy.basis==='days'?'الأيام':'الثواني')+' · التقريب '+(current.policy.rounding==='down'?'للأسفل':'للنصف فأعلى')),
+      h('p',{},'المبلغ الإضافي عند المقارنة: '+current.proposed_charge_minor+' · الرصيد المقترح عند المقارنة: '+current.proposed_credit_minor+' · لا أثر مالي'));
+  }else{
+    const explanations={PRORATION_PREVIEW_DISABLED:'المحاكاة معطلة في الإصدار المنشور.',PRORATION_CURRENCY_MISMATCH:'تغيّرت العملة ولا يمكن مقارنة المبالغ.',PRORATION_INTERVAL_MISMATCH:'تغيّرت دورة الفوترة.',PRORATION_DAYS_REQUIRE_UTC_MIDNIGHT:'وقت الحساب السابق لا يطابق سياسة الأيام الجديدة.',PLAN_VERSION_NOT_FOUND:'لا يوجد إصدار منشور لهذه الباقة.'};
+    box.append(h('p',{},'تعذرت المقارنة. '+(explanations[comparison.reason]||'تحقق من اكتمال بيانات المعاينة وسياسة الباقة.')));
+  }
+  return box;
 }

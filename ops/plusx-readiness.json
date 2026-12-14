@@ -628,10 +628,12 @@
         "app/application/proration_preview.py",
         "web/proration-preview.mjs",
         "tests/test_proration_preview.py",
-        "tests/browser_proration_preview.py"
+        "tests/browser_proration_preview.py",
+        "docs/FINANCIAL_PREVIEWS_AR.md"
       ],
       "remaining": "المعاينة المحفوظة محاكاة فقط دون تغيير اشتراك أو فاتورة أو رصيد. يبقى دفتر الرصيد والتطبيق المالي والتسويات والعكس واعتماد سياسة الرصيد؛ التغيير التنفيذي الحالي بالسعر الكامل.",
-      "configuration": "إعداد معاينة بإصدار الخطة: معطل افتراضيًا، ثوان أو أيام UTC كاملة، تقريب half_up أو down لكل مكون؛ نفس العملة ودورة السعر فقط."
+      "configuration": "إعداد معاينة بإصدار الخطة: معطل افتراضيًا، ثوان أو أيام UTC كاملة، تقريب half_up أو down لكل مكون؛ نفس العملة ودورة السعر فقط.",
+      "source_update": "أضيفت مقارنة الإيصال المحفوظ بالسعر المنشور في وقت المعاينة الأصلي مع كشف تغير المصدر ومنع اعتماد اختيار قديم في واجهة المحاكاة."
     },
     {
       "id": "recurring_renewal",
@@ -667,12 +669,14 @@
         "web/registered-media.mjs",
         "ops/060_registered_storage_usage.sql",
         "tests/test_registered_storage_usage.py",
-        "docs/operations/registered-storage-usage.md"
+        "docs/operations/registered-storage-usage.md",
+        "docs/FINANCIAL_PREVIEWS_AR.md"
       ],
       "remaining": "نُفذ نطاق registered-v2 لملفات المحادثة والوسائط العامة المسجلة والتصدير المحتفظ به ولقطات التحليل المملوكة والحجوزات، وبايتات التصدير الخلفي المكتمل. تبقى أصول الشهادات والوسائط القديمة غير المسندة ولقطات المنصة غير المسندة وقاعدة البيانات والنسخ الاحتياطية والمؤقتات خارج الجرد المعروف؛ لا تُنسب ملكيتها بالتخمين ولا تُعرض صفرًا. CSV التحليل المتزامن وحركة التنزيل ليستا ضمن مقياس export_bytes.",
       "configuration": "كل إصدار باقة يحدد storage_scope صراحة؛ غيابه يحفظ chat_files-v1. export_bytes اختياري، وغيابه يعني غير مقاس وتاريخًا غير معروف. لا رسوم أو حذف تلقائي.",
       "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14"
+      "source_progress_date": "2026-12-14",
+      "source_update": "يعرض الاستهلاك المحجوز والفعلي كلًا على حدة مع حجم الملفات المنتهية المحتفظ بها وحالة الحجز القانوني."
     },
     {
       "id": "provider_payment",
@@ -760,12 +764,14 @@
         "tools/analytics_schedule_worker.py",
         "ops/063_analytics_schedules.sql",
         "tests/test_analytics_schedules.py",
-        "docs/analytics-schedules-20261214.md"
+        "docs/analytics-schedules-20261214.md",
+        "docs/FINANCIAL_PREVIEWS_AR.md"
       ],
-      "remaining": "نُفذت المقارنات والمجموعات المحمية واللقطات الثابتة وقواعد العتبات والتقييم اليدوي والجدولة المحلية الاختيارية بموافقة صريحة وعامل دفعة واحدة محدود. يبقى ربط التسليم الخارجي للتنبيهات والمراقبة، واعتماد وتشغيل جدول المضيف والقبول الحجمي والمتصفح وPostgreSQL والتزامن. الموعد المستحق ليس دليل تشغيل أو وصول رسالة.",
+      "remaining": "ربط التسليم الخارجي للتنبيهات والمراقبة واعتماد وتشغيل جدول المضيف والقبول الحجمي وتزامن العامل على PostgreSQL.",
       "configuration": "20 لقطة/مستخدم/موقع، 30 يومًا و512 KiB للقطة؛ 20 قاعدة و100 حدث. الجدولة اختيار مستقل بفاصل 15–10080 دقيقة، بلا تفعيل للقديم؛ الدفعة 25 افتراضيًا وبحد 100. تغيّر كلمة المرور والسلطة وحالة المساحة يحجب الموافقة القديمة. الحجز القانوني يحفظ اللقطات والبايتات.",
       "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14"
+      "source_progress_date": "2026-12-14",
+      "source_update": "أضيفت مراقبة التأخر وآخر محاولة وأقرب موعد والترشيح واكتشاف وجود دفعة تالية. نجحت سيناريوهات التزامن المحلية ومتابعة الحالة في Chromium على SQLite."
     },
     {
       "id": "versioned_legal_consent",
@@ -988,14 +994,21 @@
     {
       "id": "tax_invoice_policy",
       "scope": "source",
-      "status": "open",
+      "status": "partial",
       "title": "سياسة الضريبة والفاتورة النظامية",
       "trial_required": false,
       "evidence": [
         "docs/TENANT_PLATFORM_BACKLOG_AR.md",
-        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md"
+        "docs/PLUSX_REMAINING_DETAILED_20261203_AR.md",
+        "app/domain/tax_drafts.py",
+        "app/application/tax_drafts.py",
+        "web/tax-drafts.mjs",
+        "ops/066_tax_drafts.sql",
+        "tests/test_tenant_service_settings.py",
+        "tests/test_tenant_billing.py"
       ],
-      "remaining": "تعريف الولاية الضريبية والإعفاء والتقريب والرقم النظامي والنسخة القانونية والإشعار الدائن بإصدارات واختبارات؛ الفاتورة الحالية سجل اشتراك وليست اعتمادًا ضريبيًا."
+      "remaining": "تحتاج السياسة الفعلية إلى موافقة الولاية واعتماد الاستحقاق والإعفاءات والتقريب والترقيم القانوني والمستندات والإشعارات الدائنة. المدخلات الحالية محاكاة لبند واحد فقط ولا تنشئ ضرائب أو مبالغ مستحقة.",
+      "configuration": "إعدادات خدمات المساحة ← محاكاة ضريبة الفاتورة"
     }
   ],
   "completion_batch_20261213": "Five bounded subscription streams implemented and locally accepted; preserve broader criterion boundaries. Consumption remains partial for wider storage coverage. Source percentage remains50/62; operational criteria unchanged/unverified.",

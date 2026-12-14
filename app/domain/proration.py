@@ -44,3 +44,38 @@ def calculate(settings,old_price,new_price,start,end,at):
             'old_price':dict(old_price),'new_price':dict(new_price),'unused_value_minor':credit,'replacement_value_minor':charge,
             'difference_minor':charge-credit,'proposed_charge_minor':max(charge-credit,0),'proposed_credit_minor':max(credit-charge,0),
             'discount_minor':0,'financial_effect':'none'}
+
+
+def compare_saved(saved, current, invoice, published):
+    """Compare published terms at the original instant, never reprice the receipt."""
+    from app.domain.errors import DomainError
+
+    result = {'published_version': published['version'] if published else None,
+              'state': 'unavailable', 'reason': None, 'simulation': None, 'financial_effect': 'none'}
+    original = saved.get('simulation') or {}
+    if (not current or current.get('status') != 'active'
+            or current.get('revision') != saved.get('source_subscription_revision')
+            or not invoice or invoice.get('status') != 'settled'
+            or invoice.get('id') != saved.get('source_invoice_id')):
+        return {**result, 'state': 'source_changed'}
+    if not published:
+        return {**result, 'reason': 'PLAN_VERSION_NOT_FOUND'}
+    try:
+        if (any(instant(current[k]) != instant(original[k]) for k in ('period_start', 'period_end'))
+                or any(invoice[k] != original['old_price'][k]
+                       for k in ('amount_minor', 'currency', 'interval', 'minor_unit_exponent'))):
+            return {**result, 'state': 'source_changed'}
+        if published['version'] == saved.get('target_plan_version'):
+            return {**result, 'state': 'same_inputs'}
+        definition = published['definition']
+        settings = definition.get('proration_preview')
+        if not settings or not settings['enabled']:
+            return {**result, 'reason': 'PRORATION_PREVIEW_DISABLED'}
+        simulation = calculate(settings, original['old_price'], definition['price'],
+                               original['period_start'], original['period_end'], original['effective_at'])
+        return {**result, 'state': 'target_changed', 'simulation': simulation}
+    except DomainError as error:
+        return {**result, 'reason': error.code}
+    except (KeyError, TypeError):
+        # Incomplete legacy evidence cannot be reconstructed from today's data.
+        return {**result, 'reason': 'PRORATION_EVIDENCE_INCOMPLETE'}

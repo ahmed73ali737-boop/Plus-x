@@ -1,4 +1,4 @@
-import {check,field,h} from './ui.mjs';
+import {check,field,h,selectField} from './ui.mjs';
 
 export const SCHEDULE_ERRORS={
   ANALYTICS_SCHEDULE_INPUT_INVALID:'راجع اختيار الجدولة والفاصل الزمني.',
@@ -15,6 +15,32 @@ const when=value=>value?new Date(value).toLocaleString('ar-YE'):'—';
 REASONS.consent_changed='تغير إصدار الموافقة المطلوبة؛ يلزم اختيار وموافقة جديدان';
 const OUTCOMES={triggered:'تحقق الحد وسُجل تنبيه محلي',cooldown:'منعت التهدئة تنبيهًا مكررًا',clear:'لم يتحقق الشرط',insufficient_data:'إجابات صالحة دون الحد الأدنى',metric_unavailable:'المؤشر غير متاح',disabled:'القاعدة متوقفة'};
 
+const delay=seconds=>seconds<60?'أقل من دقيقة':Math.floor(seconds/60).toLocaleString('ar-YE')+' دقيقة';
+
+export function renderScheduleMonitor(monitor,rules,ruleCard){
+  const counts=monitor.counts;
+  const labels={due:'حان موعدها',scheduled:'مجدولة لاحقًا',blocked:'محجوبة',error:'تعذّر تقييمها',paused:'موقوفة',cancelled:'ملغاة',unconfigured:'يدوية'};
+  const options=[['all','كل القواعد ('+rules.length+')'],...Object.entries(labels).map(([key,label])=>[key,label+' ('+counts[key]+')'])];
+  const filter=selectField('حالة الجدولة',options,'all');
+  const summary=h('section',{class:'card mini schedule-monitor'},
+    h('h4',{},'متابعة جدولة التنبيهات'),
+    h('p',{class:'muted small'},'لقطة لحسابك في هذه المساحة عند '+when(monitor.observed_at)+' · آخر محاولة دورية '+when(monitor.last_attempted_at)),
+    h('p',{},'حان موعدها '+counts.due+' · محجوبة '+counts.blocked+' · تعذّر تقييمها '+counts.error+' · الموعد اللاحق '+when(monitor.next_future_at)),
+    monitor.oldest_due_at?h('p',{class:'notice small'},'أقدم موعد مستحق '+when(monitor.oldest_due_at)+' · الانتظار '+delay(monitor.oldest_due_lag_seconds)+' · اطلب من المشغّل تنفيذ دفعة محلية ثم حدّث السجل.'):null,
+    counts.blocked+counts.error?h('p',{class:'notice small'},'راجع سبب التوقف داخل القاعدة قبل تأكيد جدولة جديدة.'):null,
+    filter.node);
+  const cards=rules.map(rule=>({status:rule.schedule.status,node:ruleCard(rule)}));
+  const list=h('div');
+  function apply(){
+    const matches=cards.filter(card=>filter.input.value==='all'||card.status===filter.input.value);
+    list.replaceChildren(...matches.map(card=>card.node));
+    if(!matches.length)list.append(h('p',{role:'status',class:'muted'},'لا توجد قواعد بهذه الحالة.'));
+  }
+  filter.input.addEventListener('change',apply);
+  apply();
+  return [summary,list];
+}
+
 export function renderAnalyticsSchedule({rule,onChange}){
   const schedule=rule.schedule||{revision:0,state:'unconfigured',status:'unconfigured'};
   const panel=h('section',{class:'card mini analytics-schedule'},h('h5',{},'جدولة تقييم محلي باختيارك'),
@@ -22,6 +48,7 @@ export function renderAnalyticsSchedule({rule,onChange}){
     h('p',{class:'muted small'},'الحالة حسب قراءة '+when(schedule.observed_at)+'؛ حدّث سجل التقارير لجلب نتائج الدفعات اللاحقة.'),
     h('p',{class:'muted small'},'الفاصل المحفوظ: '+(schedule.interval_minutes??'—')+' دقيقة · الموعد التالي: '+when(schedule.next_due_at)+' · آخر محاولة: '+when(schedule.last_attempted_at)+' · آخر تقييم دوري: '+when(schedule.last_evaluated_at)),
     h('p',{class:'muted small'},'كل قاعدة تبدأ يدويًا. هذه المواعيد لا تثبت وجود مشغّل يعمل؛ التنفيذ يحتاج أمر دفعة محليًا صريحًا من المشغّل. لا تُرسل رسائل خارجية ولا تُعاد الفترات الفائتة.'));
+  if(schedule.due_lag_seconds!=null)panel.append(h('p',{class:'notice small'},'انتظار تنفيذ الدفعة منذ الموعد المحدد · '+delay(schedule.due_lag_seconds)));
   if(schedule.last_outcome)panel.append(h('p',{class:'notice small'},'آخر نتيجة دورية: '+(OUTCOMES[schedule.last_outcome]||'غير متاحة')+' · فترات فائتة تُركت دون إعادة: '+(schedule.skipped_intervals||0)));
   if(schedule.last_error_code)panel.append(h('p',{class:'notice small'},REASONS[schedule.last_error_code]||'توقفت الجدولة وتحتاج مراجعة.'));
   if(schedule.consented_at)panel.append(h('p',{class:'muted small'},'آخر موافقة: '+when(schedule.consented_at)+' · نسخة القاعدة عند الموافقة: '+schedule.consented_rule_revision));

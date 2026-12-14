@@ -235,3 +235,29 @@ def test_billing_keys_reject_unsafe_text_before_persistence(system):
     assert response.json()['invoice']['reference']==payment['reference']
     assert post(admin,url,payment).json()==response.json()
     assert len(owner.get(path).json()['invoices'])==1
+
+
+def test_tax_draft_binds_invoice_without_mutating_or_exposing_payment(system):
+    _, admin, owner, other = system
+    tid, path, body = setup(system, 1050)
+    invoice = owner.post(path+'/enroll', json=body).json()['invoice']
+    url = path.removesuffix('/billing')+'/service-settings/tax-drafts'
+    inputs = dict(jurisdiction='KW', effective_on='2026-12-01', currency='KWD', amount_minor=1050,
+                  mode='inclusive', rate_bps=500, rounding='half_up', exemption_ref=None)
+    command = dict(inputs=inputs, invoice_id=invoice['id'], request_key=uuid4().hex, revision=0)
+    foreign = other.post('/api/account/tenants',json={'name':'Other','request_key':uuid4().hex}).json()['id']
+    assert other.post(url.replace(tid,foreign),json=command).status_code == 409
+    for change in [dict(amount_minor=999), dict(currency='USD')]:
+        assert owner.post(url,json={**command,'inputs':{**inputs,**change}}).status_code == 409
+    saved = owner.post(url,json=command)
+    assert saved.is_success, saved.text
+    item = saved.json()['item']
+    assert item['tax_minor'] == 50 and item['invoice']['id'] == invoice['id']
+    assert item['invoice']['plan_version'] == 1 and 'subscriber_party' not in item['invoice']
+    assert owner.post(url,json={**command,'invoice_id':None}).status_code == 409
+    assert owner.get(path).json()['invoices'] == [invoice]
+    reconcile = '/api/admin/tenants/'+tid+'/billing/invoices/'+invoice['id']+'/reconcile'
+    payment = dict(request_key='settle', reference='statement-42', amount_minor=1050, currency='KWD')
+    assert admin.post(reconcile,json=payment).is_success
+    assert owner.get(url).json()['items'] == [item]
+    assert owner.post(url,json=command).json() == dict(item=item,replayed=True)
