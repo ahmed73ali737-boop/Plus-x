@@ -116,7 +116,8 @@ jobs:
 
   windows-core:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # Full Windows suite plus browser and evidence upload exceeded 30m on PR 99.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
