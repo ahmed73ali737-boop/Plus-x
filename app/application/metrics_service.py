@@ -10,7 +10,7 @@ from app.application.access import can_manage, can_read, require_read_scope, res
 from app.application.audit_service import write_audit
 from app.application.ports import persistence
 from app.application.tenant_billing import require_resource_feature
-from app.domain import fail, metrics, now
+from app.domain import analytics_policy as policy, metrics, now
 from app.domain.metrics_export import metrics_csv
 from app.domain.metrics_filters import cohort_reference, includes, normalize_filters, previous_filters
 
@@ -69,9 +69,7 @@ def _report_entries(tx, site, aggregate, selected, allowed_sites=None):
     versions = _version_configs(tx, loaded, allowed_sites)
     if selected.get('cohort'):
         cohort_site, version, _ = cohort_reference(selected['cohort'])
-        if ((allowed_sites is not None and cohort_site not in allowed_sites)
-                or (not aggregate and cohort_site != site['id'])):
-            fail('METRICS_COHORT_UNAVAILABLE')
+        policy.require_cohort(cohort_site, allowed_sites, aggregate, site['id'])
         if (cohort_site, version) not in versions:
             published = persistence.sites.get_version(tx, cohort_site, version)
             if published:

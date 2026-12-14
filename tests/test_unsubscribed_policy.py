@@ -52,7 +52,9 @@ def test_publishing_does_not_implicitly_rollout_and_grace_preserves_history(app,
     monkeypatch.setattr(service, 'now', lambda: (datetime.fromisoformat(deadline) + timedelta(seconds=1)).isoformat())
     blocked = owner.post(message_path, json={'body': 'After grace', 'request_key': uuid4().hex})
     assert blocked.status_code == 403 and blocked.json()['detail'] == 'UNSUBSCRIBED_GRACE_ENDED'
-    assert owner.get(message_path).is_success
+    history = owner.get(base + '/chat/rooms/' + room.json()['id'])
+    history.raise_for_status()
+    assert {item['body'] for item in history.json()['messages']} == {'Before transition', 'During grace'}
     assert owner.post(base + '/access-transition/apply', json=body).json()['grace_until'] == deadline
     assert owner.post(base + '/access-transition/preview', json={'version': policy['version']}).status_code == 403
 

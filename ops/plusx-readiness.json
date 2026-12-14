@@ -1,7 +1,7 @@
 {
   "schema": "plusx.readiness/1",
   "as_of": "2026-12-14",
-  "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة وحالات قبول معدّة؛ وجود حالة قبول لا يثبت تنفيذها. جميع اختبارات وفحوص الاستكمال والربط الخارجي مؤجلة بطلب المستخدم. دليل الدمج والرفع هو رأس main المقروء من GitHub؛ لا يمثل الرفع خدمة حية أو قبولًا تشغيليًا.",
+  "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة وحالات قبول معدّة؛ وجود حالة قبول لا يثبت تنفيذها. تصف حالات التأجيل نقطة التسليم الأصلية. راجع نتائج القبول اللاحقة في docs/ACCEPTANCE_20261214_AR.md. دليل الدمج والرفع هو رأس main المقروء من GitHub؛ لا يمثل الرفع خدمة حية أو قبولًا تشغيليًا.",
   "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
   "criteria": [
     {
@@ -1003,7 +1003,7 @@
     "inventory": "ops/plusx-gap-closure-20261214.json",
     "report": "docs/GAP_CLOSURE_BATCH_20261214_AR.md",
     "scope": "دفعة الجمهور والأشخاص وملفات الجهات والتقارير وتوثيق الهاتف والإشراف المحدود. تبقى المقامات الرسمية وشروط التشغيل مستقلة؛ تحسن المعيار الجزئي لا يجعله مكتملًا.",
-    "publication": "local_candidate_not_published",
+    "publication": "main@d7f850428ebb556e0d1eabb0235411a48dfd18a6",
     "deployed": false
   },
   "continuation_20261214": {
@@ -1012,10 +1012,10 @@
     "report": "docs/CONTINUATION_20261214_AR.md",
     "tests_and_checks": "deferred_by_user_until_implementation_complete",
     "external_integrations": "deferred_by_user",
-    "publication": "local_candidate_not_published",
+    "publication": "main@d7f850428ebb556e0d1eabb0235411a48dfd18a6",
     "deployment": false,
     "historical_evidence_rule": "نتائج الدفعة السابقة تخص مصدرها وبيئتها، ولا تنتقل إلى الملفات المعدلة في هذا الاستكمال.",
-    "publication_requirement": "AGENTS.md requires an explicitly assigned account-wide integration coordinator and a verified real coordination lock/lease. Neither is established in this task.",
+    "publication_requirement": "AGENTS.md requires an explicitly assigned account-wide integration coordinator and a verified real coordination lock/lease.",
     "source_counts_declaration": {
       "implemented": 54,
       "partial": 7,

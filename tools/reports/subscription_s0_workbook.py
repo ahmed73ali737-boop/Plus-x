@@ -30,6 +30,20 @@ def main():
     broader.append(['المعرف', 'المتطلب', 'النطاق', 'الحالة المعلنة', 'شرط تجربة المصدر', 'المتبقي', 'التهيئة', 'الدليل'])
     for item in inventory['criteria']:
         broader.append([json.dumps(item.get(key), ensure_ascii=False) if isinstance(item.get(key), (dict, list)) else item.get(key, '') for key in inventory_keys])
+    progress = workbook.create_sheet('تقدم المنصة', 0)
+    progress.append(['المقياس', 'القيمة', 'طريقة القراءة'])
+    source = [row for row in inventory['criteria'] if row['scope']=='source']
+    trial = [row for row in source if row['trial_required']]
+    ops = [row for row in inventory['criteria'] if row['scope']=='operational']
+    done = sum(row['status']=='implemented' for row in source)
+    progress.append(['تاريخ الجرد', inventory['as_of'], 'تصف ورقة الرحلات أدلة الاشتراكات في تاريخ كل دفعة'])
+    progress.append(['تنفيذ المصدر', f'{done}/{len(source)} ({100*done/len(source):.1f}%)', 'وزن متساو لكل بند مكتمل'])
+    progress.append(['متطلبات التجربة في المصدر', f"{sum(row['status']=='implemented' for row in trial)}/{len(trial)}", 'وجود التنفيذ لا يثبت تشغيله على المضيف'])
+    progress.append(['القبول التشغيلي', f"{sum(row['status']=='verified' for row in ops)}/{len(ops)}", 'يتطلب كل بند دليلًا من البيئة المستهدفة'])
+    for item in source:
+        if item['status']!='implemented':
+            progress.append([item['title'], 'جزئي' if item['status']=='partial' else 'مفتوح', item['remaining']])
+    progress.column_dimensions['C'].width = 95
     for page in workbook:
         page.sheet_view.rightToLeft = True
         page.freeze_panes = 'A2'
@@ -38,14 +52,14 @@ def main():
             cell.font = Font(bold=True, color='FFFFFF')
             cell.fill = PatternFill('solid', fgColor='17365D')
         for column in page.columns:
-            page.column_dimensions[column[0].column_letter].width = 34
+            page.column_dimensions[column[0].column_letter].width = 95 if page==progress and column[0].column_letter=="C" else 34
             for cell in column:
                 cell.alignment = Alignment(wrap_text=True, vertical='top')
         for number in range(2, page.max_row + 1):
             page.row_dimensions[number].height = 85
     output = ROOT / 'docs/s0/PLUSX_SUBSCRIPTIONS_S0_20261210.xlsx'
     workbook.save(output)
-    assert load_workbook(output).worksheets[0].max_row == len(rows) + 1
+    assert load_workbook(output)["الرحلات والأدلة"].max_row == len(rows) + 1
     print(f'Saved and reopened {len(rows)} journey rows: {output}')
 
 if __name__ == '__main__':

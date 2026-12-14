@@ -45,6 +45,9 @@ class FakeSites:
     def get(self, tx, site_id):
         return dict(self.rows[site_id]) if site_id in self.rows else None
 
+    def lock_for_consent(self, tx, site_ids):
+        self.consent_lock_order = list(site_ids)
+
     def advance_published_version(self, tx, site, version):
         if self.stale:
             return False

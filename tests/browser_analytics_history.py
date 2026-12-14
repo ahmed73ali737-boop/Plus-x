@@ -318,9 +318,10 @@ def main():
                         workspace.select_option('platform')
                         expect(page.locator('.metrics-dashboard')).to_contain_text('ملخص المساحات المسموح بها لحسابك')
                         assert delayed, 'The outgoing private report request was not captured'
-                        with page.expect_response(lambda response: urlsplit(response.url).path == agency_metrics) as stale:
+                        # Match the held request itself and wait for its body before checking the UI.
+                        with page.expect_request_finished(lambda request: request == delayed[0][0].request) as stale:
                             delayed[0][0].fulfill(response=delayed[0][1])
-                        stale.value.finished()
+                        assert stale.value.response().ok
                         page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
                         page.unroute('**' + agency_metrics, hold_response)
                         expect(workspace).to_have_value('platform')

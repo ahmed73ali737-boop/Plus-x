@@ -333,6 +333,12 @@
   "/api/account/tenants/{tenant_id}/metadata/records-export": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/metadata/records-import": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records-import-preview": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/metadata/records-summary": [
     "get"
   ],

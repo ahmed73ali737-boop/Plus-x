@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 from sqlalchemy import inspect, text
@@ -84,10 +85,13 @@ def apply_migrations(engine) -> dict:
 
     applied=[]
     skipped=[]
+    checksums=expected_migration_checksums()
     for path in MIGRATIONS:
         source=path.read_text(encoding="utf-8")
         migration_id=path.name
-        checksum=expected_migration_checksums()[migration_id]
+        checksum=checksums[migration_id]
+        if hashlib.sha256(source.encode("utf-8")).hexdigest()!=checksum:
+            raise RuntimeError("MIGRATION_CHECKSUM_MISMATCH:"+migration_id)
         with engine.begin() as conn:
             row=conn.execute(
                 text("SELECT checksum FROM px_schema_migrations WHERE migration_id=:id"),

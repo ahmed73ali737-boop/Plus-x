@@ -1,0 +1,30 @@
+{
+  "initial_source": "4c9bbf53e1f54aed109d142b4f4284841c3292d3",
+  "initial": {
+    "passed": 2203,
+    "skipped": 94,
+    "failed": [
+      [
+        "tests.test_use_cases_phase3",
+        "test_feedback_scope_is_enforced_through_the_use_case"
+      ]
+    ],
+    "subtests": 14
+  },
+  "corrected_source": "3670fdbe5913189080bff52a7032e0106de4f8ab",
+  "corrected": {
+    "passed": 43,
+    "failed": 0,
+    "browser_programs": 5,
+    "openapi": "current"
+  },
+  "changed_between_runs": [
+    "tests/browser_tenant_communications.py",
+    "tests/browser_tenant_usage.py",
+    "tests/test_use_cases.py",
+    "tests/test_use_cases_phase3.py",
+    "web/access-policy.mjs",
+    "web/tenant-owner-recovery.mjs"
+  ],
+  "single_full_rerun": false
+}

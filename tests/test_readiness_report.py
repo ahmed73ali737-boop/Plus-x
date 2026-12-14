@@ -77,7 +77,7 @@ def test_continuation_source_progress_never_implies_fresh_verification():
     continuation=data['continuation_20261214']
     assert continuation['tests_and_checks']=='deferred_by_user_until_implementation_complete'
     assert continuation['external_integrations']=='deferred_by_user'
-    assert continuation['publication']=='local_candidate_not_published'
+    assert continuation['publication']=='main@d7f850428ebb556e0d1eabb0235411a48dfd18a6'
     assert continuation['deployment'] is False
     assert all(row['status']=='unverified' for row in rows.values() if row['scope']=='operational')
     assert load_module().evaluate(data)['production_verified'] is False
@@ -91,3 +91,12 @@ def test_channel_cost_completion_retains_manual_evidence_limits():
     assert 'tests/test_tenant_channel_costs.py' in cost['evidence']
     assert 'tests/browser_tenant_channel_costs.py' in cost['evidence']
     assert load_module().evaluate({'criteria':list(rows.values())})['production_verified'] is False
+
+
+def test_progress_comparison_excludes_changes_in_scope_and_tracks_partial_work():
+    before={'criteria':[item('a',status='open'),item('b',status='partial'),item('retired')]}
+    after={'criteria':[item('a',status='partial'),item('b'),item('new')]}
+    result=load_module().compare(before,after)
+    assert result['percentage_point_change']==50
+    assert result['added']==['new'] and result['removed']==['retired']
+    assert result['changes'][0]=={'id':'a','before':'open','after':'partial'}

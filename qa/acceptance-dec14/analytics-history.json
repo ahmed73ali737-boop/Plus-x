@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "checks": [
+    "advanced_filters_render_versioned_matrix_allocation_ranking_scale_utc_and_safe_groups",
+    "snapshot_persists_across_reload_stays_immutable_and_downloads_private_free_csv",
+    "explicit_rule_evaluation_persists_one_event_and_cooldown_across_reload_then_disables_and_deletes",
+    "late_private_agency_response_cannot_restore_sensitive_rows_or_export_controls_after_context_switch"
+  ],
+  "screenshots": [
+    "saved-aggregate.png",
+    "local-rule-cooldown.png",
+    "context-isolation.png"
+  ],
+  "page_errors": [],
+  "blocked_external_requests": [],
+  "script_sha256": "2b7b340ef9b6c2c3d3483a0399a8ff3b1519198c1d69a94347a4785ae60981e9",
+  "source_sha": "d7f850428ebb556e0d1eabb0235411a48dfd18a6",
+  "limitations": [
+    "Synthetic loopback accounts and fixture rows only",
+    "Fixture provisioning does not establish collection or publication acceptance",
+    "Platform history avoids tenant quota and legal-hold fixture setup",
+    "No provider, PostgreSQL, mobile accessibility or deployment acceptance"
+  ],
+  "browser_version": "143.0.7499.4"
+}

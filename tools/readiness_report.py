@@ -39,6 +39,13 @@ def evaluate(data):
     operations=[r for r in rows if r['scope']=='operational']
     return {'source':{'completed':completed,'total':len(source),'remaining':len(source)-completed,
                       'percentage':percentage,'remaining_percentage':round(100-percentage,1)},
+            'progress':{
+                'partial':[r['id'] for r in source if r['status']=='partial'],
+                'open':[r['id'] for r in source if r['status']=='open'],
+                'trial_implemented':sum(r['status']=='implemented' for r in required),
+                'trial_required':len(required),
+                'operations_verified':sum(r['status']=='verified' for r in operations),
+                'operations_total':len(operations)},
             'internal_trial_source_ready':bool(required) and all(r['status']=='implemented' for r in required),
             'declared_checklist_complete':completed==len(source) and bool(operations) and all(r['status']=='verified' for r in operations),
             # Existing source references and declared statuses cannot attest a live deployment.
@@ -47,11 +54,31 @@ def evaluate(data):
             'optional_open':[r['id'] for r in rows if r['scope']=='optional' and r['status']!='implemented']}
 
 
+def compare(previous, current):
+    # Compare the same criteria even when new capabilities are added elsewhere.
+    def indexed(data):
+        evaluate(data)
+        return {r['id']:r['status'] for r in data['criteria'] if r['scope']=='source'}
+    old, new = indexed(previous), indexed(current)
+    shared = sorted(old.keys() & new.keys())
+    if not shared:
+        raise ValueError('READINESS_NO_SHARED_CRITERIA')
+    delta = sum((new[key]=='implemented') - (old[key]=='implemented') for key in shared)
+    return {'shared':len(shared), 'percentage_point_change':round(100*delta/len(shared),1),
+            'changes':[{'id':k,'before':old[k],'after':new[k]} for k in shared if old[k]!=new[k]],
+            'added':sorted(new.keys()-old.keys()), 'removed':sorted(old.keys()-new.keys())}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory',type=Path,default=ROOT/'ops/plusx-readiness.json')
+    parser.add_argument('--previous',type=Path,help='Compare matching source IDs with an earlier inventory')
     args=parser.parse_args()
-    try:result=evaluate(json.loads(args.inventory.read_text(encoding='utf-8')))
+    try:
+        current=json.loads(args.inventory.read_text(encoding='utf-8'))
+        result=evaluate(current)
+        if args.previous:
+            result['comparison']=compare(json.loads(args.previous.read_text(encoding='utf-8')),current)
     except (ValueError,OSError) as exc:parser.error(str(exc))
     print(json.dumps(result,ensure_ascii=False,indent=2))
 

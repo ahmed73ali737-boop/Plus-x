@@ -4,7 +4,7 @@ from app.application.audit_service import write_audit
 from app.application.tenants import require_tenant_owner, require_tenant_member
 from app.core.security import digest
 from app.core.serialization import canonical_json
-from app.domain import Conflict, Forbidden, NotFound, fail, now, text
+from app.domain import now, text
 from app.domain.accounts import require_platform
 from app.domain.tenant_billing import key
 from app.domain.tenants import require_active
@@ -20,62 +20,47 @@ def catalog(tx, actor):
 
 def save_draft(tx, actor, body):
     require_platform(actor)
-    if set(body) != {'revision', 'definition'}:
-        fail('ACCESS_POLICY_INVALID')
-    revision = rules.revision(body['revision'])
-    definition = rules.definition(body['definition'])
+    revision, definition = rules.draft_fields(body)
     repo = persistence.unsubscribed_policy
     old = repo.draft(tx, lock=True)
-    rules.same_revision(old['revision'] if old else 0, revision)
-    if old and old['state'] == 'submitted':
-        fail('ACCESS_POLICY_AWAITING_REVIEW', Conflict)
-    if not repo.save_draft(tx, revision, {'definition': definition, 'state': 'draft',
-        'author_id': actor['id'], 'submitted_by': None, 'updated_at': now(), 'review_reason': None}):
-        fail('ACCESS_POLICY_CHANGED', Conflict)
+    rules.require_editable(old, revision)
+    saved = repo.save_draft(tx, revision, {'definition': definition, 'state': 'draft',
+        'author_id': actor['id'], 'submitted_by': None, 'updated_at': now(), 'review_reason': None})
+    rules.require_saved(saved)
     write_audit(tx, actor, None, 'unsubscribed_policy_drafted', {'revision': revision + 1})
     return catalog(tx, actor)
 
 
 def submit(tx, actor, body):
     require_platform(actor)
-    if set(body) != {'revision'}:
-        fail('ACCESS_POLICY_INVALID')
+    rules.require_submission(body)
     repo = persistence.unsubscribed_policy
     old = repo.draft(tx, lock=True)
-    if not old or old['state'] not in ('draft', 'rejected'):
-        fail('ACCESS_POLICY_STATE', Conflict)
-    rules.same_revision(old['revision'], body['revision'])
-    if not repo.save_draft(tx, old['revision'], {'state': 'submitted', 'submitted_by': actor['id'], 'updated_at': now()}):
-        fail('ACCESS_POLICY_CHANGED', Conflict)
+    rules.require_submittable(old, body)
+    saved = repo.save_draft(tx, old['revision'], {'state': 'submitted', 'submitted_by': actor['id'], 'updated_at': now()})
+    rules.require_saved(saved)
     write_audit(tx, actor, None, 'unsubscribed_policy_submitted', {'revision': old['revision'] + 1})
     return catalog(tx, actor)
 
 
 def review(tx, actor, body):
     require_platform(actor)
-    if set(body) != {'revision', 'action', 'reason', 'request_key'} or body['action'] not in ('approve', 'reject'):
-        fail('ACCESS_POLICY_INVALID')
+    rules.require_decision(body)
     request_key, reason = key(body['request_key']), text(body['reason'], 1000, True)
     revision = rules.revision(body['revision'])
     repo = persistence.unsubscribed_policy
     old = repo.draft(tx, lock=True)
     replay = repo.publication_by_key(tx, actor['id'], request_key)
     if replay:
-        if replay['draft_revision'] != revision or replay['reason'] != reason or body['action'] != 'approve':
-            fail('ACCESS_POLICY_KEY_CONFLICT', Conflict)
+        rules.require_publication_match(replay, revision, reason, body['action'])
         return {'publication': replay, 'replayed': True}
-    if not old or old['state'] != 'submitted':
-        fail('ACCESS_POLICY_STATE', Conflict)
-    rules.same_revision(old['revision'], revision)
-    if actor['id'] in (old['author_id'], old['submitted_by']):
-        fail('ACCESS_POLICY_INDEPENDENT_REVIEW_REQUIRED', Forbidden)
+    rules.require_independent_review(old, revision, actor['id'])
     for ident in {old['author_id'], old['submitted_by']}:
         contributor = persistence.identity.user(tx, ident)
-        if not contributor or not contributor['active'] or contributor['role'] != 'platform':
-            fail('ACCESS_POLICY_CONTRIBUTOR_CHANGED', Conflict)
+        rules.require_contributor(contributor)
     approved = body['action'] == 'approve'
-    if not repo.save_draft(tx, revision, {'state': 'approved' if approved else 'rejected', 'review_reason': reason, 'updated_at': now()}):
-        fail('ACCESS_POLICY_CHANGED', Conflict)
+    saved = repo.save_draft(tx, revision, {'state': 'approved' if approved else 'rejected', 'review_reason': reason, 'updated_at': now()})
+    rules.require_saved(saved)
     publication = None
     if approved:
         history = repo.versions(tx)
@@ -92,8 +77,7 @@ def _authority(tx, actor, tid, admin=False):
     if admin:
         require_platform(actor)
         owner = persistence.tenants.lock_owner(tx, tid)
-        if not owner:
-            fail('TENANT_NOT_FOUND', NotFound)
+        rules.require_tenant(owner)
     else:
         require_tenant_owner(tx, actor, tid, lock=True)
         owner = persistence.tenants.lock_owner(tx, tid)
@@ -106,15 +90,10 @@ def transition_preview(tx, actor, tid, version, *, admin=False):
     version = rules.revision(version)
     repo = persistence.unsubscribed_policy
     policy = repo.version(tx, version)
-    if not policy:
-        fail('ACCESS_POLICY_NOT_PUBLISHED', NotFound)
-    if persistence.tenant_billing.get(tx, tid) is not None:
-        fail('ACCESS_POLICY_SUBSCRIBED_TENANT', Conflict)
+    rules.require_published(policy)
+    rules.require_unsubscribed(persistence.tenant_billing.get(tx, tid))
     old = repo.transition(tx, tid)
-    if old and not admin:
-        # An owner may opt into the initial published transition, but cannot
-        # restart an elapsed grace period or select an older permissive version.
-        fail('ACCESS_TRANSITION_ADMIN_REQUIRED', Forbidden)
+    rules.require_transition_authority(old, admin)
     usage = repo.inventory(tx, tid)
     basis = {'tenant_id': tid, 'owner_id': owner['user_id'], 'owner_revision': owner['revision'],
              'tenant_state_revision': owner['state_revision'], 'version': version,
@@ -126,26 +105,22 @@ def transition_preview(tx, actor, tid, version, *, admin=False):
 
 def apply_transition(tx, actor, tid, body, *, admin=False):
     _authority(tx, actor, tid, admin)
-    if set(body) != {'version', 'revision', 'preview_hash', 'request_key', 'reason', 'notify_in_app'} or body['notify_in_app'] is not True:
-        fail('ACCESS_TRANSITION_INVALID')
+    rules.require_transition_fields(body)
     request_key, reason = key(body['request_key']), text(body['reason'], 1000, True)
     request_hash = digest(canonical_json(body))
     repo = persistence.unsubscribed_policy
     previous = repo.transition_by_key(tx, tid, actor['id'], request_key)
     if previous:
-        if previous['request_hash'] != request_hash:
-            fail('ACCESS_POLICY_KEY_CONFLICT', Conflict)
+        rules.require_transition_match(previous, request_hash)
         return previous['response']
     preview = transition_preview(tx, actor, tid, body['version'], admin=admin)
-    rules.same_revision(preview['transition_revision'], body['revision'])
-    if preview['preview_hash'] != body['preview_hash']:
-        fail('ACCESS_TRANSITION_PREVIEW_CHANGED', Conflict)
+    rules.require_current_preview(preview, body)
     at = now()
     data = {'version': preview['version'], 'definition': preview['definition'], 'noticed_at': at,
             'grace_until': rules.deadline(at, preview['definition']['grace_days']), 'actor_id': actor['id'],
             'notice_channel': 'tenant_internal_record'}
-    if not repo.save_transition(tx, tid, preview['transition_revision'], data):
-        fail('ACCESS_POLICY_CHANGED', Conflict)
+    saved = repo.save_transition(tx, tid, preview['transition_revision'], data)
+    rules.require_saved(saved)
     response = {'tenant_id': tid, 'revision': preview['transition_revision'] + 1, **data,
                 'reason': reason, 'financial_effect': 'none', 'external_delivery': False}
     repo.add_receipt(tx, {'id': new_id(), 'tenant_id': tid, 'actor_id': actor['id'], 'request_key': request_key,

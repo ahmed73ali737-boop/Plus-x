@@ -68,7 +68,7 @@ export function renderMetadataRecords({host,base,definitions=[],isActive=()=>tru
   form.addEventListener('submit',event=>{event.preventDefault();filters={definition_id:definition.input.value,state:definition.input.value===filters.definition_id?state.input.value:'',q:q.input.value.trim()};void loadList();});
   content.append(form);
   const actions=h('div',{class:'actions'}),canCreate=Boolean(listData.form?.permissions?.create);
-  if(canCreate)actions.append(localButton('إنشاء سجل جديد',createView,'btn'));
+  if(canCreate)actions.append(localButton('إنشاء سجل جديد',createView,'btn'),localButton('استيراد سجلات',importView));
   else actions.append(h('p',{class:'muted small'},listData.form?.admission?.allowed===false?'إنشاء سجل جديد متوقف حاليًا: '+errorText({message:listData.form.admission.code}):filters.definition_id?'إنشاء سجل غير متاح في هذا التعريف ضمن حالتك وصلاحياتك الحالية.':'اختر تعريفًا منشورًا لعرض نموذج الإنشاء المتاح لك.'));
   const exportAllowed=listData.form?.permissions?.export??listData.permissions?.export;
   if(exportAllowed===true)actions.append(localButton('تنزيل السجلات المسموحة CSV',async()=>{const token=sequence;try{await downloadResponse(base+'/records-export?'+queryString(filters),'metadata-records.csv','text/csv;charset=utf-8',()=>active()&&token===sequence);}catch(error){if(active()&&token===sequence)feedback(status,errorText(error),true);}}));
@@ -82,6 +82,49 @@ export function renderMetadataRecords({host,base,definitions=[],isActive=()=>tru
   }
   const previous=localButton('الصفحة السابقة',()=>loadList(Math.max(0,offset-limit))),next=localButton('الصفحة التالية',()=>loadList(offset+limit));previous.disabled=offset===0;next.disabled=offset+listData.records.length>=listData.total;
   content.append(h('nav',{class:'metadata-pagination','aria-label':'صفحات السجلات'},previous,h('span',{},'المعروض '+listData.records.length+' من '+listData.total),next));
+ }
+ function importView(){
+  const generation=++sequence, current=()=>active()&&sequence===generation;
+  const input=h('textarea',{rows:8,dir:'ltr','aria-label':'صفوف السجلات JSON',maxlength:65536});
+  const notice=statusNode(),keys=requestKeyFor(),id=filters.definition_id;
+  let validated=null;
+  const preview=localButton('معاينة الاستيراد',async()=>{
+   validated=null;apply.disabled=true;
+   let rows;
+   try{rows=JSON.parse(input.value);}catch{feedback(notice,'راجع صيغة JSON قبل المعاينة.',true);return;}
+   const body={rows,definition_id:id,request_key:keys.value};
+   input.disabled=true;
+   try{
+    const result=await api(base+'/records-import-preview',body);
+    if(!current())return;
+    validated={...body,preview_hash:result.preview_hash};
+    feedback(notice,'عدد السجلات الصالحة '+result.count+' · إصدار التعريف '+result.version+' · لم تُحفظ بعد.');
+    apply.disabled=false;
+   }catch(error){
+    const row=/^METADATA_ROW_(\d+)_/.exec(error.message);
+    if(current()&&authorized(error))feedback(notice,row?'راجع قيم الصف '+row[1]+' ونوع كل حقل.':errorText(error),true);
+   }finally{input.disabled=false;}
+  });
+  const apply=localButton('تأكيد استيراد الدفعة',async()=>{
+   if(!validated||!current())return;
+   input.disabled=preview.disabled=true;
+   try{
+    const result=await api(base+'/records-import',validated);
+    if(!current())return;
+    recordDirty=false;validated=null;
+    await loadList();
+    if(active())feedback(status,'تم حفظ '+result.record_ids.length+' من السجلات.');
+   }catch(error){
+    if(current()&&authorized(error))feedback(notice,error.message==='METADATA_IMPORT_STALE'?'تغيّر التعريف أو الصلاحيات. أعد المعاينة.':errorText(error),true);
+   }finally{input.disabled=preview.disabled=false;}
+  });
+  apply.disabled=true;
+  input.addEventListener('input',()=>{recordDirty=true;validated=null;keys.reset();apply.disabled=true;feedback(notice,'');});
+  navigation.replaceChildren(backButton(),h('h2',{},'استيراد سجلات'));
+  content.replaceChildren(h('section',{class:'metadata-card'},
+   h('p',{},'ألصق مصفوفة JSON تتضمن من سجل واحد إلى 25 سجلًا. استخدم مفاتيح الحقول وأنواعها الموضحة. تُحفظ الدفعة كاملة أو تُلغى كاملة.'),
+   h('p',{dir:'ltr'},listData.form.schema.fields.filter(f=>f.writable===true).map(f=>f.key+' ('+f.type+')').join(', ')),
+   input,notice,h('div',{class:'actions'},preview,apply)));
  }
  function createView(){
   if(!listData?.form?.permissions?.create)return;

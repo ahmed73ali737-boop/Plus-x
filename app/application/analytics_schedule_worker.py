@@ -2,7 +2,7 @@
 from app.application import analytics_history_service as history
 from app.application.audit_service import write_audit
 from app.application.ports import persistence
-from app.domain import DomainError, fail, now
+from app.domain import DomainError, analytics_policy as policy, now
 from app.domain import analytics_schedule as rules
 from app.domain.analytics_history import instant
 
@@ -18,9 +18,9 @@ def _recorded_locks(tx, hint):
 def _stop(tx, actor, row, at, state, code):
     changes = {'state': state, 'next_due_at': None, 'last_attempted_at': at,
                'updated_at': at, 'last_error_code': code}
-    if not persistence.analytics_history.update_schedule(tx, row['owner_id'], row['site_id'],
-                                                        row['rule_id'], row['revision'], changes):
-        fail('ANALYTICS_SCHEDULE_CHANGED')
+    updated = persistence.analytics_history.update_schedule(tx, row['owner_id'], row['site_id'],
+                                                            row['rule_id'], row['revision'], changes)
+    policy.require_schedule_write(updated, worker=True)
     write_audit(tx, actor, row['site_id'], 'metrics_local_schedule_stopped', {
         **history._audit_tenant(row), 'rule_id': row['rule_id'], 'revision': row['revision'] + 1,
         'state': state, 'reason': code})
@@ -71,8 +71,8 @@ def _execute(tx, hint):
             completed_at = max(instant(now()), instant(at)).isoformat()
             changes = rules.advance(saved, completed_at, outcome['evaluation']['status'])
             changes.update(last_attempted_at=at, last_evaluated_at=outcome['evaluation']['at'])
-            if not repository.update_schedule(tx, actor['id'], hint['site_id'], hint['rule_id'], saved['revision'], changes):
-                fail('ANALYTICS_SCHEDULE_CHANGED')
+            updated = repository.update_schedule(tx, actor['id'], hint['site_id'], hint['rule_id'], saved['revision'], changes)
+            policy.require_schedule_write(updated, worker=True)
             write_audit(tx, actor, hint['site_id'], 'metrics_local_schedule_evaluated', {
                 **history._audit_tenant(context), 'rule_id': hint['rule_id'], 'revision': saved['revision'] + 1,
                 'status': outcome['evaluation']['status']})
@@ -85,8 +85,7 @@ def _execute(tx, hint):
 
 
 def run_batch(engine, *, limit=25, dry_run=True):
-    if type(limit) is not int or not 1 <= limit <= rules.MAX_BATCH or type(dry_run) is not bool:
-        fail('ANALYTICS_SCHEDULE_BATCH_INVALID')
+    policy.require_batch(limit, dry_run)
     at = now()
     with persistence.transactions.read(engine) as tx:
         candidates = persistence.analytics_history.due_schedules(tx, at, limit)

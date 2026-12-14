@@ -1,0 +1,51 @@
+{
+  "base": "d7f850428ebb556e0d1eabb0235411a48dfd18a6",
+  "tested_tree": "7962de9c8d94ff9d94acd8d4925504acc0ceec84",
+  "initial_program_exit_codes": {
+    "tests/browser_tenants.py": "0",
+    "tests/browser_tenant_ownership.py": "0",
+    "tests/browser_tenant_lifecycle.py": "0",
+    "tests/browser_tenant_operations.py": "0",
+    "tests/browser_tenant_setup_screens.py": "0",
+    "tests/browser_tenant_communications.py": "1",
+    "tests/browser_tenant_workflows.py": "0",
+    "tests/browser_tenant_overview.py": "0",
+    "tests/browser_tenant_support_automation.py": "0",
+    "tests/browser_organization_scope.py": "0",
+    "tests/browser_guest_profiles.py": "0",
+    "tests/browser_plan_catalog.py": "0",
+    "tests/browser_subscription_access.py": "0",
+    "tests/browser_proration_preview.py": "0",
+    "tests/browser_subscription_cancellation.py": "0",
+    "tests/browser_subscription_reactivation.py": "0",
+    "tests/browser_billing_party.py": "0",
+    "tests/browser_subscription_reminders.py": "0",
+    "tests/browser_tenant_usage.py": "1",
+    "tests/browser_scheduled_plan_change.py": "0",
+    "tests/browser_continuation_journeys.py": "0",
+    "tests/browser_chat_moderation.py": "0",
+    "tests/browser_analytics_history.py": "0",
+    "tests/browser_tenant_event_channels.py": "0",
+    "tests/browser_tenant_channel_costs.py": "0",
+    "tests/browser_tenant_support.py": "0",
+    "tests/browser_public_plans.py": "0",
+    "tests/browser_tenant_audit.py": "0",
+    "tests/browser_uhef_help.py": "1"
+  },
+  "corrected_and_passed": [
+    "tests/browser_tenant_communications.py",
+    "tests/browser_tenant_usage.py",
+    "tests/browser_uhef_help.py"
+  ],
+  "separate_programs_passed": [
+    "browser_workbench.py",
+    "browser_public_discovery.py",
+    "browser_gap_closure_admin.py"
+  ],
+  "corrections": [
+    "Scoped attachment status after moderation panel",
+    "Locale aware usage totals and export byte limit",
+    "Admin help headers in policy and recovery panels"
+  ],
+  "external_acceptance": false
+}

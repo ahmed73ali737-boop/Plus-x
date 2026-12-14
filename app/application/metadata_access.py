@@ -1,26 +1,20 @@
 """Live tenant authority shared by metadata governance and record workflows."""
 from __future__ import annotations
 
-import hmac
+from app.domain import metadata_authority as authority_rules
 
 from app.application.ports import persistence
-from app.domain.errors import Conflict, Forbidden, NotFound, Unauthenticated, fail
 from app.domain.values import now
 from app.domain.tenants import require_active
 from app.domain.tenant_closure import require_open
 from app.domain import metadata_values as values
-from app.domain.metadata_definitions import roles_allow
-
-MAX_LOCKED_ACTORS = 256
+from app.domain.metadata_authority import MAX_LOCKED_ACTORS, allowed, require
 
 
 def request_actor(identify, request, tx, write=False):
     """Carry a server-resolved session locator to the post-lock authorization step."""
     user, session = identify(request, tx, write)
-    if (not user or not session or not isinstance(session.get('token_hash'), str)
-            or not isinstance(session.get('csrf'), str)):
-        fail('LOGIN_REQUIRED', Unauthenticated)
-    return {**user, '_metadata_session': {'token_hash': session['token_hash'], 'csrf': session['csrf']}}
+    return authority_rules.session_actor(user, session)
 
 
 def _credential(actor):
@@ -36,35 +30,18 @@ def context(tx, user, tenant_id, write=False, *, actor_ids=()):
     context conflict; it must never trigger a second identity lock out of order.
     """
     tenant_id = values.identifier(tenant_id)
-    if type(write) is not bool or not isinstance(user, dict) or not user.get('id'):
-        fail('METADATA_CONTEXT_INVALID')
-    if not isinstance(actor_ids, (list, tuple, set, frozenset)) or len(actor_ids) > MAX_LOCKED_ACTORS:
-        fail('METADATA_AUTHORITY_LIMIT')
-    identities = sorted({values.identifier(user['id']), *(values.identifier(ident) for ident in actor_ids)})
-    if len(identities) > MAX_LOCKED_ACTORS:
-        fail('METADATA_AUTHORITY_LIMIT')
+    identities = authority_rules.identity_set(user, write, actor_ids)
     actors = {ident: persistence.identity.user(tx, ident, for_update=True) for ident in identities}
     actor = actors[user['id']]
-    if not actor or not actor.get('active'):
-        fail('LOGIN_REQUIRED', Unauthenticated)
-    if ('password_hash' in user and actor.get('password_hash') != user['password_hash']
-            or actor.get('must_change_password')):
-        fail('METADATA_ACCOUNT_CHANGED', Unauthenticated)
+    authority_rules.require_current_actor(user, actor)
     locator = user.get('_metadata_session')
     if locator is not None:
         session = persistence.metadata_definitions.lock_session(tx, locator['token_hash'])
-        if (not session or session['user_id'] != actor['id'] or session['expires_at'] <= now()
-                or not hmac.compare_digest(session['csrf'], locator['csrf'])):
-            fail('LOGIN_REQUIRED', Unauthenticated)
+        authority_rules.require_session(actor, locator, session, now())
     ownership = persistence.tenants.lock_owner(tx, tenant_id)
-    if ownership is None:
-        fail('METADATA_TENANT_UNAVAILABLE', NotFound)
     facts = persistence.metadata_definitions.authority_facts(tx, tenant_id, identities)
-    if not facts.get(actor['id'], {}).get('membership_stamp'):
-        fail('METADATA_TENANT_UNAVAILABLE', NotFound)
     tenant_rows = persistence.tenants.scope(tx, actor['id'], tenant_id)
-    if not tenant_rows:
-        fail('METADATA_TENANT_UNAVAILABLE', NotFound)
+    authority_rules.require_tenant_scope(actor, ownership, facts, tenant_rows)
     closure = persistence.tenant_closure.get(tx, tenant_id)
     if write:
         require_active(ownership)
@@ -95,30 +72,4 @@ def context(tx, user, tenant_id, write=False, *, actor_ids=()):
 
 def principal_context(tx, ctx, actor_id):
     """Return a prelocked current principal; never lock an identity after tenant."""
-    actor_id = values.identifier(actor_id)
-    if actor_id not in ctx['_locked_actor_ids']:
-        fail('METADATA_AUTHORITY_CHANGED', Conflict)
-    principal = ctx['_principals'].get(actor_id)
-    if principal is None:
-        fail('METADATA_PRINCIPAL_UNAVAILABLE', Forbidden)
-    return {**principal, '_principals': ctx['_principals'], '_locked_actor_ids': ctx['_locked_actor_ids'],
-            '_authority_fingerprints': ctx['_authority_fingerprints']}
-
-
-def allowed(ctx, definition, action, record=None):
-    if (not definition or definition.get('tenant_id') != ctx.get('tenant_id') or action not in values.ACTIONS
-            or not definition.get('published_schema')):
-        return False
-    if record is not None and (record.get('tenant_id') != ctx['tenant_id'] or record.get('definition_id') != definition['id']):
-        return False
-    if action not in ('read', 'export') and not ctx.get('write_allowed'):
-        return False
-    if definition['status'] == 'archived' and action not in ('read', 'export', 'archive'):
-        return False
-    return roles_allow(definition['published_schema']['access'].get(action, []), ctx, record)
-
-
-def require(ctx, definition, action, record=None):
-    if not allowed(ctx, definition, action, record):
-        fail('METADATA_PERMISSION_DENIED', Forbidden)
-    return definition
+    return authority_rules.principal(ctx, actor_id)

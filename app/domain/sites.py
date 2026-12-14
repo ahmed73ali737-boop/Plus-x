@@ -272,3 +272,12 @@ def require_active_event_resource(active):
 def require_active_site_resource(active):
     if not active:
         fail('SITE_NOT_FOUND', NotFound)
+
+
+def explicit_notice_ack(body):
+    explicit = body.get('notice_consent') is True
+    if 'notice_consent' in body and type(body['notice_consent']) is not bool:
+        fail('PUBLISHED_NOTICE_ACK_INVALID')
+    if explicit and (body.get('consent') is not True or 'notice_version' not in body):
+        fail('PUBLISHED_NOTICE_ACK_INVALID')
+    return explicit

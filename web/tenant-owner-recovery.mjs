@@ -68,7 +68,7 @@ function mount(host,{tenantId=null,platform=false,allowCreate=true,isActive=()=>
  const requested=new URLSearchParams(location.search).get('case');
  const filter=selectField('حالة الطلب',[['','كل الحالات'],...Object.entries(states)],'');
  host.replaceChildren(shell);
- shell.append(h('h1',{},platform?'استعادة ملكية المساحات':'طلب استعادة ملكية المساحة'),
+ shell.append(platform?h('div',{class:'admin-heading'},h('h1',{},'استعادة ملكية المساحات')):h('h1',{},'طلب استعادة ملكية المساحة'),
    paragraph('استعادة كلمة المرور تعيد الدخول إلى الحساب. استعادة الملكية رحلة منفصلة لعضو قائم، تتطلب أدلة وإقرارات ومراجعة مستقلة وإخطارًا وفرصة للاعتراض.'),
    platform?null:h('a',{href:'/account/tenants/'+encodeURIComponent(tenantId),class:'text-btn'},'العودة إلى المساحة'),status,
    h('div',{class:'actions'},filter.node,button('تحديث قائمة الاستعادة',()=>loadList(false),'btn secondary')),list,creation,detail);

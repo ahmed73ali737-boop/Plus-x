@@ -63,14 +63,20 @@ class SqlAdCampaignRepository:
         if not owner or not ids:
             return result
         actor_membership = users.join(tenant_memberships, tenant_memberships.c.user_id == users.c.id)
-        actors = _all(tx, select(users.c.id, users.c.role, users.c.scope_id, users.c.active,
-                                 tenant_memberships.c.joined_at).select_from(actor_membership).where(
-                                     users.c.id.in_(ids), users.c.active == 1,
-                                     tenant_memberships.c.tenant_id == owner['tenant_id']))
-        result['actors'] = {row['id']: row for row in actors}
-        result['assignments'] = _all(tx, select(*[assignments.c[key] for key in (
-            'id', 'user_id', 'role', 'status', 'valid_from', 'valid_until', 'created_at')]).where(
-                assignments.c.site_id == site['id'], assignments.c.user_id.in_(ids)))
+        # Preserve actors without site grants and all grants of each active
+        # tenant member. Keep the site restriction in ON, not WHERE.
+        relation = actor_membership.outerjoin(assignments, and_(
+            assignments.c.user_id == users.c.id, assignments.c.site_id == site['id']))
+        grant_keys = ('id', 'user_id', 'role', 'status', 'valid_from', 'valid_until', 'created_at')
+        query = select(users.c.id, users.c.role, users.c.scope_id, users.c.active,
+                       tenant_memberships.c.joined_at,
+                       *(assignments.c[key].label('grant_' + key) for key in grant_keys)
+                       ).select_from(relation).where(users.c.id.in_(ids), users.c.active == 1,
+                                                     tenant_memberships.c.tenant_id == owner['tenant_id'])
+        for row in tx.execute(query).mappings():
+            result['actors'][row['id']] = {key: row[key] for key in ('id', 'role', 'scope_id', 'active', 'joined_at')}
+            if row['grant_id'] is not None:
+                result['assignments'].append({key: row['grant_' + key] for key in grant_keys})
         result['participations'] = _all(tx, select(*[event_participations.c[key] for key in (
             'id', 'organization_id', 'agency_site_id', 'event_id', 'status', 'valid_from', 'valid_until', 'created_at')]).where(
                 event_participations.c.agency_site_id == site['id']))

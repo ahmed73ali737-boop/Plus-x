@@ -1,0 +1,79 @@
+{
+  "source": {
+    "completed": 54,
+    "total": 62,
+    "remaining": 8,
+    "percentage": 87.1,
+    "remaining_percentage": 12.9
+  },
+  "progress": {
+    "partial": [
+      "tenant_identity_context",
+      "proration",
+      "consumption_quotas",
+      "provider_payment",
+      "final_erasure",
+      "historical_analytics",
+      "chat_moderation"
+    ],
+    "open": [
+      "tax_invoice_policy"
+    ],
+    "trial_implemented": 22,
+    "trial_required": 22,
+    "operations_verified": 0,
+    "operations_total": 11
+  },
+  "internal_trial_source_ready": true,
+  "declared_checklist_complete": false,
+  "production_verified": false,
+  "operational_unverified": [
+    "target_deployment",
+    "production_mapping",
+    "payment_acceptance",
+    "channel_acceptance",
+    "physical_devices",
+    "worker_operations",
+    "export_capacity",
+    "production_restore",
+    "signed_android",
+    "approved_content",
+    "monitoring_slo"
+  ],
+  "optional_open": [
+    "websocket"
+  ],
+  "comparison": {
+    "shared": 62,
+    "percentage_point_change": 6.5,
+    "changes": [
+      {
+        "id": "ad_campaigns",
+        "before": "partial",
+        "after": "implemented"
+      },
+      {
+        "id": "chat_moderation",
+        "before": "open",
+        "after": "partial"
+      },
+      {
+        "id": "lost_owner_recovery",
+        "before": "open",
+        "after": "implemented"
+      },
+      {
+        "id": "unsubscribed_policy",
+        "before": "open",
+        "after": "implemented"
+      },
+      {
+        "id": "versioned_legal_consent",
+        "before": "partial",
+        "after": "implemented"
+      }
+    ],
+    "added": [],
+    "removed": []
+  }
+}

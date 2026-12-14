@@ -3,6 +3,7 @@ Native browser network, native browser cookies, service workers and IndexedDB ar
 This bridge deliberately replaces browser transport. Storage below is a test double.
 """
 from pathlib import Path
+from browser_bridge_modules import admin_dependencies
 import base64, json, re, sys, traceback, os, shutil
 import httpx
 from playwright.sync_api import sync_playwright
@@ -25,11 +26,11 @@ icons='const Icons=(()=>{'+module('icons.mjs')+';return{icon};})();'
 catalog='const Catalog=(()=>{'+module('catalog.mjs')+';return{sectionsMeta,snippet,route,sectionLink,itemLink};})();'
 questions='const Questions=(()=>{const{h,field,selectField}=UI;'+module('questions.mjs')+';return{question,visible};})();'
 exhibition='const Exhibition=(()=>{'+module('exhibition.mjs')+';return{exhibitionExperience};})();'
-public=module('public.mjs').replace('new URLSearchParams(location.search)', "new URLSearchParams(window._query||'')")
+public=(module('public-campaigns.mjs') + '\n' + module('legal-consent.mjs') + '\n' + module('public.mjs')).replace('new URLSearchParams(location.search)', "new URLSearchParams(window._query||'')")
 public='const Public=(()=>{const{newRequestKey,h,root,api,field,selectField,check,button,modal,toast,brand,media,msg,labels}=UI;const{icon}=Icons;const{sectionsMeta,snippet,route,sectionLink,itemLink}=Catalog;const{question,visible}=Questions;const{exhibitionExperience}=Exhibition;const bundle=async slug=>await api("/api/public/site/"+slug);const enqueue=async item=>(await api("/api/collect",{items:[item]})).receipts[0];const prepare=async()=>{throw Error("Native offline test unavailable in harness")};const backup=prepare;const sync=async()=>{};const activate=()=>{};const status=async()=>({pending:0,rejected:0,items:[]});'+public+';return{publicPage,welcome,renderRoute};})();window.PXPublic=Public;'
-account='const Account=(()=>{const{api,h,field,button,modal}=UI;'+module('account.mjs')+';return{openRecovery,passwordPair,validatePasswords,resetManagedPassword};})();'
+account='const Account=(()=>{const{api,h,field,button,modal,msg,setCSRF}=UI;'+module('account.mjs')+';return{openRecovery,passwordPair,validatePasswords,resetManagedPassword,revokeAllSessionsButton};})();'
 preferences='const Preferences=(()=>{const{h,api,button,selectField,check,modal,setCSRF}=UI;'+module('preferences.mjs')+';return{preferencePanel};})();'
-admin=account+preferences+'const Admin=(()=>{const{openRecovery,passwordPair,validatePasswords,resetManagedPassword}=Account;const{preferencePanel}=Preferences;const{newRequestKey,h,root,api,field,selectField,check,button,modal,toast,brand,labels,types,setCSRF,msg,isoToLocalInput,localInputToISO}=UI;const{icon}=Icons;const backup=async()=>{throw Error("Not a native storage test")};'+module('admin-metrics.mjs')+module('admin.mjs')+';return{adminPage};})();window.PXAdmin=Admin;'
+admin=account+preferences+'const Admin=(()=>{const{openRecovery,passwordPair,validatePasswords,resetManagedPassword,revokeAllSessionsButton}=Account;const{preferencePanel}=Preferences;const{newRequestKey,h,root,api,field,selectField,check,button,modal,toast,brand,labels,types,setCSRF,msg,isoToLocalInput,localInputToISO}=UI;const{icon}=Icons;const backup=async()=>{throw Error("Not a native storage test")};'+admin_dependencies(module)+module('admin.mjs')+';return{adminPage};})();window.PXAdmin=Admin;'
 media={}
 for file in (ROOT/'web/media').glob('*'):
     media['/media/'+file.name]='data:image/svg+xml;base64,'+base64.b64encode(file.read_bytes()).decode()
@@ -138,6 +139,7 @@ with sync_playwright() as p:
             'التصويت والمشاركة',
             'التقييم والملاحظات',
             'الإعلانات والعروض',
+            'الحملات ومراجعة العرض',
             'الحقائق والأرقام',
             'هوية صفحتك',
             'أقسام الموقع',

@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from app.domain.errors import Conflict, fail
+from app.domain.errors import Conflict, Forbidden, NotFound, fail
 from app.domain.values import text
 
 ACTIONS = ('survey', 'poll', 'feedback', 'profile', 'follow')
@@ -86,3 +86,26 @@ def validate_acceptances(policies, raw, kind, source):
             fail('LEGAL_CONSENT_LANGUAGE_UNAVAILABLE')
         result.append((policy, language))
     return result
+
+
+def require_same_tenant(source, target):
+    if source != target:
+        fail('FEEDBACK_SCOPE', Forbidden)
+
+
+def requires_receipts(kind, body):
+    if kind in ACTIONS:
+        return True
+    if body.get('legal_consent'):
+        fail('LEGAL_CONSENT_SCOPE')
+    return False
+
+
+def require_receipt(row):
+    if not row:
+        fail('LEGAL_RECEIPT_NOT_FOUND', NotFound)
+
+
+def require_page(offset, limit):
+    if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 100:
+        fail('PAGINATION_INVALID')
