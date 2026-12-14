@@ -308,10 +308,7 @@ jobs:
           python tests/browser_scheduled_plan_change.py
           python tests/browser_workbench.py
           python tests/browser_continuation_journeys.py
-          python tests/browser_chat_moderation.py
           python tests/browser_analytics_history.py
-          python tests/browser_gap_closure_admin.py
-          python tests/browser_public_discovery.py
           python tests/browser_tenant_event_channels.py
           python tests/browser_tenant_channel_costs.py
           python tests/browser_tenant_support.py

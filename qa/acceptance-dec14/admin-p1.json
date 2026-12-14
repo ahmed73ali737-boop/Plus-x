@@ -1,0 +1,18 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "checks": [
+    "save_reload_retains_workspace_tab_and_invitation_permission",
+    "publish_retains_current_invitation_tab_without_relogin",
+    "failed_permission_reload_preserves_last_complete_workspace",
+    "revoked_permissions_remove_tab_and_explain_fallback",
+    "pending_requests_have_separate_review_queue",
+    "submission_receipt_is_immediate_and_pending_account_is_not_active",
+    "approved_account_refresh_and_status_mutations_keep_request_receipt",
+    "failed_submission_keeps_entered_data",
+    "refresh_failure_retry_never_duplicates_or_activates_pending_request",
+    "mobile_layout_and_no_javascript_errors"
+  ],
+  "scope": "Invitation navigation and account list refresh only",
+  "browser_version": "143.0.7499.4"
+}

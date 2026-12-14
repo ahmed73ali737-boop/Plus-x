@@ -169,7 +169,7 @@ try:
         page.locator(".expo-rts-stage").wait_for()
         dismiss_welcome(page)
         page.locator(".expo-rts-system").wait_for()
-        page.get_by_text("RTS / LIVE DIGITAL SYSTEMS", exact=True).wait_for()
+        page.get_by_text("RTS / EXHIBITION EXPERIENCE", exact=True).wait_for()
         page.get_by_text("Payment & Collection", exact=True).first.wait_for()
         page.get_by_text("Integration & Platforms", exact=True).first.wait_for()
         page.get_by_role("link", name="بطاقة الزائر", exact=True).first.wait_for()
