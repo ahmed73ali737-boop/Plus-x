@@ -107,6 +107,19 @@ def main():
                     and key['referred_table']=='px_tenant_chat_rooms'
                     and key['referred_columns']==['tenant_id','id']
                     for key in schema.get_foreign_keys(binding)))
+                mark('restored_archive_bound_to_event_room',any(
+                    key['constrained_columns']==['tenant_id','room_id']
+                    and key['referred_table']==binding and key['referred_columns']==['tenant_id','room_id']
+                    for key in schema.get_foreign_keys('px_tenant_chat_event_archives')))
+                ledger='px_tenant_proration_trials'
+                mark('restored_proration_preview_reference',any(
+                    key['constrained_columns']==['tenant_id','preview_receipt']
+                    and key['referred_table']=='px_tenant_billing_receipts'
+                    and key['referred_columns']==['tenant_id','request_key']
+                    for key in schema.get_foreign_keys(ledger)))
+                mark('restored_proration_idempotency',{
+                    ('tenant_id','request_key'),('tenant_id','preview_receipt','action')
+                } <= {tuple(key['column_names']) for key in schema.get_unique_constraints(ledger)})
                 tax_table='px_tenant_tax_drafts'
                 mark('restored_tax_draft_revision_scope',
                     schema.get_pk_constraint(tax_table)['constrained_columns']==['tenant_id','revision'])

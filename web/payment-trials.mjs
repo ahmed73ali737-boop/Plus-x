@@ -1,22 +1,40 @@
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
-const scenarios={paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ'};
+const scenarios={paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ',
+  split_refund:'استرداد كامل على دفعتين',excess_refund:'محاولة تجاوز المحصل بعد الاسترداد',
+  early_refund:'وصول الاسترداد قبل التحصيل',double_capture:'تحصيل ثانٍ بمرجع مختلف',currency_mismatch:'اختلاف العملة'};
+const instructions={
+  split_refund:'اختر مبلغ الدفعة الأولى بأصغر وحدة نقدية. يُسترد الباقي في الدفعة الثانية، ويُعاد كل إشعار مرة.',
+  excess_refund:'بعد استرداد كامل المحصل سيحاول المختبر استرداد وحدة نقدية صغرى إضافية.',
+  early_refund:'سيصل الاسترداد أولًا، ثم التحصيل ثم نسخة من إشعار الاسترداد السابق. يبقى الاسترداد للمراجعة.',
+  double_capture:'سيصل إشعار تحصيل ثانٍ بمعرّف مختلف. يُحسب التحصيل الأول فقط.',
+  currency_mismatch:'سيرسل المختبر مبلغ الفاتورة الرقمي بعملة مختلفة دون أي تحويل عملات.'
+};
+const invoiceStates={open:'مفتوحة',settled:'مسوّاة',void:'ملغاة'};
 const results={paid:'نجاح تجريبي',failed:'تعثر تجريبي',pending:'بانتظار المطابقة',refunded:'استرداد تجريبي كامل',partial_refund:'استرداد تجريبي جزئي'};
 const decisions={applied:'احتُسب في التجربة',duplicate:'مكرر',late:'متأخر',mismatch:'غير مطابق',unmatched_refund:'استرداد غير مطابق',already_captured:'سبق احتسابه'};
 const kinds={failed:'تعثر',capture:'تحصيل',refund:'استرداد'};
 
-function receipt(item,price){
+function receipt(item,price,state){
   const amount=n=>price({amount_minor:n,currency:item.inputs.currency,minor_unit_exponent:item.minor_unit_exponent});
   return h('article',{style:'overflow-wrap:anywhere'},
     h('h3',{},'تجربة رقم '+item.revision+' · '+results[item.outcome]),
     h('p',{},scenarios[item.inputs.scenario]+' · '+item.plan_code+' · إصدار '+item.plan_version),
     h('p',{},'مرجع الفاتورة '+item.inputs.invoice_id),
+    h('p',{},'قيمة الفاتورة عند التجربة '+amount(item.inputs.amount_minor)+' · حالتها الآن '+(invoiceStates[state]||'غير متاحة')),
     h('p',{},'وقت التجربة '+item.created_at),
     h('strong',{},'المحصل '+amount(item.captured_minor)+' · المسترد '+amount(item.refunded_minor)+' · الصافي '+amount(item.net_minor)),
-    item.review_required?h('p',{},'تتطلب التجربة مراجعة المبلغ قبل المطابقة.'):null,
+    item.review_required?h('p',{class:'notice'},'تحتاج التجربة إلى مراجعة. راجع قرارات الأحداث غير المطابقة قبل اتخاذ أي إجراء.'):null,
     h('details',{},h('summary',{},'تفاصيل أحداث التجربة'),
       h('p',{},'مرجع التجربة '+item.checkout_id),
-      h('ol',{},item.events.map(event=>h('li',{},kinds[event.kind]+' · تسلسل '+event.sequence+' · '+amount(event.amount_minor)+' · '+decisions[event.decision])))));
+      h('ol',{},item.events.map(event=>{
+        const value=event.currency===item.inputs.currency?amount(event.amount_minor):
+          event.amount_minor+' بأصغر وحدة من '+event.currency;
+        return h('li',{},kinds[event.kind]+' · تسلسل '+event.sequence+' · '+value+' · '+decisions[event.decision],
+          h('p',{class:'muted small'},'مرجع الحدث '+event.event_id),
+          event.reverses_event_id?h('p',{},'يعكس التحصيل '+event.reverses_event_id):null,
+          event.net_after_minor!=null?h('p',{},'الصافي بعد الحدث '+amount(event.net_after_minor)):null);
+      }))));
 }
 
 export function paymentTrials(main,base,invoices,price){
@@ -25,16 +43,32 @@ export function paymentTrials(main,base,invoices,price){
     h('p',{},'محاكاة محلية لا ترسل بيانات أو أموالًا ولا تغيّر الفاتورة أو الاشتراك. لا تدخل بيانات بطاقة.'));
   const status=h('p',{'aria-live':'polite'}),history=h('div',{});
   const invoice=selectField('فاتورة التجربة',eligible.map(i=>[i.id,price(i)+' · '+i.id]),eligible[0]?.id);
+  const source=selectField('تصفية التجارب حسب الفاتورة',[['','كل الفواتير'],...invoices.map(i=>[i.id,price(i)+' · '+i.id])],'');
+  const review=selectField('تصفية قرارات التجربة',[['all','كل النتائج'],['review','تحتاج مراجعة فقط']],'all');
+  const filters=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},
+    h('legend',{},'البحث في سجل التجارب'),source.node,review.node);
+  function resetPage(){
+    history.replaceChildren();
+    void load();
+  }
+  source.input.addEventListener('change',resetPage);
+  review.input.addEventListener('change',resetPage);
   const scenario=selectField('سيناريو التجربة',Object.entries(scenarios),'paid');
   const refund=field('مبلغ الاسترداد بأصغر وحدة نقدية','number','',{step:1,min:1,required:true});
   const run=h('button',{class:'btn',type:'submit'},'تشغيل تجربة معزولة');
-  const box=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},invoice.node,scenario.node,refund.node,run);
+  const help=h('p',{class:'muted small','aria-live':'polite'});
+  const box=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},invoice.node,scenario.node,help,refund.node,run);
   const form=h('form',{},box);
   const chosen=()=>eligible.find(i=>i.id===invoice.input.value);
   let key=newRequestKey(),busy=false,loaded=false;
   function adjust(){
-    refund.node.hidden=refund.input.disabled=scenario.input.value!=='refund';
-    refund.input.max=String(chosen()?.amount_minor||0);
+    const split=scenario.input.value==='split_refund';
+    const total=chosen()?.amount_minor||0;
+    refund.node.hidden=refund.input.disabled=!split&&scenario.input.value!=='refund';
+    refund.input.max=String(split?total-1:total);
+    run.disabled=split&&total<2;
+    help.textContent=run.disabled?'لا يمكن تقسيم مبلغ يقل عن وحدتين نقديتين صغريين.':instructions[scenario.input.value]||'';
+    help.hidden=!help.textContent;
   }
   adjust();
   form.addEventListener('input',()=>{key=newRequestKey();adjust();});
@@ -43,7 +77,7 @@ export function paymentTrials(main,base,invoices,price){
   function lock(value){
     busy=value;
     box.disabled=value||!loaded;
-    refresh.disabled=value;
+    refresh.disabled=filters.disabled=value;
   }
   function denied(e){
     if([401,403,404].includes(e.status)){
@@ -57,13 +91,17 @@ export function paymentTrials(main,base,invoices,price){
     if(busy)return;
     lock(true);status.textContent='جارٍ تحميل التجارب…';
     try{
-      const page=await api(url+(before?'?before='+before:''));
+      const query=new URLSearchParams();
+      if(before)query.set('before',before);
+      if(source.input.value)query.set('invoice_id',source.input.value);
+      if(review.input.value==='review')query.set('review_only','true');
+      const page=await api(url+(query.size?'?'+query:''));
       if(!before)history.replaceChildren();
       history.querySelector('button')?.remove();
-      history.append(...page.items.map(item=>receipt(item,price)));
+      history.append(...page.items.map(item=>receipt(item,price,page.invoice_states?.[item.inputs.invoice_id])));
       if(page.next_before)history.append(button('تجارب أقدم',()=>load(page.next_before)));
       loaded=true;
-      status.textContent=notice||(page.items.length?'أحدث التجارب أولًا.':'لا توجد تجارب مسجلة.');
+      status.textContent=notice||(page.items.length?'أحدث التجارب أولًا.':query.size?'لا توجد نتائج مطابقة.':'لا توجد تجارب مسجلة.');
     }catch(e){
       if(!denied(e))status.textContent=notice+' تعذر تحديث السجل. أعد تحميله.';
     }finally{lock(false);}
@@ -71,12 +109,15 @@ export function paymentTrials(main,base,invoices,price){
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     const i=chosen();
-    if(!i||busy||!loaded||!form.reportValidity())return;
+    if(!i||busy||!loaded||run.disabled||!form.reportValidity())return;
     const body={invoice_id:i.id,currency:i.currency,amount_minor:i.amount_minor,request_key:key,
       scenario:scenario.input.value,refund_minor:refund.input.disabled?0:Number(refund.input.value)};
     lock(true);status.textContent='جارٍ تشغيل المحاكاة…';
     try{
       const result=await api(url,body);
+      source.input.value='';
+      review.input.value='all';
+      history.replaceChildren();
       key=newRequestKey();lock(false);
       await load(null,result.replayed?'استُعيدت التجربة السابقة دون تكرار.':'حُفظت التجربة دون أثر مالي.');
     }catch(e){
@@ -85,7 +126,7 @@ export function paymentTrials(main,base,invoices,price){
     }finally{lock(false);}
   });
   box.disabled=true;
-  panel.append(eligible.length?form:h('p',{},'تتطلب تجربة جديدة فاتورة مفتوحة بمبلغ موجب.'),status,refresh,history);
+  panel.append(eligible.length?form:h('p',{},'تتطلب تجربة جديدة فاتورة مفتوحة بمبلغ موجب.'),filters,status,refresh,history);
   panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)load();});
   main.append(panel);
 }

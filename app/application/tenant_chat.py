@@ -20,9 +20,31 @@ def list_events(tx, tenant, after, limit):
     return {'events':[dict(row) for row in rows[:limit]], 'has_more':len(rows)>limit}
 
 
-def list_rooms(tx, tenant, uid, offset, limit):
-    rows=persistence.tenant_chat.rooms(tx,tenant['id'],uid,offset,limit+1)
-    return {'rooms':[view(r,'id name sequence created_at event_id') for r in rows[:limit]],'has_more':len(rows)>limit}
+def room_view(row):
+    value = view(row, 'id name sequence created_at event_id')
+    if row['event_id']:
+        value.update(archived=bool(row['archived']), archive_revision=row['archive_revision'] or 0,
+                     archive_changed_at=row['archive_changed_at'])
+    return value
+
+
+def archive(tx, tenant, uid, rid, body):
+    require_owner(tenant)
+    tid = tenant['id']
+    store = persistence.tenant_chat
+    row = rules.found(store.room(tx, tid, rid, uid))
+    if rules.archive_change(row, body):
+        store.set_archive(tx, tid, rid, body['archived'], body['revision'], now())
+        action = 'tenant_chat_event_archived' if body['archived'] else 'tenant_chat_event_reopened'
+        write_audit(tx, {'id':uid}, None, action, {'tenant_id':tid, 'room_id':rid,
+                   'event_id':row['event_id'], 'revision':body['revision']+1})
+        row = rules.found(store.room(tx, tid, rid, uid))
+    return {'room':room_view(row)}
+
+
+def list_rooms(tx, tenant, uid, offset, limit, archived=None):
+    rows=persistence.tenant_chat.rooms(tx,tenant['id'],uid,offset,limit+1,archived)
+    return {'rooms':[room_view(r) for r in rows[:limit]],'has_more':len(rows)>limit}
 
 
 def create(tx, tenant, uid, body):
@@ -63,7 +85,7 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     rules.sequence(after_moderation,moderation_revision)
     changes=store.moderation_changes(tx,tenant['id'],rid,after_moderation,limit+1)
     changes_page=changes[:limit]
-    return {'room':view(row,'id name sequence created_at event_id'),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
+    return {'room':room_view(row),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
         'messages':[participant_message(x) for x in page],
         'next_cursor':page[-1]['sequence'] if page else after,'has_more':len(rows)>limit,'transport':'polling',
         'moderation_changes':[participant_message(x) for x in changes_page],
@@ -79,6 +101,7 @@ def send(tx, tenant, uid, rid, body):
     if existing:
         rules.same(existing['body'],content)
         return view(existing,'id sequence')
+    rules.writable(row)
     rules.message_capacity(row)
     ident,at=new_id(),now()
     tenant_usage.record(tx,tenant['id'],'chat_messages',ident)
@@ -97,10 +120,11 @@ def send(tx, tenant, uid, rid, body):
 def participant(tx, tenant, rid, target, remove=False):
     require_owner(tenant)
     store=persistence.tenant_chat
-    rules.found(store.room(tx,tenant['id'],rid))
+    row=rules.found(store.room(tx,tenant['id'],rid))
     if remove:
         store.remove_participant(tx,tenant['id'],rid,target)
     else:
+        rules.writable(row)
         rules.participant_capacity(store.participants(tx,tenant['id'],rid),target)
         require_tenant_member(tx,{'id':target},tenant['id'])
         store.add_participant(tx,tenant['id'],rid,target,persistence.tenants.membership_stamp(tx,tenant['id'],target))

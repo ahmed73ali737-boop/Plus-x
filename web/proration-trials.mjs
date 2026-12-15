@@ -1,0 +1,86 @@
+import {api,button,h,msg,newRequestKey,selectField} from './ui.mjs';
+
+const reasons={wrong_choice:'اختيار غير صحيح',new_terms:'تغير شروط الباقة',test_complete:'انتهاء التجربة'};
+const errors={
+  PRORATION_TRIAL_ALREADY_RECORDED:'سُجل هذا الإجراء مسبقًا. حدّث السجل لمراجعة النتيجة.',
+  PRORATION_SOURCE_STALE:'تغيّر الاشتراك أو الفاتورة. أعد تحميل الصفحة واحفظ معاينة جديدة.',
+  PRORATION_TARGET_STALE:'تغيّر الإصدار المنشور. أعد تحميل الصفحة واحفظ معاينة جديدة.',
+  PRORATION_TRIAL_INVALID:'راجع القيد الأصلي وسبب العكس.',
+  PRORATION_PREVIEW_MISSING:'المعاينة المطلوبة غير متاحة في هذه المساحة.'
+};
+function amount(value,simulation){
+  const n=simulation.minor_unit_exponent;
+  const digits=String(Math.abs(value)).padStart(n+1,'0');
+  const number=n?digits.slice(0,-n)+'.'+digits.slice(-n):digits;
+  return (value<0?'رصيد تجريبي ':value>0?'مبلغ تجريبي إضافي ':'صافي ')+number+' '+simulation.currency;
+}
+export function prorationTrials(base){
+  const url=base+'/proration-trials';
+  const panel=h('section',{class:'access-form','aria-label':'قيود فروقات الأسعار التجريبية'});
+  const status=h('p',{role:'status'}),list=h('div');
+  let busy=false,next=null;
+  const refresh=button('تحديث القيود التجريبية',()=>load(true));
+  const more=button('عرض قيود أقدم',()=>load(false));
+  more.hidden=true;
+  panel.append(h('h2',{},'قيود فروقات الأسعار التجريبية'),
+    h('p',{},'كل معاينة تجربة مستقلة. لا نجمع مبالغ البدائل ولا نغيّر الرصيد أو الفواتير أو الباقة. يبقى أثر القيد بعد عكسه.'),
+    refresh,status,list,more);
+
+  function action(preview,revision=null){
+    const reversing=revision!==null;
+    const reason=reversing?selectField('سبب عكس القيد '+revision,[['','اختر السبب'],...Object.entries(reasons)],''):null;
+    const note=h('p',{'aria-live':'polite'});
+    let key=newRequestKey();
+    reason?.input.addEventListener('change',()=>{key=newRequestKey();note.textContent='';});
+    const submit=button(reversing?'عكس القيد التجريبي '+revision:'تسجيل فرق المعاينة تجريبيًا',async()=>{
+      if(busy)return;
+      if(reason&&!reason.input.value){note.textContent='اختر سبب العكس أولًا.';return;}
+      busy=true;submit.disabled=true;
+      if(reason)reason.input.disabled=true;
+      note.textContent='جارٍ تسجيل النتيجة…';
+      try{
+        const result=await api(url,{request_key:key,preview_key:preview.request_key,
+          action:reversing?'reverse':'simulate',original_revision:revision,reason:reason?.input.value||null});
+        note.textContent='حُفظ القيد التجريبي رقم '+result.item.revision+' دون أثر مالي.';
+      }catch(e){
+        note.textContent=errors[e.message]||msg(e);
+        submit.disabled=false;
+        if(reason)reason.input.disabled=false;
+        busy=false;return;
+      }
+      busy=false;
+      await load(true);
+    });
+    return h('div',{},reason?.node||null,submit,note);
+  }
+  function render(row){
+    const p=row.preview,s=p.simulation;
+    const reversed=row.inputs.action==='reverse';
+    const card=h('article',{class:'card'},
+      h('h3',{},(reversed?'عكس تجريبي رقم ':'قيد تجريبي رقم ')+row.revision),
+      h('p',{},p.target_plan_code+' · إصدار '+p.target_plan_version+' · فاتورة المصدر '+p.source_invoice_id),
+      h('p',{},'توقيت الفرق '+s.effective_at+' · سُجّل '+row.created_at),
+      h('p',{},'حركة القيد · '+amount(row.delta_minor,s)));
+    if(reversed)card.append(h('p',{},'عكس للقيد '+row.inputs.original_revision+' · '+reasons[row.inputs.reason]+' · '+amount(row.resulting_minor,s)));
+    else if(row.reversed_by)card.append(h('p',{},'عُكس بالقيد '+row.reversed_by));
+    else card.append(action(p,row.revision));
+    return card;
+  }
+  async function load(reset){
+    if(busy)return;
+    busy=true;refresh.disabled=more.disabled=true;status.textContent='جارٍ تحميل القيود…';
+    try{
+      const page=await api(url+(reset?'':'?before='+next));
+      const cards=page.items.map(render);
+      if(reset)list.replaceChildren();
+      list.append(...cards);
+      next=page.next_before;more.hidden=!next;
+      status.textContent=list.childElementCount?'':'لم تُسجل قيود تجريبية بعد.';
+    }catch(e){
+      list.replaceChildren();more.hidden=true;
+      status.textContent='تعذر تحميل القيود. '+msg(e);
+    }finally{busy=false;refresh.disabled=more.disabled=false;}
+  }
+  void load(true);
+  return {panel,action};
+}

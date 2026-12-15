@@ -1,3 +1,4 @@
+import {prorationTrials} from './proration-trials.mjs';
 import {paymentTrials} from './payment-trials.mjs';
 import {tenantAccessPolicyPanel} from './access-policy.mjs';
 import {tenantUsagePanel} from './tenant-usage.mjs';
@@ -31,7 +32,8 @@ export async function tenantBillingPage(main,id){
   await reactivationPanel(main,base,data,refresh);
   main.append(h('a',{href:'/account/tenants/'+encodeURIComponent(id)+'/renewal',class:'btn secondary'},'تأكيد باقة أو جدولة تجديد واحد'));
   const catalog=await api('/api/public/commercial/plans?limit=100');
-  main.append(prorationPreviewPanel(base,s,catalog.plans));
+  const trials=prorationTrials(base);
+  main.append(prorationPreviewPanel(base,s,catalog.plans,trials.action),trials.panel);
   if(catalog.plans.length){
     const plan=selectField('الباقة المنشورة',catalog.plans.map(p=>[p.plan_code,p.definition.name+' · '+price(p.definition.price)]),catalog.plans[0].plan_code),mode=selectField('نوع الطلب',s?[['change','تغيير الباقة ضمن الفترة الحالية'],['renew','تجديد بعد نهاية الفترة']]:[['enroll','اشتراك جديد']],s?'change':'enroll');
     const start=field('تاريخ بداية الاشتراك — UTC','date',new Date().toISOString().slice(0,10),{required:true}),form=h('section',{class:'access-form'},h('h2',{},'طلب الاشتراك'),plan.node,mode.node,start.node,h('p',{},'تُحسب النهاية بحسب الشهر أو السنة في إصدار الباقة. تغيير الباقة بسعر كامل دون احتساب رصيد نسبي. التجديد متاح بعد انتهاء الفترة الحالية.'));
@@ -93,5 +95,5 @@ export async function tenantBillingPage(main,id){
   for(const invoice of data.invoices)invoices.append(h('article',{class:'card'},h('strong',{},price(invoice)),h('p',{},invoice.id),h('p',{},({open:'مفتوحة',settled:'مسواة',void:'ملغاة'})[invoice.status]||invoice.status),h('p',{},invoice.status==='void'?'أُلغيت هذه الفاتورة ولا يلزم تسويتها.':invoice.settlement==='manual_platform_attestation'?'مصالحة يدوية من إدارة المنصة':invoice.settlement==='zero_price'?'باقة مجانية':'بانتظار التسوية')));
   main.append(invoices);
   if(data.billing_permissions?.manage)paymentTrials(main,base,data.invoices,price);
-  await billingHistory(main,base);
+  await billingHistory(main,base,trials.action);
 }

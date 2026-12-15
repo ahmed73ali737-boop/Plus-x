@@ -7,7 +7,8 @@ from app.domain.commercial_plans import MAX_SAFE_INTEGER
 from app.domain.errors import Conflict, InvalidInput
 from app.domain.tenant_billing import check
 
-SCENARIOS = ('paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch')
+SCENARIOS = ('paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch',
+             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'currency_mismatch')
 
 
 def canonical(value):
@@ -26,6 +27,9 @@ def validate(invoice, command):
     check(command['scenario'] in SCENARIOS and type(refund) is int and
           type(command['amount_minor']) is int and 0 < command['amount_minor'] <= MAX_SAFE_INTEGER,
           'PAYMENT_TRIAL_INVALID', InvalidInput)
+    if command['scenario'] == 'split_refund':
+        check(0 < refund < invoice['amount_minor'], 'PAYMENT_TRIAL_SPLIT_INVALID', InvalidInput)
+        return
     check((0 < refund <= invoice['amount_minor']) if command['scenario'] == 'refund' else refund == 0,
           'PAYMENT_TRIAL_REFUND_INVALID', InvalidInput)
 
@@ -34,6 +38,7 @@ def project(checkout, events):
     """Reduce already verified events for a single isolated checkout."""
     seen, journal = {}, []
     paid = refunded = sequence = 0
+    capture_id = None
     outcome = 'pending'
     for event in events:
         require_match(set(event) == {'checkout_id', 'tenant_id', 'invoice_id', 'currency',
@@ -57,6 +62,7 @@ def project(checkout, events):
         else:
             decision, sequence = 'applied', seq
             if kind == 'capture':
+                capture_id = eid
                 paid, outcome = amount, 'paid'
             elif kind == 'refund':
                 refunded += amount
@@ -65,8 +71,9 @@ def project(checkout, events):
                 outcome = 'failed'
         seen[eid] = dict(event)
         journal.append(dict(event_id=eid, sequence=seq, kind=kind, amount_minor=amount,
-                            currency=event['currency'], decision=decision))
-    review = any(row['decision'] in ('mismatch','unmatched_refund') for row in journal)
+                            currency=event['currency'], decision=decision, net_after_minor=paid-refunded,
+                            reverses_event_id=capture_id if kind == 'refund' and decision == 'applied' else None))
+    review = any(row['decision'] in ('mismatch', 'unmatched_refund', 'already_captured') for row in journal)
     return dict(events=journal, outcome=outcome, review_required=review, captured_minor=paid,
                 refunded_minor=refunded, net_minor=paid-refunded, financial_effect='none',
                 provider='local_test_only', simulation_only=True)
@@ -86,6 +93,22 @@ def scenario_events(checkout, scenario, refund):
     if scenario == 'refund':
         reversal = event(2,'refund',refund)
         return [captured, reversal, reversal]
+    if scenario == 'split_refund':
+        first = event(2, 'refund', refund)
+        second = event(3, 'refund', checkout['amount_minor'] - refund)
+        return [captured, first, first, second, second]
+    if scenario == 'excess_refund':
+        excess = event(3, 'refund', 1)
+        return [captured, event(2, 'refund'), excess, excess]
+    if scenario == 'early_refund':
+        # Preserve the unmatched event for review. Redelivery of its ID
+        # must not authorize a reversal after capture.
+        early = event(2, 'refund')
+        return [early, captured, early]
+    if scenario == 'double_capture':
+        return [captured, event(2, 'capture')]
+    if scenario == 'currency_mismatch':
+        return [dict(captured, currency='USD' if checkout['currency'] != 'USD' else 'SAR')]
     if scenario == 'mismatch':
         return [event(1,'capture',2 if checkout['amount_minor']==1 else checkout['amount_minor']-1)]
     return [captured, captured]

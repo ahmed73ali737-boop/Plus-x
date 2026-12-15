@@ -1,0 +1,76 @@
+"""Owner-only rehearsals. Each preview stands alone, never summed across alternatives."""
+from app.application.audit_service import write_audit
+from app.application.ports import persistence
+from app.application.tenants import require_tenant_owner
+from app.domain import proration
+from app.domain.tenant_billing import check, key
+from app.domain.tenant_closure import require_open
+from app.domain.tenants import require_active
+from app.domain.values import now
+
+
+def history(tx, user, tenant_id, before):
+    persistence.billing_party.lock_users(tx, [user["id"]])
+    require_tenant_owner(tx, user, tenant_id, lock=True)
+    rows = persistence.tenant_billing.proration_page(tx, tenant_id, before)
+    items = [dict(row['snapshot'], reversed_by=row['reversed_by']) for row in rows[:10]]
+    return {'items': items, 'next_before': items[-1]['revision'] if len(rows) > 10 else None}
+
+
+def _source(tx, tenant_id, receipt):
+    store = persistence.tenant_billing
+    saved = store.receipt(tx, tenant_id, receipt)
+    check(saved and saved['request'].get('action') == 'proration_preview', 'PRORATION_PREVIEW_MISSING')
+    preview = saved['response']
+    code = preview['target_plan_code']
+    current = store.get(tx, tenant_id)
+    invoice = store.invoice(tx, tenant_id, preview['source_invoice_id'])
+    plan = persistence.plan_catalog.locked(tx, code)
+    check(plan and plan['published_version'] == preview['target_plan_version'], 'PRORATION_TARGET_STALE')
+    published = persistence.plan_catalog.version(tx, code, preview['target_plan_version'])
+    check(current and current.get('invoice_id') == preview['source_invoice_id'] and
+          proration.compare_saved(preview, current, invoice, published)['state'] == 'same_inputs',
+          'PRORATION_SOURCE_STALE')
+    return preview
+
+
+def record(tx, user, tenant_id, command):
+    persistence.billing_party.lock_users(tx, [user['id']])
+    tenant = require_tenant_owner(tx, user, tenant_id, lock=True)
+    require_active(tenant)
+    require_open(persistence.tenant_closure.get(tx, tenant_id))
+    store = persistence.tenant_billing
+    request_key = command['request_key']
+    inputs = {k:v for k,v in command.items() if k != 'request_key'}
+    old = store.proration_entry(tx, tenant_id, request_key=request_key)
+    if old:
+        check(old['actor_id'] == user['id'] and old['snapshot']['inputs'] == inputs,
+              'BILLING_IDEMPOTENCY_CONFLICT')
+        return {'item':old['snapshot'], 'replayed':True}
+    receipt = 'proration-preview:' + key(inputs['preview_key'])
+    action = inputs['action']
+    check(not store.proration_entry(tx, tenant_id, receipt=receipt, action=action),
+          'PRORATION_TRIAL_ALREADY_RECORDED')
+    if action == 'simulate':
+        check(inputs['original_revision'] is None and inputs['reason'] is None, 'PRORATION_TRIAL_INVALID')
+        preview = _source(tx, tenant_id, receipt)
+        delta = preview['simulation']['difference_minor']
+        event = 'tenant_proration_trial_saved'
+    else:
+        original = store.proration_entry(tx, tenant_id, receipt=receipt, action='simulate')
+        check(original and original['revision'] == inputs['original_revision'] and inputs['reason'],
+              'PRORATION_TRIAL_INVALID')
+        # Reverse exactly the stored amount, even if today's price or contract changed.
+        preview = original['snapshot']['preview']
+        delta = -original['snapshot']['delta_minor']
+        event = 'tenant_proration_trial_reversed'
+    latest = store.proration_page(tx, tenant_id, None)
+    revision = latest[0]['snapshot']['revision'] + 1 if latest else 1
+    snapshot = dict(revision=revision, inputs=inputs, created_at=now(), preview=preview,
+                    delta_minor=delta, resulting_minor=0 if action == 'reverse' else delta,
+                    financial_effect='none')
+    check(store.append_proration(tx, dict(tenant_id=tenant_id, revision=revision,
+          action=action, preview_receipt=receipt, request_key=request_key, snapshot=snapshot,
+          actor_id=user['id'])), 'PRORATION_TRIAL_ALREADY_RECORDED')
+    write_audit(tx, user, None, event, dict(tenant_id=tenant_id, revision=revision))
+    return {'item':snapshot, 'replayed':False}

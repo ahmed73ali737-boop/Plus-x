@@ -1,5 +1,5 @@
 import {api,button,h,msg} from './ui.mjs';
-export async function billingHistory(main,base){
+export async function billingHistory(main,base,trial){
   const panel=h('section',{class:'access-form','aria-label':'سجل قرارات الاشتراك'}),list=h('div',{}),status=h('p',{'aria-live':'polite'});
   let after='',busy=false;
   const actions={reactivate:'إعادة الاشتراك لفترة جديدة',withdraw_cancel:'سحب الإلغاء المجدول',cancel_effective:'نفاذ الإلغاء المجدول',enroll:'إنشاء الاشتراك',change:'تغيير الباقة',renew:'تجديد',cancel:'إلغاء',manual_reconciliation:'مصالحة يدوية',proration_preview:'معاينة احتساب نسبي — دون أثر مالي'};
@@ -33,6 +33,7 @@ export async function billingHistory(main,base){
             h('p',{},'تاريخ حفظ المعاينة: '+(response.created_at||'غير متاح')),
             h('p',{},'سعر المصدر: '+(simulation.old_price?.amount_minor??'غير متاح')+' · سعر البديل: '+(simulation.new_price?.amount_minor??'غير متاح')+' · الخصم: '+(simulation.discount_minor??'غير متاح')),
             comparisonPanel(item.proration_comparison,simulation));
+          if(trial&&item.proration_comparison?.state==='same_inputs')article.append(trial(response));
         }
         if(response.reactivation){
           const accepted=response.reactivation.accepted_preview||{};

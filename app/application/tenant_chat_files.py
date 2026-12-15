@@ -12,7 +12,7 @@ def authorized(tx,tenant,uid,rid):
     return chat.found(persistence.tenant_chat.room(tx,tenant['id'],rid,uid))
 
 def upload(tx,tenant,uid,rid,mid,filename,media_type,key,data,artifacts):
-    authorized(tx,tenant,uid,rid)
+    room=authorized(tx,tenant,uid,rid)
     store=persistence.tenant_chat_files
     message=store.message(tx,tenant['id'],rid,mid)
     if not message or message['author_id']!=uid: raise NotFound('CHAT_MESSAGE_NOT_FOUND')
@@ -23,6 +23,7 @@ def upload(tx,tenant,uid,rid,mid,filename,media_type,key,data,artifacts):
     if existing:
         chat.same((existing['filename'],existing['media_type'],existing['sha256']),(filename,media_type,digest))
         return view(existing,FIELDS)
+    chat.writable(room)
     rules.capacity(store.usage(tx,tenant['id'],mid),len(data))
     ident=new_id()
     tenant_usage.record(tx,tenant['id'],'storage_bytes',ident,len(data))

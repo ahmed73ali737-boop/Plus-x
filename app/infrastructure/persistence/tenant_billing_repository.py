@@ -1,16 +1,28 @@
 from sqlalchemy import select, insert, update, delete, func, inspect, table, column
 from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references, payment_trials
+from app.infrastructure.persistence.tenant_billing_tables import proration_trials as scenarios
 from app.infrastructure.persistence.tenant_tables import tenant_memberships
 from app.infrastructure.persistence.tenant_repository import insert_once
 
 
 class SqlTenantBilling:
-    def trials(self, tx, tenant_id, before):
+    def trials(self, tx, tenant_id, before, invoice_id=None, review_only=False):
         query = select(payment_trials.c.snapshot, payment_trials.c.revision).where(
             payment_trials.c.tenant_id==tenant_id)
+        if invoice_id is not None:
+            query = query.where(payment_trials.c.snapshot['inputs']['invoice_id'].as_string() == invoice_id)
+        if review_only:
+            query = query.where(payment_trials.c.snapshot['review_required'].as_boolean().is_(True))
         if before is not None:
             query = query.where(payment_trials.c.revision < before)
         return tx.execute(query.order_by(payment_trials.c.revision.desc()).limit(11)).mappings().all()
+
+    def trial_invoice_states(self, tx, tenant_id, ids):
+        if not ids:
+            return {}
+        rows = tx.execute(select(invoices.c.id, invoices.c.value['status'].as_string()).where(
+            invoices.c.tenant_id == tenant_id, invoices.c.id.in_(ids)))
+        return {ident: status for ident, status in rows}
 
     def trial_receipt(self, tx, tenant_id, key):
         return tx.execute(select(payment_trials).where(payment_trials.c.tenant_id==tenant_id,
@@ -21,6 +33,28 @@ class SqlTenantBilling:
 
     def get(self,tx,tenant_id):
         return tx.execute(select(subscriptions.c.value).where(subscriptions.c.tenant_id==tenant_id)).scalar_one_or_none()
+
+    def proration_entry(self, tx, tenant_id, *, request_key=None, receipt=None, action=None):
+        query = select(scenarios).where(scenarios.c.tenant_id == tenant_id)
+        if request_key is not None:
+            query = query.where(scenarios.c.request_key == request_key)
+        else:
+            query = query.where(scenarios.c.preview_receipt == receipt, scenarios.c.action == action)
+        return tx.execute(query).mappings().one_or_none()
+
+    def proration_page(self, tx, tenant_id, before):
+        reversal = scenarios.alias('reversal')
+        query = select(scenarios.c.snapshot, reversal.c.revision.label('reversed_by')).outerjoin(
+            reversal, (reversal.c.tenant_id == scenarios.c.tenant_id) &
+            (reversal.c.preview_receipt == scenarios.c.preview_receipt) &
+            (reversal.c.action == 'reverse') & (scenarios.c.action == 'simulate')
+        ).where(scenarios.c.tenant_id == tenant_id)
+        if before is not None:
+            query = query.where(scenarios.c.revision < before)
+        return tx.execute(query.order_by(scenarios.c.revision.desc()).limit(11)).mappings().all()
+
+    def append_proration(self, tx, values):
+        return insert_once(tx, scenarios, values, ['tenant_id','revision'])
 
     def cancellation_candidates(self,tx,after,limit):
         return list(tx.execute(select(subscriptions.c.tenant_id).where(subscriptions.c.tenant_id>after,subscriptions.c.value['cancellation']['status'].as_string()=='scheduled').order_by(subscriptions.c.tenant_id).limit(limit)).scalars())

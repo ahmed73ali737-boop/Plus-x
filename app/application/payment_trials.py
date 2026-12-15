@@ -13,10 +13,14 @@ from app.domain.tenants import require_active
 from app.domain.values import new_id, now
 
 
-def history(tx, user, tid, before):
-    require_tenant_owner(tx, user, tid)
-    rows = persistence.tenant_billing.trials(tx, tid, before)
-    return dict(items=[row['snapshot'] for row in rows[:10]],
+def history(tx, user, tid, before, invoice_id=None, review_only=False):
+    persistence.billing_party.lock_users(tx, [user['id']])
+    require_tenant_owner(tx, user, tid, lock=True)
+    rows = persistence.tenant_billing.trials(tx, tid, before, invoice_id, review_only)
+    items = [row['snapshot'] for row in rows[:10]]
+    # Keep the current invoice state separate from each immutable simulation.
+    ids = {item['inputs']['invoice_id'] for item in items}
+    return dict(items=items, invoice_states=persistence.tenant_billing.trial_invoice_states(tx, tid, ids),
                 next_before=rows[9]['revision'] if len(rows)>10 else None)
 
 

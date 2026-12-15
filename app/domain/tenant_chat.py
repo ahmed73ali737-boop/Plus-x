@@ -60,3 +60,23 @@ def participant_capacity(rows, target):
 def message_capacity(row):
     if row['sequence'] >= 2147483647:
         raise Conflict('CHAT_MESSAGE_LIMIT')
+
+
+def writable(row):
+    if row.get('archived'):
+        raise Conflict('CHAT_EVENT_ARCHIVED')
+
+
+def archive_change(row, body):
+    """Explicit desired state. Retry the most recent transition without repeating its audit."""
+    if not row.get('event_id'):
+        raise NotFound('CHAT_ROOM_NOT_FOUND')
+    if (set(body) != {'archived', 'revision'} or type(body['archived']) is not bool
+            or type(body['revision']) is not int or not 0 <= body['revision'] < 2147483647):
+        raise InvalidInput('CHAT_ARCHIVE_INPUT_INVALID')
+    revision = row['archive_revision'] or 0
+    if revision == body['revision'] + 1 and row['archived'] == body['archived']:
+        return False
+    if revision != body['revision'] or bool(row['archived']) == body['archived']:
+        raise Conflict('CHAT_ARCHIVE_CHANGED')
+    return True
