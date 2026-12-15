@@ -1,7 +1,20 @@
-from fastapi import Request
+from typing import Literal
+from fastapi import Request, Query
+from pydantic import BaseModel, ConfigDict, Field
+from app.application import payment_trials
 from app.application import tenant_billing
 from app.application.ports import persistence
 from app.domain.accounts import require_platform
+
+
+class PaymentTrial(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
+    invoice_id: str = Field(pattern='^[A-Za-z0-9_-]{1,64}$')
+    currency: str = Field(pattern='^[A-Z]{3}$')
+    amount_minor: int = Field(ge=1, le=9007199254740991)
+    scenario: Literal['paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch']
+    refund_minor: int = Field(default=0, ge=0, le=9007199254740991)
 
 
 def install_tenant_billing_routes(app,engine,identify):
@@ -29,6 +42,20 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user,_=identify(request,tx,True)
             return tenant_billing.preview_change(tx,user,tenant_id,body)
+
+    @app.get('/api/account/tenants/{tenant_id}/billing/payment-trials')
+    def trial_history(tenant_id: str, request: Request, before: int | None = Query(None, ge=1, le=2147483647)):
+        """Owner-only history of synthetic trials, newest first."""
+        with engine.connect() as tx:
+            user, _ = identify(request, tx)
+            return payment_trials.history(tx, user, tenant_id, before)
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials')
+    def payment_trial(tenant_id: str, body: PaymentTrial, request: Request):
+        """Run an isolated scenario against an open invoice. Never posts a payment or refund."""
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return payment_trials.run(tx, user, tenant_id, body.model_dump())
 
     @app.post('/api/account/tenants/{tenant_id}/billing/{action}')
     def mutate(tenant_id:str,action:str,body:dict,request:Request):

@@ -58,3 +58,21 @@ def test_cached_dependency_is_verified_without_network(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match='HASH_MISMATCH'):
         download_verified_dependency(URL, target, DIGEST)
     fetch.assert_not_called()
+
+
+@pytest.mark.parametrize('payload', [PAYLOAD, b'wrong digest'])
+def test_pinned_central_mirror_preserves_digest_and_retry_limit(tmp_path, monkeypatch, payload):
+    from tools.build_android_apk import ZXING_PRIMARY, ZXING_MIRROR
+    busy = urllib.error.HTTPError(ZXING_PRIMARY, 429, 'busy', {}, None)
+    fetch = Mock(side_effect=[busy, busy, io.BytesIO(payload)])
+    monkeypatch.setattr('tools.build_android_apk.urllib.request.urlopen', fetch)
+    monkeypatch.setattr('tools.build_android_apk.time.sleep', Mock())
+    target = tmp_path / 'decoder.jar'
+    if payload == PAYLOAD:
+        download_verified_dependency(ZXING_PRIMARY, target, DIGEST)
+        assert target.read_bytes() == PAYLOAD
+    else:
+        with pytest.raises(RuntimeError, match='HASH_MISMATCH'):
+            download_verified_dependency(ZXING_PRIMARY, target, DIGEST)
+        assert not list(tmp_path.iterdir())
+    assert [call.args[0] for call in fetch.call_args_list] == [ZXING_PRIMARY, ZXING_PRIMARY, ZXING_MIRROR]

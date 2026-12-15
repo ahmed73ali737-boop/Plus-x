@@ -160,3 +160,34 @@ def test_tax_rounding_boundary(currency, digits):
     result = simulate(values)
     assert result['minor_unit_exponent'] == digits and result['gross_minor'] == 11
     assert simulate({**values,'rounding':'down'})['gross_minor'] == 10
+
+
+def test_tax_correction_immutable_scope_deltas_and_replay(configured):
+    owner, _, member, _, other, _, path, _ = setup_space(configured)
+    url = path+'/service-settings/tax-drafts'
+    prior = owner.post(url, json=tax_case()).json()['item']
+    link = dict(source_revision=1, reason_code='exemption_review')
+    correction = dict(tax_case(mode='exempt', rate_bps=0, exemption_ref='EX-01'),
+                      revision=1, correction=link)
+    for denied in (member, other):
+        assert denied.post(url,json=correction).status_code in (403,404)
+    assert owner.post(url,json={**correction,'correction':{'source_revision':1}}).status_code == 422
+    assert owner.post(url,json={**correction,'inputs':prior['inputs']}).status_code in (400,422)
+    wrong = dict(correction, inputs={**correction['inputs'],'currency':'USD'})
+    assert owner.post(url,json=wrong).status_code == 409
+    future = dict(correction, correction={**link,'source_revision':2})
+    assert owner.post(url,json=future).status_code == 409
+    saved = owner.post(url,json=correction).json()['item']
+    comparison = saved['correction']
+    assert comparison['original'] == dict(net_minor=1000,tax_minor=50,gross_minor=1050)
+    assert comparison['delta'] == dict(net_minor=50,tax_minor=-50,gross_minor=0)
+    assert comparison['changed_fields'] == ['exemption_ref','mode','rate_bps']
+    assert saved['financial_effect']=='none' and saved['preview_only']
+    assert owner.post(url,json={**correction,'correction':None}).status_code == 409
+    assert owner.post(url,json={**correction,'correction':{**link,'reason_code':'input_error'}}).status_code == 409
+    second = dict(tax_case(),revision=2,correction={**link,'source_revision':2})
+    row = owner.post(url,json=second).json()['item']
+    assert row['correction']['delta']['tax_minor']==50
+    assert owner.post(url,json=correction).json()==dict(item=saved,replayed=True)
+    assert owner.get(url).json()['items']==[row,saved,prior]
+    assert owner.get(path+'/billing').json()['invoices']==[]

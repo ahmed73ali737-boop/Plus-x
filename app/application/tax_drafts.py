@@ -28,9 +28,11 @@ def save(tx, user, tenant_id, body):
     store = persistence.tenant_service_settings
     revision = body['revision'] + 1
     key = body['request_key']
+    link = body.get('correction')
     previous = store.tax_receipt(tx, tenant_id, key)
     if previous:
         saved = json.loads(previous['snapshot'])
+        rules.require_same_link(saved, link)
         rules.require_current((saved.get('invoice') or {}).get('id') == body['invoice_id'])
         rules.require_current(previous['actor_id'] == user['id'] and previous['revision'] == revision
                               and saved['inputs'] == snapshot['inputs'])
@@ -40,6 +42,11 @@ def save(tx, user, tenant_id, body):
         snapshot['invoice'] = rules.source_invoice(invoice, snapshot['inputs'])
     latest = store.tax_history(tx, tenant_id, None)
     rules.require_current(body['revision'] == (latest[0]['revision'] if latest else 0))
+    if link is not None:
+        # Descending, tenant-scoped keyset lookup. The domain checks the exact revision.
+        candidates = store.tax_history(tx, tenant_id, link['source_revision'] + 1)
+        source = view(candidates[0]) if candidates else None
+        snapshot['correction'] = rules.comparison(link, source, snapshot)
     row = dict(tenant_id=tenant_id, actor_id=user['id'], request_key=key, revision=revision,
                created_at=now(), snapshot=json.dumps(snapshot, sort_keys=True))
     rules.require_current(store.append_tax(tx, row))

@@ -74,6 +74,19 @@ def main():
    expect(work.get_by_text('الفاتورة '+before['invoices'][0]['id'])).to_be_visible()
    assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
    assert owner.request.get(api).json()==before
+   work.reload()
+   work.get_by_role('button',name='تصحيح المسودة رقم 1').click()
+   expect(work.get_by_label('عملة المحاكاة')).to_be_disabled()
+   expect(work.get_by_label('مصدر مبلغ المحاكاة')).to_be_disabled()
+   work.get_by_label('سبب التصحيح').select_option('input_error')
+   work.get_by_label('مرجع الإعفاء').fill('CASE-02')
+   work.get_by_role('button',name='حساب وحفظ التصحيح').click()
+   expect(work.get_by_text('تصحيح للمسودة رقم 1 · تصحيح إدخال')).to_be_visible()
+   work.reload()
+   expect(work.get_by_text('الفرق التقديري · ')).to_be_visible()
+   expect(work.get_by_text('مرجع الإعفاء CASE-01')).to_be_visible()
+   assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   assert owner.request.get(api).json()==before
    browser.close();print('PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile')
 
 if __name__=='__main__':main()

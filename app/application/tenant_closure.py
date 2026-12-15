@@ -15,7 +15,8 @@ def detail(tx,user,tenant_id):
 
 def retention_preview(tx, user, tenant_id):
     require_tenant_owner(tx, user, tenant_id, lock=True)
-    row = rules.view(persistence.tenant_closure.get(tx, tenant_id), now())
+    at = now()
+    row = rules.view(persistence.tenant_closure.get(tx, tenant_id), at)
     inventory = persistence.tenant_closure.inventory(tx, tenant_id)
     blockers = ['APPROVED_ERASURE_POLICY_REQUIRED', 'BACKUP_SCOPE_UNVERIFIED', 'SHARED_IDENTITY_POLICY_REQUIRED',
                 'FINANCIAL_AND_CONSENT_RECORDS_PRESERVED']
@@ -28,7 +29,7 @@ def retention_preview(tx, user, tenant_id):
     if inventory['active_export_jobs']:
         blockers.append('EXPORT_JOBS_ACTIVE')
     basis = {'tenant_id': tenant_id, 'closure': row, 'inventory': inventory, 'blockers': blockers}
-    return {**basis, 'as_of': now(), 'preview_hash': digest(canonical_json(basis)),
+    return {**basis, 'as_of': at, 'review': rules.review(row, inventory, at), 'preview_hash': digest(canonical_json(basis)),
             'destruction_authorized': False, 'deletion_performed': False,
             'scope': 'registered_records_only_no_file_or_backup_scan'}
 

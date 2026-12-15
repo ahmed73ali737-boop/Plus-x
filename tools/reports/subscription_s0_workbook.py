@@ -32,6 +32,7 @@ def main():
         broader.append([json.dumps(item.get(key), ensure_ascii=False) if isinstance(item.get(key), (dict, list)) else item.get(key, '') for key in inventory_keys])
     batch = workbook.create_sheet('القبول المرحلي')
     records = json.loads((ROOT / 'qa/financial-previews/journeys.json').read_text())
+    records.extend(json.loads((ROOT / 'qa/tenant-continuation/journeys.json').read_text()))
     batch.append(list(records[0]))
     for record in records:
         batch.append([record[key] for key in records[0]])

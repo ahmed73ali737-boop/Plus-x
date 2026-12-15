@@ -85,6 +85,10 @@
   "/api/account/tenants/{tenant_id}/billing/history": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/billing/payment-trials": [
+    "get",
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/preview/change": [
     "post"
   ],

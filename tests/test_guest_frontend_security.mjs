@@ -11,7 +11,7 @@ const goodManifest=()=>({event_id:'event-a',credential_version:2,generated_at:ne
 async function runtime(){
   const records=new Map();
   const key=(store,id)=>store+':'+id;
-  const offline={get:async(store,id)=>records.get(key(store,id)),put:async(store,value)=>records.set(key(store,value.id),value),del:async(store,id)=>records.delete(key(store,id)),all:async store=>[...records].filter(([k])=>k.startsWith(store+':')).map(([,v])=>v),bundle:()=>{throw Error('public bundle must not be used for device context');},status:async()=>({}),activate:()=>{}};
+  const offline={db:()=>{throw Error('pass registration storage unavailable');},get:async(store,id)=>records.get(key(store,id)),put:async(store,value)=>records.set(key(store,value.id),value),del:async(store,id)=>records.delete(key(store,id)),all:async store=>[...records].filter(([k])=>k.startsWith(store+':')).map(([,v])=>v),bundle:()=>{throw Error('public bundle must not be used for device context');},status:async()=>({}),activate:()=>{}};
   const ui={eventConsentNotice:()=>null,h:()=>({}),root:{},api:()=>{},field:()=>{},selectField:()=>{},check:()=>{},button:()=>{},toast:()=>{},brand:()=>{}};
   let handler=async()=>{throw TypeError('offline');};
   const context=vm.createContext({URL,Date,console,crypto:webcrypto,TextEncoder,location:{origin:'https://test.example'},navigator:{onLine:true},fetch:(...args)=>handler(...args)});

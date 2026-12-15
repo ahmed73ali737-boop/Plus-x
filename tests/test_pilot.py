@@ -103,7 +103,20 @@ def test_feedback_other_exhibitor_in_event(client):
 def test_feedback_unknown_scope(client):
     r=post(client,envelope(kind='feedback',target='missing:general',payload={'rating':3}));assert r['status']=='rejected'
 def test_public_results_no_profiles(client):
-    txt=client.get('/api/public/site/agency-01/results').text;assert '0123' not in txt and 'phone' not in txt
+    import re
+    from datetime import datetime
+    response = client.get('/api/public/site/agency-01/results')
+    assert response.status_code == 200
+    payload = response.json()
+    # The clock can contain the fixture digits in its microseconds. Validate
+    # only this top-level timestamp separately, never strip nested fields.
+    timestamp = payload.pop('as_of')
+    assert re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)', timestamp)
+    assert datetime.fromisoformat(timestamp.replace('Z', '+00:00')).tzinfo is not None
+    assert set(payload) == {'version', 'polls'}
+    assert isinstance(payload['polls'], dict)
+    assert 'phone' not in response.text.lower()
+    assert '0123' not in json.dumps(payload, ensure_ascii=False)
 def test_metrics_distinguish_people_and_sessions(client,app):
     login(client,app,1);x=client.get('/api/admin/sites/event-demo/metrics').json();assert x['verified_people'] is None and 'browser_ids_estimate' in x and 'kiosk_sessions' in x
 def test_cross_scope_metrics_and_export(client,app):

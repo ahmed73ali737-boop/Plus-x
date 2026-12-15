@@ -1,5 +1,8 @@
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
+const reasons={input_error:'تصحيح إدخال',rate_review:'مراجعة النسبة',exemption_review:'مراجعة الإعفاء',rounding_review:'مراجعة التقريب'};
+const names={jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
+  rate_bps:'النسبة',rounding:'التقريب',exemption_ref:'مرجع الإعفاء'};
 const modes={exclusive:'غير شامل للضريبة',inclusive:'شامل للضريبة',exempt:'معفى'};
 const rounding={half_up:'إلى الأقرب مع رفع النصف',down:'حذف الكسر'};
 function choice(label,options){
@@ -8,18 +11,29 @@ function choice(label,options){
   return control;
 }
 
-function snapshot(row){
+function snapshot(row,correct){
   const v=row.inputs;
   const money=n=>{
-    const digits=String(n).padStart(row.minor_unit_exponent+1,'0'), k=digits.length-row.minor_unit_exponent;
-    return digits.slice(0,k)+(row.minor_unit_exponent?'.'+digits.slice(k):'')+' '+v.currency;
+    const digits=String(Math.abs(n)).padStart(row.minor_unit_exponent+1,'0'), k=digits.length-row.minor_unit_exponent;
+    return (n<0?'-':'')+digits.slice(0,k)+(row.minor_unit_exponent?'.'+digits.slice(k):'')+' '+v.currency;
   };
-  return h('article',{},h('h3',{},'مسودة رقم '+row.revision+' · '+v.jurisdiction),
+  const comparison=row.correction;
+  function summary(values){
+    return ['net_minor','tax_minor','gross_minor'].map((key,index)=>
+      h('span',{},['الصافي ',' · الضريبة ',' · الإجمالي '][index],h('bdi',{dir:'ltr'},money(values[key]))));
+  }
+  return h('article',{style:'overflow-wrap:anywhere'},h('h3',{},'مسودة رقم '+row.revision+' · '+v.jurisdiction),
     row.invoice?h('p',{style:'overflow-wrap:anywhere'},'الفاتورة '+row.invoice.id+' · '+row.invoice.plan_code+' · إصدار '+row.invoice.plan_version):null,
     h('p',{},'سريان مقترح '+v.effective_on+' · '+modes[v.mode]+' · '+v.rate_bps/100+'% · '+rounding[v.rounding]),
     h('p',{},'المبلغ المدخل '+money(v.amount_minor)+(v.exemption_ref?' · مرجع الإعفاء '+v.exemption_ref:'')),
     h('strong',{},'الصافي '+money(row.net_minor)+' · الضريبة '+money(row.tax_minor)+' · الإجمالي '+money(row.gross_minor)),
-    h('p',{},'حُفظت في '+row.created_at));
+    comparison?h('div',{},
+      h('p',{},'تصحيح للمسودة رقم '+comparison.source_revision+' · '+reasons[comparison.reason_code]),
+      h('p',{},'تغيّر '+comparison.changed_fields.map(k=>names[k]).join('، ')),
+      h('p',{},'قبل التصحيح · ',summary(comparison.original)),
+      h('p',{},'الفرق التقديري · ',summary(comparison.delta))):null,
+    h('p',{},'حُفظت في '+row.created_at),
+    correct?button('تصحيح المسودة رقم '+row.revision,()=>correct(row)):null);
 }
 
 export async function taxDraftPanel(main,base,data){
@@ -57,8 +71,42 @@ export async function taxDraftPanel(main,base,data){
       currency.input.value=item.currency;
     }
   });
+  const reason=choice('سبب التصحيح',reasons);
+  const sourceNote=h('p',{});
+  const correctionPanel=h('div',{hidden:true},sourceNote,reason.node,
+    button('إلغاء التصحيح',()=>finishCorrection()));
+  reason.input.disabled=true;
+  let origin=null;
+  function finishCorrection(){
+    if(!origin)return;
+    origin=null;key=newRequestKey();
+    correctionPanel.hidden=true;reason.input.disabled=true;reason.input.value='';
+    source.input.disabled=currency.input.disabled=amount.input.disabled=false;
+    form.reset();toggle();
+    save.textContent='حساب وحفظ مسودة';
+  }
+  function startCorrection(row){
+    if(busy||revision===null)return;
+    origin=row;key=newRequestKey();
+    const v=row.inputs;
+    if(row.invoice&&!invoices.has(row.invoice.id)){
+      invoices.set(row.invoice.id,row.invoice);
+      source.input.append(h('option',{value:row.invoice.id},row.invoice.plan_code+' · '+row.invoice.id));
+    }
+    source.input.value=row.invoice?.id||'';
+    source.input.disabled=currency.input.disabled=true;
+    amount.input.disabled=Boolean(row.invoice);
+    jurisdiction.input.value=v.jurisdiction;effective.input.value=v.effective_on;
+    currency.input.value=v.currency;amount.input.value=String(v.amount_minor);
+    mode.input.value=v.mode;round.input.value=v.rounding;
+    rate.input.value=String(v.rate_bps);ref.input.value=v.exemption_ref||'';toggle();
+    correctionPanel.hidden=false;reason.input.disabled=false;reason.input.value='';
+    sourceNote.textContent='تصحيح المسودة رقم '+row.revision+' في مسودة جديدة. تبقى النسخة الأصلية محفوظة.';
+    save.textContent='حساب وحفظ التصحيح';
+    reason.input.focus();
+  }
   const save=h('button',{type:'submit',class:'btn'},'حساب وحفظ مسودة');
-  const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
+  const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},correctionPanel,jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
     amount.node,mode.node,rate.node,ref.node,round.node,save);
   const form=h('form',{},controls);
   let revision=null,key=newRequestKey(),busy=false;
@@ -82,9 +130,12 @@ export async function taxDraftPanel(main,base,data){
         revision=page.items[0]?.revision??0;
         history.replaceChildren();
       }
-      history.querySelector('button')?.remove();
-      history.append(...page.items.map(snapshot));
-      if(page.next_before)history.append(button('عرض مسودات أقدم',()=>load(page.next_before)));
+      history.querySelector('[data-older]')?.remove();
+      history.append(...page.items.map(row=>snapshot(row,data.writable?startCorrection:null)));
+      if(page.next_before){
+        const older=button('عرض مسودات أقدم',()=>load(page.next_before));
+        older.dataset.older='';history.append(older);
+      }
       status.textContent=page.items.length?'المبالغ المعروضة تقديرية.':'لا توجد مسودات محفوظة.';
     }catch{
       status.textContent='تعذر تحميل السجل. أعد المحاولة.';
@@ -100,10 +151,14 @@ export async function taxDraftPanel(main,base,data){
       currency:currency.input.value,amount_minor:Number(amount.input.value),mode:mode.input.value,
       rate_bps:exempt?0:Number(rate.input.value),rounding:round.input.value,
       exemption_ref:exempt?ref.input.value:null};
+    if(origin&&Object.keys(inputs).every(k=>inputs[k]===origin.inputs[k])){
+      status.textContent='عدّل قيمة واحدة على الأقل قبل حفظ التصحيح.';return;
+    }
+    const correction=origin?{source_revision:origin.revision,reason_code:reason.input.value}:null;
     lock(true);status.textContent='جارٍ الحفظ…';
     try{
-      const result=await api(url,{inputs,revision,request_key:key,invoice_id:source.input.value||null});
-      key=newRequestKey();lock(false);
+      const result=await api(url,{inputs,revision,correction,request_key:key,invoice_id:source.input.value||null});
+      finishCorrection();key=newRequestKey();lock(false);
       await load();
       status.textContent='تم حفظ المسودة رقم '+result.item.revision+'. '+status.textContent;
     }catch(error){

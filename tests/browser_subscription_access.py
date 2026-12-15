@@ -57,6 +57,27 @@ def main():
             expect(work.get_by_text('الوصول من العقد السابق: continuity · إصدار 1',exact=True)).to_be_visible()
             current=owner.request.get(api+'/billing').json()
             assert current['access']['features']['reports'] is True and current['access']['features']['invitations'] is False
+            work.get_by_text('تجربة الدفع والاسترداد',exact=True).click()
+            work.get_by_label('سيناريو التجربة').select_option('refund')
+            work.get_by_label('مبلغ الاسترداد بأصغر وحدة نقدية').fill('250')
+            def lose_trial(route):
+                response=route.fetch()
+                assert response.ok,response.text()
+                route.fulfill(status=503,content_type='application/json',body='{}')
+            work.route('**/billing/payment-trials',lose_trial)
+            run=work.get_by_role('button',name='تشغيل تجربة معزولة')
+            run.click()
+            expect(work.get_by_text('النتيجة غير مؤكدة. أعد المحاولة دون تغيير البيانات.')).to_be_visible()
+            work.unroute('**/billing/payment-trials',lose_trial)
+            run.click()
+            expect(work.get_by_text('استُعيدت التجربة السابقة دون تكرار.')).to_be_visible()
+            expect(work.get_by_text('الصافي 7.50 SAR')).to_be_visible()
+            assert len(owner.request.get(api+'/billing/payment-trials').json()['items'])==1
+            assert owner.request.get(api+'/billing').json()==current
+            assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            work.reload()
+            work.get_by_text('تجربة الدفع والاسترداد',exact=True).click()
+            expect(work.get_by_text('الصافي 7.50 SAR')).to_be_visible()
             superseded=current['subscription']['invoice_id']
             work.get_by_label('الباقة المنشورة',exact=True).select_option('paid')
             work.get_by_label('نوع الطلب',exact=True).select_option('change')
