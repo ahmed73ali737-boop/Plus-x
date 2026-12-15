@@ -59,7 +59,34 @@ def run(tx, user, tid, command):
         exceeded = snapshot['refunded_minor'] * 10000 > policy['values']['refund_limit_bps'] * snapshot['captured_minor']
         snapshot.update(policy=policy, refund_limit_exceeded=exceeded,
                         review_required=exceeded or snapshot['review_required'])
+    statement = []
+    for index, event in enumerate(snapshot['events']):
+        if event['decision'] == 'applied' and event['kind'] in ('capture', 'refund'):
+            sign = -1 if event['kind'] == 'refund' else 1
+            statement.append(dict(checkout, reference='trial-'+str(index), event_id=event['event_id'],
+                                  amount_minor=sign * event['amount_minor']))
+    if command['scenario'] == 'statement_short':
+        statement[0]['amount_minor'] -= 1
+    if command['scenario'] == 'statement_duplicate':
+        statement.append(statement[0])
+    snapshot['statement'] = rules.match_statement(checkout, snapshot, statement)
+    snapshot['review_required'] |= snapshot['statement']['mismatch']
     rules.require_match(store.append_trial(tx, dict(tenant_id=tid, actor_id=user['id'], request_key=key,
                                                    revision=revision, snapshot=snapshot)))
     write_audit(tx, user, None, 'tenant_payment_trial_saved', dict(tenant_id=tid, revision=revision))
     return dict(item=snapshot, replayed=False)
+
+
+def compare_statement(tx, user, tid, revision, rows):
+    """Compare an independent sandbox extract. Never trust it as evidence of payment."""
+    persistence.billing_party.lock_users(tx, [user['id']])
+    require_tenant_owner(tx, user, tid, lock=True)
+    entries = persistence.tenant_billing.trials(tx, tid, revision + 1)
+    rules.require_match(bool(entries) and entries[0]['revision'] == revision)
+    snapshot = entries[0]['snapshot']
+    checkout = dict(tenant_id=tid, checkout_id=snapshot['checkout_id'],
+                    invoice_id=snapshot['inputs']['invoice_id'], currency=snapshot['inputs']['currency'])
+    result = rules.match_statement(checkout, snapshot, [dict(row, tenant_id=tid) for row in rows])
+    write_audit(tx, user, None, 'tenant_payment_statement_compared',
+                dict(tenant_id=tid, revision=revision, complete=result['complete'], rows=len(rows)))
+    return dict(result, simulation_only=True, provider_verified=False)

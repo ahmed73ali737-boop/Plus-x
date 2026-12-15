@@ -8,7 +8,7 @@ from app.domain.errors import Conflict, InvalidInput
 from app.domain.tenant_billing import check
 
 SCENARIOS = ('paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch',
-             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'currency_mismatch')
+             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'statement_short', 'statement_duplicate', 'refund_retry', 'currency_mismatch')
 
 
 def canonical(value):
@@ -47,7 +47,7 @@ def project(checkout, events):
         eid, seq, kind, amount = (event[k] for k in ('event_id','sequence','kind','amount_minor'))
         require_match(isinstance(eid, str) and 0 < len(eid) <= 64 and type(seq) is int and seq > 0
                       and type(amount) is int and 0 < amount <= MAX_SAFE_INTEGER
-                      and kind in ('capture','failed','refund'))
+                      and kind in ('capture','failed','refund','refund_failed'))
         if eid in seen:
             require_match(seen[eid] == event)
             decision = 'duplicate'
@@ -55,6 +55,8 @@ def project(checkout, events):
             decision = 'late'
         elif event['currency'] != checkout['currency'] or (kind != 'refund' and amount != checkout['amount_minor']):
             decision = 'mismatch'
+        elif kind == 'refund_failed':
+            decision, sequence = 'refund_failed', seq
         elif kind == 'refund' and amount > paid - refunded:
             decision = 'unmatched_refund'
         elif kind != 'refund' and paid:
@@ -86,6 +88,9 @@ def scenario_events(checkout, scenario, refund):
     captured, failed = event(1,'capture'), event(1,'failed')
     if scenario == 'failed':
         return [failed]
+    if scenario == 'refund_retry':
+        reversal = event(3, 'refund')
+        return [captured, event(2, 'refund_failed'), reversal, reversal]
     if scenario == 'retry':
         return [failed, event(2,'capture'), event(2,'capture')]
     if scenario == 'reordered':
@@ -126,3 +131,25 @@ class TrialVerifier:
         check(isinstance(signature, str) and signature.isascii() and hmac.compare_digest(signature, expected),
               'PAYMENT_TRIAL_SIGNATURE_INVALID', InvalidInput)
         return json.loads(payload)
+
+
+def match_statement(checkout, projected, statement):
+    """Reconcile one verified checkout against independently supplied statement rows."""
+    required = ('tenant_id', 'checkout_id', 'invoice_id', 'currency')
+    expected = {e['event_id']: e['amount_minor'] * (-1 if e['kind']=='refund' else 1)
+                for e in projected['events'] if e['decision']=='applied' and e['kind'] in ('capture','refund')}
+    matched, used = set(), set()
+    mismatch = False
+    for row in statement:
+        ref, eid = row.get('reference'), row.get('event_id')
+        if (not isinstance(ref, str) or not ref.strip() or ref in used or not isinstance(eid, str)
+                or eid in matched or eid not in expected or type(row.get('amount_minor')) is not int
+                or expected[eid] != row['amount_minor'] or any(row.get(k) != checkout[k] for k in required)):
+            mismatch = True
+            continue
+        matched.add(eid)
+        used.add(ref)
+    return dict(matched_count=len(matched), missing_count=len(expected)-len(matched),
+                confirmed_minor=sum(expected[k] for k in matched),
+                complete=bool(expected) and not projected['review_required'] and not mismatch and len(matched)==len(expected),
+                mismatch=mismatch, financial_effect='none')

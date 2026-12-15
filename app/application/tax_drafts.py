@@ -49,6 +49,13 @@ def save(tx, user, tenant_id, body):
         candidates = store.tax_history(tx, tenant_id, link['source_revision'] + 1)
         source = view(candidates[0]) if candidates else None
         snapshot['correction'] = rules.comparison(link, source, snapshot)
+    snapshot['draft_number'] = f"SIM-{snapshot['inputs']['jurisdiction']}-{revision:08d}"
+    if link and snapshot['correction']['delta']['gross_minor'] < 0:
+        rules.require_current(source['inputs']['jurisdiction'] == snapshot['inputs']['jurisdiction'])
+        snapshot['credit_note_preview'] = dict(
+            number=f'SIM-CN-{revision:08d}', source_revision=link['source_revision'],
+            gross_minor=-snapshot['correction']['delta']['gross_minor'],
+            tax_minor=-snapshot['correction']['delta']['tax_minor'], financial_effect='none')
     policy = active(tx, tenant_id, 'tax')
     if policy:
         check(snapshot['inputs']['rounding'] == policy['values']['rounding'], 'DECISION_ROUNDING')

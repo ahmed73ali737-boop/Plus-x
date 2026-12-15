@@ -60,6 +60,14 @@ def test_event_room_ownership_replay_and_access(actors, app):
     assert owner.post(path+'/messages',json=msg).status_code==404
     assert owner.put(path+'/participants/'+mid,json={}).status_code==404
     assert other.get(foreign+'/chat/rooms').json()['rooms']==[]
+    with app.state.engine.begin() as tx:
+        tx.execute(update(owned).where(owned.c.resource_id==event_id, owned.c.kind=='event')
+                   .values(tenant_id=tid))
+    returned = owner.get(path).json()['room']
+    assert returned['archived'] and returned['archive_revision'] == 1
+    assert owner.post(path+'/messages',json=dict(body='blocked',request_key=uuid4().hex)).status_code==409
+    assert owner.put(path+'/archive',json={'archived':False,'revision':1}).is_success
+    assert member.get(path).status_code == 404
 
 
 def test_archive_replay_revision_roles_and_preserved_history(actors, app):
@@ -199,3 +207,33 @@ def test_reopen_delegate_is_participant_only_revision_bound_and_private(actors, 
     transfer(next_owner,peer,pid)
     assert not member.get(expired).json()['delegated_reopen']
     assert member.put(expired+'/archive',json=reopen).status_code==403
+
+
+def test_event_departure_invalidates_delegate_even_if_event_returns(actors, app):
+    (other,_),(owner,oid),(member,mid),(successor,sid)=actors
+    base,foreign=space(owner),space(other)
+    join(owner,member,base)
+    join(owner,successor,base)
+    tid=base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(owned).values(tenant_id=tid,kind='event',resource_id='event-demo'))
+    rooms=base+'/chat/rooms'
+    result=owner.post(rooms,json=dict(name='Private',event_id='event-demo',participant_ids=[oid,mid],
+                                     request_key=uuid4().hex))
+    path=rooms+'/'+result.json()['id']
+    assignment=dict(archived=True,revision=0,reopen_delegate_id=mid)
+    owner.put(path+'/archive',json=assignment).raise_for_status()
+    for destination in (foreign.rsplit('/',1)[1],tid):
+        with app.state.engine.begin() as tx:
+            tx.execute(update(owned).where(owned.c.kind=='event',owned.c.resource_id=='event-demo')
+                       .values(tenant_id=destination))
+    detail=owner.get(path).json()
+    assert detail['room']['archive_revision']==2 and detail['room']['archived']
+    assert detail['reopen_delegate_id'] is None
+    assert owner.put(path+'/archive',json={**assignment,'revision':1}).status_code==409
+    offers=base+'/ownership-transfers'
+    offer=owner.post(offers,json=dict(target_user_id=sid,request_key=uuid4().hex)).json()['transfer']
+    successor.post(offers+'/'+offer['id']+'/accept').raise_for_status()
+    assert not member.get(path).json()['delegated_reopen']
+    assert member.put(path+'/archive',json=dict(archived=False,revision=2)).status_code==403
+    assert successor.get(path).status_code==404

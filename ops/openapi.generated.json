@@ -101,6 +101,9 @@
               "excess_refund",
               "early_refund",
               "double_capture",
+              "statement_short",
+              "statement_duplicate",
+              "refund_retry",
               "currency_mismatch"
             ],
             "title": "Scenario",
@@ -167,6 +170,14 @@
             "pattern": "^[A-Za-z0-9_-]{1,140}$",
             "title": "Request Key",
             "type": "string"
+          },
+          "settlements": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 24,
+            "title": "Settlements",
+            "type": "array"
           }
         },
         "required": [
@@ -286,6 +297,22 @@
             "title": "Jurisdiction",
             "type": "string"
           },
+          "line_amounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Amounts"
+          },
           "mode": {
             "enum": [
               "exclusive",
@@ -321,6 +348,78 @@
           "exemption_ref"
         ],
         "title": "TaxInputs",
+        "type": "object"
+      },
+      "TrialRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "checkout_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Checkout Id",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "event_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$",
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "event_id",
+          "invoice_id",
+          "checkout_id",
+          "currency",
+          "amount_minor"
+        ],
+        "title": "TrialRow",
+        "type": "object"
+      },
+      "TrialStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "maximum": 2147483646.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TrialRow"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "rows"
+        ],
+        "title": "TrialStatement",
         "type": "object"
       },
       "ValidationError": {
@@ -1815,6 +1914,53 @@
           }
         },
         "summary": "Payment Trial"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/payment-trials/compare": {
+      "post": {
+        "operationId": "compare_statement_api_account_tenants__tenant_id__billing_payment_trials_compare_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialStatement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Statement"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/preview/change": {
@@ -14790,6 +14936,64 @@
         "summary": "Analytics History"
       }
     },
+    "/api/admin/sites/{sid}/metrics/history/events/{ident}/handoff": {
+      "post": {
+        "operationId": "handoff_metric_alert_api_admin_sites__sid__metrics_history_events__ident__handoff_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ident",
+            "required": true,
+            "schema": {
+              "title": "Ident",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Handoff Metric Alert"
+      }
+    },
     "/api/admin/sites/{sid}/metrics/history/events/{ident}/review": {
       "put": {
         "operationId": "review_analytics_event_api_admin_sites__sid__metrics_history_events__ident__review_put",
@@ -18229,6 +18433,55 @@
           }
         },
         "summary": "Guest Config"
+      }
+    },
+    "/api/public/events/{event_slug}/guests/link-choice": {
+      "post": {
+        "operationId": "guest_link_choice_api_public_events__event_slug__guests_link_choice_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_slug",
+            "required": true,
+            "schema": {
+              "title": "Event Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guest Link Choice"
       }
     },
     "/api/public/events/{event_slug}/guests/register": {

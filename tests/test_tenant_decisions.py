@@ -119,3 +119,16 @@ def test_restore_and_other_credit_choices(system):
         row = owner.post(base+'/proration-trials', json=body).json()['item']
         assert row['policy']['revision'] == revision+1
         assert row['allocation'][mode+'_minor'] == sum(row['allocation'].values()) == 250
+
+
+def test_only_unsettled_credit_is_allocated_and_reversed(system):
+    owner = system[2]
+    base, *_ = prepare(system, 350)
+    values = dict(credit_mode='offset', currency='KWD', offset_cap_minor=80)
+    assert owner.put(path(base, 'proration'), json=command('limit', values)).is_success
+    url = base+'/proration-trials'
+    item = owner.post(url, json=dict(COMMAND, settlements=[100, 50])).json()['item']
+    assert item['ledger']['remaining_minor'] == -100
+    assert item['allocation'] == dict(offset_minor=80, carry_minor=20, refund_review_minor=0)
+    undo = owner.post(url, json=UNDO).json()['item']
+    assert undo['ledger']['remaining_minor'] == 0 and sum(undo['allocation'].values()) == -100

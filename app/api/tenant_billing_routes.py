@@ -14,8 +14,24 @@ class PaymentTrial(BaseModel):
     currency: str = Field(pattern='^[A-Z]{3}$')
     amount_minor: int = Field(ge=1, le=9007199254740991)
     scenario: Literal['paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch',
-             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'currency_mismatch']
+             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'statement_short', 'statement_duplicate', 'refund_retry', 'currency_mismatch']
     refund_minor: int = Field(default=0, ge=0, le=9007199254740991)
+
+
+class TrialRow(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    reference: str = Field(pattern='^[A-Za-z0-9_.-]{1,80}$')
+    event_id: str = Field(pattern='^[A-Za-z0-9_-]{1,64}$')
+    invoice_id: str = Field(pattern='^[A-Za-z0-9_-]{1,64}$')
+    checkout_id: str = Field(pattern='^[A-Za-z0-9_-]{1,64}$')
+    currency: str = Field(pattern='^[A-Z]{3}$')
+    amount_minor: int = Field(ge=-9007199254740991, le=9007199254740991)
+
+
+class TrialStatement(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    revision: int = Field(ge=1, le=2147483646)
+    rows: list[TrialRow] = Field(min_length=1, max_length=100)
 
 
 class ProrationTrial(BaseModel):
@@ -23,6 +39,7 @@ class ProrationTrial(BaseModel):
     request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
     preview_key: str = Field(min_length=1, max_length=122)
     action: Literal['simulate', 'reverse']
+    settlements: list[int] = Field(default_factory=list, max_length=24)
     original_revision: int | None = Field(default=None, ge=1, le=2147483647)
     reason: Literal['wrong_choice', 'new_terms', 'test_complete'] | None = None
 
@@ -83,6 +100,12 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return payment_trials.run(tx, user, tenant_id, body.model_dump())
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/compare')
+    def compare_statement(tenant_id: str, body: TrialStatement, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return payment_trials.compare_statement(tx, user, tenant_id, body.revision, body.model_dump()['rows'])
 
     @app.post('/api/account/tenants/{tenant_id}/billing/{action}')
     def mutate(tenant_id:str,action:str,body:dict,request:Request):

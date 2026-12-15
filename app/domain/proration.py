@@ -79,3 +79,29 @@ def compare_saved(saved, current, invoice, published):
     except (KeyError, TypeError):
         # Incomplete legacy evidence cannot be reconstructed from today's data.
         return {**result, 'reason': 'PRORATION_EVIDENCE_INCOMPLETE'}
+
+
+def settlement(delta, payments):
+    """Signed trial ledger. Never combine alternatives or currencies."""
+    check(type(delta) is int and abs(delta) <= MAX_SAFE_INTEGER and isinstance(payments, list)
+          and len(payments) <= 24, 'PRORATION_TRIAL_INVALID')
+    balance = delta
+    entries = [dict(kind='difference', movement_minor=delta, remaining_minor=delta)]
+    for value in payments:
+        check(type(value) is int and 0 < value <= abs(balance), 'PRORATION_TRIAL_INVALID')
+        move = -value if balance > 0 else value
+        balance += move
+        entries.append(dict(kind='settlement' if move < 0 else 'credit_used',
+                            movement_minor=move, remaining_minor=balance))
+    return dict(entries=entries, remaining_minor=balance, financial_effect='none')
+
+
+def compensate(ledger):
+    balance = ledger['remaining_minor']
+    entries = []
+    for entry in reversed(ledger['entries']):
+        balance -= entry['movement_minor']
+        entries.append(dict(kind='reverse_' + entry['kind'],
+                            movement_minor=-entry['movement_minor'], remaining_minor=balance))
+    check(balance == 0, 'PRORATION_TRIAL_INVALID')
+    return dict(entries=entries, remaining_minor=0, financial_effect='none')

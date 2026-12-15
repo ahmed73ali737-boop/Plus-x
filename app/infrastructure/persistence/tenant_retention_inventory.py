@@ -7,6 +7,7 @@ from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 SCOPED = (
     ('chat_reopen_delegates', 'px_tenant_chat_event_reopen_delegates', 'preserve_evidence'),
     ('decision_policies', 'px_tenant_decision_policies', 'preserve_evidence'),
+    ('download_totals', 'px_tenant_download_totals', 'review_required'),
     ('proration_trials', 'px_tenant_proration_trials', 'preserve_evidence'),
     ('payment_trials', 'px_tenant_payment_trials', 'preserve_evidence'),
     ('tax_drafts', 'px_tenant_tax_drafts', 'preserve_evidence'),

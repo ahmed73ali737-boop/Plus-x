@@ -105,3 +105,21 @@ def test_rollback_and_paged_reversal_link(system, monkeypatch):
     assert len(first['items']) == 10 and first['next_before'] == 2
     last = owner.get(url,params={'before':first['next_before']}).json()
     assert last['items'][0]['reversed_by'] == 11 and last['next_before'] is None
+
+
+@pytest.mark.parametrize('price,expected', [(350,-100),(0,20)])
+def test_trial_balance_partial_settlement_and_exact_compensation(system,price,expected):
+    base,*_ = prepare(system, price)
+    owner=system[2]
+    before=owner.get(base).json()
+    payments = [50,100] if price else [60,20]
+    url=base+'/proration-trials'
+    assert owner.post(url,json=dict(COMMAND,settlements=[price+500])).status_code in (409,422)
+    cmd=dict(COMMAND,settlements=payments)
+    item=owner.post(url,json=cmd).json()['item']
+    assert item['resulting_minor']==expected
+    assert owner.post(url,json=cmd).json()['replayed']
+    undone=owner.post(url,json=UNDO).json()['item']
+    assert undone['resulting_minor']==0
+    assert sum(e['movement_minor'] for e in item['ledger']['entries']+undone['ledger']['entries'])==0
+    assert owner.get(base).json()==before

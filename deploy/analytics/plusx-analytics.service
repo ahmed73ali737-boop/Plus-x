@@ -1,0 +1,14 @@
+[Unit]
+Description=Bounded preview of due Plus-x analytics schedules
+
+[Service]
+Type=oneshot
+User=plusx
+WorkingDirectory=/opt/plusx
+Environment=PX_ANALYTICS_LIMIT=25
+EnvironmentFile=/etc/plusx/analytics.env
+ExecStart=/usr/bin/python3 tools/analytics_schedule_worker.py --limit ${PX_ANALYTICS_LIMIT} --summary
+TimeoutStartSec=180
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes

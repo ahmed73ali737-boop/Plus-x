@@ -1,6 +1,6 @@
 import {h,api,button,modal,field,selectField} from './ui.mjs';
 
-const labels={event_chat_archives:'أرشفة محادثات الفعاليات',event_chat_links:'روابط المحادثات بالفعاليات',chat_rooms:'غرف المحادثة',chat_messages:'رسائل المحادثة',chat_files:'مرفقات المحادثة',moderation_reports:'بلاغات المراجعة',support_tickets:'تذاكر الدعم',support_messages:'ردود الدعم',audit_exports:'مهام التصدير',consent_receipts:'إثباتات الموافقة',subscriptions:'الاشتراكات',invoices:'الفواتير',billing_receipts:'إيصالات الفوترة',site_pages:'الصفحات والفعاليات المرتبطة',published_versions:'نسخ النشر',visitor_submissions:'مشاركات الزوار'};
+const labels={download_totals:'طلبات التنزيل والبايتات المصرح بها',event_chat_archives:'أرشفة محادثات الفعاليات',event_chat_links:'روابط المحادثات بالفعاليات',chat_rooms:'غرف المحادثة',chat_messages:'رسائل المحادثة',chat_files:'مرفقات المحادثة',moderation_reports:'بلاغات المراجعة',support_tickets:'تذاكر الدعم',support_messages:'ردود الدعم',audit_exports:'مهام التصدير',consent_receipts:'إثباتات الموافقة',subscriptions:'الاشتراكات',invoices:'الفواتير',billing_receipts:'إيصالات الفوترة',site_pages:'الصفحات والفعاليات المرتبطة',published_versions:'نسخ النشر',visitor_submissions:'مشاركات الزوار'};
 Object.assign(labels,{moderation_consents:'موافقات مشاركة البلاغات',moderation_delegations:'تفويضات مراجعة البلاغات',moderation_decisions:'قرارات البلاغات والاعتراضات',ad_campaigns:'الحملات المحلية',campaign_receipts:'إيصالات إجراءات الحملات',campaign_material_versions:'نسخ المواد المعتمدة',campaign_approvals:'اعتمادات الحملات',campaign_decisions:'قرارات الحملات',access_transitions:'انتقالات سياسة الإتاحة',access_receipts:'إيصالات مهلة السماح',analytics_snapshots:'لقطات التقارير المحتفظ بها',analytics_rules:'قواعد التنبيه المحلي',analytics_schedules:'جدولة التنبيهات وموافقاتها الحالية',analytics_alert_events:'وقائع التنبيه المحلي',registered_media:'وسائط عامة مسندة للمساحة',registered_media_receipts:'إيصالات إسناد الوسائط',export_byte_receipts:'إيصالات بايتات التصدير',storage_reservations:'حجوزات التخزين',owner_recovery_cases:'طلبات استعادة الملكية',owner_recovery_attestations:'إقرارات أهلية الاستعادة والإخطار',owner_recovery_decisions:'قرارات استعادة الملكية',registration_notice_events:'سجلات التسجيل وإقرارات النص'});
 Object.assign(labels,{metadata_definitions:'تعريفات الأنواع المرنة',metadata_definition_versions:'إصدارات التعريفات المعتمدة',metadata_definition_reviews:'مراجعات التعريفات',metadata_definition_receipts:'إيصالات تهيئة التعريفات',metadata_records:'السجلات المرنة',metadata_record_counters:'تسلسل ترقيم السجلات',metadata_record_events:'تاريخ إجراءات السجلات',metadata_record_pending:'اعتمادات الإجراءات المعلقة',metadata_record_receipts:'إيصالات إجراءات السجلات'});
 const unknown={backups:'النسخ الاحتياطية',unattributed_legacy_media:'وسائط قديمة لم يُثبت مالكها',unmapped_platform_analytics:'لقطات منصة غير مسندة لمساحة',shared_guest_identity:'هوية الضيف المشتركة بين الفعاليات',global_account_records:'السجلات العالمية للحسابات',self_certificate_assets:'أصول خدمة الشهادات الذاتية',global_audit_retention:'سياسة الاحتفاظ بسجل التدقيق العالمي'};
@@ -17,6 +17,7 @@ const treatments={preserve_financial:'حفظ مالي',preserve_evidence:'حفظ
 function render(body,data){
   const row=data.closure,summary=data.review;
   const counts=summary.treatment_counts;
+  const dispositions={...treatments,legal_hold:'حجز قانوني',open:'المساحة مفتوحة',retained:'مدة الاحتفاظ سارية',awaiting_policy:'بانتظار اعتماد سياسة الإتلاف'};
   const duration=row.closed_at
     ?(row.retention_elapsed?'انتهت مدة الاحتفاظ.':'الأيام المتبقية بالتقريب لأعلى '+summary.remaining_days_ceiling)+
       ' · نهاية المدة '+new Date(row.retain_until).toLocaleString('ar-YE')
@@ -38,14 +39,15 @@ function render(body,data){
       (!populated.checked||item.records>0)&&(!treatment.input.value||treatment.input.value===item.treatment)
       &&(labels[item.category]||item.category).toLowerCase().includes(term));
     table.replaceChildren(...filtered.map(item=>h('tr',{},h('td',{},labels[item.category]||item.category),
-      h('td',{},item.records.toLocaleString('ar-YE')),h('td',{},treatments[item.treatment]||item.treatment))));
+      h('td',{},item.records.toLocaleString('ar-YE')),h('td',{},treatments[item.treatment]||item.treatment),
+      h('td',{},dispositions[summary.dispositions?.[item.category]]||'تحتاج مراجعة'))));
     status.textContent=filtered.length?'عدد الفئات المعروضة '+filtered.length+' · الفئات غير الفارغة في الجرد '+summary.nonempty_categories:'لا توجد فئات مطابقة.';
   }
   search.input.addEventListener('input',filter);
   treatment.input.addEventListener('change',filter);
   populated.addEventListener('change',filter);
   body.append(search.node,treatment.node,h('label',{},populated,'إخفاء الفئات الفارغة'),status,
-    h('div',{style:'overflow:auto'},h('table',{},h('thead',{},h('tr',{},h('th',{},'الفئة'),h('th',{},'السجلات'),h('th',{},'المعاملة'))),table)));
+    h('div',{style:'overflow:auto'},h('table',{},h('thead',{},h('tr',{},h('th',{},'الفئة'),h('th',{},'السجلات'),h('th',{},'المعاملة'),h('th',{},'القرار الحالي'))),table)));
   filter();
   const storage=data.inventory.registered_storage;
   if(storage)body.append(h('h3',{},'التخزين المسجل للمساحة'),h('ul',{},[['ملفات المحادثة',storage.chat_files],['الوسائط العامة المسندة',storage.public_media],['ملفات التصدير المحتفظ بها',storage.audit_exports],['لقطات التقارير',storage.analytics_snapshots],['حجوزات التصدير الجارية',storage.export_reservations]].map(([label,value])=>h('li',{},label+': '+value.toLocaleString('ar-YE')+' بايت'))),h('p',{class:'muted'},'هذه أحجام من سجلات الإسناد؛ ليست قياسًا للقرص أو الملفات غير المسندة.'));

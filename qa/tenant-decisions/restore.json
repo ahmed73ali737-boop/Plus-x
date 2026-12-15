@@ -32,5 +32,5 @@
     "restored_migrations_idempotent",
     "post_snapshot_ledger_divergence_detected"
   ],
-  "restore_seconds": 0.564
+  "restore_seconds": 0.495
 }

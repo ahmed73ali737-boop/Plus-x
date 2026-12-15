@@ -111,6 +111,22 @@ def exercise(base, staff, temp, browser):
     assert len(rows) == 1 and rows[0]['job_title'] == 'مراجع' and rows[0]['name'] == 'ضيف ثان'
     print('PASS per-field opt-in, independent tab, destination review, fresh consent and two distinct passes')
 
+    page.get_by_text('ربط بطاقتين بموافقة مستقلة').click()
+    page.get_by_label('رمز الفعالية الأخرى').fill('demo')
+    page.get_by_label('رقم بطاقتك الأخرى على هذا الجهاز').fill(first)
+    page.get_by_text('مراجعة حالة الربط').click()
+    expect(page.get_by_text('لا توجد موافقة نشطة · الإصدار 0')).to_be_visible()
+    permission = page.get_by_label('أوافق على ربط البطاقتين')
+    expect(permission).not_to_be_checked()
+    page.get_by_text('تأكيد الربط').click()
+    expect(page.get_by_text('الموافقة المستقلة مطلوبة.')).to_be_visible()
+    permission.check()
+    page.get_by_text('تأكيد الربط').click()
+    expect(page.get_by_text('الربط مفعّل · الإصدار 1')).to_be_visible()
+    page.get_by_role('button', name='سحب الموافقة', exact=True).click()
+    expect(page.get_by_text('لا توجد موافقة نشطة · الإصدار 2')).to_be_visible()
+    print('PASS no implicit linking after reuse, separate verified grant and withdrawal')
+
     page.goto(source)
     name.fill('للحذف')
     panel.locator('summary').click()

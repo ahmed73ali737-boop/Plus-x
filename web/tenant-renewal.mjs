@@ -15,11 +15,96 @@ export async function planSelectionPage(main){
   for(const tenant of owned)main.append(h('a',{class:'btn secondary',href:'/account/tenants/'+encodeURIComponent(tenant.id)+'/renewal?'+new URLSearchParams({plan:selection.code||'',version:String(selection.version||'')})},tenant.name));
   if(!owned.length)main.append(h('p',{},'يلزم امتلاك مساحة نشطة لتأكيد الاشتراك.'),h('a',{href:'/account/tenants'},'مساحات العمل'));
 }
-export async function tenantRenewalPage(main,id){
+// Keep server time authoritative. A poll never submits an action or replaces a draft.
+const renewalViews=new WeakMap();
+function pendingKey(row){
+  if(!row)return null;
+  const attempts=row.worker_attempts||[];
+  return JSON.stringify([row.id,row.status,row.due_at,row.progress?.due,
+    row.progress?.attempts_remaining,row.cycles?.length,attempts.length,attempts.at(-1)?.code]);
+}
+function watchPending(main,base,pending,view,notice,redraw){
+  const original=pendingKey(pending);
+  let timer,checking=false,stopped=false;
+  const active=()=>!stopped&&notice.isConnected&&renewalViews.get(main)===view;
+  function stop(){
+    stopped=true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange',wake);
+    window.removeEventListener('online',wake);
+    window.removeEventListener('focus',wake);
+    observer.disconnect();
+  }
+  function wake(){
+    if(!active())return stop();
+    if(checking||document.hidden)return;
+    clearTimeout(timer);
+    timer=setTimeout(check,250);
+  }
+  async function check(){
+    if(!active())return stop();
+    if(!document.hidden&&navigator.onLine!==false){
+      checking=true;
+      try{
+        const latest=await api(base+'/renewals');
+        if(!active()||document.hidden)return;
+        if(!Array.isArray(latest.renewals))throw new Error('SERVER_RESPONSE_INVALID');
+        const current=latest.renewals.find(r=>r.status==='scheduled');
+        if(pendingKey(current)!==original){
+          const clean=()=>active()&&!document.hidden&&!view.edited&&
+            !main.querySelector('button:disabled')&&!main.contains(document.activeElement);
+          if(clean())await redraw(clean);
+          if(active()){
+            notice.textContent='تغيّرت حالة التجديد على الخادم. احتفظنا بمدخلاتك. حدّث الحالة قبل المتابعة.';
+            view.stale=true;
+            main.querySelectorAll('section button:not([data-refresh])').forEach(b=>{b.disabled=true;});
+            stop();
+          }
+        }else{
+          notice.textContent='آخر تحقق من الخادم '+new Date(latest.observed_at).toLocaleString('ar-YE');
+        }
+      }catch(error){
+        if(!active())return;
+        if([401,403,404].includes(error.status)){
+          stop();
+          main.replaceChildren(h('p',{role:'alert'},'تعذّر تأكيد صلاحية عرض التجديد. ارجع إلى حسابك للتحقق من الوصول.'));
+        }else{
+          notice.textContent='تعذّر تحديث حالة التجديد. سنعيد المحاولة تلقائيًا.';
+        }
+      }finally{
+        checking=false;
+        if(active())timer=setTimeout(check,30000);
+      }
+    }else if(active()){
+      timer=setTimeout(check,30000);
+    }
+  }
+  const observer=new MutationObserver(()=>{if(!active())stop();});
+  observer.observe(main,{childList:true});
+  document.addEventListener('visibilitychange',wake);
+  window.addEventListener('online',wake);
+  window.addEventListener('focus',wake);
+  timer=setTimeout(check,30000);
+  view.stop=stop;
+}
+export async function tenantRenewalPage(main,id,canRender=()=>true){
+  const previous=renewalViews.get(main);
+  const view={edited:false,stale:false};
   const base='/api/account/tenants/'+encodeURIComponent(id),billing=await api(base+'/billing'),data=await api(base+'/renewals'),s=billing.subscription;
-  const status=h('p',{role:'status','aria-live':'polite'}),refresh=()=>tenantRenewalPage(main,id);
+  if(renewalViews.get(main)!==previous||!canRender())return;
+  previous?.stop?.();
+  renewalViews.set(main,view);
+  const status=h('p',{role:'status','aria-live':'polite'});
+  const notice=h('p',{class:'renewal-watch',role:'status','aria-live':'polite'});
+  const refresh=async()=>{
+    if(renewalViews.get(main)!==view)return;
+    if(view.edited&&!confirm('تحديث الصفحة سيستبدل المدخلات غير المحفوظة. هل تريد المتابعة؟'))return;
+    await tenantRenewalPage(main,id,()=>status.isConnected);
+  };
+  const committed=()=>{view.edited=false;return refresh();};
   main.replaceChildren(h('a',{href:base.replace('/api','')+'/billing'},'الاشتراك والفواتير'),h('h1',{},'تأكيد الباقة والتجديد المجدول'),h('p',{},'جدولة طلب واحد أو سلسلة محدودة بموافقة مستقلة وسقف مبلغ. لا يتغير الاشتراك الحالي قبل الموعد. التطبيق يدوي، أو بعامل محدود لهذا الطلب فقط عند اختيار الموافقة المنفصلة. تشغيل العامل يحتاج تهيئة المشغل. الباقة المدفوعة تبقى بانتظار المصالحة اليدوية، دون تحصيل تلقائي أو رصيد نسبي. تغيير الملكية أو حالة المساحة أو الاشتراك يبطل صلاحية الطلب السابق؛ ألغِه ثم أكد طلبًا جديدًا.'),status);
   const pending=data.renewals.find(r=>r.status==='scheduled');
+  if(pending)main.append(notice);
   for(const r of data.renewals){
     const card=h('section',{class:'access-form'},h('h2',{},r.definition.name+' · إصدار '+r.request.version),h('p',{},r.progress?.completed_without_invoice?'انتهت السلسلة دون إصدار فاتورة':({scheduled:'مجدول',cancelled:'ملغى',applied:'تم تطبيق الطلب'})[r.status]),h('p',{},price(r.definition.price)),policyTerms(r.definition),h('p',{dir:'ltr'},r.request.period_start+' — '+r.request.period_end));
     if(r.kind==='plan_change'){card.append(h('p',{},'تغيير باقة مجدول عند نهاية الدورة — سعر كامل دون رصيد نسبي'),h('p',{},'من '+r.preview.current_subscription.plan_code+' إصدار '+r.preview.current_subscription.version+' إلى '+r.request.plan_code+' إصدار '+r.request.version));if(r.replaces)card.append(h('p',{},'استبدل الطلب '+r.replaces));if(r.result)card.append(h('p',{},'نتيجة التطبيق: '+(r.result.subscription.status==='pending'?'بانتظار المصالحة اليدوية':'مفعّل')+' · فاتورة '+r.result.invoice.id));}
@@ -29,20 +114,40 @@ export async function tenantRenewalPage(main,id){
     if(r.recurrence&&r.progress)card.append(h('p',{},'دورات مفوترة '+r.progress.issued_cycles+' · متجاوزة '+r.progress.skipped_cycles));
     if(r.status==='scheduled'&&r.progress){
       const p=r.progress;
+      const reload=button('تحديث حالة التجديد',async()=>{try{await refresh();}catch(e){status.textContent=renewalMessage(e);}},'btn secondary');
+      reload.dataset.refresh='true';
       card.append(h('p',{class:'renewal-progress'},(p.due?'حان موعد التنفيذ':'موعد التنفيذ القادم')+' · '+new Date(r.due_at).toLocaleString('ar-YE')+(p.attempts_remaining==null?'':' · المحاولات الآلية المتبقية لهذه الدورة '+p.attempts_remaining)),
         h('p',{class:'muted small'},'بحسب وقت الخادم عند '+new Date(p.observed_at).toLocaleString('ar-YE')),
-        button('تحديث حالة التجديد',async()=>{try{await refresh();}catch(e){status.textContent=renewalMessage(e);}},'btn secondary'));
+        reload);
     }
     if(r.progress?.attempts_remaining===0)card.append(h('p',{},'توقفت المحاولات الآلية بعد خمس محاولات. راجع السبب ثم ألغِ الطلب وأكد طلبًا جديدًا أو طبقه يدويًا.'));
     for(const attempt of r.worker_attempts||[])card.append(h('p',{},attempt.at+' · '+(attempt.code==='applied'?'طُبق التجديد':({completed_without_application:'اكتملت السلسلة بتجاوز الفترات المنتهية دون إصدار فاتورة جديدة.',RENEWAL_PERIOD_EXPIRED:'انتهت الفترة المحددة؛ ألغِ الطلب وحدد فترة جديدة.',RENEWAL_AUTHORITY_CHANGED:'تغير التفويض؛ ألغِ الطلب وأكد طلبًا جديدًا.',RENEWAL_WORKER_ACTOR_INACTIVE:'حساب صاحب الموافقة غير نشط.',RENEWAL_WORKER_FAILED:'تعذر التنفيذ؛ راجع المشغل.',RENEWAL_WORKER_STORAGE_FAILED:'تعذر حفظ النتيجة؛ راجع حالة الاشتراك.'}[attempt.code]||renewalMessage({message:attempt.code})))));
     if(r.status==='scheduled'){
-      card.append(button('إلغاء التجديد المجدول',async()=>{try{await api(base+'/renewals/'+r.id+'/cancel',{});await refresh();}catch(e){status.textContent=renewalMessage(e);}},'btn secondary'));
-      if(r.progress?.due)card.append(button('تطبيق التجديد المستحق',async()=>{if(!confirm('تطبيق الفترة المحددة الآن؟ الباقة المدفوعة تحتاج تسوية يدوية لاحقًا.'))return;try{await api(base+'/renewals/'+r.id+'/apply',{});await refresh();}catch(e){status.textContent=renewalMessage(e);}}));
+      card.append(button('إلغاء التجديد المجدول',async()=>{try{await api(base+'/renewals/'+r.id+'/cancel',{});await committed();}catch(e){status.textContent=renewalMessage(e);}},'btn secondary'));
+      if(r.progress?.due)card.append(button('تطبيق التجديد المستحق',async()=>{if(!confirm('تطبيق الفترة المحددة الآن؟ الباقة المدفوعة تحتاج تسوية يدوية لاحقًا.'))return;try{await api(base+'/renewals/'+r.id+'/apply',{});await committed();}catch(e){status.textContent=renewalMessage(e);}}));
     }
     main.append(card);
   }
-  await scheduledPlanChangePanel(main,base,billing,pending,refresh,data.observed_at);
-  if(pending)return;
+  await scheduledPlanChangePanel(main,base,billing,pending,committed,data.observed_at);
+  if(pending){
+    if(!notice.isConnected||renewalViews.get(main)!==view)return;
+    const panel=main.querySelector('section[aria-label="تغيير الباقة عند نهاية الدورة"]');
+    panel?.addEventListener('input',()=>{view.edited=true;});
+    panel?.addEventListener('change',()=>{view.edited=true;});
+    panel?.addEventListener('click',event=>{
+      if(event.target.closest('button'))view.edited=true;
+    },true);
+    main.querySelectorAll('section').forEach(section=>{
+      section.addEventListener('click',event=>{
+        if(view.stale&&event.target.closest('button')&&!event.target.closest('button').hasAttribute('data-refresh')){
+          event.stopImmediatePropagation();
+          notice.scrollIntoView({block:'nearest'});
+        }
+      },true);
+    });
+    watchPending(main,base,pending,view,notice,guard=>tenantRenewalPage(main,id,guard));
+    return;
+  }
   if(s&&!['active','cancelled'].includes(s.status)){main.append(h('p',{},'يلزم إنهاء معالجة الاشتراك الحالي قبل جدولة التجديد.'));return;}
   // URL supplies identifiers only. The authenticated endpoint supplies immutable terms.
   const selected=query();let plans=[];

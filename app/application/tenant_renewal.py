@@ -3,6 +3,7 @@
 Bounded worker execution has separate consent; no provider action or settlement.
 All reads of fences and mutations occur under the existing tenant lock.
 """
+from hashlib import sha256
 from app.application import tenant_billing as billing
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
@@ -211,7 +212,12 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
             if code=='applied':result['applied']+=1
             elif code=='completed_without_application':result['completed_without_application']+=1
             elif code!='eligible':result['errors']+=1
-            result['outcomes'].append({'id':ident,'code':code})
+            outcome = {'id': ident, 'code': code}
+            if code == 'applied':
+                key = ('series-renewal:' + ident + ':' + str(row['cycles'][-1]['index'])
+                       if row.get('recurrence') else 'scheduled-renewal:' + ident)
+                outcome['receipt_hash'] = sha256(key.encode()).hexdigest()
+            result['outcomes'].append(outcome)
         except Exception:
             result['errors']+=1
             result['outcomes'].append({'id':ident,'code':'RENEWAL_WORKER_STORAGE_FAILED'})

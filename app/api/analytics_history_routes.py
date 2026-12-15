@@ -14,6 +14,13 @@ def install_analytics_history_routes(app, engine, identify):
             user, _ = identify(request, tx)
             return history.history_for_actor(tx, user, sid)
 
+    @app.post(prefix + '/events/{ident}/handoff')
+    def handoff_metric_alert(sid: str, ident: str, body: dict, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            envelope = history.authorize_delivery(tx, user, sid, ident, body)
+        return history.handoff(envelope, getattr(app.state, 'analytics_delivery_adapter', None))
+
     @app.post(prefix + '/snapshots')
     def create_analytics_snapshot(sid: str, body: dict, request: Request):
         with engine.begin() as tx:

@@ -299,3 +299,29 @@ def review_event(tx, user, site_id, ident, body):
         write_audit(tx, user, site_id, 'metrics_local_event_reviewed',
                     {**_audit_tenant(context), 'revision': changes['review_revision']})
     return {'review': review.view({**row, **(changes or {})}, at), 'changed': bool(changes)}
+
+
+def authorize_delivery(tx, user, site_id, ident, body):
+    """Resolve exactly one still-visible aggregate event at the time of handoff."""
+    rules.delivery_consent(body)
+    context = _context(tx, user, site_id)
+    _require_new(tx, context, ['reports'])
+    repository = persistence.analytics_history
+    repository.lock(tx, user['id'], site_id)
+    cutoff = (rules.instant(now()) - timedelta(days=rules.EVENT_DAYS)).isoformat()
+    candidates = repository.events(tx, user['id'], site_id, context['scope_hash'], cutoff, rules.EVENT_LIMIT)
+    rules.require_visible_event(candidates, ident)
+    write_audit(tx, user, site_id, 'metrics_alert_delivery_requested',
+                {**_audit_tenant(context), 'event_id': ident})
+    return dict(event_id=ident, owner_id=user['id'], site_id=site_id, kind='rule_trigger_v1')
+
+
+def handoff(envelope, adapter):
+    """No destination or callback comes from a browser. Adapter must deduplicate by event."""
+    if adapter is None:
+        return {'status': 'unconfigured'}
+    try:
+        accepted = adapter.deliver(dict(envelope), idempotency_key='metrics:' + envelope['event_id'])
+    except Exception:
+        accepted = False
+    return {'status': 'accepted' if accepted is True else 'retry_required'}

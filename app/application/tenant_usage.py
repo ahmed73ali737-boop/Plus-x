@@ -245,9 +245,16 @@ def status(tx,user,tid,after='',limit=25):
     next_after=json.dumps([page[-1][k] for k in ('created_at','metric','operation_key','period_key')],separators=(',',':')) if len(rows)>limit else None
     return {'as_of':at,'service_available':service_available,'allowance_available':allowance_available,'period_source':'effective' if effective else 'historical' if display else 'none','enabled':enabled,'tenant_active':tenant['state']=='active','service_status':contracts.effective_status(current,at),
             'period':None if display is None else {k:display[k] for k in ('period_start','period_end','plan_code','version')},
+            'downloads_today':repo.download_summary(tx,tid,at[:10]),
             'metrics':metrics,'history':page,'next_after':next_after,'financial_effect':'none',
             'storage_inventory':{**inventory,'semantics':'tenant_logical_bytes','quota_scope':storage_scope,
                 'excluded':['unregistered_legacy_public_media','unmapped_platform_snapshots','private_export_temporary_files',
                             'certificate_assets','external_media','database_and_operational_files'],
                 'excluded_bytes':None},
             'accounting':'opt_in_events_only; immutable_storage_scope; no_backfill; export_bytes_at_publication; reservations_release_on_failure_cancel_expiry'}
+
+
+def admit_download(tx, tid, source, size):
+    contracts.check(source in ('chat', 'audit_export') and type(size) is int and size >= 0,
+                    'DOWNLOAD_MEASURE_INVALID')
+    persistence.tenant_usage.admit_download(tx, tid, source, billing.now()[:10], size)

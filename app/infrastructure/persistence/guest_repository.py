@@ -130,3 +130,23 @@ class SqlGuestRepository:
         query = (select(event_guests.c.id).join(guests, guests.c.id == event_guests.c.guest_id)
                  .where(event_guests.c.event_id == event_id, guests.c.phone_e164 == phone))
         return tx.execute(query).first() is not None
+
+    def link_scope(self, tx, event_id, number):
+        from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owners
+        owner = tx.execute(select(owners.c.tenant_id).where(
+            owners.c.kind == 'event', owners.c.resource_id == event_id).with_for_update()).scalar()
+        registration = tx.execute(select(event_guests).where(
+            event_guests.c.event_id == event_id, event_guests.c.pass_number == number,
+            event_guests.c.status.in_(('registered', 'active')),
+            event_guests.c.guest_id.in_(select(guests.c.id).where(guests.c.status == 'active'))
+        ).with_for_update()).mappings().first()
+        return dict(registration, tenant_id=owner) if registration else None
+
+    def link_choice(self, tx, pair_key):
+        from app.infrastructure.persistence.tables import guest_link_choices as choices
+        return tx.execute(select(choices).where(choices.c.pair_key == pair_key)
+                          .order_by(choices.c.revision.desc()).limit(1)).mappings().first()
+
+    def append_choice(self, tx, values):
+        from app.infrastructure.persistence.tables import guest_link_choices
+        tx.execute(insert(guest_link_choices).values(**values))

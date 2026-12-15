@@ -1,4 +1,4 @@
-from sqlalchemy import Table, Column, String, Integer, Text, Boolean, ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index
+from sqlalchemy import event, Table, Column, String, Integer, Text, Boolean, ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index
 from app.infrastructure.persistence.tables import metadata
 
 rooms = Table('px_tenant_chat_rooms', metadata,
@@ -53,3 +53,39 @@ reopen_delegates = Table('px_tenant_chat_event_reopen_delegates', metadata,
     Column('joined_at', String(64), nullable=False),
     CheckConstraint('archive_revision > 0'), CheckConstraint('owner_revision > 0'),
     ForeignKeyConstraint(['tenant_id','room_id'], ['px_tenant_chat_event_archives.tenant_id','px_tenant_chat_event_archives.room_id']))
+
+
+def _install_transfer_archive(target, connection, **kw):
+    # Test/demo schema bootstrap mirrors the production migration. A transfer
+    # invalidates even an already-archived room's outstanding reopen command.
+    if not connection.dialect.has_table(connection, 'px_tenant_chat_event_archives'):
+        return
+    if not connection.dialect.has_table(connection, 'px_resource_ownerships'):
+        return
+    if connection.dialect.name == 'postgresql':
+        from app.core.migrations import MIGRATION_PATHS
+        migration = next(p for p in MIGRATION_PATHS if p.name == '072_archive_on_event_transfer.sql')
+        source = migration.read_text(encoding='utf-8')
+        function, trigger = source.split('CREATE OR REPLACE TRIGGER')
+        connection.exec_driver_sql(function)
+        connection.exec_driver_sql('CREATE OR REPLACE TRIGGER' + trigger)
+    elif connection.dialect.name == 'sqlite':
+        for action in ('UPDATE', 'DELETE'):
+            changed = ("AND (NEW.tenant_id <> OLD.tenant_id OR NEW.kind <> OLD.kind "
+                       "OR NEW.resource_id <> OLD.resource_id)") if action == 'UPDATE' else ''
+            connection.exec_driver_sql(f"""
+              CREATE TRIGGER IF NOT EXISTS px_archive_departing_event_{action}
+              AFTER {action} ON px_resource_ownerships
+              WHEN OLD.kind = 'event' {changed}
+              BEGIN
+                INSERT INTO px_tenant_chat_event_archives
+                    (tenant_id, room_id, archived, revision, changed_at)
+                SELECT tenant_id, room_id, 1, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                FROM px_tenant_chat_event_rooms
+                WHERE tenant_id = OLD.tenant_id AND event_id = OLD.resource_id
+                ON CONFLICT (tenant_id, room_id) DO UPDATE
+                SET archived = 1, revision = revision + 1, changed_at = excluded.changed_at;
+              END""")
+
+
+event.listen(metadata, 'after_create', _install_transfer_archive)

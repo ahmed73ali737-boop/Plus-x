@@ -24,6 +24,7 @@ class TaxInputs(BaseModel):
     rate_bps: int = Field(ge=0, le=10000)
     rounding: Literal['half_up', 'down']
     exemption_ref: str | None
+    line_amounts: list[int] | None = Field(default=None, min_length=2, max_length=100)
 
 
 class TaxCorrection(BaseModel):

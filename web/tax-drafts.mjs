@@ -1,7 +1,7 @@
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={input_error:'تصحيح إدخال',rate_review:'مراجعة النسبة',exemption_review:'مراجعة الإعفاء',rounding_review:'مراجعة التقريب'};
-const names={jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
+const names={line_amounts:"توزيع البنود",jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
   rate_bps:'النسبة',rounding:'التقريب',exemption_ref:'مرجع الإعفاء'};
 const modes={exclusive:'غير شامل للضريبة',inclusive:'شامل للضريبة',exempt:'معفى'};
 const rounding={half_up:'إلى الأقرب مع رفع النصف',down:'حذف الكسر'};
@@ -24,10 +24,14 @@ function snapshot(row,correct){
   }
   return h('article',{style:'overflow-wrap:anywhere'},h('h3',{},'مسودة رقم '+row.revision+' · '+v.jurisdiction),
     row.invoice?h('p',{style:'overflow-wrap:anywhere'},'الفاتورة '+row.invoice.id+' · '+row.invoice.plan_code+' · إصدار '+row.invoice.plan_version):null,
-    row.policy?h('p',{},row.draft_number+' · إصدار ضوابط المسودة '+row.policy.revision):null,
+    row.policy?h('p',{},'إصدار ضوابط المسودة '+row.policy.revision):null,
     h('p',{},'سريان مقترح '+v.effective_on+' · '+modes[v.mode]+' · '+v.rate_bps/100+'% · '+rounding[v.rounding]),
     h('p',{},'المبلغ المدخل '+money(v.amount_minor)+(v.exemption_ref?' · مرجع الإعفاء '+v.exemption_ref:'')),
     h('strong',{},'الصافي '+money(row.net_minor)+' · الضريبة '+money(row.tax_minor)+' · الإجمالي '+money(row.gross_minor)),
+    row.draft_number?h('p',{},'مرجع المحاكاة '+row.draft_number):null,
+    row.lines?h('details',{},h('summary',{},'تفصيل البنود · أثر التقريب '+money(row.rounding_delta_minor)),
+      ...row.lines.map((line,i)=>h('p',{},'بند '+(i+1)+' · ',summary(line)))):null,
+    row.credit_note_preview?h('p',{},'معاينة إشعار دائن '+row.credit_note_preview.number+' · '+money(row.credit_note_preview.gross_minor)+' دون ترحيل'):null,
     comparison?h('div',{},
       h('p',{},'تصحيح للمسودة رقم '+comparison.source_revision+' · '+reasons[comparison.reason_code]),
       h('p',{},'تغيّر '+comparison.changed_fields.map(k=>names[k]).join('، ')),
@@ -72,6 +76,7 @@ export async function taxDraftPanel(main,base,data){
       currency.input.value=item.currency;
     }
   });
+  const parts=field('مبالغ البنود الاختيارية بأصغر وحدة مفصولة بفواصل','text','',{maxlength:1800});
   const reason=choice('سبب التصحيح',reasons);
   const sourceNote=h('p',{});
   const correctionPanel=h('div',{hidden:true},sourceNote,reason.node,
@@ -99,6 +104,7 @@ export async function taxDraftPanel(main,base,data){
     amount.input.disabled=Boolean(row.invoice);
     jurisdiction.input.value=v.jurisdiction;effective.input.value=v.effective_on;
     currency.input.value=v.currency;amount.input.value=String(v.amount_minor);
+    parts.input.value=(v.line_amounts||[]).join(',');
     mode.input.value=v.mode;round.input.value=v.rounding;
     rate.input.value=String(v.rate_bps);ref.input.value=v.exemption_ref||'';toggle();
     correctionPanel.hidden=false;reason.input.disabled=false;reason.input.value='';
@@ -108,12 +114,12 @@ export async function taxDraftPanel(main,base,data){
   }
   const save=h('button',{type:'submit',class:'btn'},'حساب وحفظ مسودة');
   const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},correctionPanel,jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
-    amount.node,mode.node,rate.node,ref.node,round.node,save);
+    amount.node,parts.node,mode.node,rate.node,ref.node,round.node,save);
   const form=h('form',{},controls);
   let revision=null,key=newRequestKey(),busy=false;
   const refresh=button('تحديث سجل المحاكاة',()=>load());
   const section=h('section',{},h('h2',{},'محاكاة ضريبة الفاتورة'),
-    h('p',{},'تجربة لبند واحد، لا تعتمد سياسة ولا تصدر فاتورة أو تغير الرصيد. أدخل المبلغ بعد الخصم. كل 100 نقطة أساس تعادل 1%.'),
+    h('p',{},'تجربة حتى 100 بند بمعاملة موحّدة وتقريب مستقل لكل بند، لا تعتمد سياسة ولا تصدر فاتورة أو تغير الرصيد. أدخل المبلغ بعد الخصم. كل 100 نقطة أساس تعادل 1%.'),
     h('p',{},'استخدم رمز البلد بحرفين كبيرين ويمكن إضافة رمز المنطقة. أدخل رمزًا مرجعيًا للإعفاء دون بيانات شخصية.'),
     ...(data.writable?[form]:[]),status,refresh,history);
   main.append(section);
@@ -152,7 +158,15 @@ export async function taxDraftPanel(main,base,data){
       currency:currency.input.value,amount_minor:Number(amount.input.value),mode:mode.input.value,
       rate_bps:exempt?0:Number(rate.input.value),rounding:round.input.value,
       exemption_ref:exempt?ref.input.value:null};
-    if(origin&&Object.keys(inputs).every(k=>inputs[k]===origin.inputs[k])){
+    if(parts.input.value.trim()){
+      inputs.line_amounts=parts.input.value.split(/[,،]/).map(n=>Number(n.trim()));
+      if(inputs.line_amounts.length<2||inputs.line_amounts.length>100||
+        inputs.line_amounts.some(v=>!Number.isSafeInteger(v)||v<=0)||
+        inputs.line_amounts.reduce((a,b)=>a+b,0)!==inputs.amount_minor){
+        status.textContent='أدخل مبالغ صحيحة موجبة يساوي مجموعها المبلغ المحدد.';return;
+      }
+    }
+    if(origin&&[...new Set([...Object.keys(inputs),...Object.keys(origin.inputs)])].every(k=>JSON.stringify(inputs[k])===JSON.stringify(origin.inputs[k]))){
       status.textContent='عدّل قيمة واحدة على الأقل قبل حفظ التصحيح.';return;
     }
     const correction=origin?{source_revision:origin.revision,reason_code:reason.input.value}:null;

@@ -1,0 +1,10 @@
+[Unit]
+Description=Plus-x independent preview health check
+
+[Timer]
+OnCalendar=*-*-* *:02/5:00
+Persistent=true
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

@@ -77,9 +77,11 @@ MIGRATION_PATHS = (
     ROOT / "ops/068_event_chat_rooms.sql",
     ROOT / "ops/069_proration_trials.sql",
     ROOT / "ops/070_event_chat_archives.sql",
-    ROOT / "ops/071_tenant_decision_policies.sql",
+    ROOT / "ops/071_scoped_choices_usage.sql",
+    ROOT / "ops/072_archive_on_event_transfer.sql",
     ROOT / "ops/073_event_chat_reopen_delegates.sql",
     ROOT / "ops/074_analytics_event_reviews.sql",
+    ROOT / "ops/075_tenant_decision_policies.sql",
 
 )
 

@@ -12,6 +12,8 @@ const ERRORS={...SCHEDULE_ERRORS,ANALYTICS_INPUT_INVALID:'راجع حقول ال
   ANALYTICS_SNAPSHOT_EXPIRED:'انتهت صلاحية هذه اللقطة. يمكنك حفظ لقطة جديدة من التقرير الحالي.',
   ANALYTICS_SNAPSHOT_LEGAL_HOLD:'هذه اللقطة محفوظة تحت تحفظ قانوني ولا يمكن حذفها. تواصل مع مالك المساحة لمراجعة التحفظ.',
   ANALYTICS_SNAPSHOT_HOLD_CAPACITY:'بلغت اللقطات المحفوظة حد 20 مع وجود تحفظ قانوني. لا تُحذف اللقطات المحمية لتوفير السعة؛ تواصل مع مالك المساحة لمراجعة التحفظ قبل الحفظ مجددًا.',
+  ANALYTICS_DELIVERY_CONSENT_REQUIRED:'تحتاج إحالة مرجع التنبيه إلى موافقة صريحة.',
+  ANALYTICS_EVENT_UNAVAILABLE:'لم يعد التنبيه متاحًا. حدّث السجل ثم أعد الاختيار.',
   ANALYTICS_REVIEW_CHANGED:'تغيّرت حالة التنبيه في جلسة أخرى. راجع الحالة الحالية قبل تعديلها.',
   ANALYTICS_REVIEW_EXPIRES:'ينتهي الاحتفاظ بالتنبيه قبل موعد التذكير. اختر مدة أقصر.',
   ANALYTICS_ITEM_NOT_FOUND:'اللقطة أو القاعدة أو التنبيه غير متاحة في نطاق صلاحياتك الحالي.',
@@ -52,7 +54,7 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
   const cooldown=field('فترة التهدئة بين تنبيهين — دقائق','number','60',{min:1,max:10080,step:1,required:true});
   const minimum=field('أقل إجابات صالحة لمؤشر درجات','number','5',{min:5,max:1000000,step:1,required:true});
   const ruleScope=h('p',{class:'muted small'}),saveRule=h('button',{type:'submit',class:'btn'},'إضافة قاعدة محلية');
-  const ruleForm=h('form',{class:'card form-card'},h('h3',{},'تنبيه محلي عند حد رقمي'),h('p',{class:'notice small'},'تبدأ القاعدة يدويًا عند الضغط على «تقييم الآن»، وتظهر النتيجة في هذا السجل. يمكنك اختيار جدولة محلية بموافقة مستقلة داخل القاعدة؛ حفظها لا يبدأ مشغّلًا أو جدولًا على الخادم. النافذة هي آخر عدد الساعات المحدد بتوقيت UTC، مستقلة عن بداية ونهاية التقرير. فترة التهدئة محفوظة على الخادم. لا توجد رسائل بريد أو جوال أو إرسال خارجي.'),h('div',{class:'grid'},ruleName.node,metric.node,operator.node,threshold.node,hours.node,cooldown.node,minimum.node),ruleScope,h('p',{class:'muted small'},'حد الإجابات الصالحة يخص متوسطات الدرجات وNPS؛ عدادات السجلات يمكن أن تطلق تنبيهًا عند الصفر. النسخ المختلفة لا تُجمع في مؤشر درجات واحد.'),saveRule);
+  const ruleForm=h('form',{class:'card form-card'},h('h3',{},'تنبيه محلي عند حد رقمي'),h('p',{class:'notice small'},'تبدأ القاعدة يدويًا عند الضغط على «تقييم الآن»، وتظهر النتيجة في هذا السجل. يمكنك اختيار جدولة محلية بموافقة مستقلة داخل القاعدة؛ حفظها لا يبدأ مشغّلًا أو جدولًا على الخادم. النافذة هي آخر عدد الساعات المحدد بتوقيت UTC، مستقلة عن بداية ونهاية التقرير. فترة التهدئة محفوظة على الخادم. لا تُرسل رسائل تلقائيًا. تتطلب إحالة مرجع تنبيه واحد موافقة منفصلة وموصلًا مهيّأً.'),h('div',{class:'grid'},ruleName.node,metric.node,operator.node,threshold.node,hours.node,cooldown.node,minimum.node),ruleScope,h('p',{class:'muted small'},'حد الإجابات الصالحة يخص متوسطات الدرجات وNPS؛ عدادات السجلات يمكن أن تطلق تنبيهًا عند الصفر. النسخ المختلفة لا تُجمع في مؤشر درجات واحد.'),saveRule);
   const saved=h('div'),ruleList=h('div'),events=h('div'),preview=h('div');
   const refresh=h('button',{type:'button',class:'btn secondary',onclick:()=>void load()},'تحديث سجل التقارير والتنبيهات');
   const panel=h('section',{class:'metrics-history'},h('h2',{},'لقطات التقارير والتنبيهات المحلية'),status,refresh,snapshotForm,saved,ruleForm,ruleList,events,preview);
@@ -164,9 +166,22 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
         h('p',{class:'muted small'},'القيمة / المقام: '+show(row.evaluation.value)+' / '+show(row.evaluation.denominator)),
         h('p',{class:'muted small'},'نافذة الاستلام UTC: '+utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)),controls);
     }
+    function offerDelivery(visible){
+      if(visible.length){
+        const choices=selectField('التنبيه المراد تسليمه',visible.map(e=>[e.id,e.title+' · '+when(e.created_at)]),visible[0].id);
+        results.append(choices.node,action('طلب تسليم مرجع التنبيه',()=>{
+          if(!confirm('هل توافق على إحالة مرجع التنبيه المحدد وحده إلى الموصل المعتمد؟ لا تُرسل قيم التقرير أو نصه.'))return;
+          perform(async()=>{
+            const answer=await api(base+'/events/'+encodeURIComponent(choices.input.value)+'/handoff',{consent:true,purpose:'rule_trigger_v1'});
+            return {message:({accepted:'قبل الموصل الطلب. تحقق من إيصال المستلم.',unconfigured:'لم يهيّأ موصل تسليم. بقي التنبيه محليًا.'})[answer.status]||'تعذر تأكيد الاستلام. يمكنك إعادة الطلب بالمرجع نفسه.'};
+          });
+        }));
+      }
+    }
     function draw(){
       const visible=rows.filter(row=>eventFilter==='all'||row.review.state===eventFilter);
       results.replaceChildren(...visible.map(card));
+      offerDelivery(visible);
       if(!visible.length)results.append(h('p',{class:'muted'},rows.length?'لا توجد تنبيهات بهذه الحالة.':'لا توجد تنبيهات مسجلة.'));
     }
     filter.input.addEventListener('change',()=>{eventFilter=filter.input.value;draw();buttons();});

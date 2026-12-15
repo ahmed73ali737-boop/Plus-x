@@ -71,6 +71,8 @@ def archive(tx, tenant, uid, rid, body):
         row = rules.found(store.room(tx, tid, rid, uid))
     elif body['archived']:
         previous = store.reopen_delegate(tx, tid, rid)
+        if target:
+            rules.same(previous['archive_revision'] if previous else None, row['archive_revision'])
         rules.same(previous['user_id'] if previous else None, target)
     return {'room':room_view(row)}
 
@@ -123,7 +125,8 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     settings = {}
     if row['archived'] and tenant['role'] == 'owner':
         grant = store.reopen_delegate(tx, tenant['id'], rid)
-        current = grant and grant['owner_revision'] == persistence.tenants.lock_owner(tx, tenant['id'])['revision']
+        current = (grant and grant['archive_revision'] == row['archive_revision']
+                   and grant['owner_revision'] == persistence.tenants.lock_owner(tx, tenant['id'])['revision'])
         settings['reopen_delegate_id'] = grant['user_id'] if current else None
     return {**settings, 'delegated_reopen':may_reopen, 'room':room_view(row),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
         'messages':[participant_message(x) for x in page],

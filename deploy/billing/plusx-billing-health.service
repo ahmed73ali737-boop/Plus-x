@@ -1,0 +1,15 @@
+[Unit]
+Description=Read-only Plus-x preview queue health
+
+[Service]
+Type=oneshot
+User=plusx
+StateDirectory=plusx-billing-health
+StateDirectoryMode=0700
+WorkingDirectory=/opt/plusx
+EnvironmentFile=/etc/plusx/billing.env
+ExecStart=/bin/sh deploy/billing/health.sh
+TimeoutStartSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077

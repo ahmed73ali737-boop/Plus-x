@@ -89,6 +89,9 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/payment-trials/compare": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/preview/change": [
     "post"
   ],
@@ -759,6 +762,9 @@
   "/api/admin/sites/{sid}/metrics/history": [
     "get"
   ],
+  "/api/admin/sites/{sid}/metrics/history/events/{ident}/handoff": [
+    "post"
+  ],
   "/api/admin/sites/{sid}/metrics/history/events/{ident}/review": [
     "put"
   ],
@@ -994,6 +1000,9 @@
   ],
   "/api/public/events/{event_slug}/guest-config": [
     "get"
+  ],
+  "/api/public/events/{event_slug}/guests/link-choice": [
+    "post"
   ],
   "/api/public/events/{event_slug}/guests/register": [
     "post"

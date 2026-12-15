@@ -1,6 +1,6 @@
 {
   "schema": "plusx.readiness/1",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة وحالات قبول معدّة؛ وجود حالة قبول لا يثبت تنفيذها. تصف حالات التأجيل نقطة التسليم الأصلية. راجع نتائج القبول اللاحقة في docs/ACCEPTANCE_20261214_AR.md. دليل الدمج والرفع هو رأس main المقروء من GitHub؛ لا يمثل الرفع خدمة حية أو قبولًا تشغيليًا.",
   "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
   "criteria": [
@@ -621,15 +621,17 @@
         "tests/test_tenant_context.py",
         "tests/browser_guest_flow.py",
         "docs/TENANT_CONTINUATION_AR.md",
+        "tests/test_guest_pass_isolation.py",
+        "docs/operations/plusx-eight-ar.md",
         "tests/browser_guest_reuse.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "إثبات الهوية المشتركة على الخادم وتفويض الربط وسحبه عبر المساحات. قد تُنسخ المسودة مع تكرار التبويب.",
+      "remaining": "استعادة الهوية عند فقد إحدى البطاقتين وتحديد نطاق مشاركة الملف وحقوق السحب بين المساحات. قد تُنسخ المسودة مع تكرار التبويب.",
       "configuration": "تفضيل شخصي صريح يمكن تغييره أو إزالته؛ لا يتحول إلى مساحة مفوضة عند تغير العضوية. • تسجيل الضيف — اعتماد نطاق المشاركة وإثبات الهوية وسحب الربط",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15",
-      "source_update": "حفظ طلب الضيف والموافقة وإيصال المزامنة بمعاملات محلية ومعالجة الرفض والتكرار. • إعادة استخدام اختيارية لبيانات الضيف — مسودة انتقائية 5 أو 15 أو 60 دقيقة مع مراجعة وإلغاء وموافقة مستقلة"
+      "source_progress_date": "2026-12-16",
+      "source_update": "ربط اختياري بإثبات بطاقتين لنفس الضيف وموافقة قابلة للسحب دون نقل الصلاحيات. • إعادة استخدام اختيارية لبيانات الضيف — مسودة انتقائية 5 أو 15 أو 60 دقيقة مع مراجعة وإلغاء وموافقة مستقلة"
     },
     {
       "id": "proration",
@@ -650,15 +652,16 @@
         "tests/test_proration_trials.py",
         "docs/operations/proration-rehearsal-ar.md",
         "qa/proration-rehearsal/acceptance.json",
+        "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "اعتماد الخصومات واستخدام الرصيد والقيد والعكس الفعلي وربطها بالفواتير.",
+      "remaining": "اعتماد سياسة الرصيد والتقريب والتوقيت وربطها بدفتر التسوية والعكس الحقيقي. اعتماد الخصومات واستخدام الرصيد والقيد والعكس الفعلي وربطها بالفواتير.",
       "configuration": "إعداد معاينة بإصدار الخطة: معطل افتراضيًا، ثوان أو أيام UTC كاملة، تقريب half_up أو down لكل مكون؛ نفس العملة ودورة السعر فقط. • سياسات المساحة وسجل الفروقات — تحديد المعالجة المحاسبية قبل أي ترحيل",
-      "source_update": "ربط المعاينة بفرق تجريبي منفصل وعكس مرتبط بالأصل مع حفظ نسخة الأسعار ورفض المدخلات المتغيرة ومنع التكرار. • توزيع الرصيد وعكسه بالإصدار الأصلي — عملة وسقف مقاصة وترحيل أو مراجعة استرداد مع عكس التوزيع",
+      "source_update": "تسوية الفرق على دفعات وعكس حركات التجربة بالرجوع إلى الأصل. • توزيع الرصيد وعكسه بالإصدار الأصلي — عملة وسقف مقاصة وترحيل أو مراجعة استرداد مع عكس التوزيع",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15"
+      "source_progress_date": "2026-12-16"
     },
     {
       "id": "recurring_renewal",
@@ -704,15 +707,17 @@
         "tests/browser_certificate_storage.py",
         "tests/test_metrics_reporting_privacy.py",
         "qa/schedule-recovery/acceptance.json",
+        "tools/physical_inventory.py",
+        "docs/operations/plusx-eight-ar.md",
         "tests/test_storage_reconciliation.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "الملفات غير المسندة واللقطات وقاعدة البيانات والنسخ الاحتياطية والمؤقتات وحركة التنزيل وCSV المتزامن. الجذور الخاصة على Windows خارج التحقق.",
+      "remaining": "إسناد الملفات المشتركة والنسخ وقاعدة البيانات لكل مساحة وقياس النقل المكتمل ومطابقته مع الحصص. الملفات غير المسندة واللقطات وقاعدة البيانات والنسخ الاحتياطية والمؤقتات وحركة التنزيل وCSV المتزامن. الجذور الخاصة على Windows خارج التحقق.",
       "configuration": "كل إصدار باقة يحدد storage_scope صراحة؛ غيابه يحفظ chat_files-v1. export_bytes اختياري، وغيابه يعني غير مقاس وتاريخًا غير معروف. لا رسوم أو حذف تلقائي. • الاستهلاك — إقرار مصادر القياس وسياسة تسوية الفروق",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15",
-      "source_update": "جرد الشهادات حسب الحساب وحجم لقطات النطاق المرئية غير المسندة دون تحميلها على خطة مستأجر. نجحت اختبارات العرض والعزل. • مطابقة الملفات المسجلة — فحص حجم وبصمة حتى 4 MiB، وفحص الحجم لما يتجاوز الحد"
+      "source_progress_date": "2026-12-16",
+      "source_update": "قياس طلبات التنزيل المصرح بها للتصدير ومرفقات المحادثة وجرد تخصيص القرص دون تكرار الروابط الصلبة. • مطابقة الملفات المسجلة — فحص حجم وبصمة حتى 4 MiB، وفحص الحجم لما يتجاوز الحد"
     },
     {
       "id": "provider_payment",
@@ -731,15 +736,16 @@
         "tests/test_payment_trial_reconciliation.py",
         "docs/operations/payment-trial-reconciliation-ar.md",
         "qa/proration-rehearsal/acceptance.json",
+        "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "عقد مزود معتمد ونتائج تحصيل موثوقة ومطابقة كشف وترحيل واسترداد حقيقي.",
+      "remaining": "اختيار مزود وعقد الربط وإثبات التحصيل والاسترداد والتسوية والمصالحة بكشف معتمد. عقد مزود معتمد ونتائج تحصيل موثوقة ومطابقة كشف وترحيل واسترداد حقيقي.",
       "configuration": "إعدادات الخدمات الحالية لمعرف المزود والعملة ومرجع السر؛ يلزم تنفيذ المحول واختباره. • سياسات المساحة وتجارب الدفع — ربط مزود معتمد واختبار تسوية كشف مستقل",
-      "source_update": "المختبر يدعم 11 سيناريو. أضيف الاسترداد المقسم والزائد والمبكر وتكرار التحصيل واختلاف العملة، وترشيح الاستثناءات وربط الاسترداد بالتحصيل. • مراجعة تجاوز نسبة الاسترداد — حد بنقاط أساس مع إبقاء مراجعات عدم المطابقة",
+      "source_update": "14 سيناريو دفع تجريبي ومقارنة مستقلة لكشف تجريبي يشمل المبالغ السالبة للاسترداد. • مراجعة تجاوز نسبة الاسترداد — حد بنقاط أساس مع إبقاء مراجعات عدم المطابقة",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15"
+      "source_progress_date": "2026-12-16"
     },
     {
       "id": "external_event_delivery",
@@ -769,15 +775,17 @@
         "ops/060_registered_storage_usage.sql",
         "tests/browser_tenant_operations.py",
         "docs/TENANT_CONTINUATION_AR.md",
+        "tests/test_tenant_closure.py",
+        "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "سياسة محو حسب الفئة والولاية وموافقات مستقلة وإيصال تنفيذ ونطاق النسخ والهوية المشتركة والسجلات المحمية.",
+      "remaining": "اعتماد مدد الفئات وحذف الأصول والنسخ المؤهلة والتحقق من عدم عودتها بعد الاستعادة. سياسة محو حسب الفئة والولاية وموافقات مستقلة وإيصال تنفيذ ونطاق النسخ والهوية المشتركة والسجلات المحمية.",
       "configuration": "مدة الاحتفاظ والحجز القانوني متاحان. الإتلاف النهائي يحتاج سياسة وصلاحية منفصلتين؛ انتهاء الصلاحية ليس إذن إتلاف. • السياسات والإغلاق ومعاينة الاحتفاظ — اعتماد سياسة لكل فئة واختبار استرجاع معزول",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15",
-      "source_update": "مراجعة أصناف الاحتفاظ وتصفية المعالجة والأيام المتبقية مع التسويات وتجارب الدفع. • حد أدنى فعلي للاحتفاظ — حد بالأيام مرتبط ببصمة المعاينة ومنع تقصير الإغلاق القائم"
+      "source_progress_date": "2026-12-16",
+      "source_update": "قرار احتفاظ لكل فئة بأسبقية الحجز القانوني وإيصال تنظيف مهام التصدير المنتهية. • حد أدنى فعلي للاحتفاظ — حد بالأيام مرتبط ببصمة المعاينة ومنع تقصير الإغلاق القائم"
     },
     {
       "id": "ad_campaigns",
@@ -826,15 +834,16 @@
         "docs/analytics-schedules-20261214.md",
         "docs/FINANCIAL_PREVIEWS_AR.md",
         "qa/schedule-recovery/acceptance.json",
+        "docs/operations/plusx-eight-ar.md",
         "tests/test_analytics_review_capacity.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "قبول حجمي لعدة مستأجرين وجدولة على مضيف دائم ومراقبة وتسليم خارجي.",
+      "remaining": "تهيئة قناة التسليم وإثبات الوصول وإعادة المحاولة والتشغيل على المضيف وقياس زمن المعالجة تحت الحمل. قبول حجمي لعدة مستأجرين وجدولة على مضيف دائم ومراقبة وتسليم خارجي.",
       "configuration": "20 لقطة/مستخدم/موقع، 30 يومًا و512 KiB للقطة؛ 20 قاعدة و100 حدث. الجدولة اختيار مستقل بفاصل 15–10080 دقيقة، بلا تفعيل للقديم؛ الدفعة 25 افتراضيًا وبحد 100. تغيّر كلمة المرور والسلطة وحالة المساحة يحجب الموافقة القديمة. الحجز القانوني يحفظ اللقطات والبايتات. • التقارير والتنبيهات المحلية — قياس حمل متعدد المستأجرين ثم تفعيل الجدولة المصرح بها",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15",
-      "source_update": "ثبت على PostgreSQL تنافس عاملين ثم استئناف القاعدة المتبقية بعد إعادة فتح الاتصال مع احترام فترة التهدئة. • مراجعة وتأجيل وإعادة فتح التنبيهات — تأجيل من 5 إلى 10080 دقيقة وسجل محدود بأحدث 100 خلال 30 يومًا"
+      "source_progress_date": "2026-12-16",
+      "source_update": "مؤقت معاينة وتسليم اختياري لمرجع التنبيه بعد فحص النطاق والموافقة واختبار اختيار 100 من 10001 موعد اصطناعي. • مراجعة وتأجيل وإعادة فتح التنبيهات — تأجيل من 5 إلى 10080 دقيقة وسجل محدود بأحدث 100 خلال 30 يومًا"
     },
     {
       "id": "versioned_legal_consent",
@@ -915,9 +924,27 @@
       "status": "unverified",
       "title": "تشغيل العمال ومراقبتهم",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "جدولة عوامل التصدير والتصعيد المحدودة على الهدف، منع التداخل ومراقبة الفشل والسعة؛ لا عامل دائم أُنشئ.",
-      "configuration": ""
+      "evidence": [
+        "deploy/billing/plusx-billing.timer",
+        "deploy/billing/plusx-billing.service",
+        "deploy/billing/preview.sh",
+        "tests/browser_scheduled_plan_change.py",
+        "deploy/billing/health.sh",
+        "deploy/billing/plusx-billing-health.timer",
+        "deploy/billing/plusx-billing-health.service",
+        "tests/test_billing_monitor.py",
+        "tests/test_billing_load.py",
+        "tests/test_billing_report.py",
+        "tools/billing_dashboard.html",
+        "qa/schedule-recovery/restart_lab.py",
+        "qa/schedule-recovery/browser_dashboard.py",
+        "tools/billing_checkpoint.py",
+        "tests/test_billing_checkpoint.py",
+        "tests/test_billing_timer.py",
+        "docs/operations/schedule-recovery-ar.md"
+      ],
+      "remaining": "قبول جدولة التجديد والإلغاء على المضيف وجدولة عوامل التصدير والتصعيد المحدودة على الهدف، منع التداخل ومراقبة الفشل والسعة؛ لا عامل دائم أُنشئ.",
+      "configuration": "قالب معاينة كل خمس دقائق بمهلة مستقلة لكل طابور وفحص صحة بعده بدقيقتين. يلزم إثبات الانتظام والاستعادة وإيصال التنبيهات على المضيف قبل القبول."
     },
     {
       "id": "export_capacity",
@@ -1022,14 +1049,15 @@
         "ops/070_event_chat_archives.sql",
         "tests/test_tenant_chat_files.py",
         "qa/proration-rehearsal/acceptance.json",
+        "docs/operations/plusx-eight-ar.md",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "الأرشيف المنقول سابقًا بلا تفويض صالح يبقى للقراءة فقط. تبقى سياسة الإزالة والاحتفاظ والتسليم الخارجي.",
+      "remaining": "اعتماد سياسة الإزالة الدائمة واستعادة إدارة الأرشيف عند فقد جميع المشاركين المخولين. الأرشيف المنقول سابقًا بلا تفويض صالح يبقى للقراءة فقط. تبقى سياسة الإزالة والاحتفاظ والتسليم الخارجي.",
       "configuration": "الإصدارات القديمة تبقى للمالك فقط. v2 يحدد المشاركين في النسخة المشتركة؛ تفويض 15–1440 دقيقة، والافتراضي 60 دقيقة. المبلّغ والمؤلف وأصحاب القرار السابق لا يراجعون نزاعهم. • غرفة الفعالية — اعتماد معالجة الأرشيف السابق دون منح قراءة ضمنية",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json",
-      "source_progress_date": "2026-12-15",
-      "source_update": "أرشفة غرف الفعاليات للقراءة وإعادة فتحها من مالك مشارك مع ترشيح ومراجعة وتدقيق ومنع الرسائل والمرفقات الجديدة. • تفويض إعادة فتح الأرشيف بعد انتقال الملكية — اختيار مشارك وتعديله وسحبه قبل النقل وتفويض لمرة واحدة للجيل التالي"
+      "source_progress_date": "2026-12-16",
+      "source_update": "أرشفة تلقائية عند فقدان إسناد الفعالية وإعادة فتح صريحة بعد عودتها للمساحة. • تفويض إعادة فتح الأرشيف بعد انتقال الملكية — اختيار مشارك وتعديله وسحبه قبل النقل وتفويض لمرة واحدة للجيل التالي"
     },
     {
       "id": "channel_cost_reconciliation",
@@ -1082,14 +1110,15 @@
         "tests/test_tenant_billing.py",
         "tests/browser_proration_preview.py",
         "docs/TENANT_CONTINUATION_AR.md",
+        "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json"
       ],
-      "remaining": "اعتماد الولاية والاستحقاق والإعفاءات والترقيم القانوني والفواتير متعددة البنود والإشعارات الدائنة.",
+      "remaining": "اعتماد الولاية وفئات الضريبة والإعفاء والتقريب وتسلسل الأرقام وإصدار الفاتورة والإشعار الدائن القانونيين. اعتماد الولاية والاستحقاق والإعفاءات والترقيم القانوني والاعتماد القانوني للمستندات والإشعارات الدائنة.",
       "configuration": "إعدادات خدمات المساحة ← محاكاة ضريبة الفاتورة • السياسات والمسودات الضريبية — تثبيت اشتراطات الولاية قبل إصدار مستند نظامي",
-      "source_update": "تصحيحات مرتبطة بإصدار سابق مع حفظ السبب والقيم الأصلية والفروق. • ترقيم وتقريب مسودات الضريبة — بادئة مسودة وتقريب موحد وإصدار محفوظ",
-      "source_progress_date": "2026-12-15",
+      "source_update": "تقريب مستقل للبنود ضمن معاملة ضريبية واحدة ومعاينة ترقيم وإشعار دائن مرتبط بالتصحيح. • ترقيم وتقريب مسودات الضريبة — بادئة مسودة وتقريب موحد وإصدار محفوظ",
+      "source_progress_date": "2026-12-16",
       "current_verification": "قبول جزئي محدد في qa/tenant-decisions/acceptance.json"
     }
   ],

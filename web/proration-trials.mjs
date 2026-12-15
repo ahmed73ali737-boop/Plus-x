@@ -29,29 +29,35 @@ export function prorationTrials(base){
   function action(preview,revision=null){
     const reversing=revision!==null;
     const reason=reversing?selectField('سبب عكس القيد '+revision,[['','اختر السبب'],...Object.entries(reasons)],''):null;
+    const payments=h('input',{type:'text',placeholder:'100,50','aria-label':'مبالغ التسوية التجريبية'});
+    payments.addEventListener('input',()=>{key=newRequestKey();});
     const note=h('p',{'aria-live':'polite'});
     let key=newRequestKey();
     reason?.input.addEventListener('change',()=>{key=newRequestKey();note.textContent='';});
     const submit=button(reversing?'عكس القيد التجريبي '+revision:'تسجيل فرق المعاينة تجريبيًا',async()=>{
       if(busy)return;
       if(reason&&!reason.input.value){note.textContent='اختر سبب العكس أولًا.';return;}
-      busy=true;submit.disabled=true;
+      const settlements=payments.value.trim()?payments.value.split(/[,،]/).map(x=>Number(x.trim())):[];
+      if(settlements.length>24||settlements.some(x=>!Number.isSafeInteger(x)||x<=0)){
+        note.textContent='أدخل حتى 24 مبلغًا صحيحًا موجبًا.';return;
+      }
+      busy=true;submit.disabled=true;payments.disabled=true;
       if(reason)reason.input.disabled=true;
       note.textContent='جارٍ تسجيل النتيجة…';
       try{
         const result=await api(url,{request_key:key,preview_key:preview.request_key,
-          action:reversing?'reverse':'simulate',original_revision:revision,reason:reason?.input.value||null});
+          settlements,action:reversing?'reverse':'simulate',original_revision:revision,reason:reason?.input.value||null});
         note.textContent='حُفظ القيد التجريبي رقم '+result.item.revision+' دون أثر مالي.';
       }catch(e){
         note.textContent=errors[e.message]||msg(e);
-        submit.disabled=false;
+        submit.disabled=false;payments.disabled=false;
         if(reason)reason.input.disabled=false;
         busy=false;return;
       }
       busy=false;
       await load(true);
     });
-    return h('div',{},reason?.node||null,submit,note);
+    return h('div',{},reason?.node||h('label',{},'دفعات تجريبية اختيارية بأصغر وحدة مفصولة بفواصل',payments),submit,note);
   }
   function render(row){
     const p=row.preview,s=p.simulation;
@@ -61,9 +67,11 @@ export function prorationTrials(base){
       h('p',{},p.target_plan_code+' · إصدار '+p.target_plan_version+' · فاتورة المصدر '+p.source_invoice_id),
       h('p',{},'توقيت الفرق '+s.effective_at+' · سُجّل '+row.created_at),
       h('p',{},'حركة القيد · '+amount(row.delta_minor,s)));
-    if(row.allocation)card.append(h('p',{},'توزيع تجريبي بإصدار '+row.policy.revision+
+    if(row.allocation)card.append(h('p',{},'توزيع الرصيد بعد التسويات بإصدار '+row.policy.revision+
       ' · ترحيل '+amount(row.allocation.carry_minor,s)+' · مقاصة '+amount(row.allocation.offset_minor,s)+
       ' · مراجعة استرداد '+amount(row.allocation.refund_review_minor,s)));
+    if(row.ledger)card.append(h('details',{},h('summary',{},'المتبقي التجريبي · '+amount(row.ledger.remaining_minor,s)),
+      ...row.ledger.entries.map(e=>h('p',{},'الحركة '+amount(e.movement_minor,s)+' · المتبقي '+amount(e.remaining_minor,s)))));
     if(reversed)card.append(h('p',{},'عكس للقيد '+row.inputs.original_revision+' · '+reasons[row.inputs.reason]+' · '+amount(row.resulting_minor,s)));
     else if(row.reversed_by)card.append(h('p',{},'عُكس بالقيد '+row.reversed_by));
     else card.append(action(p,row.revision));
