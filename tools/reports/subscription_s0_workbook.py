@@ -42,14 +42,21 @@ def main():
     checks.append(['البيئة', 'الاختبار', 'النتيجة في هذه البيئة', 'شجرة الاختبار'])
     evidence = json.loads((ROOT / 'qa/proration-rehearsal/acceptance.json').read_text())
     for environment, group in evidence['groups'].items():
+        tree = (evidence['pressure_tree'] if environment == 'pressure' else
+                evidence['lock_fix_tree'] if environment.startswith('lock_') else evidence['tested_tree'])
         for state, tests in [('نجح', group['tests']), ('تخطٍّ يتطلب PostgreSQL', group['skipped'])]:
             for test in tests:
-                checks.append([environment, test, state, evidence['tested_tree']])
+                checks.append([environment, test, state, tree])
     for browser in evidence['chromium_156_sqlite']:
         checks.append(['Chromium 156 / SQLite', browser, 'نجح', evidence['tested_tree']])
     restore = json.loads((ROOT / 'qa/proration-rehearsal/restore.json').read_text())
     for check in restore['checks']:
         checks.append(['PostgreSQL / restore', check, restore['status'], evidence['tested_tree']])
+    pressure = workbook.create_sheet('تزامن القيود')
+    pressure.append(['المعاينة', 'العملية', 'الطلبات', 'قيود جديدة', 'إعادة نتيجة', 'تعارض متوقع', 'الصافي التجريبي بالوحدات الصغرى KWD'])
+    for row in json.loads((ROOT / 'qa/proration-rehearsal/races.json').read_text()):
+        pressure.append([row['case'], 'تسجيل' if row['action']=='simulate' else 'عكس',
+                         row['requests'], row['new'], row['replays'], row['conflicts'], row['net']])
     progress = workbook.create_sheet('تقدم المنصة', 0)
     progress.append(['المقياس', 'القيمة', 'طريقة القراءة'])
     source = [row for row in inventory['criteria'] if row['scope']=='source']

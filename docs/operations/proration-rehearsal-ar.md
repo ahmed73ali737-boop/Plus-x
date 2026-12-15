@@ -25,3 +25,16 @@ python -m pytest -q tests/test_proration_trials.py tests/test_proration_preview.
 python tests/browser_proration_preview.py
 python tests/browser_subscription_access.py
 ```
+
+## تزامن التسوية والإشعارات
+
+أظهر تشغيل 12 طلبًا بالتوازي أن تسوية الفاتورة قد تنتظر مرجع مستخدم الإشعار وهي تمسك قفل المستأجر، بينما تنتظر تجربة المالك قفل المستأجر وهي تمسك قفل المستخدم. يُستخدم على PostgreSQL قفل FOR NO KEY UPDATE عند تثبيت مستخدم الفوترة أو عامل التجديد. يسمح ذلك بفحص مرجع الإشعار مع استمرار تسلسل تحديث الحساب وسحب التفويض وانتظار العامل.
+
+للتحقق من الفاتورة الواحدة والإشعار الواحد وسحب التفويض شغّل اختبارات القفل على PostgreSQL. يمكن تحديد مجلد منفصل في PX_QA_OUTPUT لحفظ عدادات الضغط الاصطناعية. يُضبط PX_BILLING_TEST_DATABASE_URL وPX_SUPPORT_TEST_DATABASE_URL على خادم اختبار مخصص ويستخدم كل اختبار مخططًا مؤقتًا.
+
+```sh
+PYTHONPATH=.:tests python -m pytest -q tests/test_billing_notification_locks.py tests/test_billing_party.py tests/test_tenant_usage.py tests/test_scheduled_plan_change.py
+PYTHONPATH=.:tests python -m pytest -q qa/proration-rehearsal/postgres_pressure.py
+```
+
+تتغير أعداد الرسائل التي تسبق الأرشفة بحسب ترتيب التنفيذ. لا تُقبل كتابة جديدة بعد تثبيت الأرشفة. وبالمثل، قد تُحفظ تجربة دفع قبل تسوية الفاتورة، بينما يُرفض الطلب الجديد الذي يصل بعدها.

@@ -1,0 +1,44 @@
+[
+  {
+    "round": 1,
+    "sent": 1,
+    "denied": 5,
+    "blocked_after": 4,
+    "total": 1
+  },
+  {
+    "round": 2,
+    "sent": 5,
+    "denied": 1,
+    "blocked_after": 4,
+    "total": 6
+  },
+  {
+    "round": 3,
+    "sent": 4,
+    "denied": 2,
+    "blocked_after": 4,
+    "total": 10
+  },
+  {
+    "round": 4,
+    "sent": 0,
+    "denied": 6,
+    "blocked_after": 4,
+    "total": 10
+  },
+  {
+    "round": 5,
+    "sent": 2,
+    "denied": 4,
+    "blocked_after": 4,
+    "total": 12
+  },
+  {
+    "round": 6,
+    "sent": 4,
+    "denied": 2,
+    "blocked_after": 4,
+    "total": 16
+  }
+]

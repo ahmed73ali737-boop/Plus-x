@@ -25,5 +25,7 @@ class SqlTenantRenewals:
         return list(tx.execute(select(renewals.c.id,renewals.c.tenant_id).where(renewals.c.status=='scheduled',renewals.c.id>after).order_by(renewals.c.id).limit(limit)).mappings())
 
     def lock_actor(self,tx,ident):
+        # PostgreSQL FOR NO KEY UPDATE still serializes revocation and actor
+        # edits, while allowing notification FK checks holding the tenant lock.
         from app.infrastructure.persistence.tables import users
-        return tx.execute(select(users.c.id,users.c.active).where(users.c.id==ident).with_for_update()).mappings().first()
+        return tx.execute(select(users.c.id,users.c.active).where(users.c.id==ident).with_for_update(key_share=True)).mappings().first()

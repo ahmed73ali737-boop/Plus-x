@@ -5,7 +5,9 @@ from app.infrastructure.persistence.tenant_repository import insert_once
 
 class SqlBillingParty:
     def lock_users(self,tx,user_ids):
-        return list(tx.execute(select(users.c.id,users.c.active).where(users.c.id.in_(sorted(set(user_ids)))).order_by(users.c.id).with_for_update()).mappings())
+        # PostgreSQL FOR NO KEY UPDATE still serializes revocation and actor
+        # edits, while allowing notification FK checks holding the tenant lock.
+        return list(tx.execute(select(users.c.id,users.c.active).where(users.c.id.in_(sorted(set(user_ids)))).order_by(users.c.id).with_for_update(key_share=True)).mappings())
     def get(self,tx,tenant_id):
         return tx.execute(select(parties.c.value).where(parties.c.tenant_id==tenant_id)).scalar_one_or_none()
     def save(self,tx,tenant_id,value):
