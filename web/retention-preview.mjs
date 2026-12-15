@@ -6,7 +6,7 @@ Object.assign(labels,{metadata_definitions:'تعريفات الأنواع الم
 const unknown={backups:'النسخ الاحتياطية',unattributed_legacy_media:'وسائط قديمة لم يُثبت مالكها',unmapped_platform_analytics:'لقطات منصة غير مسندة لمساحة',shared_guest_identity:'هوية الضيف المشتركة بين الفعاليات',global_account_records:'السجلات العالمية للحسابات',self_certificate_assets:'أصول خدمة الشهادات الذاتية',global_audit_retention:'سياسة الاحتفاظ بسجل التدقيق العالمي'};
 const blockers={APPROVED_ERASURE_POLICY_REQUIRED:'تحتاج كل فئة إلى سياسة محو معتمدة.',BACKUP_SCOPE_UNVERIFIED:'نطاق النسخ الاحتياطية لم يُثبت بعد.',SHARED_IDENTITY_POLICY_REQUIRED:'يلزم فصل الهوية المشتركة وحقوق المساحات الأخرى.',FINANCIAL_AND_CONSENT_RECORDS_PRESERVED:'تُحفظ السجلات المالية وإثباتات الموافقة.',LEGAL_HOLD_ACTIVE:'الحجز القانوني مفعل.',TENANT_NOT_CLOSED:'المساحة لم تُغلق.',RETENTION_PERIOD_NOT_ELAPSED:'مدة الاحتفاظ لم تنتهِ.',EXPORT_JOBS_ACTIVE:'توجد مهام تصدير معلقة أو قيد التشغيل.'};
 Object.assign(labels,{
-  proration_trials:'محاكاة قيد فرق السعر وعكسه',payment_trials:'تجارب الدفع المعزولة',tax_drafts:'مسودات محاكاة الضريبة',billing_parties:'أطراف الفوترة',billing_grants:'تفويضات قراءة الفوترة',
+  chat_reopen_delegates:'تفويض إعادة فتح محادثة',decision_policies:'إصدارات ضوابط المساحة',proration_trials:'محاكاة قيد فرق السعر وعكسه',payment_trials:'تجارب الدفع المعزولة',tax_drafts:'مسودات محاكاة الضريبة',billing_parties:'أطراف الفوترة',billing_grants:'تفويضات قراءة الفوترة',
   billing_party_receipts:'إيصالات أطراف الفوترة',renewals:'طلبات التجديد',usage_entries:'قيود الاستهلاك',
   quota_reservations:'حجوزات الحصص',reminder_receipts:'إيصالات إعداد التذكيرات',reminder_events:'أحداث التذكير',
   reminder_attempts:'محاولات التذكير',channel_rates:'تعرفات القنوات',channel_usage:'استهلاك القنوات',
@@ -26,6 +26,7 @@ function render(body,data){
     h('h3',{},'متطلبات قبل بحث المحو'),h('ul',{},data.blockers.map(code=>h('li',{},blockers[code]||code))),
     h('p',{class:'muted'},'لا يمكن استنتاج أن البيانات قابلة للحذف من انتهاء مدة الاحتفاظ وحده.'),
     h('h3',{},'السجلات حسب المعاملة'),
+    data.retention_policy?h('p',{},'الحد الأدنى للإغلاق بالأيام '+data.retention_policy.values.minimum_days+' · إصدار '+data.retention_policy.revision):null,
     h('p',{},Object.entries(treatments).map(([key,label])=>label+' '+counts[key].toLocaleString('ar-YE')).join(' · ')));
   const search=field('بحث في فئات الاحتفاظ','search');
   const treatment=selectField('معاملة السجلات',[['','الكل'],...Object.entries(treatments)],'');

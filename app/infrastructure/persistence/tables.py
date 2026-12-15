@@ -233,6 +233,7 @@ def ensure_compat_schema(engine):
     insp=inspect(engine)
     from app.infrastructure.persistence.tenant_tables import ensure_sqlite_ownership_schema
     ensure_sqlite_ownership_schema(engine)
+    _analytics_history_tables.ensure_sqlite_reviews(engine)
     from app.infrastructure.persistence.tenant_support_tables import ensure_sqlite_triage_schema
     ensure_sqlite_triage_schema(engine)
     from app.infrastructure.persistence.self_certificate_tables import ensure_sqlite_branding_schema

@@ -69,3 +69,9 @@ def install_analytics_history_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return schedules.change(tx, user, sid, ident, body)
+
+    @app.put(prefix + '/events/{ident}/review')
+    def review_analytics_event(sid: str, ident: str, body: dict, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return history.review_event(tx, user, sid, ident, body)

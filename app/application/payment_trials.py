@@ -4,6 +4,7 @@ import hmac
 import secrets
 
 from app.application.audit_service import write_audit
+from app.application.tenant_decisions import active
 from app.application.ports import persistence
 from app.application.tenant_billing_ports import VerifiedPaymentEvents
 from app.application.tenants import require_tenant_owner
@@ -53,6 +54,11 @@ def run(tx, user, tid, command):
     snapshot = dict(**rules.project(checkout, verified), checkout_id=checkout['checkout_id'],
                     revision=revision, created_at=now(), inputs=inputs, plan_code=invoice['plan_code'],
                     plan_version=invoice['plan_version'], minor_unit_exponent=invoice['minor_unit_exponent'])
+    policy = active(tx, tid, 'payment')
+    if policy:
+        exceeded = snapshot['refunded_minor'] * 10000 > policy['values']['refund_limit_bps'] * snapshot['captured_minor']
+        snapshot.update(policy=policy, refund_limit_exceeded=exceeded,
+                        review_required=exceeded or snapshot['review_required'])
     rules.require_match(store.append_trial(tx, dict(tenant_id=tid, actor_id=user['id'], request_key=key,
                                                    revision=revision, snapshot=snapshot)))
     write_audit(tx, user, None, 'tenant_payment_trial_saved', dict(tenant_id=tid, revision=revision))

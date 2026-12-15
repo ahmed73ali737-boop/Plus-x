@@ -37,6 +37,8 @@ DETAILS = {
     'tenant_faq_save': ('tenant_id','revision'),
     'tenant_faq_publish': ('tenant_id','revision'),
     'tenant_service_settings_updated': ('tenant_id','revision'),
+    'tenant_decision_policy_saved': ('tenant_id','revision'),
+    'metrics_local_event_reviewed': ('tenant_id','revision'),
     'tenant_tax_draft_saved': ('tenant_id','revision'),
     'tenant_payment_trial_saved': ('tenant_id','revision'),
     'tenant_closure_close': ('tenant_id','revision'),

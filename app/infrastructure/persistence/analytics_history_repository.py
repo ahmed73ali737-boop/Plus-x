@@ -125,3 +125,12 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
 
     def add_event(self, tx, row):
         tx.execute(insert(events).values(**row))
+
+    def review_target(self, tx, owner_id, site_id, ident):
+        return tx.execute(select(events).where(owner_scope(events, owner_id, site_id),
+            events.c.id == ident)).mappings().first()
+
+    def update_review(self, tx, owner_id, site_id, ident, scope_hash, revision, changes):
+        return tx.execute(update(events).where(owner_scope(events, owner_id, site_id),
+            events.c.id == ident, events.c.scope_hash == scope_hash,
+            events.c.review_revision == revision).values(**changes)).rowcount == 1

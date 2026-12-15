@@ -71,12 +71,19 @@ def archive_change(row, body):
     """Explicit desired state. Retry the most recent transition without repeating its audit."""
     if not row.get('event_id'):
         raise NotFound('CHAT_ROOM_NOT_FOUND')
-    if (set(body) != {'archived', 'revision'} or type(body['archived']) is not bool
+    if 'reopen_delegate_id' in body:
+        target = body['reopen_delegate_id']
+        revoke = target is None and row['archived'] and body.get('revision')
+        if body.get('archived') is not True or (not revoke and (
+                not isinstance(target, str) or not 1 <= len(target) <= 64)):
+            raise InvalidInput('CHAT_ARCHIVE_INPUT_INVALID')
+    if (set(body) - {'reopen_delegate_id'} != {'archived', 'revision'} or type(body['archived']) is not bool
             or type(body['revision']) is not int or not 0 <= body['revision'] < 2147483647):
         raise InvalidInput('CHAT_ARCHIVE_INPUT_INVALID')
     revision = row['archive_revision'] or 0
     if revision == body['revision'] + 1 and row['archived'] == body['archived']:
         return False
-    if revision != body['revision'] or bool(row['archived']) == body['archived']:
+    edit = row['archived'] and body['archived'] and 'reopen_delegate_id' in body
+    if revision != body['revision'] or (bool(row['archived']) == body['archived'] and not edit):
         raise Conflict('CHAT_ARCHIVE_CHANGED')
     return True

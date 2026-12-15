@@ -45,3 +45,11 @@ event_archives = Table('px_tenant_chat_event_archives', metadata,
     Column('archived',Boolean,nullable=False), Column('revision',Integer,nullable=False),
     Column('changed_at',String(64),nullable=False), CheckConstraint('revision > 0'),
     ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_event_rooms.tenant_id','px_tenant_chat_event_rooms.room_id']))
+
+reopen_delegates = Table('px_tenant_chat_event_reopen_delegates', metadata,
+    Column('tenant_id', String(64), primary_key=True), Column('room_id', String(64), primary_key=True),
+    Column('archive_revision', Integer, nullable=False), Column('owner_revision', Integer, nullable=False),
+    Column('user_id', String(64), ForeignKey('px_users.id'), nullable=False),
+    Column('joined_at', String(64), nullable=False),
+    CheckConstraint('archive_revision > 0'), CheckConstraint('owner_revision > 0'),
+    ForeignKeyConstraint(['tenant_id','room_id'], ['px_tenant_chat_event_archives.tenant_id','px_tenant_chat_event_archives.room_id']))

@@ -1,5 +1,5 @@
 """Real mobile Chromium acceptance, deliberately not executed before integration."""
-import json,tempfile
+import json,os,tempfile
 from datetime import datetime,timezone
 from pathlib import Path
 from uuid import uuid4
@@ -42,7 +42,13 @@ def main():
             members=owner.request.get(path).json()['members'];uid=members[0]['user_id']
             room=owner.request.post(path+'/chat/rooms',headers=owner_auth,data={'name':'Usage','participant_ids':[uid],'request_key':uuid4().hex});assert room.ok,room.text()
             messages=path+'/chat/rooms/'+room.json()['id']+'/messages'
-            assert owner.request.post(messages,headers=owner_auth,data={'body':'one','request_key':uuid4().hex}).ok
+            sent=owner.request.post(messages,headers=owner_auth,data={'body':'one','request_key':uuid4().hex})
+            assert sent.ok
+            if os.name=='posix':
+                for data in (b'abc',b'def'):
+                    uploaded=owner.request.post(messages+'/'+sent.json()['id']+'/files',headers=owner_auth,data=data,
+                        params={'filename':'private.txt','media_type':'text/plain','request_key':uuid4().hex})
+                    assert uploaded.ok,uploaded.text()
             blocked=owner.request.post(messages,headers=owner_auth,data={'body':'two','request_key':uuid4().hex})
             assert blocked.status==409 and blocked.json()['detail']=='TENANT_USAGE_CHAT_MESSAGES_EXCEEDED'
             work=owner.new_page();work.on('pageerror',lambda e:errors.append(str(e)));work.goto('/account/tenants/'+tid+'/billing')
@@ -55,6 +61,26 @@ def main():
             expect(panel.get_by_text('الفترة النافذة',exact=False)).to_be_visible()
             expect(panel.get_by_text('ضمن المخزون المحتفظ به',exact=False)).to_be_visible()
             expect(panel.get_by_text('الحجز القانوني غير مفعّل',exact=False)).to_be_visible()
+            check=panel.get_by_role('region',name='مطابقة الملفات المسجلة')
+            check.get_by_role('button',name='بدء المطابقة',exact=True).click()
+            expect(check.get_by_text('لا توجد ملفات متاحة للفحص في هذه الدفعة.')).to_be_visible()
+            if os.name=='posix':
+                check.get_by_label('صنف الملفات').select_option('chat_files')
+                check.get_by_label('عدد الملفات في الدفعة').select_option('1')
+                check.get_by_role('button',name='بدء المطابقة',exact=True).click()
+                expect(check.get_by_text('تطابق الحجم والبصمة',exact=True)).to_be_visible()
+                assert work.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                work.route('**/usage/reconciliation?*',lambda route:route.fulfill(status=503,json={'detail':'UNAVAILABLE'}),times=1)
+                check.get_by_role('button',name='فحص الدفعة التالية').click()
+                expect(check.get_by_text('تطابق الحجم والبصمة',exact=True)).to_have_count(0)
+                check.get_by_role('button',name='إعادة فحص الدفعة').click()
+                expect(check.get_by_text('تطابق الحجم والبصمة',exact=True)).to_be_visible()
+                expect(check.get_by_text('نهاية النتائج',exact=False)).to_be_visible()
+            work.route('**/usage/reconciliation?*',lambda route:route.fulfill(status=403,json={'detail':'FORBIDDEN'}),times=1)
+            check.get_by_role('button',name='بدء المطابقة من جديد').click()
+            expect(panel.get_by_role('heading',name='سجل احتساب الاستخدام',exact=True)).to_have_count(0)
+            panel.get_by_role('button',name='إعادة تحميل الاستخدام',exact=True).click()
+            expect(panel.get_by_role('heading',name='سجل احتساب الاستخدام',exact=True)).to_be_visible()
             work.route('**/usage?*',lambda route:route.fulfill(status=403,json={'detail':'FORBIDDEN'}),times=1)
             panel.get_by_role('button',name='تحديث الاستخدام',exact=True).click()
             expect(panel.get_by_role('heading',name='سجل احتساب الاستخدام',exact=True)).to_have_count(0)
@@ -66,7 +92,7 @@ def main():
             assert work.evaluate('document.documentElement.scrollWidth<=innerWidth')
             assert not errors,errors
             browser.close()
-    print('PASS Chromium usage: plan settings, quota rejection, usage history, reload, mobile RTL')
+    print('PASS Chromium usage: plan settings, quota rejection, usage history, storage checks, retry, revoked access, reload, mobile RTL')
 
 
 if __name__=='__main__':main()

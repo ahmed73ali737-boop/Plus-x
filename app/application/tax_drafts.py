@@ -2,9 +2,11 @@
 import json
 
 from app.application.audit_service import write_audit
+from app.application.tenant_decisions import active
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
 from app.domain import now, tax_drafts as rules
+from app.domain.tenant_billing import check
 from app.domain.tenant_closure import require_open
 from app.domain.tenants import require_active
 
@@ -47,6 +49,10 @@ def save(tx, user, tenant_id, body):
         candidates = store.tax_history(tx, tenant_id, link['source_revision'] + 1)
         source = view(candidates[0]) if candidates else None
         snapshot['correction'] = rules.comparison(link, source, snapshot)
+    policy = active(tx, tenant_id, 'tax')
+    if policy:
+        check(snapshot['inputs']['rounding'] == policy['values']['rounding'], 'DECISION_ROUNDING')
+        snapshot.update(policy=policy, draft_number=f"DRAFT-{policy['values']['prefix']}-{revision}")
     row = dict(tenant_id=tenant_id, actor_id=user['id'], request_key=key, revision=revision,
                created_at=now(), snapshot=json.dumps(snapshot, sort_keys=True))
     rules.require_current(store.append_tax(tx, row))

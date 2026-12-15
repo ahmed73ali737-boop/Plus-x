@@ -465,6 +465,10 @@
     "get",
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/service-settings/policies/{area}": [
+    "get",
+    "put"
+  ],
   "/api/account/tenants/{tenant_id}/service-settings/tax-drafts": [
     "get",
     "post"
@@ -511,6 +515,9 @@
     "post"
   ],
   "/api/account/tenants/{tenant_id}/usage": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/usage/reconciliation": [
     "get"
   ],
   "/api/account/tenants/{tid}/access-transition": [
@@ -751,6 +758,9 @@
   ],
   "/api/admin/sites/{sid}/metrics/history": [
     "get"
+  ],
+  "/api/admin/sites/{sid}/metrics/history/events/{ident}/review": [
+    "put"
   ],
   "/api/admin/sites/{sid}/metrics/history/rules": [
     "post"

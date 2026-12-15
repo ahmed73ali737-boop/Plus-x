@@ -57,6 +57,10 @@ export function tenantUsagePanel(tenantId){
   const host=h('section',{class:'access-form',dir:'rtl','aria-label':'حصص الاستخدام'}),summary=h('div',{}),history=h('div',{}),feedback=h('p',{role:'status'}),actions=h('div',{});
   host.append(h('h2',{},'حصص الاستخدام'),summary,feedback,history,actions);
   let loading=false;
+  function clearUsage(error){
+    summary.replaceChildren();history.replaceChildren();
+    feedback.textContent=usageError(error);actions.replaceChildren(button('إعادة تحميل الاستخدام',()=>load()));
+  }
   async function load(after=''){
     if(loading)return;loading=true;
     host.setAttribute('aria-busy','true');feedback.textContent='جارٍ تحميل الاستخدام…';actions.replaceChildren();
@@ -64,7 +68,7 @@ export function tenantUsagePanel(tenantId){
       const data=await api('/api/account/tenants/'+encodeURIComponent(tenantId)+'/usage?limit=20&after='+encodeURIComponent(after));
       summary.replaceChildren(data.period?h('p',{},'الخطة '+data.period.plan_code+' · الإصدار '+data.period.version+' · '+(data.period_source==='effective'?'الفترة النافذة':'فترة سابقة أو غير نافذة')+' من '+new Date(data.period.period_start).toLocaleString('ar')+' إلى '+new Date(data.period.period_end).toLocaleString('ar')):'',
         h('p',{},!data.service_available?'الخدمة غير متاحة حاليًا؛ الأرقام سجل للفترة السابقة وليست استحقاقًا جديدًا.':data.enabled?'الحدود من إصدار العقد النافذ، وتشمل حجوزات التصدير غير المنجزة.':'لا توجد حصص استخدام مفعلة على عقد نافذ.'),
-        ...Object.entries(data.metrics).map(([key,value])=>metricLine(data,key,value)),inventoryPanel(data),
+        ...Object.entries(data.metrics).map(([key,value])=>metricLine(data,key,value)),inventoryPanel(data),storageCheck(tenantId,clearUsage),
         h('p',{},'تبدأ العدادات الزمنية عند تفعيل كل مقياس فقط؛ لا تُختلق أرقام قديمة. تُحرر حجوزات المهمة عند الفشل أو الإلغاء أو انتهاء الصلاحية. يبقى حجم التصدير الناجح محسوبًا في فترة إنجازه، بينما تزول سعته المحتفظ بها عند تنظيف الملف. لا رسوم تلقائية من هذا السجل.'));
       if(!after)history.replaceChildren(h('h3',{},'سجل احتساب الاستخدام'));
       for(const row of data.history)history.append(h('details',{class:'card mini'},
@@ -77,10 +81,52 @@ export function tenantUsagePanel(tenantId){
       actions.append(button('تحديث الاستخدام',()=>load()));
     }catch(error){
       // A failed refresh can follow revoked access. Clear the previous account data.
-      summary.replaceChildren();history.replaceChildren();
-      feedback.textContent=usageError(error);actions.append(button('إعادة تحميل الاستخدام',()=>load()));
+      clearUsage(error);
     }
     finally{loading=false;host.setAttribute('aria-busy','false');}
   }
   load();return host;
+}
+
+function storageCheck(tenantId,clearUsage){
+  const label='مطابقة الملفات المسجلة';
+  const statuses={verified:'تطابق الحجم والبصمة',size_only:'تطابق الحجم فقط، لم تُفحص البصمة',
+    size_mismatch:'الحجم مختلف',digest_mismatch:'البصمة مختلفة',missing:'الملف مفقود',
+    unavailable:'تعذّر فتح الملف بأمان',invalid_record:'بيانات التسجيل غير صالحة'};
+  const category=h('select',{'aria-label':'صنف الملفات'},
+    ...['public_media','chat_files','audit_exports'].map(key=>h('option',{value:key},inventoryLabels[key])));
+  const limit=h('select',{'aria-label':'عدد الملفات في الدفعة'},...[5,1,10].map(n=>h('option',{value:n},amount(n))));
+  const info=h('p',{role:'status'}), rows=h('div',{}), controls=h('div',{});
+  const section=h('section',{class:'card mini','aria-label':label},h('h3',{},label),
+    h('p',{},'للمالك في المساحة النشطة. يشمل الوسائط المسجلة ومرفقات الرسائل الظاهرة لك وصادراتك المكتملة السارية. لا يحذف الفحص ملفات ولا يغيّر الحصص أو الفواتير.'),
+    h('p',{},'للملفات الأكبر من ٤ ميبيبايت يُفحص الحجم فقط. عند اختلاف البيانات أرسل مرجع السجل للدعم.'),
+    h('label',{},'صنف الملفات',category),h('label',{},'عدد الملفات في الدفعة',limit),controls,info,rows);
+  function reset(){
+    info.textContent='';rows.replaceChildren();
+    controls.replaceChildren(button('بدء المطابقة',()=>scan('')));
+  }
+  async function scan(after){
+    category.disabled=limit.disabled=true;section.setAttribute('aria-busy','true');
+    controls.replaceChildren();rows.replaceChildren();info.textContent='جارٍ مطابقة الملفات…';
+    try{
+      const query=new URLSearchParams({category:category.value,limit:limit.value,after});
+      const data=await api('/api/account/tenants/'+encodeURIComponent(tenantId)+'/usage/reconciliation?'+query);
+      const verified=data.items.filter(row=>row.status==='verified').length;
+      info.textContent=data.items.length?'تطابق الحجم والبصمة في هذه الدفعة: '+amount(verified)+' من '+amount(data.items.length)+
+        ' · '+new Date(data.checked_at).toLocaleString('ar')+(data.next_after?' · توجد دفعة أخرى':' · نهاية النتائج'):'لا توجد ملفات متاحة للفحص في هذه الدفعة.';
+      for(const row of data.items)rows.append(h('div',{class:'card mini'},
+        h('strong',{},statuses[row.status]),h('p',{},'المسجّل بالبايت: '+(row.registered_bytes==null?'غير معروف':amount(row.registered_bytes))+
+          ' · على القرص: '+(row.observed_bytes==null?'غير معروف':amount(row.observed_bytes))),
+        h('p',{},'مرجع السجل: ',h('bdi',{dir:'ltr',style:'overflow-wrap:anywhere'},row.reference))));
+      if(data.next_after)controls.append(button('فحص الدفعة التالية',()=>scan(data.next_after)));
+    }catch(error){
+      if(section.isConnected&&[401,403,404].includes(error.status)){clearUsage(error);return;}
+      rows.replaceChildren();info.textContent=usageError(error);
+      controls.append(button('إعادة فحص الدفعة',()=>scan(after)));
+    }finally{
+      controls.append(button('بدء المطابقة من جديد',()=>scan('')));
+      category.disabled=limit.disabled=false;section.setAttribute('aria-busy','false');
+    }
+  }
+  category.onchange=limit.onchange=reset;reset();return section;
 }

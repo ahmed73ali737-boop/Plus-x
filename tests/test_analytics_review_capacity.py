@@ -1,0 +1,53 @@
+"""One owner's bounded alert history, SQLite or a disposable PostgreSQL schema."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Barrier
+
+from app.application import analytics_history_service as history
+from app.application import analytics_schedule_service as schedules
+from app.application import analytics_schedule_worker as worker
+from test_tenant_billing import system
+
+
+def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(system, monkeypatch):
+    app, admin, _, _ = system
+    clock = datetime(2026, 12, 15, 10, tzinfo=timezone.utc)
+    for module in (worker, schedules, history):
+        monkeypatch.setattr(module, 'now', lambda: clock.isoformat())
+    api = '/api/admin/sites/platform/metrics'
+    options = admin.get(api).json()['local_alert_options']
+    counter = next(o for o in options if o['section'] == 'counts' and o['metric'] == 'visit')
+    api += '/history'
+    for index in range(20):
+        created = admin.post(api + '/rules', json=dict(title='Rule '+str(index), metric_id=counter['id'],
+            threshold=0, operator='gte', cooldown_minutes=15, request_key='new-'+str(index)))
+        assert created.is_success, created.text
+        rule = created.json()['rule']
+        enabled = admin.put(api+'/rules/'+rule['id']+'/schedule', json=dict(mode='enable', revision=0,
+            rule_revision=rule['revision'], interval_minutes=15, consent=True, consent_version=1,
+            request_key='enable-'+str(index)))
+        assert enabled.is_success, enabled.text
+    engine = app.state.engine
+    for turn in range(6):
+        clock += timedelta(minutes=15)
+        batch = worker.run_batch(engine, dry_run=False)
+        assert batch['triggered'] == batch['evaluated'] == 20, batch
+        if turn == 0:
+            oldest = admin.get(api).json()['events'][0]['id']
+    events = admin.get(api).json()['events']
+    assert len(events) == len({row['id'] for row in events}) == 100
+    command = {'revision': 0, 'state': 'acknowledged'}
+    assert admin.put(api+'/events/'+oldest+'/review', json=command).status_code == 404
+    path = api+'/events/'+events[0]['id']+'/review'
+    barrier = Barrier(2, timeout=20)
+    def submit(_):
+        barrier.wait()
+        result = admin.put(path, json=command)
+        assert result.is_success, result.text
+        return result.json()['changed']
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, range(2))) == [False, True]
+    engine.dispose()
+    assert admin.get(api).json()['events'][0]['review']['state'] == 'acknowledged'
+    assert admin.put(path, json={'revision': 0, 'state': 'open'}).status_code == 409
+    assert admin.put(path, json={'revision': 1, 'state': 'open'}).json()['review']['revision'] == 2

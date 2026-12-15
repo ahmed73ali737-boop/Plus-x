@@ -24,6 +24,7 @@ function snapshot(row,correct){
   }
   return h('article',{style:'overflow-wrap:anywhere'},h('h3',{},'مسودة رقم '+row.revision+' · '+v.jurisdiction),
     row.invoice?h('p',{style:'overflow-wrap:anywhere'},'الفاتورة '+row.invoice.id+' · '+row.invoice.plan_code+' · إصدار '+row.invoice.plan_version):null,
+    row.policy?h('p',{},row.draft_number+' · إصدار ضوابط المسودة '+row.policy.revision):null,
     h('p',{},'سريان مقترح '+v.effective_on+' · '+modes[v.mode]+' · '+v.rate_bps/100+'% · '+rounding[v.rounding]),
     h('p',{},'المبلغ المدخل '+money(v.amount_minor)+(v.exemption_ref?' · مرجع الإعفاء '+v.exemption_ref:'')),
     h('strong',{},'الصافي '+money(row.net_minor)+' · الضريبة '+money(row.tax_minor)+' · الإجمالي '+money(row.gross_minor)),
@@ -162,7 +163,9 @@ export async function taxDraftPanel(main,base,data){
       await load();
       status.textContent='تم حفظ المسودة رقم '+result.item.revision+'. '+status.textContent;
     }catch(error){
-      if(error.status===409){
+      if(error.message==='DECISION_ROUNDING'){
+        status.textContent='التقريب لا يطابق ضوابط الضريبة المحفوظة. راجع طريقة التقريب ثم أعد المحاولة.';
+      }else if(error.status===409){
         revision=null;key=newRequestKey();
         status.textContent='تغير السجل أو تعذرت مطابقة الفاتورة. حدّث السجل وراجع القيم قبل الحفظ.';
       }else status.textContent=error.status>=400&&error.status<500?'تعذر قبول المسودة. تحقق من البيانات والصلاحيات.':'نتيجة الحفظ غير مؤكدة. أعد المحاولة دون تغيير البيانات.';

@@ -61,6 +61,9 @@ export function prorationTrials(base){
       h('p',{},p.target_plan_code+' · إصدار '+p.target_plan_version+' · فاتورة المصدر '+p.source_invoice_id),
       h('p',{},'توقيت الفرق '+s.effective_at+' · سُجّل '+row.created_at),
       h('p',{},'حركة القيد · '+amount(row.delta_minor,s)));
+    if(row.allocation)card.append(h('p',{},'توزيع تجريبي بإصدار '+row.policy.revision+
+      ' · ترحيل '+amount(row.allocation.carry_minor,s)+' · مقاصة '+amount(row.allocation.offset_minor,s)+
+      ' · مراجعة استرداد '+amount(row.allocation.refund_review_minor,s)));
     if(reversed)card.append(h('p',{},'عكس للقيد '+row.inputs.original_revision+' · '+reasons[row.inputs.reason]+' · '+amount(row.resulting_minor,s)));
     else if(row.reversed_by)card.append(h('p',{},'عُكس بالقيد '+row.reversed_by));
     else card.append(action(p,row.revision));

@@ -12,6 +12,7 @@ from app.application.tenant_billing import require_resource_feature
 from app.domain import analytics_policy as policy, now
 from app.domain import analytics_history as rules
 from app.domain import analytics_schedule as timing
+from app.domain import analytics_review as review
 from app.domain.metrics_export import metrics_csv
 from app.domain.values import CODE, new_id
 
@@ -116,11 +117,13 @@ def history_for_actor(tx, user, site_id):
             'unavailable_rules': [{**_view(row, ('id', 'revision')),
                 'schedule_revision': schedules[row['id']]['revision'] if row['id'] in schedules else None}
                 for row in saved_rules if row['scope_hash'] != context['scope_hash']],
-            'events': [_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at'))
+            'events': [{**_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at')),
+                        'review': review.view(row, at)}
                        for row in repository.events(tx, owner, site_id, context['scope_hash'],
                            (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat(), rules.EVENT_LIMIT)],
             'limits': {'snapshot_count': rules.SNAPSHOT_LIMIT, 'snapshot_days': rules.SNAPSHOT_DAYS,
                        'snapshot_max_bytes': rules.SNAPSHOT_MAX_BYTES, 'rule_count': rules.RULE_LIMIT,
+                       'snooze_min': review.MIN_MINUTES, 'snooze_max': review.MAX_MINUTES,
                        'event_count': rules.EVENT_LIMIT, 'event_days': rules.EVENT_DAYS,
                        'schedule_interval_min': timing.MIN_INTERVAL_MINUTES,
                        'schedule_interval_max': timing.MAX_INTERVAL_MINUTES,
@@ -279,3 +282,20 @@ def _evaluate_locked(tx, user, context, row, sequence, at, *, evaluation_mode='e
     _prune(tx, context, at)
     write_audit(tx, user, site_id, 'metrics_local_rule_evaluated', {**_audit_tenant(context), 'rule_id': ident, 'status': evaluation['status'], 'delivery': 'in_app_only'})
     return {'rule': _view({**row, **changes, 'revision': row['revision'] + 1}, RULE_VIEW), 'evaluation': evaluation}
+
+
+def review_event(tx, user, site_id, ident, body):
+    context = _context(tx, user, site_id)
+    owner, repository = context['owner_id'], persistence.analytics_history
+    repository.lock(tx, owner, site_id)
+    at = now()
+    _prune(tx, context, at)
+    row = policy.owned(repository.review_target(tx, owner, site_id, ident), context)
+    changes = review.change(row, body, at)
+    _unchanged(tx, user, context)
+    if changes:
+        review.require_write(repository.update_review(tx, owner, site_id, ident, context['scope_hash'],
+                                                    row['review_revision'], changes))
+        write_audit(tx, user, site_id, 'metrics_local_event_reviewed',
+                    {**_audit_tenant(context), 'revision': changes['review_revision']})
+    return {'review': review.view({**row, **(changes or {})}, at), 'changed': bool(changes)}

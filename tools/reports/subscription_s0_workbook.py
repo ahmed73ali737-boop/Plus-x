@@ -35,6 +35,23 @@ def main():
     records.extend(json.loads((ROOT / 'qa/tenant-continuation/journeys.json').read_text()))
     records.extend(json.loads((ROOT / 'qa/schedule-recovery/journeys.json').read_text()))
     records.extend(json.loads((ROOT / 'qa/proration-rehearsal/journeys.json').read_text()))
+    decisions = json.loads((ROOT / 'qa/tenant-decisions/journeys.json').read_text())
+    records.extend(decisions)
+    latest = workbook.create_sheet('المسارات الثمانية', 0)
+    latest.append(list(decisions[0]))
+    for record in decisions:
+        latest.append([record[key] for key in decisions[0]])
+    results = workbook.create_sheet('قبول سياسات المستأجر')
+    results.append(['البيئة', 'الاختبار', 'النتيجة', 'شجرة الاختبار'])
+    snapshot = json.loads((ROOT / 'qa/tenant-decisions/acceptance.json').read_text())
+    for environment, group in snapshot['groups'].items():
+        for state, tests in [('نجح', group['tests']), ('متخطى في هذه البيئة', group['skipped'])]:
+            for test in tests:
+                results.append([environment, test, state, group['tree']])
+    for test in snapshot['chromium_156_sqlite']:
+        results.append(['Chromium 156', test, 'نجح', snapshot['initial_tree']])
+    for test in json.loads((ROOT / 'qa/tenant-decisions/restore.json').read_text())['checks']:
+        results.append(['PostgreSQL restore', test, 'نجح', snapshot['initial_tree']])
     batch.append(list(records[0]))
     for record in records:
         batch.append([record[key] for key in records[0]])
@@ -89,6 +106,9 @@ def main():
             page.row_dimensions[number].height = 85
     checks.column_dimensions['B'].width = 85
     checks.column_dimensions['D'].width = 48
+    results.column_dimensions['B'].width = 85
+    results.column_dimensions['D'].width = 48
+    latest.column_dimensions['J'].width = 60
     output = ROOT / 'docs/s0/PLUSX_SUBSCRIPTIONS_S0_20261210.xlsx'
     workbook.save(output)
     assert load_workbook(output)["الرحلات والأدلة"].max_row == len(rows) + 1

@@ -12,7 +12,9 @@ const ERRORS={...SCHEDULE_ERRORS,ANALYTICS_INPUT_INVALID:'راجع حقول ال
   ANALYTICS_SNAPSHOT_EXPIRED:'انتهت صلاحية هذه اللقطة. يمكنك حفظ لقطة جديدة من التقرير الحالي.',
   ANALYTICS_SNAPSHOT_LEGAL_HOLD:'هذه اللقطة محفوظة تحت تحفظ قانوني ولا يمكن حذفها. تواصل مع مالك المساحة لمراجعة التحفظ.',
   ANALYTICS_SNAPSHOT_HOLD_CAPACITY:'بلغت اللقطات المحفوظة حد 20 مع وجود تحفظ قانوني. لا تُحذف اللقطات المحمية لتوفير السعة؛ تواصل مع مالك المساحة لمراجعة التحفظ قبل الحفظ مجددًا.',
-  ANALYTICS_ITEM_NOT_FOUND:'اللقطة أو القاعدة غير متاحة في نطاق صلاحياتك الحالي.',
+  ANALYTICS_REVIEW_CHANGED:'تغيّرت حالة التنبيه في جلسة أخرى. راجع الحالة الحالية قبل تعديلها.',
+  ANALYTICS_REVIEW_EXPIRES:'ينتهي الاحتفاظ بالتنبيه قبل موعد التذكير. اختر مدة أقصر.',
+  ANALYTICS_ITEM_NOT_FOUND:'اللقطة أو القاعدة أو التنبيه غير متاحة في نطاق صلاحياتك الحالي.',
   ANALYTICS_SCOPE_CHANGED:'تغير نطاق الصلاحيات أثناء العملية. حدّث التقرير ثم أعد المحاولة.',
   ANALYTICS_RULE_CHANGED:'تغيرت القاعدة بعد عرضها. حُمّلت النسخة الحالية؛ راجعها قبل حفظ تغيير جديد.',
   ANALYTICS_RULE_LIMIT:'وصلت إلى 20 قاعدة في هذه المساحة. احذف قاعدة غير مطلوبة قبل إضافة أخرى.',
@@ -134,7 +136,41 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     ruleList.replaceChildren(h('h3',{},'قواعد التنبيه المحلية'),...(value.schedule_monitor&&value.rules.length?renderScheduleMonitor(value.schedule_monitor,value.rules,ruleCard):value.rules.map(ruleCard)));
     if(!value.rules.length)ruleList.append(h('p',{class:'muted'},'لا توجد قواعد محلية متاحة.'));
     for(const row of value.unavailable_rules||[])ruleList.append(h('div',{class:'notice small'},'قاعدة قديمة غير متاحة بسبب تغير نطاق الصلاحيات. يمكنك إلغاء جدولتها أو حذفها دون عرض تعريفها السابق.',row.schedule_revision?action('إلغاء جدولة القاعدة غير المتاحة',()=>changeSchedule(row.id,{mode:'cancel',revision:row.schedule_revision})):null,action('حذف القاعدة غير المتاحة',()=>mutation('/rules/'+row.id,{revision:row.revision},'DELETE','حُذفت القاعدة القديمة.'))));
-    events.replaceChildren(h('h3',{},'أحدث التنبيهات المحلية'),h('p',{class:'muted small'},'تُعرض أحدث '+value.limits.event_count+' نتيجة حققت الحد خلال '+value.limits.event_days+' يومًا. التقييمات الأخرى تظهر في حالة القاعدة.'),value.events.length?table(['القاعدة','وقت التنبيه','القيمة / المقام','نافذة الاستلام UTC'],value.events.map(row=>[row.title,when(row.created_at),show(row.evaluation.value)+' / '+show(row.evaluation.denominator),utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)])):h('p',{class:'muted'},'لا توجد تنبيهات مسجلة.'));
+    renderEvents(value);
+  }
+  let eventFilter='all';
+  function renderEvents({events:rows,limits,generated_at}){
+    const labels={open:'بانتظار المراجعة',snoozed:'مؤجل',acknowledged:'تمت المراجعة'};
+    const filter=selectField('حالة مراجعة التنبيهات',[['all','الكل'],...Object.entries(labels)],eventFilter);
+    const results=h('div'),pending=rows.filter(row=>row.review?.state==='open').length;
+    events.replaceChildren(h('h3',{},'أحدث التنبيهات المحلية'),
+      h('p',{class:'muted small'},'تُعرض أحدث '+limits.event_count+' نتيجة حققت الحد خلال '+limits.event_days+' يومًا. التقييمات الأخرى تظهر في حالة القاعدة.'),
+      h('p',{},'بانتظار المراجعة عند آخر تحديث ('+when(generated_at)+'): '+pending),
+      h('p',{class:'muted small'},'المراجعة خاصة بك. يظهر المؤجل ضمن المنتظر عند تحديث السجل بعد موعده ما دام التنبيه محفوظًا. لا يُرسل تذكير خارجي ولا تتغير فترة التهدئة.'),
+      filter.node,results);
+    function card(row){
+      const review=row.review, path='/events/'+encodeURIComponent(row.id)+'/review';
+      const change=(state,extra={})=>mutation(path,{state,revision:review.revision,...extra},'PUT','حُفظت حالة التنبيه.');
+      const controls=h('div',{class:'actions'});
+      if(review.state!=='open')controls.append(action('إعادة فتح التنبيه',()=>change('open')));
+      if(review.state!=='acknowledged'){
+        const minutes=field('مدة التأجيل بالدقائق','number','60',{required:true,min:limits.snooze_min,max:limits.snooze_max,step:1});
+        const form=h('form',{class:'actions'},minutes.node,h('button',{type:'submit',class:'btn secondary'},'تأجيل التنبيه'));
+        form.addEventListener('submit',event=>{event.preventDefault();void change('snoozed',{minutes:Number(minutes.input.value)});});
+        controls.append(action('تأكيد مراجعة التنبيه',()=>change('acknowledged')),form);
+      }
+      return h('section',{class:'card mini'},h('strong',{},row.title+' · '+when(row.created_at)),
+        h('p',{},labels[review.state]+(review.remind_at?' حتى '+when(review.remind_at):review.updated_at?' · آخر تعديل '+when(review.updated_at):'')),
+        h('p',{class:'muted small'},'القيمة / المقام: '+show(row.evaluation.value)+' / '+show(row.evaluation.denominator)),
+        h('p',{class:'muted small'},'نافذة الاستلام UTC: '+utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)),controls);
+    }
+    function draw(){
+      const visible=rows.filter(row=>eventFilter==='all'||row.review.state===eventFilter);
+      results.replaceChildren(...visible.map(card));
+      if(!visible.length)results.append(h('p',{class:'muted'},rows.length?'لا توجد تنبيهات بهذه الحالة.':'لا توجد تنبيهات مسجلة.'));
+    }
+    filter.input.addEventListener('change',()=>{eventFilter=filter.input.value;draw();buttons();});
+    draw();
   }
   function renderSnapshot(savedReport){
     const report=savedReport.report;previewId=savedReport.snapshot.id;

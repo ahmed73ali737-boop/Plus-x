@@ -115,6 +115,31 @@ class SqlTenantUsage:
         tx.execute(update(storage_reservations).where(storage_reservations.c.tenant_id==tid,
             storage_reservations.c.export_id==ident,storage_reservations.c.state=='published').values(state='released',updated_at=at))
 
+    def verification_page(self, tx, tid, uid, category, after, limit, at):
+        if category == 'public_media':
+            ref = media.c.sha256
+            query = select(ref.label('reference'), media.c.asset_name.label('key'),
+                           media.c.size_bytes, media.c.sha256).where(media.c.tenant_id == tid)
+        elif category == 'chat_files':
+            from app.infrastructure.persistence.tenant_chat_repository import SqlTenantChat
+            from app.infrastructure.persistence.tenant_chat_moderation_repository import message_is_visible
+            chat = SqlTenantChat()
+            allowed = chat._scoped_rooms(tid).where(chat._participant(tid, uid)).subquery()
+            ref = files.c.id
+            query = select(ref.label('reference'), files.c.storage_key.label('key'),
+                           files.c.size.label('size_bytes'), files.c.sha256).where(
+                files.c.tenant_id == tid, files.c.room_id.in_(select(allowed.c.id)),
+                message_is_visible(files.c.tenant_id, files.c.message_id))
+        elif category == 'audit_exports':
+            ref = jobs.c.id
+            query = select(ref.label('reference'), jobs.c.artifact.label('key'),
+                           jobs.c.size_bytes, jobs.c.sha256).where(
+                jobs.c.tenant_id == tid, jobs.c.requester_id == uid, jobs.c.artifact.is_not(None),
+                jobs.c.state == 'complete', jobs.c.expires_at > at)
+        else:
+            raise ValueError('USAGE_STORAGE_CATEGORY_INVALID')
+        return tx.execute(query.where(ref > after).order_by(ref).limit(limit)).mappings().all()
+
     def media_asset(self,tx,tid,digest):
         return _one(tx,select(media).where(media.c.tenant_id==tid,media.c.sha256==digest))
 

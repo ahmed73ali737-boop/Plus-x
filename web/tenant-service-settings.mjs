@@ -1,3 +1,4 @@
+import {decisionPanel} from './tenant-decisions.mjs';
 import {taxDraftPanel} from './tax-drafts.mjs';
 import {subscriptionRemindersPanel} from './subscription-reminders.mjs';
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
@@ -38,4 +39,5 @@ export async function tenantServiceSettingsPage(main,id){
     status.textContent='الإعدادات للقراءة فقط لأن المساحة معلقة أو مغلقة.';
     for(const input of main.querySelectorAll('input,select,button'))input.disabled=true;
   }
+  await decisionPanel(main,base,data);
 }

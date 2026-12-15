@@ -1,7 +1,9 @@
 from datetime import datetime,timedelta,timezone
+from app.application.tenant_decisions import active
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
 from app.application.audit_service import write_audit
+from app.domain.tenant_billing import check
 from app.domain import now
 from app.domain import tenant_closure as rules
 from app.core.security import digest
@@ -29,6 +31,9 @@ def retention_preview(tx, user, tenant_id):
     if inventory['active_export_jobs']:
         blockers.append('EXPORT_JOBS_ACTIVE')
     basis = {'tenant_id': tenant_id, 'closure': row, 'inventory': inventory, 'blockers': blockers}
+    policy = active(tx, tenant_id, 'retention')
+    if policy:
+        basis['retention_policy'] = policy
     return {**basis, 'as_of': at, 'review': rules.review(row, inventory, at), 'preview_hash': digest(canonical_json(basis)),
             'destruction_authorized': False, 'deletion_performed': False,
             'scope': 'registered_records_only_no_file_or_backup_scan'}
@@ -47,6 +52,9 @@ def change(tx,user,tenant_id,body,operation):
         if row and row['closed_at'] and row['retention_days']==days and revision in (current,current-1):
             return detail(tx,user,tenant_id)
         rules.check_revision(current,revision)
+        policy = active(tx, tenant_id, 'retention')
+        check(not policy or days >= policy['values']['minimum_days'], 'DECISION_RETENTION')
+        check(not row or not row['closed_at'] or days >= row['retention_days'], 'DECISION_RETENTION')
         values.update(closed_at=at,retention_days=days,retain_until=(datetime.fromisoformat(at)+timedelta(days=days)).isoformat())
         if tenant['state']!='suspended':
             persistence.tenants.set_lifecycle(tx,tenant_id,'suspended')

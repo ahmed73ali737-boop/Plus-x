@@ -24,12 +24,21 @@ def run(temp):
         engine=create_engine('sqlite:///'+str(temp/'http.sqlite'))
         with engine.begin() as tx:
             tx.execute(insert(resource_ownerships).values(kind='event',resource_id='event-demo',tenant_id=tid))
+        member,user=login(browser,base,accounts[2])
+        successor,new_owner=login(browser,base,accounts[3])
+        api_base='/api/account/tenants/'+tid
+        for other in [member,successor]:
+            other.route('**/*',lambda route: route.continue_() if route.request.url.startswith(base+'/') else route.abort())
+            invite=context.request.post(api_base+'/invitations',data={})
+            assert invite.ok
+            assert other.request.post('/api/account/tenants/invitations/accept',data={'token':invite.json()['token']}).ok
         page=context.new_page()
         page.set_viewport_size({'width':390,'height':844})
         page.goto('/account/tenants/'+tid+'/chat')
         page.get_by_label('اسم المحادثة', exact=True).fill('Briefing')
         button(page,'عرض فعاليات المساحة').click()
         page.get_by_label('ربط المحادثة بفعالية',exact=True).select_option('event-demo')
+        page.get_by_role('checkbox',name=user['name'],exact=True).check()
         button(page,'إنشاء المحادثة').click()
         room=button(page,'Briefing · فعالية event-demo · داخل المنصة فقط')
         room.click()
@@ -59,6 +68,35 @@ def run(temp):
         expect(page.get_by_text('لا توجد محادثات مطابقة.',exact=True)).to_be_visible()
         filters.select_option('')
         expect(room).to_be_visible()
+        delegate=page.get_by_label('تفويض إعادة الفتح بعد نقل الملكية',exact=True)
+        expect(delegate).to_have_value('')
+        delegate.select_option(user['id'])
+        button(page,'أرشفة غرفة الفعالية').click()
+        expect(archived).to_be_visible()
+        expect(delegate).to_have_value(user['id'])
+        delegate.select_option('')
+        button(page,'حفظ تفويض إعادة الفتح').click()
+        expect(page.get_by_text('تم سحب التفويض.',exact=True)).to_be_visible()
+        delegate.select_option(user['id'])
+        button(page,'حفظ تفويض إعادة الفتح').click()
+        expect(page.get_by_text('تم حفظ التفويض.',exact=True)).to_be_visible()
+        expect(button(page,'إرسال الرسالة')).to_be_hidden()
+        transfers=api_base+'/ownership-transfers'
+        offer=context.request.post(transfers,data={'target_user_id':new_owner['id'],'request_key':uuid4().hex})
+        assert offer.ok and successor.request.post(transfers+'/'+offer.json()['transfer']['id']+'/accept').ok
+        reader=member.new_page()
+        reader.set_viewport_size({'width':390,'height':844})
+        reader.goto('/account/tenants/'+tid+'/chat')
+        button(reader,'مؤرشفة · Briefing · فعالية event-demo · داخل المنصة فقط').click()
+        reader.on('dialog',lambda dialog:dialog.accept())
+        button(reader,'إعادة فتح غرفة الفعالية').click()
+        expect(button(reader,'إرسال الرسالة')).to_be_visible()
+        expect(reader.get_by_text('Synthetic private message',exact=True)).to_be_visible()
+        assert successor.request.get(api_base+'/chat/rooms').json()['rooms']==[]
+        reader.close()
+        page.reload()
+        room.click()
+        expect(message).to_be_visible()
         with engine.begin() as tx:
             tx.execute(delete(resource_ownerships).where(resource_ownerships.c.tenant_id==tid))
         expect(message).to_have_count(0,timeout=10000)

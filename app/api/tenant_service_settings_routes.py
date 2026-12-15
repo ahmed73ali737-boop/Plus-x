@@ -1,7 +1,17 @@
 from typing import Literal
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from app.application import tenant_service_settings, tax_drafts
+from app.application import tenant_service_settings, tax_drafts, tenant_decisions
+
+
+Area = Literal['payment', 'proration', 'tax', 'retention']
+
+
+class DecisionCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
+    revision: int = Field(ge=0, lt=2147483647)
+    values: dict[str, str | int] | None
 
 
 class TaxInputs(BaseModel):
@@ -60,4 +70,18 @@ def install_tenant_service_settings_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return tax_drafts.save(tx, user, tenant_id, body.model_dump())
+
+    @router.get('/policies/{area}')
+    def decision_history(tenant_id: str, area: Area, request: Request,
+                         before: int | None = Query(None, ge=1, le=2147483647)):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            return tenant_decisions.history(tx, user, tenant_id, area, before)
+
+    @router.put('/policies/{area}')
+    def decide(tenant_id: str, area: Area, body: DecisionCommand, request: Request):
+        # Only retention affects live closure.
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return tenant_decisions.save(tx, user, tenant_id, area, body.model_dump())
     app.include_router(router)

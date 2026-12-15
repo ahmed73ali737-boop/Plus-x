@@ -779,6 +779,7 @@ def test_history_http_mutations_require_csrf_and_do_not_accept_owner_or_delivery
     base = '/api/admin/sites/a/metrics/history'
     with TestClient(app) as client:
         assert client.post(base+'/snapshots', json={'title': 'Report', 'request_key': 'csrf'}).status_code == 403
+        assert client.put(base+'/events/sample/review', json={'state':'open','revision':0}).status_code == 403
         assert client.get(base).json()['snapshots'] == []
         client.headers['X-CSRF'] = 'approved'
         assert client.post(base+'/snapshots', json={'title': 'Report', 'request_key': 'owner', 'owner_id': 'other'}).status_code == 422

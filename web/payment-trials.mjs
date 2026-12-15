@@ -24,6 +24,8 @@ function receipt(item,price,state){
     h('p',{},'قيمة الفاتورة عند التجربة '+amount(item.inputs.amount_minor)+' · حالتها الآن '+(invoiceStates[state]||'غير متاحة')),
     h('p',{},'وقت التجربة '+item.created_at),
     h('strong',{},'المحصل '+amount(item.captured_minor)+' · المسترد '+amount(item.refunded_minor)+' · الصافي '+amount(item.net_minor)),
+    item.policy?h('p',{},'حد الاسترداد للمراجعة '+item.policy.values.refund_limit_bps/100+'% · إصدار '+item.policy.revision+
+      (item.refund_limit_exceeded?' · تجاوزت الاستردادات الحد':'')):null,
     item.review_required?h('p',{class:'notice'},'تحتاج التجربة إلى مراجعة. راجع قرارات الأحداث غير المطابقة قبل اتخاذ أي إجراء.'):null,
     h('details',{},h('summary',{},'تفاصيل أحداث التجربة'),
       h('p',{},'مرجع التجربة '+item.checkout_id),
