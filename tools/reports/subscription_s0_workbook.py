@@ -42,7 +42,8 @@ def main():
     checks.append(['البيئة', 'الاختبار', 'النتيجة في هذه البيئة', 'شجرة الاختبار'])
     evidence = json.loads((ROOT / 'qa/proration-rehearsal/acceptance.json').read_text())
     for environment, group in evidence['groups'].items():
-        tree = (evidence['pressure_tree'] if environment == 'pressure' else
+        tree = (evidence['gate_fix_tree'] if environment in ('gate-local','native-gates') else
+                evidence['pressure_tree'] if environment == 'pressure' else
                 evidence['lock_fix_tree'] if environment.startswith('lock_') else evidence['tested_tree'])
         for state, tests in [('نجح', group['tests']), ('تخطٍّ يتطلب PostgreSQL', group['skipped'])]:
             for test in tests:

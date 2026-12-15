@@ -1,9 +1,9 @@
 """Regression for owner-trial/renewal locks versus manual settlement notification FKs."""
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.application.ports import persistence
 from app.infrastructure.persistence.tenant_notification_tables import notifications
@@ -21,13 +21,19 @@ def settlement(base, command):
 def test_actor_fence_allows_notification_for_reconciled_invoice(system, holder):
     app, admin, _, _ = system
     engine = app.state.engine
-    if engine.dialect.name != 'postgresql':
-        pytest.skip('PostgreSQL notification key-share lock required')
+    assert engine.dialect.name in ('sqlite', 'postgresql')
     base, _, command = sandbox_case(system)
     tid = base.split('/')[-2]
     path, body = settlement(base, command)
     # Stop immediately after locking the actor, before the tenant wait.
-    # A settlement holding the tenant must finish its notification at this point.
+    # PostgreSQL allows the notification FK while this transaction holds the actor.
+    # SQLite reserves the writer before reading the actor. Observe the second
+    # writer entering BEGIN IMMEDIATE, release the reservation, then verify receipt.
+    waiting = Event()
+
+    def observe_begin(conn, cursor, statement, parameters, context, many):
+        if statement == 'BEGIN IMMEDIATE':
+            waiting.set()
     with ThreadPoolExecutor(max_workers=1) as pool:
         with engine.begin() as tx:
             uid = tx.execute(select(tenant_ownerships.c.user_id).where(
@@ -36,8 +42,19 @@ def test_actor_fence_allows_notification_for_reconciled_invoice(system, holder):
                 persistence.billing_party.lock_users(tx, [uid])
             else:
                 assert SqlTenantRenewals().lock_actor(tx, uid)['active']
-            response = pool.submit(admin.post, path, json=body).result(timeout=10)
-            assert response.is_success, response.text
+            if engine.dialect.name == 'sqlite':
+                event.listen(engine, 'before_cursor_execute', observe_begin)
+                future = pool.submit(admin.post, path, json=body)
+                assert waiting.wait(10) and not future.done()
+            else:
+                future = pool.submit(admin.post, path, json=body)
+                assert future.result(timeout=10).is_success
+        response = future.result(timeout=10)
+        if engine.dialect.name == 'sqlite':
+            event.remove(engine, 'before_cursor_execute', observe_begin)
+        assert response.is_success, response.text
+        assert response.json()['invoice']['status'] == 'settled'
+        assert admin.post(path, json=body).json() == response.json()
     with engine.connect() as tx:
         assert tx.execute(select(notifications.c.user_id).where(
             notifications.c.tenant_id == tid, notifications.c.kind == 'billing_reconciled')
