@@ -202,28 +202,39 @@ def status(tx,user,tid,after='',limit=25):
         try:cursor=json.loads(after)
         except (ValueError,TypeError):contracts.check(False,'USAGE_CURSOR_INVALID')
         contracts.check(isinstance(cursor,list) and len(cursor)==4 and all(isinstance(x,str) and len(x)<=64 and all(32<=ord(c)<127 for c in x) for x in cursor),'USAGE_CURSOR_INVALID')
-    ctx=context(tx,tid)
+    # Fix one instant after the ownership lock. A renewal boundary must not
+    # combine the previous period's limits with the next period's counters.
     current=persistence.tenant_billing.get(tx,tid)
-    effective=contracts.access_contract(current,billing.now())
+    at=billing.now()
+    effective=contracts.access_contract(current,at)
     service_available=tenant['state']=='active' and (current is None or effective is not None)
     # Display the last contractual period even when it grants no current access.
     display=effective or current
-    if effective is None and current and (current['status']=='pending' or contracts.instant(billing.now())<contracts.instant(current['period_start'])):
+    if effective is None and current and (current['status']=='pending' or contracts.instant(at)<contracts.instant(current['period_start'])):
         display=current.get('previous_access') or current
-    display_policy=ctx['policy'] if ctx else _policy(tx,display)
-    allowance_available=bool(ctx and service_available)
+    display_policy=_policy(tx,display)
+    enabled=bool(effective and display_policy)
+    allowance_available=enabled and service_available
     repo=persistence.tenant_usage
-    inventory=repo.storage_inventory(tx,tid)
+    inventory=repo.storage_inventory(tx,tid,as_of=at)
+    totals=repo.period_totals(tx,tid,rules.period(display)) if display else {}
     storage_scope=rules.storage_scope(display_policy)
     metrics={}
     for metric in rules.METRICS:
-        known=_storage_used(tx,tid,display_policy,inventory) if metric=='storage_bytes' else repo.total(tx,tid,metric,rules.period(display)) if display else 0
+        if metric=='storage_bytes':
+            known=_storage_used(tx,tid,display_policy,inventory)
+            reserved=inventory['export_reservations'] if storage_scope=='registered-v2' else 0
+        else:
+            reserved=totals.get((metric,'reserved'),0)
+            known=reserved+totals.get((metric,'consumed'),0)
         metered=rules.metered(display_policy,metric)
         cap=display_policy['limits'][metric] if metered else None
         # Missing export_bytes means unknown pre-opt-in history, never a claim
         # that zero bytes were exported or that an unlimited entitlement exists.
         used=None if metric=='export_bytes' and not metered else known
         metrics[metric]={'used':used,'known_recorded':known,'metered':metered,'limit':cap,
+            'reserved':reserved if metered else None,
+            'committed':known-reserved if metered else None,
             'remaining':None if not allowance_available or not metered or cap is None else max(0,cap-known),
             'over_limit':cap is not None and known>cap,
             'reset_at':display['period_end'] if allowance_available and metered and metric!='storage_bytes' else None,
@@ -232,7 +243,7 @@ def status(tx,user,tid,after='',limit=25):
         if metric=='storage_bytes':metrics[metric]['storage_scope']=storage_scope
     rows=repo.history(tx,tid,cursor,limit+1);page=rows[:limit]
     next_after=json.dumps([page[-1][k] for k in ('created_at','metric','operation_key','period_key')],separators=(',',':')) if len(rows)>limit else None
-    return {'service_available':service_available,'allowance_available':allowance_available,'period_source':'effective' if ctx else 'historical' if display else 'none','enabled':ctx is not None,'tenant_active':tenant['state']=='active','service_status':contracts.effective_status(current,billing.now()),
+    return {'as_of':at,'service_available':service_available,'allowance_available':allowance_available,'period_source':'effective' if effective else 'historical' if display else 'none','enabled':enabled,'tenant_active':tenant['state']=='active','service_status':contracts.effective_status(current,at),
             'period':None if display is None else {k:display[k] for k in ('period_start','period_end','plan_code','version')},
             'metrics':metrics,'history':page,'next_after':next_after,'financial_effect':'none',
             'storage_inventory':{**inventory,'semantics':'tenant_logical_bytes','quota_scope':storage_scope,

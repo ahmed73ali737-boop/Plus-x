@@ -119,7 +119,7 @@ def test_export_reservation_release_consumption_and_cursor(system):
     assert owner.get(base+'/usage?after=bad').status_code==409
 
 
-def test_retained_storage_gauge_includes_existing_and_failed_upload(system,monkeypatch):
+def test_retained_storage_gauge_includes_existing_and_failed_upload(system):
     app,admin,owner,other=system
     tid,base,path,_,_=configure(system)
     message=send(owner,path).json()['id']
@@ -133,10 +133,16 @@ def test_retained_storage_gauge_includes_existing_and_failed_upload(system,monke
     assert owner.get(base+'/usage').json()['metrics']['storage_bytes']['used']==0
     assert owner.get(base+'/usage').json()['history'][-1]['metric']=='chat_messages'
     # Gauge is independent of ledger/period: pre-existing registered files count.
-    monkeypatch.setattr(persistence.tenant_usage,'retained_bytes',lambda tx,t:9)
+    # Insert metadata from before metering without inventing a usage event.
+    with app.state.engine.begin() as tx:
+        persistence.tenant_chat_files.add(tx,dict(
+            id=uuid4().hex,tenant_id=tid,room_id=path.rsplit('/',1)[1],message_id=message,
+            author_id=uid,filename='existing.txt',media_type='text/plain',size=9,sha256='a'*64,
+            request_key=uuid4().hex,created_at=billing.now(),storage_key=uuid4().hex+'.blob'))
     with pytest.raises(DomainError,match='STORAGE_BYTES_EXCEEDED'),app.state.engine.begin() as tx:
         service.record(tx,tid,'storage_bytes','new-file',1)
-    assert owner.get(base+'/usage').json()['metrics']['storage_bytes']['over_limit']
+    gauge=owner.get(base+'/usage').json()['metrics']['storage_bytes']
+    assert gauge['over_limit'] and gauge['committed']==9 and gauge['reserved']==0 and gauge['remaining']==0
 
 
 @pytest.mark.parametrize('invalid',[True,-1,1.5,'1',2**53])
@@ -285,3 +291,26 @@ def test_retry_keeps_original_terms_and_appends_new_admission_snapshot(system):
     with app.state.engine.begin() as tx:replay=service.record(tx,tid,'export_jobs','history-job',reserved=True)
     assert replay['state']=='consumed' and replay['snapshot']==snapshot
     assert owner.get(base+'/usage').json()['metrics']['export_jobs']['used']==1
+
+
+def test_summary_uses_a_single_instant_and_does_not_reset_expiring_reservations(system,monkeypatch):
+    app,_,owner,other=system
+    tid,base,path,_,_=configure(system)
+    assert send(owner,path).is_success
+    with app.state.engine.begin() as tx:
+        service.record(tx,tid,'export_jobs','boundary',reserved=True)
+    before='2026-12-31T23:59:59.999999+00:00'
+    after='2027-01-01T00:00:00+00:00'
+    instants=iter([before,after])
+    monkeypatch.setattr(billing,'now',lambda:next(instants))
+    active=owner.get(base+'/usage').json()
+    assert active['as_of']==before and active['service_available'] and active['allowance_available']
+    assert active['metrics']['chat_messages']['committed']==1
+    assert active['metrics']['export_jobs']['reserved']==1
+    assert active['metrics']['export_jobs']['remaining']==0
+    expired=owner.get(base+'/usage').json()
+    assert expired['as_of']==after and not expired['allowance_available']
+    assert expired['metrics']['export_jobs']['reserved']==1
+    assert expired['metrics']['export_jobs']['remaining'] is None
+    denied=other.get(base+'/usage')
+    assert denied.status_code in (403,404) and 'metrics' not in denied.json()

@@ -1,0 +1,47 @@
+"""Append-only owner simulations with tenant-scoped replay and optimistic revisions."""
+import json
+
+from app.application.audit_service import write_audit
+from app.application.ports import persistence
+from app.application.tenants import require_tenant_owner
+from app.domain import now, tax_drafts as rules
+from app.domain.tenant_closure import require_open
+from app.domain.tenants import require_active
+
+
+def view(row):
+    return dict(revision=row['revision'], created_at=row['created_at'], **json.loads(row['snapshot']))
+
+
+def history(tx, user, tenant_id, before):
+    require_tenant_owner(tx, user, tenant_id)
+    rows = persistence.tenant_service_settings.tax_history(tx, tenant_id, before)
+    return dict(items=[view(row) for row in rows[:10]],
+                next_before=rows[9]['revision'] if len(rows) > 10 else None)
+
+
+def save(tx, user, tenant_id, body):
+    tenant = require_tenant_owner(tx, user, tenant_id, lock=True)
+    require_active(tenant)
+    require_open(persistence.tenant_closure.get(tx, tenant_id))
+    snapshot = rules.command(body)
+    store = persistence.tenant_service_settings
+    revision = body['revision'] + 1
+    key = body['request_key']
+    previous = store.tax_receipt(tx, tenant_id, key)
+    if previous:
+        saved = json.loads(previous['snapshot'])
+        rules.require_current((saved.get('invoice') or {}).get('id') == body['invoice_id'])
+        rules.require_current(previous['actor_id'] == user['id'] and previous['revision'] == revision
+                              and saved['inputs'] == snapshot['inputs'])
+        return dict(item=view(previous), replayed=True)
+    if body['invoice_id']:
+        invoice = persistence.tenant_billing.invoice(tx, tenant_id, body['invoice_id'])
+        snapshot['invoice'] = rules.source_invoice(invoice, snapshot['inputs'])
+    latest = store.tax_history(tx, tenant_id, None)
+    rules.require_current(body['revision'] == (latest[0]['revision'] if latest else 0))
+    row = dict(tenant_id=tenant_id, actor_id=user['id'], request_key=key, revision=revision,
+               created_at=now(), snapshot=json.dumps(snapshot, sort_keys=True))
+    rules.require_current(store.append_tax(tx, row))
+    write_audit(tx, user, None, 'tenant_tax_draft_saved', dict(tenant_id=tenant_id, revision=revision))
+    return dict(item=view(row), replayed=False)

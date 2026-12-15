@@ -1,4 +1,4 @@
-"""Prepared scheduling acceptance cases; all execution remains deferred."""
+"""Local scheduling acceptance using a controlled clock and synthetic data."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from threading import Barrier
@@ -195,6 +195,8 @@ def test_password_change_needs_new_consent_and_resumes_at_a_future_due_time(sche
     state['identity'].current['password_hash'] = 'PRIVATE_CREDENTIAL_TWO'
     assert worker.run_batch(state['engine'], dry_run=False)['blocked'] == 1
     with state['engine'].begin() as tx:
+        summary = history.history_for_actor(tx, state['owner'], 'a')['schedule_monitor']
+        assert summary['counts']['blocked'] == 1 and summary['oldest_due_at'] is None
         renewed = service.change(tx, state['owner'], 'a', state['rule']['id'], consent(state, tx, interval=30))
         assert renewed['schedule']['state'] == 'active'
         assert renewed['schedule']['next_due_at'] == '2026-12-14T11:45:00+00:00'
@@ -302,6 +304,10 @@ def test_failed_evaluation_rolls_back_event_and_cooldown_then_stops_retrying(sch
         assert rule['last_triggered_at'] is None and rule['revision'] == 1
         saved = state['repository'].schedule(tx, state['owner']['id'], 'a', state['rule']['id'])
         assert saved['state'] == 'error' and saved['next_due_at'] is None
+    with state['engine'].begin() as tx:
+        summary = history.history_for_actor(tx, state['owner'], 'a')['schedule_monitor']
+        assert summary['counts']['error'] == 1 and summary['next_future_at'] is None
+        assert 'PRIVATE_' not in json.dumps(summary)
     assert worker.run_batch(state['engine'], dry_run=False)['selected'] == 0
 
 
@@ -309,3 +315,42 @@ def test_failed_evaluation_rolls_back_event_and_cooldown_then_stops_retrying(sch
 def test_one_shot_batch_bound_is_checked_before_database_access(limit):
     with pytest.raises(InvalidInput, match='ANALYTICS_SCHEDULE_BATCH_INVALID'):
         worker.run_batch(None, limit=limit)
+
+
+def test_monitor_tracks_due_lag_and_bounded_resume_without_cross_scope_details(scheduled):
+    state = scheduled
+    engine, owner = state['engine'], state['owner']
+
+    def current():
+        with engine.begin() as tx:
+            return history.history_for_actor(tx, owner, 'a')['schedule_monitor']
+
+    assert current()['counts']['unconfigured'] == 1
+    enable(state)
+    with engine.begin() as tx:
+        other = history.create_rule(tx, owner, 'a', {'title': 'second', 'metric_id': state['rule']['metric_id'],
+            'threshold': 1, 'cooldown_minutes': 60, 'request_key': 'schedule-rule-2'})['rule']
+        service.change(tx, owner, 'a', other['id'], consent({**state, 'rule': other}, tx, interval=30))
+    assert current()['next_future_at'] == '2026-12-14T11:15:00+00:00'
+    due(state)
+    summary = current()
+    assert summary['counts']['due'] == summary['counts']['scheduled'] == 1
+    assert summary['oldest_due_lag_seconds'] == 0
+    assert summary['next_future_at'] == '2026-12-14T11:30:00+00:00'
+    due(state, '2026-12-14T11:32:01.500000+00:00')
+    preview = worker.run_batch(engine, limit=1)
+    assert preview['more_due_possible'] and preview['oldest_due_lag_seconds'] == 1021
+    assert current()['counts']['due'] == 2 and current()['last_attempted_at'] is None
+    first = worker.run_batch(engine, limit=1, dry_run=False)
+    assert first['evaluated'] == 1 and first['more_due_possible']
+    summary = current()
+    assert summary['oldest_due_lag_seconds'] == 121
+    assert summary['last_attempted_at'] == state['clock']['at']
+    second = worker.run_batch(engine, limit=1, dry_run=False)
+    assert second['evaluated'] == 1 and not second['more_due_possible']
+    assert current()['counts']['scheduled'] == 2 and current()['oldest_due_at'] is None
+    assert worker.run_batch(engine, limit=1)['oldest_due_lag_seconds'] is None
+    state['tenant'].state_revision += 1
+    restricted = current()
+    assert sum(restricted['counts'].values()) == 0
+    assert restricted['last_attempted_at'] is restricted['next_future_at'] is None

@@ -1,5 +1,27 @@
-from fastapi import APIRouter, Request
-from app.application import tenant_service_settings
+from typing import Literal
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from app.application import tenant_service_settings, tax_drafts
+
+
+class TaxInputs(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    jurisdiction: str = Field(pattern='^[A-Z]{2}(-[A-Z0-9]{1,8})?$')
+    effective_on: str = Field(pattern=r'^\d{4}-\d{2}-\d{2}$')
+    currency: str
+    amount_minor: int = Field(ge=0, le=9007199254740991)
+    mode: Literal['exclusive', 'inclusive', 'exempt']
+    rate_bps: int = Field(ge=0, le=10000)
+    rounding: Literal['half_up', 'down']
+    exemption_ref: str | None
+
+
+class TaxDraftCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
+    revision: int = Field(ge=0, lt=2147483647)
+    inputs: TaxInputs
+    invoice_id: str | None = Field(default=None, pattern='^[a-zA-Z0-9_-]{1,64}$')
 
 
 def install_tenant_service_settings_routes(app, engine, identify):
@@ -14,4 +36,17 @@ def install_tenant_service_settings_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return tenant_service_settings.update(tx, user, tenant_id, body)
+
+    @router.get('/tax-drafts')
+    def tax_history(tenant_id: str, request: Request, before: int | None = Query(None, ge=1, le=2147483647)):
+        with engine.connect() as tx:
+            user, _ = identify(request, tx)
+            return tax_drafts.history(tx, user, tenant_id, before)
+
+    @router.post('/tax-drafts')
+    def simulate_tax(tenant_id: str, body: TaxDraftCommand, request: Request):
+        """Save a non-posting single-line simulation. No invoices or balances are changed."""
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return tax_drafts.save(tx, user, tenant_id, body.model_dump())
     app.include_router(router)

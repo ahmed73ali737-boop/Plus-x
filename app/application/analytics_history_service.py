@@ -100,9 +100,10 @@ def history_for_actor(tx, user, site_id):
     _prune(tx, context, at)
     saved_rules = repository.rules(tx, owner, site_id)
     schedules = repository.schedules(tx, owner, site_id)
+    visible = [{**_view(row, RULE_VIEW), 'schedule': timing.view(schedules.get(row['id']), at)}
+               for row in saved_rules if row['scope_hash'] == context['scope_hash']]
     return {'snapshots': repository.snapshots(tx, owner, site_id, context['scope_hash'], at, rules.SNAPSHOT_LIMIT),
-            'rules': [{**_view(row, RULE_VIEW), 'schedule': timing.view(schedules.get(row['id']), at)}
-                      for row in saved_rules if row['scope_hash'] == context['scope_hash']],
+            'rules': visible, 'schedule_monitor': timing.monitor(visible, at),
             # Only opaque IDs/revisions of the actor's own old rules are exposed
             # so the owner can delete unusable rules without reading old data.
             'unavailable_rules': [{**_view(row, ('id', 'revision')),

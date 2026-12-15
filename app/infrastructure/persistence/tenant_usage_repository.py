@@ -47,19 +47,45 @@ class SqlTenantUsage:
         return _sum(tx,table,table.c.amount,tid,table.c.metric==metric,table.c.period_key==period_key,
                     table.c.state.in_(('reserved','consumed')))
 
+    def period_totals(self,tx,tid,period_key):
+        # A single statement for both immutable ledgers, independent of history pagination.
+        def totals(table):
+            return select(table.c.metric,table.c.state,func.sum(table.c.amount)).where(
+                table.c.tenant_id==tid,table.c.period_key==period_key,
+                table.c.state.in_(('consumed','reserved'))).group_by(table.c.metric,table.c.state)
+        return {(metric,state):int(value) for metric,state,value in
+                tx.execute(union_all(totals(usage),totals(export_bytes)))}
+
     def retained_bytes(self,tx,tid):
         # Exact original denominator; do not widen historical plan versions.
         return _sum(tx,files,files.c.size,tid)
 
-    def storage_inventory(self,tx,tid):
+    def storage_inventory(self,tx,tid,*,as_of=None):
         from app.infrastructure.persistence.analytics_history_tables import snapshots
-        values={'chat_files':self.retained_bytes(tx,tid),
-            'public_media':_sum(tx,media,media.c.size_bytes,tid),
-            'audit_exports':_sum(tx,jobs,jobs.c.size_bytes,tid,jobs.c.artifact.is_not(None)),
-            # Count retained rows even after logical expiry, until actual pruning.
-            'analytics_snapshots':_sum(tx,snapshots,snapshots.c.size_bytes,tid),
-            'export_reservations':_sum(tx,storage_reservations,storage_reservations.c.size_bytes,tid,
-                                      storage_reservations.c.state=='reserved')}
+        # All components share one SQL snapshot. An export moving from reserved
+        # to retained in another transaction cannot disappear or count twice.
+        def component(table,column,*conditions):
+            return select(func.coalesce(func.sum(column),0)).where(
+                table.c.tenant_id==tid,*conditions).scalar_subquery()
+        retained=jobs.c.artifact.is_not(None)
+        fields={
+            'chat_files':component(files,files.c.size),
+            'public_media':component(media,media.c.size_bytes),
+            'audit_exports':component(jobs,jobs.c.size_bytes,retained),
+            'analytics_snapshots':component(snapshots,snapshots.c.size_bytes),
+            'export_reservations':component(storage_reservations,storage_reservations.c.size_bytes,
+                                            storage_reservations.c.state=='reserved')}
+        if as_of is not None:
+            from app.infrastructure.persistence.tenant_closure_tables import closures
+            fields['legal_hold']=select(closures.c.tenant_id).where(
+                closures.c.tenant_id==tid,closures.c.legal_hold==1).exists()
+            # These are subsets, never additional capacity or guaranteed reclaimable space.
+            fields['expired_export_bytes']=component(jobs,jobs.c.size_bytes,retained,jobs.c.expires_at<=as_of)
+            fields['expired_snapshot_bytes']=component(snapshots,snapshots.c.size_bytes,snapshots.c.expires_at<=as_of)
+        statement=select(*(expr.label(key) for key,expr in fields.items()))
+        values={key:int(value) for key,value in tx.execute(statement).mappings().one().items()}
+        if as_of is not None:
+            values['legal_hold']=bool(values['legal_hold'])
         values['retained_bytes']=sum(values[key] for key in ('chat_files','public_media','audit_exports','analytics_snapshots'))
         values['capacity_bytes']=values['retained_bytes']+values['export_reservations']
         return values

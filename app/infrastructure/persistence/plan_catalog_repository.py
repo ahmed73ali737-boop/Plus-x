@@ -15,6 +15,13 @@ class SqlPlanCatalog:
                  .order_by(versions.c.plan_code).limit(limit))
         return tx.execute(query).mappings().all()
 
+    def published_for(self, tx, codes):
+        query = (select(versions.c.plan_code, versions.c.version, versions.c.definition)
+                 .join(plans, (plans.c.code == versions.c.plan_code)
+                       & (plans.c.published_version == versions.c.version))
+                 .where(versions.c.plan_code.in_(codes)))
+        return {row['plan_code']: row for row in tx.execute(query).mappings()}
+
     def list(self, tx):
         return tx.execute(select(plans).order_by(plans.c.code)).mappings().all()
 

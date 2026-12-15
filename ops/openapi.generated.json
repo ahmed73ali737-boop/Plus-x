@@ -14,6 +14,115 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "TaxDraftCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "inputs": {
+            "$ref": "#/components/schemas/TaxInputs"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_key",
+          "revision",
+          "inputs"
+        ],
+        "title": "TaxDraftCommand",
+        "type": "object"
+      },
+      "TaxInputs": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_on": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Effective On",
+            "type": "string"
+          },
+          "exemption_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exemption Ref"
+          },
+          "jurisdiction": {
+            "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,8})?$",
+            "title": "Jurisdiction",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "exclusive",
+              "inclusive",
+              "exempt"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "rate_bps": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Rate Bps",
+            "type": "integer"
+          },
+          "rounding": {
+            "enum": [
+              "half_up",
+              "down"
+            ],
+            "title": "Rounding",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jurisdiction",
+          "effective_on",
+          "currency",
+          "amount_minor",
+          "mode",
+          "rate_bps",
+          "rounding",
+          "exemption_ref"
+        ],
+        "title": "TaxInputs",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -8646,6 +8755,107 @@
           }
         },
         "summary": "Update"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/service-settings/tax-drafts": {
+      "get": {
+        "operationId": "tax_history_api_account_tenants__tenant_id__service_settings_tax_drafts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tax History"
+      },
+      "post": {
+        "description": "Save a non-posting single-line simulation. No invoices or balances are changed.",
+        "operationId": "simulate_tax_api_account_tenants__tenant_id__service_settings_tax_drafts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxDraftCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Simulate Tax"
       }
     },
     "/api/account/tenants/{tenant_id}/subscription-reminders": {

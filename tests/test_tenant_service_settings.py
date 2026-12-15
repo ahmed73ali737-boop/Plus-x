@@ -93,3 +93,70 @@ def test_concurrent_revision_one_winner(configured):
         responses=list(pool.map(lambda b:owner.put(path+'/service-settings',json=b),bodies))
     assert sorted(r.status_code for r in responses)==[200,409]
     assert owner.get(path+'/service-settings').json()['settings']['revision']==1
+
+
+def tax_case(**changes):
+    inputs = dict(jurisdiction='KW', effective_on='2028-02-29', currency='KWD', amount_minor=1050,
+                  mode='inclusive', rate_bps=500, rounding='half_up', exemption_ref=None)
+    return dict(request_key=uuid4().hex, revision=0, inputs={**inputs, **changes})
+
+
+def test_tax_scope_retries_history_and_no_posting(configured):
+    owner, _, member, _, other, _, path, _ = setup_space(configured)
+    endpoint = path + '/service-settings/tax-drafts'
+    body = tax_case()
+    for denied in (member, other):
+        assert denied.get(endpoint).status_code in (403, 404)
+        assert denied.post(endpoint, json=body).status_code in (403, 404)
+    assert owner.get(endpoint).json()['items'] == []
+    result = owner.post(endpoint, json=body)
+    assert result.is_success, result.text
+    saved = result.json()['item']
+    assert saved['inputs'] == body['inputs'] and saved['financial_effect'] == 'none'
+    assert (saved['net_minor'], saved['tax_minor'], saved['gross_minor']) == (1000, 50, 1050)
+    assert owner.post(endpoint, json={**body, 'inputs':tax_case(amount_minor=500)['inputs']}).status_code == 409
+    assert owner.post(endpoint, json=tax_case()).status_code == 409
+    for rev in range(1, 11):
+        exempt = tax_case(mode='exempt', exemption_ref='case-42', rate_bps=0)
+        assert owner.post(endpoint, json={**exempt, 'revision':rev}).json()['item']['tax_minor'] == 0
+    assert owner.post(endpoint, json=body).json() == dict(item=saved, replayed=True)
+    page = owner.get(endpoint).json()
+    assert len(page['items']) == 10 and page['next_before'] == 2
+    assert owner.get(endpoint+'?before=2').json() == dict(items=[saved], next_before=None)
+    audit = owner.get(path+'/audit').json()['events']
+    events = [e for e in audit if e['action']=='tenant_tax_draft_saved']
+    assert len(events) == 11 and all(set(e['details']) == {'revision','tenant_id'} for e in events)
+    assert owner.get(path+'/billing').json()['invoices'] == []
+    tenant = owner.get(path).json()['tenant']
+    assert owner.post(path+'/lifecycle',json={'state':'suspended','revision':tenant['state_revision']}).is_success
+    assert owner.post(endpoint, json=body).status_code == 403
+    assert owner.get(endpoint).json() == page
+
+
+def test_tax_concurrent_writers(configured):
+    owner, _, _, _, _, _, path, _ = setup_space(configured)
+    url = path + '/service-settings/tax-drafts'
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda b: owner.post(url,json=b), [tax_case(),tax_case(amount_minor=100)]))
+    assert sorted(r.status_code for r in responses) == [200,409]
+    assert len(owner.get(url).json()['items']) == 1
+
+
+@pytest.mark.parametrize('changes', [
+    dict(rate_bps=True),dict(amount_minor=1.2),dict(rate_bps=-1),dict(effective_on='2025-02-29'),
+    dict(mode='exempt'),dict(exemption_ref='unknown'),dict(currency='XYZ'),dict(jurisdiction=''),
+    dict(mode='exclusive',amount_minor=2**53-1),dict(rounding='guess'),dict(extra='value')])
+def test_invalid_tax_simulations(changes):
+    from app.domain.tax_drafts import simulate
+    from app.domain.errors import DomainError
+    with pytest.raises(DomainError):
+        simulate(tax_case(**changes)['inputs'])
+
+
+@pytest.mark.parametrize('currency, digits', [('KWD',3),('USD',2),('JPY',0)])
+def test_tax_rounding_boundary(currency, digits):
+    from app.domain.tax_drafts import simulate
+    values = tax_case(mode='exclusive', rate_bps=500, amount_minor=10, currency=currency)['inputs']
+    result = simulate(values)
+    assert result['minor_unit_exponent'] == digits and result['gross_minor'] == 11
+    assert simulate({**values,'rounding':'down'})['gross_minor'] == 10

@@ -52,6 +52,31 @@ def next_due(at, interval):
     return (instant(at) + timedelta(minutes=interval)).isoformat()
 
 
+def lag_seconds(due_at, at):
+    return max(0, (instant(at) - instant(due_at)) // timedelta(seconds=1))
+
+
+def monitor(visible_rules, at):
+    """Only summarize rows already selected for the current owner and scope."""
+    counts = dict.fromkeys(('unconfigured', 'scheduled', 'due', 'paused', 'cancelled', 'blocked', 'error'), 0)
+    due, upcoming, attempts = [], [], []
+    for item in visible_rules:
+        schedule = item['schedule']
+        status = schedule['status']
+        counts[status] += 1
+        if status == 'due':
+            due.append(schedule['next_due_at'])
+        elif status == 'scheduled':
+            upcoming.append(schedule['next_due_at'])
+        if schedule.get('last_attempted_at'):
+            attempts.append(schedule['last_attempted_at'])
+    oldest = min(due, key=instant, default=None)
+    return {'observed_at': at, 'counts': counts, 'oldest_due_at': oldest,
+            'oldest_due_lag_seconds': lag_seconds(oldest, at) if oldest else None,
+            'next_future_at': min(upcoming, key=instant, default=None),
+            'last_attempted_at': max(attempts, key=instant, default=None)}
+
+
 def view(row, at):
     if row is None:
         return {'revision': 0, 'state': 'unconfigured', 'status': 'unconfigured', 'interval_minutes': None,
@@ -62,6 +87,7 @@ def view(row, at):
         status = 'due' if row['next_due_at'] and instant(row['next_due_at']) <= instant(at) else 'scheduled'
     return {**{key: row.get(key) for key in VIEW_FIELDS}, 'status': status, 'observed_at': at,
             'execution': 'operator_one_shot_only', 'delivery': 'in_app_only',
+            'due_lag_seconds': lag_seconds(row['next_due_at'], at) if status == 'due' else None,
             'catch_up': 'skip_missed_intervals'}
 
 

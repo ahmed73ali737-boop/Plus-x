@@ -39,6 +39,41 @@ def main():
    expect(history.get_by_text('الباقة المستهدفة: simulation · إصدار 1',exact=True)).to_be_visible()
    expect(history.get_by_text('المبلغ الإضافي المقترح: 500',exact=True)).to_be_visible()
    expect(history.get_by_text('معاينة محفوظة فقط: لا رصيد أو فاتورة أو تغيير اشتراك ناتج عنها.',exact=True)).to_be_visible()
+   expect(history.get_by_text('مدخلات الحساب مطابقة',exact=False)).to_be_visible()
+   draft=next(row['draft'] for row in admin.request.get('/api/admin/commercial/plans').json()['plans'] if row['code']=='simulation')
+   newer={**draft,'price':{**definition['price'],'amount_minor':1500},
+          'proration_preview':{'enabled':True,'basis':'days','rounding':'half_up'}}
+   assert admin.request.put('/api/admin/commercial/plans/simulation',headers=auth,data={'revision':1,'definition':newer}).ok
+   assert admin.request.post('/api/admin/commercial/plans/simulation/publish',headers=auth,data={'revision':2}).ok
+   panel.get_by_label('وقت المحاكاة — UTC').fill('2026-11-17T00:00')
+   panel.get_by_role('button',name='حفظ محاكاة حسابية').click()
+   expect(panel.get_by_role('status')).to_contain_text('نُشر إصدار جديد')
+   history.get_by_role('button',name='تحديث سجل الاشتراك').click()
+   expect(history.get_by_text('الفرق المحفوظ: 500 · الفرق وفق الإصدار المنشور: 750',exact=True)).to_be_visible()
+   expect(history.get_by_text('الباقة المستهدفة: simulation · إصدار 1',exact=True)).to_be_visible()
+   assert owner.request.get(api).json()==before
+   assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   work.reload()
+   for label,amount in [('استخدام بداية الفترة',1500),('استخدام نهاية الفترة',0)]:
+    panel.get_by_role('button',name=label).click()
+    panel.get_by_role('button',name='حفظ محاكاة حسابية').click()
+    expect(panel.get_by_text(f'قيمة البديل: {amount} · الفرق: {amount}',exact=True)).to_be_visible()
+   assert owner.request.get(api).json()==before
+   work.goto('/account/tenants/'+tenant+'/service-settings')
+   work.get_by_role('button',name='جلب فواتير الاشتراك').click()
+   source=work.get_by_label('مصدر مبلغ المحاكاة')
+   source.select_option(before['invoices'][0]['id'])
+   expect(work.get_by_label('عملة المحاكاة')).to_have_value('SAR')
+   expect(work.get_by_label('المبلغ بأصغر وحدة نقدية')).to_be_disabled()
+   work.get_by_label('رمز الولاية الضريبية').fill('SA')
+   work.get_by_label('تاريخ السريان المقترح').fill('2026-11-01')
+   work.get_by_label('معاملة الضريبة').select_option('exempt')
+   work.get_by_label('مرجع الإعفاء').fill('CASE-01')
+   work.get_by_label('تقريب الضريبة').select_option('down')
+   work.get_by_role('button',name='حساب وحفظ مسودة').click()
+   expect(work.get_by_text('الفاتورة '+before['invoices'][0]['id'])).to_be_visible()
+   assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   assert owner.request.get(api).json()==before
    browser.close();print('PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile')
 
 if __name__=='__main__':main()

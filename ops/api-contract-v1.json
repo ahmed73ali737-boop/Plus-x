@@ -451,6 +451,10 @@
     "get",
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/service-settings/tax-drafts": [
+    "get",
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/subscription-reminders": [
     "get",
     "put"
