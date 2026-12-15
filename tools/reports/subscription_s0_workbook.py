@@ -34,9 +34,30 @@ def main():
     records = json.loads((ROOT / 'qa/financial-previews/journeys.json').read_text())
     records.extend(json.loads((ROOT / 'qa/tenant-continuation/journeys.json').read_text()))
     records.extend(json.loads((ROOT / 'qa/schedule-recovery/journeys.json').read_text()))
+    records.extend(json.loads((ROOT / 'qa/proration-rehearsal/journeys.json').read_text()))
     batch.append(list(records[0]))
     for record in records:
         batch.append([record[key] for key in records[0]])
+    checks = workbook.create_sheet('اختبارات الفروقات والأرشيف')
+    checks.append(['البيئة', 'الاختبار', 'النتيجة في هذه البيئة', 'شجرة الاختبار'])
+    evidence = json.loads((ROOT / 'qa/proration-rehearsal/acceptance.json').read_text())
+    for environment, group in evidence['groups'].items():
+        tree = (evidence['gate_fix_tree'] if environment in ('gate-local','native-gates') else
+                evidence['pressure_tree'] if environment == 'pressure' else
+                evidence['lock_fix_tree'] if environment.startswith('lock_') else evidence['tested_tree'])
+        for state, tests in [('نجح', group['tests']), ('تخطٍّ يتطلب PostgreSQL', group['skipped'])]:
+            for test in tests:
+                checks.append([environment, test, state, tree])
+    for browser in evidence['chromium_156_sqlite']:
+        checks.append(['Chromium 156 / SQLite', browser, 'نجح', evidence['tested_tree']])
+    restore = json.loads((ROOT / 'qa/proration-rehearsal/restore.json').read_text())
+    for check in restore['checks']:
+        checks.append(['PostgreSQL / restore', check, restore['status'], evidence['tested_tree']])
+    pressure = workbook.create_sheet('تزامن القيود')
+    pressure.append(['المعاينة', 'العملية', 'الطلبات', 'قيود جديدة', 'إعادة نتيجة', 'تعارض متوقع', 'الصافي التجريبي بالوحدات الصغرى KWD'])
+    for row in json.loads((ROOT / 'qa/proration-rehearsal/races.json').read_text()):
+        pressure.append([row['case'], 'تسجيل' if row['action']=='simulate' else 'عكس',
+                         row['requests'], row['new'], row['replays'], row['conflicts'], row['net']])
     progress = workbook.create_sheet('تقدم المنصة', 0)
     progress.append(['المقياس', 'القيمة', 'طريقة القراءة'])
     source = [row for row in inventory['criteria'] if row['scope']=='source']
@@ -66,6 +87,8 @@ def main():
                 cell.alignment = Alignment(wrap_text=True, vertical='top')
         for number in range(2, page.max_row + 1):
             page.row_dimensions[number].height = 85
+    checks.column_dimensions['B'].width = 85
+    checks.column_dimensions['D'].width = 48
     output = ROOT / 'docs/s0/PLUSX_SUBSCRIPTIONS_S0_20261210.xlsx'
     workbook.save(output)
     assert load_workbook(output)["الرحلات والأدلة"].max_row == len(rows) + 1

@@ -25,11 +25,12 @@ def install_tenant_chat_routes(app, engine, identify):
             return chat.list_events(tx,tenant,after,limit)
 
     @app.get(BASE+'/chat/rooms')
-    def rooms(tenant_id:str,request:Request,response:Response,offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
+    def rooms(tenant_id:str,request:Request,response:Response,offset:int=Query(0,ge=0),
+              limit:int=Query(30,ge=1,le=100), archived:bool | None=Query(None)):
         with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id)
             response.headers.update(PRIVATE)
-            return chat.list_rooms(tx,tenant,uid,offset,limit)
+            return chat.list_rooms(tx,tenant,uid,offset,limit,archived)
 
     @app.post(BASE+'/chat/rooms')
     def create(tenant_id:str,body:dict,request:Request):
@@ -44,6 +45,13 @@ def install_tenant_chat_routes(app, engine, identify):
             tenant,uid=access(tx,request,tenant_id)
             response.headers.update(PRIVATE)
             return chat.detail(tx,tenant,uid,room_id,after,limit,after_moderation)
+
+    @app.put(BASE+'/chat/rooms/{room_id}/archive')
+    def archive(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat.archive(tx,tenant,uid,room_id,body)
 
     @app.post(BASE+'/chat/rooms/{room_id}/messages')
     def send(tenant_id:str,room_id:str,body:dict,request:Request):

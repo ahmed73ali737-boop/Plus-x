@@ -52,7 +52,12 @@
               "retry",
               "reordered",
               "refund",
-              "mismatch"
+              "mismatch",
+              "split_refund",
+              "excess_refund",
+              "early_refund",
+              "double_capture",
+              "currency_mismatch"
             ],
             "title": "Scenario",
             "type": "string"
@@ -66,6 +71,66 @@
           "scenario"
         ],
         "title": "PaymentTrial",
+        "type": "object"
+      },
+      "ProrationTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "simulate",
+              "reverse"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "original_revision": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Revision"
+          },
+          "preview_key": {
+            "maxLength": 122,
+            "minLength": 1,
+            "title": "Preview Key",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wrong_choice",
+                  "new_terms",
+                  "test_complete"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_key",
+          "preview_key",
+          "action"
+        ],
+        "title": "ProrationTrial",
         "type": "object"
       },
       "TaxCorrection": {
@@ -1610,6 +1675,33 @@
               ],
               "title": "Before"
             }
+          },
+          {
+            "in": "query",
+            "name": "invoice_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Review Only",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1777,6 +1869,107 @@
           }
         },
         "summary": "Preview Proration"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/proration-trials": {
+      "get": {
+        "operationId": "proration_history_api_account_tenants__tenant_id__billing_proration_trials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Proration History"
+      },
+      "post": {
+        "description": "Simulate or reverse a saved difference. No settlement or contract mutation.",
+        "operationId": "proration_trial_api_account_tenants__tenant_id__billing_proration_trials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProrationTrial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Proration Trial"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/reactivation/apply": {
@@ -4020,6 +4213,22 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Archived"
+            }
           }
         ],
         "responses": {
@@ -4170,6 +4379,64 @@
           }
         },
         "summary": "Detail"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/archive": {
+      "put": {
+        "operationId": "archive_api_account_tenants__tenant_id__chat_rooms__room_id__archive_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive"
       }
     },
     "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/files": {

@@ -1,0 +1,107 @@
+"""Non-posting entries, scoped reversal, concurrent requests and price drift."""
+from concurrent.futures import ThreadPoolExecutor
+import pytest
+
+from test_tenant_billing import system, setup
+from test_billing_party import member, grant
+from test_proration_preview import P
+
+
+def prepare(system, amount=0):
+    app, admin, owner, other = system
+    tenant, base, body = setup(system, amount)
+    enrolled = owner.post(base+'/enroll', json=body).json()
+    if amount:
+        path = '/api/admin/tenants/'+tenant+'/billing/invoices/'+enrolled['invoice']['id']+'/reconcile'
+        assert admin.post(path, json=dict(request_key='paid', reference='trial-test', amount_minor=amount,
+                                          currency='KWD')).is_success
+    draft = admin.get('/api/admin/commercial/plans').json()['plans'][0]['draft']
+    draft.update(price=dict(amount_minor=100, currency='KWD', interval='month'), proration_preview=P)
+    plan = '/api/admin/commercial/plans/target'
+    assert admin.put(plan, json=dict(revision=0, definition=draft)).is_success
+    assert admin.post(plan+'/publish', json=dict(revision=1)).is_success
+    revision = owner.get(base).json()['subscription']['revision']
+    def quote(k):
+        result = owner.post(base+'/preview/proration', json=dict(request_key=k, revision=revision,
+            effective_at=body['period_start'], plan_code='target', version=1))
+        assert result.is_success, result.text
+    quote('price')
+    return base, tenant, plan, draft, quote
+
+
+COMMAND = dict(request_key='trial', preview_key='price', action='simulate')
+UNDO = dict(request_key='undo', preview_key='price', action='reverse', original_revision=1, reason='test_complete')
+
+
+@pytest.mark.parametrize('amount', [0, 100, 350])
+def test_signed_delta_once_and_reversal_with_new_price(system, amount):
+    app, admin, owner, _ = system
+    base, tid, plan, draft, quote = prepare(system, amount)
+    url = base+'/proration-trials'
+    before = owner.get(base).json()
+    def submit(command):
+        return owner.post(url, json=command)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(submit, [COMMAND, COMMAND]))
+    assert all(r.is_success for r in results), [r.text for r in results]
+    assert sorted(r.json()['replayed'] for r in results) == [False, True]
+    assert results[0].json()['item']['delta_minor'] == 100 - amount
+    assert submit({**COMMAND,'request_key':'another'}).status_code == 409
+    quote('unused')
+    assert submit({**COMMAND,'preview_key':'unused'}).status_code == 409
+    draft['price']['amount_minor'] = 5000
+    assert admin.put(plan, json=dict(revision=1, definition=draft)).is_success
+    assert admin.post(plan+'/publish', json=dict(revision=2)).is_success
+    assert submit({**COMMAND,'preview_key':'unused','request_key':'other'}).json()['detail']=='PRORATION_TARGET_STALE'
+    assert submit({**UNDO,'original_revision':2}).status_code == 409
+    with ThreadPoolExecutor(2) as pool:
+        undos = list(pool.map(submit, [UNDO, {**UNDO,'request_key':'second'}]))
+    assert sorted(r.status_code for r in undos) == [200,409]
+    assert submit(COMMAND).json()['replayed']
+    app.state.engine.dispose()
+    reversal, original = owner.get(url).json()['items']
+    assert reversal['resulting_minor'] == 0 and reversal['delta_minor'] == amount - 100
+    assert original['reversed_by'] == reversal['revision'] == 2
+    assert reversal['preview'] == original['preview']
+    assert owner.get(base).json() == before
+
+
+def test_private_ledger_excludes_billing_readers_and_rechecks_source(system):
+    app, _, owner, other = system
+    base, tid, _, _, _ = prepare(system)
+    url = base+'/proration-trials'
+    assert other.get(url).status_code == 404
+    uid = member(owner, other, tid)
+    assert grant(owner, base+'-party', uid).is_success
+    assert other.get(base).is_success
+    assert other.get(url).status_code == other.post(url,json=COMMAND).status_code == 403
+    assert owner.post(url, json={**COMMAND,'delta_minor':100}).status_code == 422
+    assert owner.post(url, json=UNDO).status_code == 409
+    assert owner.post(base+'/cancel',json=dict(request_key='cancel', revision=1)).is_success
+    assert owner.post(url, json=COMMAND).json()['detail']=='PRORATION_SOURCE_STALE'
+    assert owner.get(url).json()['items'] == []
+
+
+def test_rollback_and_paged_reversal_link(system, monkeypatch):
+    from app.application import proration_trials
+    app, _, owner, _, = system
+    base, tid, _, _, quote = prepare(system)
+    url = base+'/proration-trials'
+    def broken(*args):
+        raise RuntimeError('audit unavailable')
+    with monkeypatch.context() as patch:
+        patch.setattr(proration_trials, 'write_audit', broken)
+        with pytest.raises(RuntimeError):
+            owner.post(url,json=COMMAND)
+    assert owner.get(url).json()['items'] == []
+    assert owner.post(url,json=COMMAND).is_success
+    for i in range(9):
+        k = 'sample-'+str(i)
+        quote(k)
+        assert owner.post(url, json=dict(COMMAND, preview_key=k, request_key=k)).is_success
+    assert owner.post(url,json=UNDO).is_success
+    assert owner.post(url,json=UNDO).json()['replayed']
+    first = owner.get(url).json()
+    assert len(first['items']) == 10 and first['next_before'] == 2
+    last = owner.get(url,params={'before':first['next_before']}).json()
+    assert last['items'][0]['reversed_by'] == 11 and last['next_before'] is None

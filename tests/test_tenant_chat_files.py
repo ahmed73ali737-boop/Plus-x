@@ -173,3 +173,26 @@ def test_valid_images_and_cross_tenant_file_paths(actors,app):
         assert member.get(path+'/files/'+ident).content==output.getvalue()
         assert other.get(foreign_path+'/files/'+ident).status_code==404
         assert owner.get(foreign_path+'/files/'+ident).status_code==404
+
+
+def test_archived_event_keeps_private_file_without_allowing_new_upload(actors,app):
+    from sqlalchemy import insert
+    from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships
+    (_, _),(owner,oid),(member,mid),_=actors
+    base=space(owner)
+    join(owner,member,base)
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(resource_ownerships).values(tenant_id=base.split('/')[-1],kind='event',resource_id='event-demo'))
+    rooms=base+'/chat/rooms'
+    rid=owner.post(rooms,json=dict(name='Archive',participant_ids=[oid,mid],event_id='event-demo',request_key=uuid4().hex)).json()['id']
+    path=rooms+'/'+rid
+    sent=member.post(path+'/messages',json=dict(body='before',request_key=uuid4().hex)).json()
+    upload=path+'/messages/'+sent['id']+'/files'
+    params={'filename':'before.txt','media_type':'text/plain','request_key':uuid4().hex}
+    original=member.post(upload,params=params,content=b'private text')
+    original.raise_for_status()
+    owner.put(path+'/archive',json=dict(revision=0,archived=True)).raise_for_status()
+    assert member.post(upload,params=params,content=b'private text').json()==original.json()
+    assert member.get(path+'/files/'+original.json()['id']).content==b'private text'
+    assert member.post(upload,params={**params,'request_key':uuid4().hex},content=b'another').status_code==409
+    assert len(member.get(path+'/files').json()['files'])==1

@@ -640,11 +640,19 @@
         "web/proration-preview.mjs",
         "tests/test_proration_preview.py",
         "tests/browser_proration_preview.py",
-        "docs/FINANCIAL_PREVIEWS_AR.md"
+        "docs/FINANCIAL_PREVIEWS_AR.md",
+        "app/application/proration_trials.py",
+        "ops/069_proration_trials.sql",
+        "web/proration-trials.mjs",
+        "tests/test_proration_trials.py",
+        "docs/operations/proration-rehearsal-ar.md",
+        "qa/proration-rehearsal/acceptance.json"
       ],
-      "remaining": "المعاينة المحفوظة محاكاة فقط دون تغيير اشتراك أو فاتورة أو رصيد. يبقى دفتر الرصيد والتطبيق المالي والتسويات والعكس واعتماد سياسة الرصيد؛ التغيير التنفيذي الحالي بالسعر الكامل.",
+      "remaining": "اعتماد تطبيق الرصيد والخصومات والترحيل المحاسبي والتسويات والعكس المالي الفعلي. القيود التجريبية لا تغيّر الفواتير أو الاشتراك.",
       "configuration": "إعداد معاينة بإصدار الخطة: معطل افتراضيًا، ثوان أو أيام UTC كاملة، تقريب half_up أو down لكل مكون؛ نفس العملة ودورة السعر فقط.",
-      "source_update": "أضيفت مقارنة الإيصال المحفوظ بالسعر المنشور في وقت المعاينة الأصلي مع كشف تغير المصدر ومنع اعتماد اختيار قديم في واجهة المحاكاة."
+      "source_update": "ربط المعاينة بفرق تجريبي منفصل وعكس مرتبط بالأصل مع حفظ نسخة الأسعار ورفض المدخلات المتغيرة ومنع التكرار.",
+      "current_verification": "scoped_local_acceptance",
+      "source_progress_date": "2026-12-15"
     },
     {
       "id": "recurring_renewal",
@@ -710,11 +718,16 @@
         "app/domain/payment_trials.py",
         "tests/test_tenant_billing.py",
         "web/payment-trials.mjs",
-        "ops/067_payment_trials.sql"
+        "ops/067_payment_trials.sql",
+        "tests/test_payment_trial_reconciliation.py",
+        "docs/operations/payment-trial-reconciliation-ar.md",
+        "qa/proration-rehearsal/acceptance.json"
       ],
-      "remaining": "يظل مطلوبًا موصل دفع خارجي موثوق ومصادقة إشعارات المزود ومطابقتها ودفتر الاسترداد والتسوية الفعلية. لا آثار مالية للتجارب.",
+      "remaining": "عقد المزود الخارجي ونتيجة التحصيل الموثوقة والمطابقة بكشوفه والترحيل والاسترداد الفعلي وفق التفويض.",
       "configuration": "إعدادات الخدمات الحالية لمعرف المزود والعملة ومرجع السر؛ يلزم تنفيذ المحول واختباره.",
-      "source_update": "تجربة دفع موقعة محليًا تشمل التأخر والتكرار والتعثر والاسترداد ومطابقة مبلغ الفاتورة."
+      "source_update": "المختبر يدعم 11 سيناريو. أضيف الاسترداد المقسم والزائد والمبكر وتكرار التحصيل واختلاف العملة، وترشيح الاستثناءات وربط الاسترداد بالتحصيل.",
+      "current_verification": "scoped_local_acceptance",
+      "source_progress_date": "2026-12-15"
     },
     {
       "id": "external_event_delivery",
@@ -987,13 +1000,16 @@
         "ops/068_event_chat_rooms.sql",
         "tests/test_event_chat_rooms.py",
         "tests/browser_event_chat_rooms.py",
-        "qa/schedule-recovery/acceptance.json"
+        "qa/schedule-recovery/acceptance.json",
+        "ops/070_event_chat_archives.sql",
+        "tests/test_tenant_chat_files.py",
+        "qa/proration-rehearsal/acceptance.json"
       ],
-      "remaining": "سياسة الاحتفاظ والإزالة النهائية ومصير الأرشيف إذا عادت ملكية الفعالية. لا تسليم خارجي لهذه الغرف.",
+      "remaining": "سياسة الاحتفاظ والإزالة النهائية ومصير الأرشيف بعد انتقال الملكية إلى مالك غير مشارك. لا تسليم خارجي لغرف الفعاليات.",
       "configuration": "الإصدارات القديمة تبقى للمالك فقط. v2 يحدد المشاركين في النسخة المشتركة؛ تفويض 15–1440 دقيقة، والافتراضي 60 دقيقة. المبلّغ والمؤلف وأصحاب القرار السابق لا يراجعون نزاعهم.",
       "current_verification": "scoped_local_acceptance",
       "source_progress_date": "2026-12-15",
-      "source_update": "غرف فرق الفعاليات تتحقق من ملكية الفعالية ومشاركة الحساب وتوقف الوصول عند انتقال الملكية. المراجعة مستقلة عن عضوية الغرفة."
+      "source_update": "أرشفة غرف الفعاليات للقراءة وإعادة فتحها من مالك مشارك مع ترشيح ومراجعة وتدقيق ومنع الرسائل والمرفقات الجديدة."
     },
     {
       "id": "channel_cost_reconciliation",

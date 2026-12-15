@@ -95,6 +95,10 @@
   "/api/account/tenants/{tenant_id}/billing/preview/proration": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/proration-trials": [
+    "get",
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/reactivation/apply": [
     "post"
   ],
@@ -217,6 +221,9 @@
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}": [
     "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/archive": [
+    "put"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/files": [
     "get"

@@ -1,0 +1,146 @@
+[
+  {
+    "action": "simulate",
+    "case": 1,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 1,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 2,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 2,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 3,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 3,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 4,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 4,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 5,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 5,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 6,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 6,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 7,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 7,
+    "requests": 8,
+    "new": 1,
+    "replays": 7,
+    "conflicts": 0,
+    "net": 0
+  },
+  {
+    "action": "simulate",
+    "case": 8,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": -250
+  },
+  {
+    "action": "reverse",
+    "case": 8,
+    "requests": 8,
+    "new": 1,
+    "replays": 0,
+    "conflicts": 7,
+    "net": 0
+  }
+]

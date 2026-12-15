@@ -4,18 +4,48 @@ export async function tenantChatPage(main,id,userId){
   const base='/api/account/tenants/'+encodeURIComponent(id),data=await api(base),owner=data.tenant.role==='owner';
   const status=h('p',{role:'status'}),rooms=h('section',{class:'access-form'}),feed=h('section',{class:'access-form'}),manage=h('section',{class:'access-form'});
   let selected=null,cursor=0,moderationCursor=0,generation=0,sendKey=newRequestKey(),roomOffset=0,fileCursor='',searchCursor=0,searchTerm='',searchRequest=0,filesRequest=0;
-  const messageNodes=new Map();
+  const messageNodes=new Map(),archivePanel=h('div'),composer=h('div');
+  let archiveRevision=-1,archived=false;
+  function showArchive(room,g,rid){
+    if(!room.event_id||room.archive_revision<=archiveRevision)return;
+    title.textContent=roomTitle(room);
+    archiveRevision=room.archive_revision;
+    archived=room.archived;
+    composer.hidden=archived;
+    for(const box of messages.querySelectorAll('[data-chat-upload]'))box.hidden=archived;
+    archivePanel.replaceChildren();
+    if(archived)archivePanel.append(h('p',{role:'status'},'الغرفة مؤرشفة للقراءة منذ '+new Date(room.archive_changed_at).toLocaleString('ar')+'. يبقى البحث والتنزيل والإبلاغ متاحًا للمشاركين.'));
+    if(owner){
+      const action=button(archived?'إعادة فتح غرفة الفعالية':'أرشفة غرفة الفعالية',async()=>{
+        if(!current(g,rid)||room.archive_revision!==archiveRevision)return;
+        if(!confirm(room.archived?'السماح للمشاركين الحاليين بالكتابة مجددًا؟':'إيقاف الرسائل والمرفقات الجديدة وإضافة مشاركين مع الاحتفاظ بالسجل؟'))return;
+        try{
+          const result=await api(path(rid)+'/archive',{revision:room.archive_revision,archived:!room.archived},'PUT');
+          if(!current(g,rid))return;
+          showArchive(result.room,g,rid);
+          status.textContent=archived?'تمت الأرشفة مع حفظ السجل.':'أعيد فتح الغرفة.';
+          await list();
+        }catch(e){error(e,g,rid);}
+      },'btn secondary');
+      archivePanel.append(action);
+      participants();
+    }
+  }
   const inFlight=new Set(),text=field('نص الرسالة','textarea','',{maxlength:5000,required:true});
   text.input.addEventListener('input',()=>{sendKey=newRequestKey();});
   const messages=h('div',{'aria-live':'polite'}),title=h('h2',{},'اختر محادثة'),files=h('div'),results=h('div');
   const names=new Map(data.members.map(m=>[m.user_id,m.name]));
-  const roomTitle=room=>room.event_id?room.name+' · فعالية '+room.event_id+' · داخل المنصة فقط':room.name;
+  const roomTitle=room=>room.event_id?(room.archived?'مؤرشفة · ':'')+room.name+' · فعالية '+room.event_id+' · داخل المنصة فقط':room.name;
   const path=rid=>base+'/chat/rooms/'+encodeURIComponent(rid);
   const current=(g,rid)=>g===generation&&rid===selected&&main.isConnected;
-  function clearRoom(){generation++;selected=null;cursor=0;moderationCursor=0;messageNodes.clear();messages.replaceChildren();files.replaceChildren();results.replaceChildren();manage.replaceChildren();text.input.value='';sendKey=newRequestKey();title.textContent='اختر محادثة';fileMore.hidden=true;searchMore.hidden=true;query.input.value='';searchTerm='';searchCursor=0;fileCursor='';}
-  function error(e,g,rid){if(!current(g,rid))return;status.textContent=msg(e);if([401,403,404].includes(e.status)){
+  function clearRoom(){archiveRevision=-1;archived=false;archivePanel.replaceChildren();composer.hidden=false;generation++;selected=null;cursor=0;moderationCursor=0;messageNodes.clear();messages.replaceChildren();files.replaceChildren();results.replaceChildren();manage.replaceChildren();text.input.value='';sendKey=newRequestKey();title.textContent='اختر محادثة';fileMore.hidden=true;searchMore.hidden=true;query.input.value='';searchTerm='';searchCursor=0;fileCursor='';}
+  function error(e,g,rid){if(!current(g,rid))return;if(['CHAT_EVENT_ARCHIVED','CHAT_ARCHIVE_CHANGED'].includes(e.message)){
+      status.textContent='تغيرت حالة الأرشفة. راجع الحالة الحالية قبل تكرار الإجراء.';
+      void poll();return;
+    }
+    status.textContent=msg(e);if([401,403,404].includes(e.status)){
     clearRoom();
-    rooms.replaceChildren();
+    listRequest++;rooms.replaceChildren();
     if(e.status===404)list().catch(err=>{status.textContent=msg(err);});
   }}
   async function download(file,g,rid){
@@ -39,7 +69,9 @@ export async function tenantChatPage(main,id,userId){
     if(attach&&!m.hidden&&m.author_id===userId){
       const file=field('إرفاق ملف بالرسالة','file','',{accept:'.txt,.png,.jpg'});let key=newRequestKey();
       file.input.addEventListener('change',()=>{key=newRequestKey();});
-      card.append(file.node,button('رفع المرفق',async()=>{
+      const box=h('div',{'data-chat-upload':'',hidden:archived});
+      card.append(box);
+      box.append(file.node,button('رفع المرفق',async()=>{
         const chosen=file.input.files[0];if(!chosen||!current(g,rid))return;
         if(!chosen.size||chosen.size>2097152){status.textContent='اختر ملفًا لا يتجاوز 2 ميغابايت.';return;}
         const ext=chosen.name.toLowerCase().split('.').pop(),type={txt:'text/plain',png:'image/png',jpg:'image/jpeg'}[ext];
@@ -54,7 +86,8 @@ export async function tenantChatPage(main,id,userId){
   async function poll(){
     if(!selected||inFlight.has(generation))return;const g=generation,rid=selected;inFlight.add(g);
     try{const result=await api(path(rid)+'?after='+cursor+'&after_moderation='+moderationCursor+'&limit=100');if(!current(g,rid))return;
-      title.textContent=roomTitle(result.room);
+      showArchive(result.room,g,rid);
+      if((result.room.archive_revision??-1)>=archiveRevision)title.textContent=roomTitle(result.room);
       for(const m of result.messages){const card=messageCard(m,g,rid,true),previous=messageNodes.get(m.id);if(previous)previous.replaceWith(card);else messages.append(card);messageNodes.set(m.id,card);}cursor=result.next_cursor;
       for(const m of result.moderation_changes||[]){const previous=messageNodes.get(m.id);if(previous){const card=messageCard(m,g,rid,true);previous.replaceWith(card);messageNodes.set(m.id,card);}}
       moderationCursor=result.next_moderation_cursor??moderationCursor;
@@ -62,11 +95,16 @@ export async function tenantChatPage(main,id,userId){
       if(cursor)await api(path(rid)+'/read',{sequence:cursor},'PUT');
     }catch(e){error(e,g,rid);}finally{inFlight.delete(g);}
   }
+  let listRequest=0;
+  const filter=selectField('حالة المحادثات',[['','كل المحادثات'],['false','غير مؤرشفة'],['true','مؤرشفة']],'');
+  filter.input.addEventListener('change',()=>{rooms.replaceChildren();list().catch(e=>{status.textContent=msg(e);});});
   async function list(reset=true){
-    const result=await api(base+'/chat/rooms?offset='+(reset?0:roomOffset)+'&limit=30');
+    const request=++listRequest,scope=filter.input.value;
+    const result=await api(base+'/chat/rooms?offset='+(reset?0:roomOffset)+'&limit=30'+(scope?'&archived='+scope:''));
+    if(request!==listRequest)return;
     if(reset){roomOffset=0;rooms.replaceChildren(h('h2',{},'المحادثات'));}
     rooms.querySelector('[data-more]')?.remove();
-    if(reset&&!result.rooms.length)rooms.append(h('p',{},'لا توجد محادثات تشارك فيها.'));
+    if(reset&&!result.rooms.length)rooms.append(h('p',{},scope?'لا توجد محادثات مطابقة.':'لا توجد محادثات تشارك فيها.'));
     for(const room of result.rooms)rooms.append(button(roomTitle(room),async()=>{clearRoom();selected=room.id;status.textContent='';await Promise.all([poll(),loadFiles(true)]);participants();},'btn secondary'));
     roomOffset+=result.rooms.length;
     if(result.has_more){const more=button('محادثات إضافية',()=>list(false),'btn secondary');more.dataset.more='true';rooms.append(more);}
@@ -75,7 +113,9 @@ export async function tenantChatPage(main,id,userId){
     manage.replaceChildren();if(!owner||!selected)return;
     const g=generation,rid=selected,person=selectField('عضو المحادثة',data.members.map(m=>[m.user_id,m.name]),data.members[0]?.user_id);
     async function change(remove){try{await api(path(rid)+'/participants/'+person.input.value,remove?undefined:{},remove?'DELETE':'PUT');if(current(g,rid)){await poll();if(current(g,rid))status.textContent=remove?'تمت إزالة العضو.':'تمت إضافة العضو.';}}catch(e){error(e,g,rid);}}
-    manage.append(h('h2',{},'مشاركو المحادثة'),person.node,button('إضافة إلى المحادثة',()=>change(false)),button('إزالة من المحادثة',()=>change(true),'btn secondary'));
+    manage.append(h('h2',{},'مشاركو المحادثة'),person.node);
+    if(!archived)manage.append(button('إضافة إلى المحادثة',()=>change(false)));
+    manage.append(button('إزالة من المحادثة',()=>change(true),'btn secondary'));
   }
   const query=field('البحث في المحادثة','search','',{maxlength:200});
   async function search(reset=true){
@@ -88,11 +128,12 @@ export async function tenantChatPage(main,id,userId){
     }catch(e){error(e,g,rid);}
   }
   const fileMore=button('مرفقات إضافية',()=>loadFiles(false),'btn secondary'),searchMore=button('نتائج إضافية',()=>search(false),'btn secondary');fileMore.hidden=true;searchMore.hidden=true;
-  feed.append(title,button('حالة بلاغاتي',()=>selected?showOwnChatReports({tenantId:id,roomId:selected,isCurrent:(()=>{const g=generation,rid=selected;return()=>current(g,rid);})()}):undefined,'btn secondary'),messages,text.node,button('إرسال الرسالة',async()=>{
+  composer.append(text.node,button('إرسال الرسالة',async()=>{
     if(!selected||!text.input.reportValidity())return;const g=generation,rid=selected,key=sendKey,value=text.input.value;
     try{await api(path(rid)+'/messages',{body:value,request_key:key});if(!current(g,rid))return;if(sendKey===key){text.input.value='';sendKey=newRequestKey();}await poll();}catch(e){error(e,g,rid);}
-  }),h('h3',{},'المرفقات الخاصة'),h('p',{},'أرفق الملفات برسائلك بعد إرسالها. TXT وPNG وJPG فقط، حتى 2 ميغابايت وخمسة ملفات لكل رسالة.'),button('تحديث المرفقات',()=>loadFiles(true),'btn secondary'),files,fileMore,query.node,button('بحث',()=>search(true),'btn secondary'),results,searchMore);
-  main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'محادثات المساحة'),h('p',{},'تتحدث الرسائل تلقائيًا عند الاتصال. لا تصل رسائل الغرفة إلا إلى المشاركين المخولين.'),status,button('تحديث المحادثات',()=>list(),'btn secondary'),rooms,feed,manage);
+  }));
+  feed.append(title,archivePanel,button('حالة بلاغاتي',()=>selected?showOwnChatReports({tenantId:id,roomId:selected,isCurrent:(()=>{const g=generation,rid=selected;return()=>current(g,rid);})()}):undefined,'btn secondary'),messages,composer,h('h3',{},'المرفقات الخاصة'),h('p',{},'أرفق الملفات برسائلك بعد إرسالها. TXT وPNG وJPG فقط، حتى 2 ميغابايت وخمسة ملفات لكل رسالة.'),button('تحديث المرفقات',()=>loadFiles(true),'btn secondary'),files,fileMore,query.node,button('بحث',()=>search(true),'btn secondary'),results,searchMore);
+  main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'محادثات المساحة'),h('p',{},'تتحدث الرسائل تلقائيًا عند الاتصال. لا تصل رسائل الغرفة إلا إلى المشاركين المخولين.'),status,filter.node,button('تحديث المحادثات',()=>list(),'btn secondary'),rooms,feed,manage);
   if(owner){
     const name=field('اسم المحادثة','text','',{required:true,maxlength:160}),members=data.members.map(m=>({id:m.user_id,input:h('input',{type:'checkbox',checked:m.user_id===userId}),name:m.name}));
     const event=selectField('ربط المحادثة بفعالية',[['','بدون فعالية']],'');
@@ -115,7 +156,7 @@ export async function tenantChatPage(main,id,userId){
       h('p',{},'ربط الفعالية دائم. يقتصر الوصول على المشاركين المحددين هنا داخل المنصة ما دامت الفعالية للمساحة. لا تضاف حسابات الضيوف ولا ترسل إشعارات خارجية.'),
       ...members.map(m=>h('label',{},m.input,m.name)));
     let roomKey=newRequestKey();creation.addEventListener('input',()=>{roomKey=newRequestKey();});
-    creation.append(button('إنشاء المحادثة',async()=>{try{if(!name.input.reportValidity())return;await api(base+'/chat/rooms',{name:name.input.value,...(event.input.value?{event_id:event.input.value}:{}),participant_ids:members.filter(m=>m.input.checked).map(m=>m.id),request_key:roomKey});roomKey=newRequestKey();await list();}catch(e){status.textContent=msg(e);}}));main.append(creation);
+    creation.append(button('إنشاء المحادثة',async()=>{try{if(!name.input.reportValidity())return;await api(base+'/chat/rooms',{name:name.input.value,...(event.input.value?{event_id:event.input.value}:{}),participant_ids:members.filter(m=>m.input.checked).map(m=>m.id),request_key:roomKey});roomKey=newRequestKey();filter.input.value='';await list();}catch(e){status.textContent=msg(e);}}));main.append(creation);
   }
   const moderationHost=h('section',{class:'access-form'});main.append(moderationHost);
   await renderChatModeration(moderationHost,{tenantId:id,owner,onChange:()=>poll()});

@@ -13,8 +13,18 @@ class PaymentTrial(BaseModel):
     invoice_id: str = Field(pattern='^[A-Za-z0-9_-]{1,64}$')
     currency: str = Field(pattern='^[A-Z]{3}$')
     amount_minor: int = Field(ge=1, le=9007199254740991)
-    scenario: Literal['paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch']
+    scenario: Literal['paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch',
+             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'currency_mismatch']
     refund_minor: int = Field(default=0, ge=0, le=9007199254740991)
+
+
+class ProrationTrial(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
+    preview_key: str = Field(min_length=1, max_length=122)
+    action: Literal['simulate', 'reverse']
+    original_revision: int | None = Field(default=None, ge=1, le=2147483647)
+    reason: Literal['wrong_choice', 'new_terms', 'test_complete'] | None = None
 
 
 def install_tenant_billing_routes(app,engine,identify):
@@ -37,6 +47,21 @@ def install_tenant_billing_routes(app,engine,identify):
             user,_=identify(request,tx,True)
             return preview(tx,user,tenant_id,body)
 
+    @app.get('/api/account/tenants/{tenant_id}/billing/proration-trials')
+    def proration_history(tenant_id: str, request: Request, before: int | None = Query(None, ge=1, le=2147483647)):
+        from app.application import proration_trials
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            return proration_trials.history(tx, user, tenant_id, before)
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/proration-trials')
+    def proration_trial(tenant_id: str, body: ProrationTrial, request: Request):
+        """Simulate or reverse a saved difference. No settlement or contract mutation."""
+        from app.application import proration_trials
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return proration_trials.record(tx, user, tenant_id, body.model_dump())
+
     @app.post('/api/account/tenants/{tenant_id}/billing/preview/change')
     def preview_change(tenant_id:str,body:dict,request:Request):
         with engine.begin() as tx:
@@ -44,11 +69,13 @@ def install_tenant_billing_routes(app,engine,identify):
             return tenant_billing.preview_change(tx,user,tenant_id,body)
 
     @app.get('/api/account/tenants/{tenant_id}/billing/payment-trials')
-    def trial_history(tenant_id: str, request: Request, before: int | None = Query(None, ge=1, le=2147483647)):
+    def trial_history(tenant_id: str, request: Request, before: int | None = Query(None, ge=1, le=2147483647),
+                      invoice_id: str | None = Query(None, pattern='^[A-Za-z0-9_-]{1,64}$'),
+                      review_only: bool = False):
         """Owner-only history of synthetic trials, newest first."""
-        with engine.connect() as tx:
+        with engine.begin() as tx:
             user, _ = identify(request, tx)
-            return payment_trials.history(tx, user, tenant_id, before)
+            return payment_trials.history(tx, user, tenant_id, before, invoice_id, review_only)
 
     @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials')
     def payment_trial(tenant_id: str, body: PaymentTrial, request: Request):

@@ -39,3 +39,9 @@ event_rooms = Table('px_tenant_chat_event_rooms', metadata,
     Column('tenant_id',String(64),primary_key=True),Column('room_id',String(64),primary_key=True),
     Column('event_id',String(64),nullable=False),
     ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_rooms.tenant_id','px_tenant_chat_rooms.id']))
+
+event_archives = Table('px_tenant_chat_event_archives', metadata,
+    Column('tenant_id',String(64),primary_key=True),Column('room_id',String(64),primary_key=True),
+    Column('archived',Boolean,nullable=False), Column('revision',Integer,nullable=False),
+    Column('changed_at',String(64),nullable=False), CheckConstraint('revision > 0'),
+    ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_event_rooms.tenant_id','px_tenant_chat_event_rooms.room_id']))

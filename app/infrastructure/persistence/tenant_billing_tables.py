@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, ForeignKeyConstraint, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
 from app.infrastructure.persistence.tables import metadata
 
 subscriptions=Table('px_tenant_subscriptions',metadata,
@@ -27,3 +27,18 @@ payment_trials = Table('px_tenant_payment_trials', metadata,
     Column('snapshot',JSON,nullable=False),
     CheckConstraint('revision > 0',name='px_trial_revision'),
     UniqueConstraint('tenant_id','request_key',name='px_trial_request'))
+
+proration_trials = Table('px_tenant_proration_trials', metadata,
+    Column('tenant_id', String(64), primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('preview_receipt', String(160), nullable=False),
+    Column('action', String(12), nullable=False),
+    Column('actor_id', String(64), nullable=False),
+    Column('request_key', String(140), nullable=False),
+    Column('snapshot', JSON, nullable=False),
+    CheckConstraint('revision > 0'),
+    CheckConstraint("action IN ('simulate','reverse')"),
+    UniqueConstraint('tenant_id', 'request_key'),
+    UniqueConstraint('tenant_id', 'preview_receipt', 'action'),
+    ForeignKeyConstraint(['tenant_id','preview_receipt'],
+                         ['px_tenant_billing_receipts.tenant_id','px_tenant_billing_receipts.request_key']))

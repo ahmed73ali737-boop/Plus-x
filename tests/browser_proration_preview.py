@@ -40,6 +40,18 @@ def main():
    expect(history.get_by_text('المبلغ الإضافي المقترح: 500',exact=True)).to_be_visible()
    expect(history.get_by_text('معاينة محفوظة فقط: لا رصيد أو فاتورة أو تغيير اشتراك ناتج عنها.',exact=True)).to_be_visible()
    expect(history.get_by_text('مدخلات الحساب مطابقة',exact=False)).to_be_visible()
+   ledger=work.get_by_role('region',name='قيود فروقات الأسعار التجريبية')
+   history.get_by_role('button',name='تسجيل فرق المعاينة تجريبيًا').click()
+   expect(ledger.get_by_text('حركة القيد · مبلغ تجريبي إضافي 5.00 SAR',exact=True)).to_be_visible()
+   work.reload()
+   ledger.get_by_label('سبب عكس القيد 1').select_option('test_complete')
+   ledger.get_by_role('button',name='عكس القيد التجريبي 1').click()
+   expect(ledger.get_by_text('عُكس بالقيد 2',exact=True)).to_be_visible()
+   work.reload()
+   expect(ledger.get_by_text('عكس للقيد 1 · انتهاء التجربة · صافي 0.00 SAR',exact=True)).to_be_visible()
+   expect(ledger.get_by_role('button',name='عكس القيد التجريبي 1')).to_have_count(0)
+   assert owner.request.get(api).json()==before
+   assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
    draft=next(row['draft'] for row in admin.request.get('/api/admin/commercial/plans').json()['plans'] if row['code']=='simulation')
    newer={**draft,'price':{**definition['price'],'amount_minor':1500},
           'proration_preview':{'enabled':True,'basis':'days','rounding':'half_up'}}
