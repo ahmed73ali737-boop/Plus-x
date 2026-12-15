@@ -21,20 +21,27 @@ export async function tenantRenewalPage(main,id){
   main.replaceChildren(h('a',{href:base.replace('/api','')+'/billing'},'الاشتراك والفواتير'),h('h1',{},'تأكيد الباقة والتجديد المجدول'),h('p',{},'جدولة طلب واحد أو سلسلة محدودة بموافقة مستقلة وسقف مبلغ. لا يتغير الاشتراك الحالي قبل الموعد. التطبيق يدوي، أو بعامل محدود لهذا الطلب فقط عند اختيار الموافقة المنفصلة. تشغيل العامل يحتاج تهيئة المشغل. الباقة المدفوعة تبقى بانتظار المصالحة اليدوية، دون تحصيل تلقائي أو رصيد نسبي. تغيير الملكية أو حالة المساحة أو الاشتراك يبطل صلاحية الطلب السابق؛ ألغِه ثم أكد طلبًا جديدًا.'),status);
   const pending=data.renewals.find(r=>r.status==='scheduled');
   for(const r of data.renewals){
-    const card=h('section',{class:'access-form'},h('h2',{},r.definition.name+' · إصدار '+r.request.version),h('p',{},({scheduled:'مجدول',cancelled:'ملغى',applied:'تم تطبيق الطلب'})[r.status]),h('p',{},price(r.definition.price)),policyTerms(r.definition),h('p',{dir:'ltr'},r.request.period_start+' — '+r.request.period_end));
+    const card=h('section',{class:'access-form'},h('h2',{},r.definition.name+' · إصدار '+r.request.version),h('p',{},r.progress?.completed_without_invoice?'انتهت السلسلة دون إصدار فاتورة':({scheduled:'مجدول',cancelled:'ملغى',applied:'تم تطبيق الطلب'})[r.status]),h('p',{},price(r.definition.price)),policyTerms(r.definition),h('p',{dir:'ltr'},r.request.period_start+' — '+r.request.period_end));
     if(r.kind==='plan_change'){card.append(h('p',{},'تغيير باقة مجدول عند نهاية الدورة — سعر كامل دون رصيد نسبي'),h('p',{},'من '+r.preview.current_subscription.plan_code+' إصدار '+r.preview.current_subscription.version+' إلى '+r.request.plan_code+' إصدار '+r.request.version));if(r.replaces)card.append(h('p',{},'استبدل الطلب '+r.replaces));if(r.result)card.append(h('p',{},'نتيجة التطبيق: '+(r.result.subscription.status==='pending'?'بانتظار المصالحة اليدوية':'مفعّل')+' · فاتورة '+r.result.invoice.id));}
     if(r.replaced_by)card.append(h('p',{},'استُبدل بالطلب '+r.replaced_by));
     if(r.recurrence){card.append(h('p',{},'سلسلة محدودة: '+r.recurrence.cycles+' دورات · المنفذ/المتجاوز: '+(r.cycles||[]).length+' · سقف '+price({...r.definition.price,amount_minor:r.recurrence.amount_cap_minor})),h('p',{},r.recurrence.late_policy==='skip_expired'?'تجاوز الفترات المنتهية دون فواتير':'إيقاف التنفيذ عند انتهاء الفترة المطلوبة'));for(const c of r.cycles||[])card.append(h('p',{},'الدورة '+(c.index+1)+' · '+(c.status==='applied'?'فاتورة '+c.result.invoice.id:'فترة متجاوزة دون فاتورة')));}
     card.append(h('p',{},r.worker_consent?(r.recurrence?'مسموح للعامل تنفيذ الدورات المحدودة المعتمدة':'مسموح للعامل تطبيق هذا الطلب مرة واحدة'):'تطبيق يدوي فقط'));
-    if((r.worker_attempts||[]).filter(a=>(a.cycle||0)===(r.cycles||[]).length).length>=5&&r.status==='scheduled')card.append(h('p',{},'توقفت المحاولات الآلية بعد خمس محاولات. راجع السبب ثم ألغِ الطلب وأكد طلبًا جديدًا أو طبقه يدويًا.'));
-    for(const attempt of r.worker_attempts||[])card.append(h('p',{},attempt.at+' · '+(attempt.code==='applied'?'طُبق التجديد':({RENEWAL_PERIOD_EXPIRED:'انتهت الفترة المحددة؛ ألغِ الطلب وحدد فترة جديدة.',RENEWAL_AUTHORITY_CHANGED:'تغير التفويض؛ ألغِ الطلب وأكد طلبًا جديدًا.',RENEWAL_WORKER_ACTOR_INACTIVE:'حساب صاحب الموافقة غير نشط.',RENEWAL_WORKER_FAILED:'تعذر التنفيذ؛ راجع المشغل.',RENEWAL_WORKER_STORAGE_FAILED:'تعذر حفظ النتيجة؛ راجع حالة الاشتراك.'}[attempt.code]||renewalMessage({message:attempt.code})))));
+    if(r.recurrence&&r.progress)card.append(h('p',{},'دورات مفوترة '+r.progress.issued_cycles+' · متجاوزة '+r.progress.skipped_cycles));
+    if(r.status==='scheduled'&&r.progress){
+      const p=r.progress;
+      card.append(h('p',{class:'renewal-progress'},(p.due?'حان موعد التنفيذ':'موعد التنفيذ القادم')+' · '+new Date(r.due_at).toLocaleString('ar-YE')+(p.attempts_remaining==null?'':' · المحاولات الآلية المتبقية لهذه الدورة '+p.attempts_remaining)),
+        h('p',{class:'muted small'},'بحسب وقت الخادم عند '+new Date(p.observed_at).toLocaleString('ar-YE')),
+        button('تحديث حالة التجديد',async()=>{try{await refresh();}catch(e){status.textContent=renewalMessage(e);}},'btn secondary'));
+    }
+    if(r.progress?.attempts_remaining===0)card.append(h('p',{},'توقفت المحاولات الآلية بعد خمس محاولات. راجع السبب ثم ألغِ الطلب وأكد طلبًا جديدًا أو طبقه يدويًا.'));
+    for(const attempt of r.worker_attempts||[])card.append(h('p',{},attempt.at+' · '+(attempt.code==='applied'?'طُبق التجديد':({completed_without_application:'اكتملت السلسلة بتجاوز الفترات المنتهية دون إصدار فاتورة جديدة.',RENEWAL_PERIOD_EXPIRED:'انتهت الفترة المحددة؛ ألغِ الطلب وحدد فترة جديدة.',RENEWAL_AUTHORITY_CHANGED:'تغير التفويض؛ ألغِ الطلب وأكد طلبًا جديدًا.',RENEWAL_WORKER_ACTOR_INACTIVE:'حساب صاحب الموافقة غير نشط.',RENEWAL_WORKER_FAILED:'تعذر التنفيذ؛ راجع المشغل.',RENEWAL_WORKER_STORAGE_FAILED:'تعذر حفظ النتيجة؛ راجع حالة الاشتراك.'}[attempt.code]||renewalMessage({message:attempt.code})))));
     if(r.status==='scheduled'){
       card.append(button('إلغاء التجديد المجدول',async()=>{try{await api(base+'/renewals/'+r.id+'/cancel',{});await refresh();}catch(e){status.textContent=renewalMessage(e);}},'btn secondary'));
-      if(new Date(r.due_at)<=new Date())card.append(button('تطبيق التجديد المستحق',async()=>{if(!confirm('تطبيق الفترة المحددة الآن؟ الباقة المدفوعة تحتاج تسوية يدوية لاحقًا.'))return;try{await api(base+'/renewals/'+r.id+'/apply',{});await refresh();}catch(e){status.textContent=renewalMessage(e);}}));
+      if(r.progress?.due)card.append(button('تطبيق التجديد المستحق',async()=>{if(!confirm('تطبيق الفترة المحددة الآن؟ الباقة المدفوعة تحتاج تسوية يدوية لاحقًا.'))return;try{await api(base+'/renewals/'+r.id+'/apply',{});await refresh();}catch(e){status.textContent=renewalMessage(e);}}));
     }
     main.append(card);
   }
-  await scheduledPlanChangePanel(main,base,billing,pending,refresh);
+  await scheduledPlanChangePanel(main,base,billing,pending,refresh,data.observed_at);
   if(pending)return;
   if(s&&!['active','cancelled'].includes(s.status)){main.append(h('p',{},'يلزم إنهاء معالجة الاشتراك الحالي قبل جدولة التجديد.'));return;}
   // URL supplies identifiers only. The authenticated endpoint supplies immutable terms.

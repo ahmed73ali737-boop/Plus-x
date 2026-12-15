@@ -276,9 +276,13 @@
         "app/application/subscription_cancellation.py",
         "tests/test_subscription_cancellation.py",
         "tests/browser_subscription_cancellation.py",
-        "docs/S0_PERIOD_END_CANCELLATION_AR.md"
+        "docs/S0_PERIOD_END_CANCELLATION_AR.md",
+        "qa/schedule-recovery/acceptance.json"
       ],
-      "remaining": ""
+      "remaining": "",
+      "source_update": "حدود صفحات قابلة للاستئناف وطابوران منفصلان للتجديد والإلغاء. تعرض شاشة التجديد التوقيت المعتمد من الخادم والمتبقي من المحاولات.",
+      "source_progress_date": "2026-12-15",
+      "current_verification": "scoped_local_acceptance"
     },
     {
       "id": "renewal_once",
@@ -288,9 +292,13 @@
       "trial_required": false,
       "evidence": [
         "app/application/tenant_renewal.py",
-        "tests/test_tenant_renewal.py"
+        "tests/test_tenant_renewal.py",
+        "qa/schedule-recovery/acceptance.json"
       ],
-      "remaining": ""
+      "remaining": "",
+      "source_update": "حدود صفحات قابلة للاستئناف وطابوران منفصلان للتجديد والإلغاء. تعرض شاشة التجديد التوقيت المعتمد من الخادم والمتبقي من المحاولات.",
+      "source_progress_date": "2026-12-15",
+      "current_verification": "scoped_local_acceptance"
     },
     {
       "id": "grace_policy",
@@ -652,10 +660,14 @@
         "tests/test_recurring_renewal.py",
         "tests/test_tenant_renewal.py",
         "tests/test_scheduled_plan_change.py",
-        "qa/s0-completion-20261213/native-final-review.xml"
+        "qa/s0-completion-20261213/native-final-review.xml",
+        "qa/schedule-recovery/acceptance.json"
       ],
       "remaining": "",
-      "configuration": "موافقة مالك مستقلة قابلة للإلغاء: 2–24 دورة وسقف إجمالي بأصغر وحدة للعملة، وإصدار خطة ثابت وسياسة تأخر reject_expired أو skip_expired. تشغيل المضيف الدائم بند قبول تشغيلي مستقل."
+      "configuration": "موافقة مالك مستقلة قابلة للإلغاء: 2–24 دورة وسقف إجمالي بأصغر وحدة للعملة، وإصدار خطة ثابت وسياسة تأخر reject_expired أو skip_expired. تشغيل المضيف الدائم بند قبول تشغيلي مستقل.",
+      "source_update": "حدود صفحات قابلة للاستئناف وطابوران منفصلان للتجديد والإلغاء. تعرض شاشة التجديد التوقيت المعتمد من الخادم والمتبقي من المحاولات.",
+      "source_progress_date": "2026-12-15",
+      "current_verification": "scoped_local_acceptance"
     },
     {
       "id": "consumption_quotas",
@@ -673,13 +685,17 @@
         "ops/060_registered_storage_usage.sql",
         "tests/test_registered_storage_usage.py",
         "docs/operations/registered-storage-usage.md",
-        "docs/FINANCIAL_PREVIEWS_AR.md"
+        "docs/FINANCIAL_PREVIEWS_AR.md",
+        "tests/test_certificate_storage_inventory.py",
+        "tests/browser_certificate_storage.py",
+        "tests/test_metrics_reporting_privacy.py",
+        "qa/schedule-recovery/acceptance.json"
       ],
-      "remaining": "نُفذ نطاق registered-v2 لملفات المحادثة والوسائط العامة المسجلة والتصدير المحتفظ به ولقطات التحليل المملوكة والحجوزات، وبايتات التصدير الخلفي المكتمل. تبقى أصول الشهادات والوسائط القديمة غير المسندة ولقطات المنصة غير المسندة وقاعدة البيانات والنسخ الاحتياطية والمؤقتات خارج الجرد المعروف؛ لا تُنسب ملكيتها بالتخمين ولا تُعرض صفرًا. CSV التحليل المتزامن وحركة التنزيل ليستا ضمن مقياس export_bytes.",
+      "remaining": "تبقى مطابقة التخزين الفعلي والوسائط القديمة وقاعدة البيانات والنسخ الاحتياطية والمؤقتات وحركة التنزيل وCSV المتزامن. بيانات الحساب واللقطات غير المسندة لا تدخل فواتير المستأجر تلقائيًا.",
       "configuration": "كل إصدار باقة يحدد storage_scope صراحة؛ غيابه يحفظ chat_files-v1. export_bytes اختياري، وغيابه يعني غير مقاس وتاريخًا غير معروف. لا رسوم أو حذف تلقائي.",
-      "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14",
-      "source_update": "يعرض الاستهلاك المحجوز والفعلي كلًا على حدة مع حجم الملفات المنتهية المحتفظ بها وحالة الحجز القانوني."
+      "current_verification": "scoped_local_acceptance",
+      "source_progress_date": "2026-12-15",
+      "source_update": "جرد الشهادات حسب الحساب وحجم لقطات النطاق المرئية غير المسندة دون تحميلها على خطة مستأجر. نجحت اختبارات العرض والعزل."
     },
     {
       "id": "provider_payment",
@@ -780,13 +796,14 @@
         "ops/063_analytics_schedules.sql",
         "tests/test_analytics_schedules.py",
         "docs/analytics-schedules-20261214.md",
-        "docs/FINANCIAL_PREVIEWS_AR.md"
+        "docs/FINANCIAL_PREVIEWS_AR.md",
+        "qa/schedule-recovery/acceptance.json"
       ],
-      "remaining": "ربط التسليم الخارجي للتنبيهات والمراقبة واعتماد وتشغيل جدول المضيف والقبول الحجمي وتزامن العامل على PostgreSQL.",
+      "remaining": "التسليم الخارجي والمراقبة واعتماد وتشغيل جدول المضيف والقبول الحجمي.",
       "configuration": "20 لقطة/مستخدم/موقع، 30 يومًا و512 KiB للقطة؛ 20 قاعدة و100 حدث. الجدولة اختيار مستقل بفاصل 15–10080 دقيقة، بلا تفعيل للقديم؛ الدفعة 25 افتراضيًا وبحد 100. تغيّر كلمة المرور والسلطة وحالة المساحة يحجب الموافقة القديمة. الحجز القانوني يحفظ اللقطات والبايتات.",
-      "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14",
-      "source_update": "أضيفت مراقبة التأخر وآخر محاولة وأقرب موعد والترشيح واكتشاف وجود دفعة تالية. نجحت سيناريوهات التزامن المحلية ومتابعة الحالة في Chromium على SQLite."
+      "current_verification": "scoped_local_acceptance",
+      "source_progress_date": "2026-12-15",
+      "source_update": "ثبت على PostgreSQL تنافس عاملين ثم استئناف القاعدة المتبقية بعد إعادة فتح الاتصال مع احترام فترة التهدئة."
     },
     {
       "id": "versioned_legal_consent",
@@ -965,12 +982,18 @@
         "ops/055_chat_moderation_delegation.sql",
         "web/chat-moderation.mjs",
         "tests/test_tenant_chat_moderation_delegation.py",
-        "docs/operations/chat-moderation-delegation.md"
+        "docs/operations/chat-moderation-delegation.md",
+        "docs/operations/event-chat-rooms.md",
+        "ops/068_event_chat_rooms.sql",
+        "tests/test_event_chat_rooms.py",
+        "tests/browser_event_chat_rooms.py",
+        "qa/schedule-recovery/acceptance.json"
       ],
-      "remaining": "نُفذ تفويض مراجع مستقل محدد ببلاغ وبمدة وموافقة مشاركة صريحة، ومراجعة اعتراض مستقلة مع إعادة تحقق أجيال العضوية والسلطة والموافقة. تبقى سياسة الاحتفاظ والإزالة النهائية ونموذج غرف الفعاليات خارج دورة الغرف الخاصة الحالية. المراجع لا يفتح كامل الغرفة أو ملفاتها.",
+      "remaining": "سياسة الاحتفاظ والإزالة النهائية ومصير الأرشيف إذا عادت ملكية الفعالية. لا تسليم خارجي لهذه الغرف.",
       "configuration": "الإصدارات القديمة تبقى للمالك فقط. v2 يحدد المشاركين في النسخة المشتركة؛ تفويض 15–1440 دقيقة، والافتراضي 60 دقيقة. المبلّغ والمؤلف وأصحاب القرار السابق لا يراجعون نزاعهم.",
-      "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14"
+      "current_verification": "scoped_local_acceptance",
+      "source_progress_date": "2026-12-15",
+      "source_update": "غرف فرق الفعاليات تتحقق من ملكية الفعالية ومشاركة الحساب وتوقف الوصول عند انتقال الملكية. المراجعة مستقلة عن عضوية الغرفة."
     },
     {
       "id": "channel_cost_reconciliation",

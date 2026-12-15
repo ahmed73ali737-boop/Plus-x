@@ -99,6 +99,14 @@ def main():
                 # Empty tables can have equal fingerprints despite a missing
                 # version fence or a missing single-pending-approval index.
                 schema=inspect(c)
+                binding='px_tenant_chat_event_rooms'
+                mark('restored_single_event_binding_per_room',
+                     schema.get_pk_constraint(binding)['constrained_columns']==['tenant_id','room_id'])
+                mark('restored_event_room_tenant_reference',any(
+                    key['constrained_columns']==['tenant_id','room_id']
+                    and key['referred_table']=='px_tenant_chat_rooms'
+                    and key['referred_columns']==['tenant_id','id']
+                    for key in schema.get_foreign_keys(binding)))
                 tax_table='px_tenant_tax_drafts'
                 mark('restored_tax_draft_revision_scope',
                     schema.get_pk_constraint(tax_table)['constrained_columns']==['tenant_id','revision'])

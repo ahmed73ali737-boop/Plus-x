@@ -79,6 +79,12 @@ def install_self_certificate_routes(app,engine,settings,identify,log):
             fail('MODEL_INPUT_INVALID')
         return dict(name=body['name'],background_asset_id=body['background_asset_id'],stamp_asset_id=body.get('stamp_asset_id'),config=body.get('config'),idempotency_key=body.get('idempotency_key'))
 
+    @app.get(ADMIN+'/storage')
+    def certificate_storage(request: Request):
+        with engine.connect() as conn:
+            result = repo.storage_inventory(conn, account(conn, request))
+            return JSONResponse(result, headers={'Cache-Control': 'private, no-store'})
+
     @app.get(ADMIN+'/access')
     def access(request:Request):
         with engine.connect() as conn:

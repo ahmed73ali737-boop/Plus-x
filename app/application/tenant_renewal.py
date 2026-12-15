@@ -34,7 +34,9 @@ def _fence(tx,user,tenant_id,ownership):
 
 def status(tx,user,tenant_id):
     _authority(tx,user,tenant_id)
-    return {'renewals':repository.list(tx,tenant_id),'application':'explicit_or_single_worker_consent'}
+    observed = billing.now()
+    rows = [{**row, 'progress': series.progress(row, observed)} for row in repository.list(tx, tenant_id)]
+    return {'renewals':rows,'observed_at':observed,'application':'explicit_or_single_worker_consent'}
 
 
 def schedule(tx,user,tenant_id,body):
@@ -155,8 +157,11 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
     from app.domain.errors import DomainError
     check(type(limit) is int and 1<=limit<=100,'RENEWAL_WORKER_LIMIT_INVALID')
     check(type(dry_run) is bool,'RENEWAL_WORKER_MODE_INVALID')
-    with engine.begin() as tx: candidates=store.candidates(tx,after,limit)
-    result={'checked':0,'applied':0,'completed_without_application':0,'errors':0,'dry_run':dry_run,'preview_scope':'full_application_rolled_back','blocked':0,'next_after':candidates[-1]['id'] if len(candidates)==limit else None,'outcomes':[]}
+    check(isinstance(after,str) and len(after)<=64,'RENEWAL_WORKER_CURSOR_INVALID')
+    with engine.begin() as tx: candidates=store.candidates(tx,after,limit+1)
+    more=len(candidates)>limit
+    candidates=candidates[:limit]
+    result={'checked':0,'applied':0,'completed_without_application':0,'errors':0,'dry_run':dry_run,'preview_scope':'full_application_rolled_back','blocked':0,'next_after':candidates[-1]['id'] if more else None,'outcomes':[]}
     for candidate in candidates:
         tenant_id,ident=candidate['tenant_id'],candidate['id']
         try:
@@ -172,7 +177,7 @@ def run_batch(engine,store,*,limit=25,after='',dry_run=True):
                 if not row or row['status']!='scheduled' or not row.get('worker_consent') or row['due_at']>billing.now():continue
                 attempts=row.get('worker_attempts',[])
                 cycle=len(row.get('cycles',[]))
-                if sum(a.get('cycle',0)==cycle for a in attempts)>=5:
+                if series.cycle_attempts(row)>=series.WORKER_ATTEMPT_LIMIT:
                     result['blocked']+=1
                     result['errors']+=1
                     result['outcomes'].append({'id':ident,'code':'RENEWAL_WORKER_ATTEMPTS_EXHAUSTED'})

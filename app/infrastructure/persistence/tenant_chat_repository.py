@@ -2,8 +2,9 @@ from app.infrastructure.persistence import tenant_channel_tables  # register add
 from sqlalchemy import select, insert, update, delete, and_, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from app.infrastructure.persistence.tables import users
-from app.infrastructure.persistence.tenant_chat_tables import rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tables import users, sites
+from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owned
+from app.infrastructure.persistence.tenant_chat_tables import event_rooms, rooms, participants, messages, channels, outbox
 from app.infrastructure.persistence.tenant_chat_moderation_repository import ChatModerationStorage, message_projection
 from app.infrastructure.persistence.tenant_chat_moderation_tables import visibility
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
@@ -18,14 +19,36 @@ class SqlTenantChat(ChatModerationStorage):
             members.c.user_id==participants.c.user_id,members.c.joined_at==participants.c.joined_at)).join(users,users.c.id==members.c.user_id).where(users.c.active==1,
             participants.c.tenant_id==tenant_id,participants.c.room_id==rooms.c.id,participants.c.user_id==uid).exists()
 
+    def _events(self, tid):
+        return select(sites.c.id, sites.c.slug).join(owned, and_(
+            owned.c.kind == sites.c.kind, owned.c.resource_id == sites.c.id
+        )).where(sites.c.kind == 'event', owned.c.tenant_id == tid)
+
+    def events(self, tx, tid, after, limit):
+        query = self._events(tid).where(sites.c.id > after).order_by(sites.c.id).limit(limit)
+        return tx.execute(query).mappings().all()
+
+    def bind_event(self, tx, tid, rid, event_id):
+        event = tx.execute(self._events(tid).where(sites.c.id == event_id).with_for_update()).first()
+        if event is None:
+            return None
+        tx.execute(insert(event_rooms).values(tenant_id=tid, room_id=rid, event_id=event_id))
+        return event_id
+
+    def _scoped_rooms(self, tid):
+        current = self._events(tid).where(sites.c.id == event_rooms.c.event_id).exists()
+        return select(rooms, event_rooms.c.event_id).outerjoin(event_rooms, and_(
+            event_rooms.c.tenant_id == rooms.c.tenant_id, event_rooms.c.room_id == rooms.c.id
+        )).where(rooms.c.tenant_id == tid, or_(event_rooms.c.room_id.is_(None), current))
+
     def room(self, tx, tid, rid, uid=None):
-        q=select(rooms).where(rooms.c.tenant_id==tid,rooms.c.id==rid)
+        q=self._scoped_rooms(tid).where(rooms.c.id==rid)
         if uid is not None:
             q=q.where(self._participant(tid,uid))
         return tx.execute(q).mappings().first()
 
     def rooms(self, tx, tid, uid, offset, limit):
-        return tx.execute(select(rooms).where(rooms.c.tenant_id==tid,self._participant(tid,uid)).order_by(
+        return tx.execute(self._scoped_rooms(tid).where(self._participant(tid,uid)).order_by(
             rooms.c.created_at,rooms.c.id).offset(offset).limit(limit)).mappings().all()
 
     def create(self, tx, values):

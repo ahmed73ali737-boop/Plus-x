@@ -23,6 +23,16 @@ def list_models(tx,user,offset=0,limit=30,q=''):
     items,total=persistence.self_certificates.models_page(tx,principal['id'],rules.search_filter(q),offset,limit)
     return {'items':items,'total':total}
 
+def storage_inventory(tx, user):
+    """Private library history is owned by an account, independent of site grants."""
+    principal = require_capability(tx, user, 'requests.read')
+    groups = persistence.self_certificates.asset_inventory(tx, principal['id'])
+    return {'scope': 'certificate_owner_account', 'by_kind': groups,
+            'retained_bytes': sum(item['bytes'] for item in groups.values()),
+            'asset_count': sum(item['count'] for item in groups.values()),
+            'tenant_metered': False, 'financial_effect': 'none', 'as_of': utc_now()}
+
+
 def owned_asset(tx,user,asset_id,kind=None):
     rules.require_asset_reference(asset_id)
     owner=require_owner(tx,user,user['id'])

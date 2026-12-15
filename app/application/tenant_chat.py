@@ -1,5 +1,6 @@
 import hashlib
 import json
+from app.application.audit_service import write_audit
 from app.application.ports import persistence
 from app.application import tenant_usage
 from app.application.tenants import require_tenant_member
@@ -13,9 +14,15 @@ def view(row, fields):
     return {k:row[k] for k in fields.split()}
 
 
+def list_events(tx, tenant, after, limit):
+    require_owner(tenant)
+    rows = persistence.tenant_chat.events(tx, tenant['id'], after, limit + 1)
+    return {'events':[dict(row) for row in rows[:limit]], 'has_more':len(rows)>limit}
+
+
 def list_rooms(tx, tenant, uid, offset, limit):
     rows=persistence.tenant_chat.rooms(tx,tenant['id'],uid,offset,limit+1)
-    return {'rooms':[view(r,'id name sequence created_at') for r in rows[:limit]],'has_more':len(rows)>limit}
+    return {'rooms':[view(r,'id name sequence created_at event_id') for r in rows[:limit]],'has_more':len(rows)>limit}
 
 
 def create(tx, tenant, uid, body):
@@ -25,10 +32,21 @@ def create(tx, tenant, uid, body):
     for target in ids:
         require_tenant_member(tx,{'id':target},tenant['id'])
         stamps[target]=persistence.tenants.membership_stamp(tx,tenant['id'],target)
-    fingerprint=hashlib.sha256(json.dumps([name,ids]).encode()).hexdigest()
+    # Keep pre-existing request hashes valid for every ordinary room.
+    event_id = rules.text(body['event_id'],64) if 'event_id' in body else None
+    command = [name,ids,event_id] if event_id else [name,ids]
+    fingerprint=hashlib.sha256(json.dumps(command).encode()).hexdigest()
     row,added=persistence.tenant_chat.create(tx,dict(id=new_id(),tenant_id=tenant['id'],creator_id=uid,name=name,
         request_key=key,request_hash=fingerprint,created_at=now(),sequence=0))
     rules.same(row['request_hash'],fingerprint)
+    if event_id:
+        store = persistence.tenant_chat
+        if added:
+            rules.found(store.bind_event(tx,tenant['id'],row['id'],event_id))
+            write_audit(tx, {'id':uid}, None, 'tenant_chat_event_room_created',
+                        {'tenant_id':tenant['id'],'room_id':row['id'],'event_id':event_id})
+        else:
+            rules.found(store.room(tx,tenant['id'],row['id']))
     if added:
         for target,stamp in stamps.items():
             persistence.tenant_chat.add_participant(tx,tenant['id'],row['id'],target,stamp)
@@ -45,7 +63,7 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     rules.sequence(after_moderation,moderation_revision)
     changes=store.moderation_changes(tx,tenant['id'],rid,after_moderation,limit+1)
     changes_page=changes[:limit]
-    return {'room':view(row,'id name sequence created_at'),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
+    return {'room':view(row,'id name sequence created_at event_id'),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
         'messages':[participant_message(x) for x in page],
         'next_cursor':page[-1]['sequence'] if page else after,'has_more':len(rows)>limit,'transport':'polling',
         'moderation_changes':[participant_message(x) for x in changes_page],
@@ -65,6 +83,10 @@ def send(tx, tenant, uid, rid, body):
     ident,at=new_id(),now()
     tenant_usage.record(tx,tenant['id'],'chat_messages',ident)
     seq=store.send(tx,dict(id=ident,tenant_id=tenant['id'],room_id=rid,author_id=uid,body=content,request_key=key,created_at=at))
+    # A queued delivery could outlive current event ownership. Until an
+    # event-aware delivery policy exists these rooms are in-app only.
+    if row['event_id']:
+        return {'id':ident,'sequence':seq}
     for ch in store.channels(tx,tenant['id']):
         if ch['enabled']:
             store.enqueue(tx,dict(id=new_id(),tenant_id=tenant['id'],message_id=ident,channel=ch['channel'],

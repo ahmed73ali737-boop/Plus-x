@@ -18,7 +18,7 @@ const check=(label,checked=false)=>{const input=node('input',{'aria-label':label
 const selectField=(label,options,value='')=>{const input=node('select',{'aria-label':label},...options.map(([key,name])=>node('option',{value:key},name)));input.value=value;return{input,node:node('label',{},label,input)};};
 const button=(label,handler)=>{const value=node('button',{},label);value.handlers.click=handler;return value;};
 const flatten=value=>[value,...(value?.children||[]).flatMap(item=>typeof item==='object'?flatten(item):[item])];
-const text=value=>flatten(value).map(item=>typeof item==='object'?item.textContent||'':String(item)).join(' ');
+const text=value=>flatten(value).map(item=>typeof item==='object'?item.textContent||'':String(item)).filter(Boolean).join(' ');
 const find=(root,predicate)=>flatten(root).find(item=>item&&typeof item==='object'&&predicate(item));
 const tick=()=>new Promise(setImmediate);
 
@@ -100,7 +100,7 @@ assert.doesNotMatch(text(next),/NaN|Infinity|undefined/);
 // History uses independent generation guards and preserves read/delete controls
 // when a new-use policy blocks creating an additional artifact.
 const scheduleSource=readFileSync(new URL('../web/admin-metrics-schedule.mjs',import.meta.url),'utf8')
-  .replace(/^import .*?;\s*$/gm,'').replace(/^export const /gm,'const ').replace('export function renderAnalyticsSchedule','function renderAnalyticsSchedule');
+  .replace(/^import .*?;\s*$/gm,'').replace(/^export const /gm,'const ').replace(/^export function /gm,'function ');
 const scheduleContext={h,field,check};
 runInNewContext(scheduleSource+'\nthis.renderAnalyticsSchedule=renderAnalyticsSchedule;this.SCHEDULE_ERRORS=SCHEDULE_ERRORS;',scheduleContext);
 const scheduleChanges=[];
@@ -154,10 +154,12 @@ assert(historyRequests.every(item=>!item.path.endsWith('/evaluate')),'loading or
 historyActive=true;
 const heldHost=node('main'),heldController=historyContext.renderMetricsHistory({host:heldHost,site:{id:'a'},isActive:()=>historyActive});
 heldController.updateReport({...report('held'),local_alert_options:[]});
-historyRequests.at(-1).resolve({...emptyHistory,snapshot_retention:{legal_hold:true,held_count:20,retained_count:20,creation_blocked:true},
+historyRequests.at(-1).resolve({...emptyHistory,visible_storage:{bytes:100,unmapped_count:0,unmapped_bytes:0},snapshot_retention:{legal_hold:true,held_count:20,retained_count:20,creation_blocked:true},
   snapshots:[{id:'held-snapshot',title:'Held report',created_at:'2026-12-14T11:00:00Z',expires_at:'2027-01-13T11:00:00Z',size_bytes:100,legal_hold:true}]});
 await tick();
 assert.match(text(heldHost),/تحفظ قانوني/);
+assert.match(text(heldHost),/المعروضة فقط 100 بايت/);
+assert.match(text(heldHost),/0 بايت خارج الحصص/);
 assert.equal(find(heldHost,item=>item.tag==='button'&&text(item).includes('حفظ لقطة جديدة')).disabled,true);
 assert.equal(find(heldHost,item=>item.tag==='button'&&text(item)==='حذف اللقطة'),undefined);
 assert(find(heldHost,item=>item.tag==='button'&&text(item)==='عرض اللقطة'),'an active legal hold preserves unexpired read controls');

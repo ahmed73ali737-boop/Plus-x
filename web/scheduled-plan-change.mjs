@@ -3,12 +3,13 @@ import {policyTerms} from './subscription-access.mjs';
 const errors={PLAN_CHANGE_PARTY_CHANGED:'تغير الطرف المشترك بعد الموافقة؛ ألغِ الطلب وأكد تغييرًا جديدًا بعد مراجعة بيانات الطرف.',PLAN_CHANGE_REQUEST_INVALID:'بيانات تغيير الباقة غير صالحة؛ حدّث الشاشة.',PLAN_CHANGE_REPLACEMENT_INVALID:'مرجع الطلب السابق غير صالح؛ حدّث الشاشة.',PLAN_CHANGE_PERIOD_INACTIVE:'الجدولة متاحة لعقد نشط داخل فترته الحالية فقط.',PLAN_CHANGE_TARGET_UNCHANGED:'اختر إصدارًا مختلفًا عن الباقة الحالية.',PLAN_CHANGE_INTERVAL_MISMATCH:'يلزم اختيار باقة بنفس دورة الفوترة لحفظ مرجع الدورة الأصلي.',PLAN_CHANGE_ANCHOR_INVALID:'حدود الفترة لا تطابق مرجع العقد؛ راجع المشغل.',PLAN_CHANGE_PENDING_CHANGED:'تغير طلب التجديد المنتظر؛ حدّث الشاشة قبل المعاينة.',PLAN_CHANGE_PREVIEW_REQUIRED:'اعرض معاينة تغيير الباقة أولًا.',PLAN_CHANGE_PREVIEW_STALE:'تغير الاشتراك أو الاستخدام أو الطلب السابق؛ اعرض معاينة محدثة.',BILLING_REVISION_CONFLICT:'تغير الاشتراك من جلسة أخرى؛ حدّث الشاشة.',BILLING_CANCELLATION_PENDING:'اسحب إلغاء الاشتراك المجدول قبل تغيير الباقة.',TENANT_QUOTA_EXCEEDED:'الاستخدام الحالي أعلى من حدود الباقة المطلوبة؛ لا تُحذف الموارد. اختر باقة مناسبة أو عالج الزيادة أولًا.',RENEWAL_CONSENT_REQUIRED:'وافق على المعاينة المعروضة قبل تأكيد الجدولة.'};
 export const planChangeMessage=e=>errors[e.message]||msg(e);
 function price(p){const digits=p.minor_unit_exponent??2,s=String(p.amount_minor).padStart(digits+1,'0');return (digits?s.slice(0,-digits)+'.'+s.slice(-digits):s)+' '+p.currency;}
-export async function scheduledPlanChangePanel(main,base,billing,pending,refresh){
+export async function scheduledPlanChangePanel(main,base,billing,pending,refresh,observedAt){
  const s=billing.subscription;if(!s)return;
  const panel=h('section',{class:'access-form','aria-label':'تغيير الباقة عند نهاية الدورة'},h('h2',{},'تغيير الباقة عند نهاية الدورة'));
  main.append(panel);
  if(s.cancellation){panel.append(h('p',{},'يوجد إلغاء للاشتراك؛ اسحبه قبل جدولة تغيير الباقة.'));return;}
- if(s.status!=='active'||new Date(s.period_start)>new Date()||new Date(s.period_end)<=new Date()){panel.append(h('p',{},'تتطلب الجدولة عقدًا نشطًا داخل فترته الحالية. الطلب المستحق القائم يبقى ظاهرًا في السجل أعلاه.'));return;}
+ const observed=new Date(observedAt);
+ if(!Number.isFinite(observed.getTime())||s.status!=='active'||new Date(s.period_start)>observed||new Date(s.period_end)<=observed){panel.append(h('p',{},'تتطلب الجدولة عقدًا نشطًا داخل فترته الحالية. الطلب المستحق القائم يبقى ظاهرًا في السجل أعلاه.'));return;}
  panel.append(h('p',{},'الباقة الحالية: '+s.plan_code+' · إصدار '+s.version),h('p',{},'نفاذ الباقة المطلوبة عند '+s.period_end+' فقط، وبسعر كامل لفترة جديدة. لا رصيد أو فرق نسبي أو تحصيل تلقائي، ولا مزايا مبكرة.'),h('p',{},'تحفظ الجدولة مرجع الدورة الأصلي وتتطلب دورة فوترة مماثلة. يعاد فحص الصلاحية والاستخدام عند التطبيق؛ الزيادة عن حدود الباقة توقف التطبيق دون حذف الموارد.'));
  const status=h('p',{role:'status','aria-live':'polite'});panel.append(status);
  let plans=[];

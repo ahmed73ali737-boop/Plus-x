@@ -124,6 +124,10 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     holdNotice.hidden=!value.snapshot_retention?.legal_hold;
     holdNotice.textContent=holdNotice.hidden?'':'يوجد تحفظ قانوني: '+show(value.snapshot_retention.held_count)+' لقطة محمية من الحذف، من '+show(value.snapshot_retention.retained_count)+' لقطة مخزنة لحسابك في هذه المساحة. قد لا تظهر اللقطات المنتهية أو القديمة خارج الصلاحيات في القائمة.'+(holdCapacity?' بلغ حد الحفظ 20؛ راجع مالك المساحة بشأن التحفظ.':'');
     saved.replaceChildren(h('h3',{},'اللقطات المتاحة لحسابك'));
+    const storage=value.visible_storage;
+    if(storage&&value.snapshots.length)saved.append(h('p',{class:'muted small'},
+      'حجم اللقطات المعروضة فقط '+show(storage.bytes)+' بايت. منها '+show(storage.unmapped_count)+
+      ' لقطة غير مسندة إلى مستأجر بحجم '+show(storage.unmapped_bytes)+' بايت خارج الحصص.'));
     if(!value.snapshots.length)saved.append(h('p',{class:'muted'},'لا توجد لقطات متاحة ضمن صلاحياتك الحالية.'));
     for(const row of value.snapshots)saved.append(h('section',{class:'card mini'},h('strong',{},row.title),h('p',{class:'muted small'},'حُفظت '+when(row.created_at)+' · تنتهي صلاحية العرض '+when(row.expires_at)+' · '+Math.ceil(row.size_bytes/1024)+' كيلوبايت'),h('div',{class:'actions'},action('عرض اللقطة',()=>perform(async()=>({saved:await api(base+'/snapshots/'+row.id)}),'تُعرض لقطة محفوظة بتاريخها، ولا تتغير مع التحديث الدوري.')),h('a',{class:'btn secondary',href:base+'/snapshots/'+encodeURIComponent(row.id)+'.csv'},'تنزيل CSV للّقطة'),row.legal_hold?h('span',{class:'notice small'},'محفوظة تحت تحفظ قانوني — الحذف غير متاح'):action('حذف اللقطة',()=>{if(window.confirm('حذف نسخة التقرير المحفوظة هذه؟ تبقى الإرسالات الأصلية كما هي.'))return mutation('/snapshots/'+row.id,undefined,'DELETE','حُذفت نسخة التقرير.');}))));
     if(previewId&&!value.snapshots.some(row=>row.id===previewId)){preview.replaceChildren();previewId=null;}
