@@ -15,11 +15,19 @@
     "failed_migration_not_recorded",
     "retry_after_failure_idempotent",
     "restored_all_table_fingerprints_match",
+    "restored_scoped_consent_revisions",
+    "restored_meter_scope",
+    "restored_handoff_event_retention",
+    "restored_event_transfer_archive_trigger",
     "restored_single_event_binding_per_room",
     "restored_event_room_tenant_reference",
     "restored_archive_bound_to_event_room",
     "restored_proration_preview_reference",
     "restored_proration_idempotency",
+    "restored_decision_revision_scope",
+    "restored_decision_key_scope",
+    "restored_reopen_archive_reference",
+    "restored_event_review",
     "restored_tax_draft_revision_scope",
     "restored_tax_draft_replay_scope",
     "restored_tax_draft_tenant_reference",
@@ -28,5 +36,5 @@
     "restored_migrations_idempotent",
     "post_snapshot_ledger_divergence_detected"
   ],
-  "restore_seconds": 0.302
+  "restore_seconds": 1.042
 }

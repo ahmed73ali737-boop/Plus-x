@@ -1,6 +1,6 @@
 """Authenticated asynchronous tenant audit exports; no public artifact mounts."""
 from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
+from app.api.download_meter import ExportDownload
 from app.application import tenant_audit_exports as exports
 from app.application.tenant_usage import admit_download
 
@@ -51,7 +51,7 @@ def install_tenant_audit_export_routes(app, engine, identify, artifacts_factory)
             with engine.begin() as tx:
                 user,_ = identify(request,tx)
                 job,stream = exports.download(tx,user,tenant_id,job_id,artifacts)
-                admit_download(tx,tenant_id,'audit_export',job['size_bytes'])
+                ticket=admit_download(tx,tenant_id,'audit_export',job['size_bytes'])
         except Exception:
             if stream is not None:
                 stream.close()
@@ -62,7 +62,7 @@ def install_tenant_audit_export_routes(app, engine, identify, artifacts_factory)
             try:
                 while data := stream.read(65536): yield data
             finally: stream.close()
-        return StreamingResponse(chunks(),media_type='application/json',headers={
+        return ExportDownload(engine,ticket,chunks(),media_type='application/json',headers={
             'Content-Disposition':'attachment; filename="tenant-audit.json"',
             'Content-Length':str(job['size_bytes']), 'Cache-Control':'private, no-store',
             'X-Content-Type-Options':'nosniff','X-Content-SHA256':job['sha256']})

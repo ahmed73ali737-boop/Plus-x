@@ -19,17 +19,37 @@ class Busy(Exception):
     pass
 
 
+def _windows_lock(handle, runtime):
+    import errno
+    handle.seek(0)
+    try:
+        runtime.locking(handle.fileno(), runtime.LK_NBLCK, 1)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            raise Busy from None
+        raise
+
+
 @contextmanager
 def exclusive(engine):
     # Serialize both queues and modes. A single connection owns the lock and
     # all business transactions. Never reconnect mid-pass after losing it.
     if engine.dialect.name == 'sqlite':
-        import fcntl
-        with Path(engine.url.database).resolve().open('rb') as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise Busy from None
+        database = Path(engine.url.database).resolve(strict=True)
+        # SQLite uses its own Windows byte ranges. Keep the nonblocking
+        # scheduler lock in a stable sibling file, never unlink on release.
+        windows = os.name == 'nt'
+        target = database.with_name(database.name + '.billing.lock') if windows else database
+        with target.open('a+b' if windows else 'rb') as handle:
+            if windows:
+                import msvcrt
+                _windows_lock(handle, msvcrt)
+            else:
+                import fcntl
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise Busy from None
             with engine.connect() as connection:
                 yield connection
     elif engine.dialect.name == 'postgresql':
@@ -239,6 +259,8 @@ def health(engine, mode, stale_minutes, sweep_minutes, report_dir=None):
 def publish_report(directory, html):
     """Replace a fixed private report only after a complete write."""
     path = Path(directory)
+    if os.name != 'posix':
+        raise ValueError('file reports require POSIX private directory modes')
     if not path.is_dir() or path.is_symlink() or path.stat().st_mode & 0o077:
         raise ValueError('private directory required')
     with tempfile.NamedTemporaryFile(dir=path, mode='w', encoding='utf-8', delete=False) as temp:

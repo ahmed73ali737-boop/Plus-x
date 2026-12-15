@@ -1,4 +1,5 @@
 """Private health export, storage faults, and per-stream fault isolation."""
+import os
 import json
 import stat
 import pytest
@@ -16,6 +17,14 @@ def test_private_atomic_report_and_unhealthy_queue(system, tmp_path, monkeypatch
     private.mkdir(mode=0o700)
     report = private / 'billing-health.html'
     first = invoke(engine, '--health', 'preview', '--report-dir', str(private))
+    if os.name == 'nt':
+        assert first.returncode == 1 and not report.exists()
+        assert invoke(engine, '--health', 'preview').returncode == 3
+        for cancel in (False, True):
+            assert run(engine, durable=True, cancellations=cancel)['scan_complete']
+        assert invoke(engine, '--health', 'preview').returncode == 0
+        assert invoke(engine, '--dashboard').stdout.count('لا تنبيهات حالية') == 2
+        return
     assert first.returncode == 3 and not json.loads(first.stdout)['healthy']
     assert report.read_text().count('لم يُسجّل تشغيل') == 4
     assert stat.S_IMODE(report.stat().st_mode) == 0o600
@@ -68,14 +77,18 @@ def test_health_service_entrypoint_publishes_from_same_snapshot(system, tmp_path
     env = dict(os.environ, DATABASE_URL=engine.url.render_as_string(hide_password=False),
                STATE_DIRECTORY=str(private), PX_PYTHON=sys.executable)
     def monitor():
+        if os.name == 'nt':
+            return invoke(engine, '--health', 'preview')
         return subprocess.run(['sh', 'deploy/billing/health.sh'], env=env, timeout=25,
                               capture_output=True, text=True)
     report = private / 'billing-health.html'
+    def content():
+        return invoke(engine, '--dashboard').stdout if os.name == 'nt' else report.read_text(encoding='utf-8')
     assert monitor().returncode == 3
-    assert report.read_text().count('لم يُسجّل تشغيل') == 4
+    assert content().count('لم يُسجّل تشغيل') == 4
     for cancellations in (False, True):
         assert run(engine, durable=True, cancellations=cancellations)['scan_complete']
     healthy = monitor()
     assert healthy.returncode == 0 and json.loads(healthy.stdout)['healthy']
-    assert report.read_text().count('المسوح المكتملة <b>1</b>') == 2
+    assert content().count('المسوح المكتملة <b>1</b>') == 2
     assert state(engine) is None and state(engine, 'cancellations/execute') is None

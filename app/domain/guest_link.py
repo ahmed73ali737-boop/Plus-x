@@ -1,16 +1,18 @@
-"""Both active registrations are mandatory. A choice never grants admission."""
+"""Both proofs are mandatory for grant/status. A unilateral withdrawal reveals no peer data."""
 import hmac
 from app.domain.errors import Conflict, Forbidden, fail
 
 
 def proofs(events, body):
-    if (body.get('action') not in ('status','grant','withdraw') or events[0]['id']==events[1]['id']
+    if (body.get('action') not in ('status','grant','withdraw','withdraw_only') or events[0]['id']==events[1]['id']
             or body.get('purpose')!='self_history_v1'):
         fail('GUEST_LINK_INVALID')
     pairs = [(events[0]['id'], body.get('first')), (events[1]['id'], body.get('second'))]
-    for _, proof in pairs:
+    for eid, proof in pairs:
         if not isinstance(proof, dict) or not isinstance(proof.get('number'), str):
             fail('GUEST_LINK_INVALID')
+        if body['action']=='withdraw_only' and eid==events[1]['id']:
+            continue
         if not isinstance(proof.get('proof'), str) or not 1 <= len(proof['proof']) <= 512:
             fail('GUEST_LINK_UNAVAILABLE', Forbidden)
     return sorted(pairs, key=lambda item:item[0])

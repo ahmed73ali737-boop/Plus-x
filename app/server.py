@@ -198,7 +198,6 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     from app.api.tenant_usage_routes import install_tenant_usage_routes
     from app.api.subscription_reminder_routes import install_subscription_reminder_routes
     install_billing_party_routes(app,engine,identify)
-    install_tenant_usage_routes(app,engine,identify)
     install_subscription_reminder_routes(app,engine,identify)
     from app.api.tenant_overview_routes import install_tenant_overview_routes
     install_tenant_overview_routes(app,engine,identify)
@@ -208,6 +207,8 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     for public_root in (media_dir.resolve(),(ROOT/'web').resolve()):
         if export_root.resolve().is_relative_to(public_root):
             raise ValueError('TENANT_EXPORT_ROOT_MUST_BE_PRIVATE')
+    from app.infrastructure.storage_verifier import StorageVerifier
+    install_tenant_usage_routes(app,engine,identify,StorageVerifier(media_dir,chat_root,export_root))
     install_tenant_audit_export_routes(app,engine,identify,lambda:PrivateAuditArtifacts(export_root))
     install_tenant_support_routes(app, engine, identify)
     from app.api.tenant_notification_routes import install_tenant_notification_routes

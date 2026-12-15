@@ -28,17 +28,52 @@ def room_view(row):
     return value
 
 
+def _may_reopen(tx, tid, uid, row):
+    """Caller already passed current room participation and event ownership checks."""
+    store = persistence.tenant_chat
+    grant = store.reopen_delegate(tx, tid, row['id'])
+    # After a delegated reopen keep the receipt through its immediate retry only.
+    revision = row['archive_revision'] if row['archived'] else (row['archive_revision'] or 0) - 1
+    if not grant or grant['user_id'] != uid or grant['archive_revision'] != revision:
+        return False
+    owner = persistence.tenants.lock_owner(tx, tid)
+    return (owner['revision'] == grant['owner_revision'] + 1
+            and grant['joined_at'] == persistence.tenants.membership_stamp(tx, tid, uid)
+            and store.room(tx, tid, row['id'], owner['user_id']) is None)
+
+
 def archive(tx, tenant, uid, rid, body):
-    require_owner(tenant)
     tid = tenant['id']
     store = persistence.tenant_chat
     row = rules.found(store.room(tx, tid, rid, uid))
+    delegated = tenant['role'] != 'owner'
+    if delegated and (body.get('archived') is not False or not _may_reopen(tx, tid, uid, row)):
+        require_owner(tenant)
+    target = body.get('reopen_delegate_id')
     if rules.archive_change(row, body):
-        store.set_archive(tx, tid, rid, body['archived'], body['revision'], now())
+        grant = None
+        if target:
+            rules.found(store.room(tx, tid, rid, target) if target != uid else None)
+            grant = dict(archive_revision=body['revision'] + 1, user_id=target,
+                         owner_revision=persistence.tenants.lock_owner(tx, tid)['revision'],
+                         joined_at=persistence.tenants.membership_stamp(tx, tid, target))
+        edit = body['archived'] and row['archived']
+        at = row['archive_changed_at'] if edit else now()
+        store.set_archive(tx, tid, rid, body['archived'], body['revision'], at)
+        if not delegated:
+            store.replace_delegate(tx, tid, rid, grant)
         action = 'tenant_chat_event_archived' if body['archived'] else 'tenant_chat_event_reopened'
+        if edit:
+            action = 'tenant_chat_event_delegate_changed'
         write_audit(tx, {'id':uid}, None, action, {'tenant_id':tid, 'room_id':rid,
-                   'event_id':row['event_id'], 'revision':body['revision']+1})
+                   'event_id':row['event_id'], 'revision':body['revision']+1,
+                   'delegated':delegated, 'delegate_set':bool(grant)})
         row = rules.found(store.room(tx, tid, rid, uid))
+    elif body['archived']:
+        previous = store.reopen_delegate(tx, tid, rid)
+        if target:
+            rules.same(previous["archive_revision"] if previous else None, row["archive_revision"])
+        rules.same(previous['user_id'] if previous else None, target)
     return {'room':room_view(row)}
 
 
@@ -85,7 +120,17 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     rules.sequence(after_moderation,moderation_revision)
     changes=store.moderation_changes(tx,tenant['id'],rid,after_moderation,limit+1)
     changes_page=changes[:limit]
-    return {'room':room_view(row),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
+    may_reopen = bool(row['archived'] and tenant['role'] != 'owner'
+                      and _may_reopen(tx, tenant['id'], uid, row))
+    settings = {}
+    if row['archived'] and tenant['role'] == 'owner':
+        grant = store.reopen_delegate(tx, tenant['id'], rid)
+        current = (grant and grant['archive_revision'] == row['archive_revision']
+                   and grant['owner_revision'] == persistence.tenants.lock_owner(tx, tenant['id'])['revision']
+                   and store.room(tx, tenant['id'], rid, grant['user_id']) is not None
+                   and grant['joined_at'] == persistence.tenants.membership_stamp(tx, tenant['id'], grant['user_id']))
+        settings['reopen_delegate_id'] = grant['user_id'] if current else None
+    return {**settings, 'delegated_reopen':may_reopen, 'room':room_view(row),'participants':[dict(x) for x in store.participants(tx,tenant['id'],rid)],
         'messages':[participant_message(x) for x in page],
         'next_cursor':page[-1]['sequence'] if page else after,'has_more':len(rows)>limit,'transport':'polling',
         'moderation_changes':[participant_message(x) for x in changes_page],
@@ -125,6 +170,11 @@ def participant(tx, tenant, rid, target, remove=False):
         store.remove_participant(tx,tenant['id'],rid,target)
     else:
         rules.writable(row)
+        if row['event_id']:
+            # An outside successor must not invite themselves, even before first archive.
+            owner = persistence.tenants.lock_owner(tx, tenant['id'])
+            if row['archive_revision'] or owner['user_id'] != row['creator_id']:
+                rules.found(store.room(tx, tenant['id'], rid, owner['user_id']))
         rules.participant_capacity(store.participants(tx,tenant['id'],rid),target)
         require_tenant_member(tx,{'id':target},tenant['id'])
         store.add_participant(tx,tenant['id'],rid,target,persistence.tenants.membership_stamp(tx,tenant['id'],target))

@@ -130,3 +130,110 @@ def test_archive_replay_revision_roles_and_preserved_history(actors, app):
         assert sorted(actions)==['tenant_chat_event_archived','tenant_chat_event_reopened']
         tx.execute(update(owned).where(owned.c.tenant_id==tid).values(tenant_id=foreign.rsplit('/',1)[1]))
     assert owner.put(url,json={'revision':2,'archived':True}).status_code==404
+
+
+def test_reopen_delegate_is_participant_only_revision_bound_and_private(actors, app):
+    from concurrent.futures import ThreadPoolExecutor
+    (next_owner,nid),(owner,oid),(member,mid),(peer,pid)=actors
+    base=space(owner)
+    for person in (member,peer,next_owner):
+        join(owner,person,base)
+    tid=base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(owned).values(tenant_id=tid,kind='event',resource_id='event-demo'))
+    rooms=base+'/chat/rooms'
+    def create():
+        result=owner.post(rooms,json=dict(name='Private',event_id='event-demo',participant_ids=[oid,mid],
+                                         request_key=uuid4().hex))
+        result.raise_for_status()
+        return rooms+'/'+result.json()['id']
+    def transfer(before,after,target):
+        offers=base+'/ownership-transfers'
+        offer=before.post(offers,json=dict(target_user_id=target,request_key=uuid4().hex))
+        offer.raise_for_status()
+        after.post(offers+'/'+offer.json()['transfer']['id']+'/accept').raise_for_status()
+
+    path,revoked,expired,closed,active=[create() for _ in range(5)]
+    body=dict(archived=True,revision=0,reopen_delegate_id=mid)
+    reopen=dict(archived=False,revision=1)
+    for target,status in [(oid,404),(pid,404),(None,422),('',422)]:
+        assert owner.put(path+'/archive',json={**body,'reopen_delegate_id':target}).status_code==status
+    for room in [path,revoked,expired]:
+        owner.put(room+'/archive',json=body).raise_for_status()
+    owner.put(closed+'/archive',json=dict(archived=True,revision=0)).raise_for_status()
+    owner.put(path+'/archive',json=body).raise_for_status()
+    assert owner.put(path+'/archive',json=dict(archived=True,revision=0)).status_code==409
+    assert not member.get(path).json()['delegated_reopen']
+    assert member.put(path+'/archive',json=reopen).status_code==403
+    owner.delete(revoked+'/participants/'+mid).raise_for_status()
+    current=owner.get(closed).json()
+    assert current['reopen_delegate_id'] is None
+    assert 'reopen_delegate_id' not in member.get(closed).json()
+    assigned=owner.put(closed+'/archive',json={**body,'revision':1}).json()['room']
+    assert assigned['archive_revision']==2 and assigned['archived']
+    assert assigned['archive_changed_at']==current['room']['archive_changed_at']
+    assert owner.get(closed).json()['reopen_delegate_id']==mid
+    revoke=dict(archived=True,revision=2,reopen_delegate_id=None)
+    assert owner.put(closed+'/archive',json={**revoke,'revision':1}).status_code==409
+    assert owner.put(closed+'/archive',json=revoke).json()['room']['archive_revision']==3
+    assert owner.put(closed+'/archive',json=revoke).json()['room']['archive_revision']==3
+    assert owner.get(closed).json()['reopen_delegate_id'] is None
+    assert member.post(closed+'/messages',json=dict(body='No',request_key=uuid4().hex)).status_code==409
+    transfer(owner,next_owner,nid)
+    assert member.get(path).json()['delegated_reopen']
+    assert not member.get(closed).json()['delegated_reopen']
+    assert member.put(closed+'/archive',json=reopen).status_code==403
+    assert member.put(revoked+'/archive',json=reopen).status_code==404
+    assert owner.put(path+'/archive',json=reopen).status_code==403
+    assert next_owner.put(path+'/archive',json=reopen).status_code==404
+    assert member.put(path+'/archive',json={**reopen,'reopen_delegate_id':mid}).status_code==422
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda _:member.put(path+'/archive',json=reopen),range(2)))
+    for result in results:
+        result.raise_for_status()
+        assert result.json()['room']['archive_revision']==2
+    assert not member.get(path).json()['delegated_reopen']
+    assert member.put(path+'/archive',json=dict(archived=True,revision=2)).status_code==403
+    member.post(path+'/messages',json=dict(body='Internal only',request_key=uuid4().hex)).raise_for_status()
+    assert next_owner.get(rooms).json()['rooms']==[]
+    assert next_owner.put(active+'/participants/'+nid,json={}).status_code==404
+    assert next_owner.put(path+'/participants/'+nid,json={}).status_code==404
+    assert next_owner.get(path).status_code==404
+    with app.state.engine.begin() as tx:
+        entry=tx.execute(select(audit.c.details).where(audit.c.action=='tenant_chat_event_reopened')).scalar_one()
+        changes=tx.execute(select(audit.c.details).where(audit.c.action=='tenant_chat_event_delegate_changed')).scalars().all()
+        assert sorted(x['delegate_set'] for x in changes)==[False,True]
+        assert entry['delegated'] is True and entry['revision']==2
+    transfer(next_owner,peer,pid)
+    assert not member.get(expired).json()['delegated_reopen']
+    assert member.put(expired+'/archive',json=reopen).status_code==403
+
+
+def test_event_departure_invalidates_delegate_even_if_event_returns(actors, app):
+    (other,_),(owner,oid),(member,mid),(successor,sid)=actors
+    base,foreign=space(owner),space(other)
+    join(owner,member,base)
+    join(owner,successor,base)
+    tid=base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(owned).values(tenant_id=tid,kind='event',resource_id='event-demo'))
+    rooms=base+'/chat/rooms'
+    result=owner.post(rooms,json=dict(name='Private',event_id='event-demo',participant_ids=[oid,mid],
+                                     request_key=uuid4().hex))
+    path=rooms+'/'+result.json()['id']
+    assignment=dict(archived=True,revision=0,reopen_delegate_id=mid)
+    owner.put(path+'/archive',json=assignment).raise_for_status()
+    for destination in (foreign.rsplit('/',1)[1],tid):
+        with app.state.engine.begin() as tx:
+            tx.execute(update(owned).where(owned.c.kind=='event',owned.c.resource_id=='event-demo')
+                       .values(tenant_id=destination))
+    detail=owner.get(path).json()
+    assert detail['room']['archive_revision']==2 and detail['room']['archived']
+    assert detail['reopen_delegate_id'] is None
+    assert owner.put(path+'/archive',json={**assignment,'revision':1}).status_code==409
+    offers=base+'/ownership-transfers'
+    offer=owner.post(offers,json=dict(target_user_id=sid,request_key=uuid4().hex)).json()['transfer']
+    successor.post(offers+'/'+offer['id']+'/accept').raise_for_status()
+    assert not member.get(path).json()['delegated_reopen']
+    assert member.put(path+'/archive',json=dict(archived=False,revision=2)).status_code==403
+    assert successor.get(path).status_code==404

@@ -4,6 +4,7 @@ import hmac
 import secrets
 
 from app.application.audit_service import write_audit
+from app.application.tenant_decisions import active
 from app.application.ports import persistence
 from app.application.tenant_billing_ports import VerifiedPaymentEvents
 from app.application.tenants import require_tenant_owner
@@ -53,6 +54,11 @@ def run(tx, user, tid, command):
     snapshot = dict(**rules.project(checkout, verified), checkout_id=checkout['checkout_id'],
                     revision=revision, created_at=now(), inputs=inputs, plan_code=invoice['plan_code'],
                     plan_version=invoice['plan_version'], minor_unit_exponent=invoice['minor_unit_exponent'])
+    policy = active(tx, tid, 'payment')
+    if policy:
+        exceeded = snapshot['refunded_minor'] * 10000 > policy['values']['refund_limit_bps'] * snapshot['captured_minor']
+        snapshot.update(policy=policy, refund_limit_exceeded=exceeded,
+                        review_required=exceeded or snapshot['review_required'])
     statement = []
     for index, event in enumerate(snapshot['events']):
         if event['decision'] == 'applied' and event['kind'] in ('capture', 'refund'):
@@ -71,7 +77,7 @@ def run(tx, user, tid, command):
     return dict(item=snapshot, replayed=False)
 
 
-def compare_statement(tx, user, tid, revision, rows):
+def compare_statement(tx, user, tid, revision, rows, settlement=None):
     """Compare an independent sandbox extract. Never trust it as evidence of payment."""
     persistence.billing_party.lock_users(tx, [user['id']])
     require_tenant_owner(tx, user, tid, lock=True)
@@ -81,6 +87,8 @@ def compare_statement(tx, user, tid, revision, rows):
     checkout = dict(tenant_id=tid, checkout_id=snapshot['checkout_id'],
                     invoice_id=snapshot['inputs']['invoice_id'], currency=snapshot['inputs']['currency'])
     result = rules.match_statement(checkout, snapshot, [dict(row, tenant_id=tid) for row in rows])
+    if settlement is not None:
+        result = rules.compare_payout(checkout, snapshot, result, settlement)
     write_audit(tx, user, None, 'tenant_payment_statement_compared',
                 dict(tenant_id=tid, revision=revision, complete=result['complete'], rows=len(rows)))
     return dict(result, simulation_only=True, provider_verified=False)

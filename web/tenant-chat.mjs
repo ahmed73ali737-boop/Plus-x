@@ -6,8 +6,13 @@ export async function tenantChatPage(main,id,userId){
   let selected=null,cursor=0,moderationCursor=0,generation=0,sendKey=newRequestKey(),roomOffset=0,fileCursor='',searchCursor=0,searchTerm='',searchRequest=0,filesRequest=0;
   const messageNodes=new Map(),archivePanel=h('div'),composer=h('div');
   let archiveRevision=-1,archived=false;
-  function showArchive(room,g,rid){
-    if(!room.event_id||room.archive_revision<=archiveRevision)return;
+  let archiveControls='';
+  function showArchive(room,g,rid,delegated=false,people=[],saved=null){
+    if(!room.event_id||room.archive_revision<archiveRevision)return;
+    const candidates=owner?data.members.filter(m=>m.user_id!==userId&&people.some(p=>p.user_id===m.user_id)):[];
+    const controls=JSON.stringify([delegated,saved,candidates.map(m=>m.user_id)]);
+    if(room.archive_revision===archiveRevision&&controls===archiveControls)return;
+    archiveControls=controls;
     title.textContent=roomTitle(room);
     archiveRevision=room.archive_revision;
     archived=room.archived;
@@ -15,14 +20,33 @@ export async function tenantChatPage(main,id,userId){
     for(const box of messages.querySelectorAll('[data-chat-upload]'))box.hidden=archived;
     archivePanel.replaceChildren();
     if(archived)archivePanel.append(h('p',{role:'status'},'الغرفة مؤرشفة للقراءة منذ '+new Date(room.archive_changed_at).toLocaleString('ar')+'. يبقى البحث والتنزيل والإبلاغ متاحًا للمشاركين.'));
-    if(owner){
+    if(owner||delegated){
+      const delegate=selectField('تفويض إعادة الفتح بعد نقل الملكية',[['','دون تفويض'],...candidates.map(m=>[m.user_id,m.name])],candidates.some(m=>m.user_id===saved)?saved:'');
+      if(candidates.length||saved)archivePanel.append(delegate.node,h('p',{},'اختياري لمرة واحدة إذا انتقلت الملكية التالية إلى غير مشارك. لا يمنح المالك الجديد حق القراءة.'));
+      if(owner&&archived&&(candidates.length||saved)){
+        if(saved&&!candidates.some(m=>m.user_id===saved))archivePanel.append(h('p',{},'المفوّض السابق غير متاح. يمكنك سحب التفويض أو تغييره.'));
+        archivePanel.append(button('حفظ تفويض إعادة الفتح',async()=>{
+          if(!current(g,rid)||room.archive_revision!==archiveRevision)return;
+          const next=delegate.input.value||null;
+          if(!confirm(next?'حفظ التفويض للمشارك المحدد مع بقاء الأرشفة؟':'سحب التفويض مع بقاء الأرشفة؟'))return;
+          try{
+            const result=await api(path(rid)+'/archive',{revision:room.archive_revision,archived:true,reopen_delegate_id:next},'PUT');
+            if(!current(g,rid))return;
+            showArchive(result.room,g,rid,false,people,next);
+            status.textContent=next?'تم حفظ التفويض.':'تم سحب التفويض.';
+          }catch(e){error(e,g,rid);}
+        },'btn secondary'));
+      }
+      if(delegated)archivePanel.append(h('p',{},'فُوّضت بإعادة الفتح لهذه الأرشفة فقط. لن يُضاف المالك إلى الغرفة.'));
       const action=button(archived?'إعادة فتح غرفة الفعالية':'أرشفة غرفة الفعالية',async()=>{
         if(!current(g,rid)||room.archive_revision!==archiveRevision)return;
+        const target=room.archived?'':delegate.input.value;
+        if(target&&!confirm('تفويض '+delegate.input.selectedOptions[0].textContent+' بإعادة فتح الغرفة بعد انتقال الملكية إلى غير مشارك؟'))return;
         if(!confirm(room.archived?'السماح للمشاركين الحاليين بالكتابة مجددًا؟':'إيقاف الرسائل والمرفقات الجديدة وإضافة مشاركين مع الاحتفاظ بالسجل؟'))return;
         try{
-          const result=await api(path(rid)+'/archive',{revision:room.archive_revision,archived:!room.archived},'PUT');
+          const result=await api(path(rid)+'/archive',{revision:room.archive_revision,archived:!room.archived,...(target?{reopen_delegate_id:target}:{})},'PUT');
           if(!current(g,rid))return;
-          showArchive(result.room,g,rid);
+          showArchive(result.room,g,rid,false,people,target||null);
           status.textContent=archived?'تمت الأرشفة مع حفظ السجل.':'أعيد فتح الغرفة.';
           await list();
         }catch(e){error(e,g,rid);}
@@ -86,7 +110,7 @@ export async function tenantChatPage(main,id,userId){
   async function poll(){
     if(!selected||inFlight.has(generation))return;const g=generation,rid=selected;inFlight.add(g);
     try{const result=await api(path(rid)+'?after='+cursor+'&after_moderation='+moderationCursor+'&limit=100');if(!current(g,rid))return;
-      showArchive(result.room,g,rid);
+      showArchive(result.room,g,rid,result.delegated_reopen,result.participants,result.reopen_delegate_id);
       if((result.room.archive_revision??-1)>=archiveRevision)title.textContent=roomTitle(result.room);
       for(const m of result.messages){const card=messageCard(m,g,rid,true),previous=messageNodes.get(m.id);if(previous)previous.replaceWith(card);else messages.append(card);messageNodes.set(m.id,card);}cursor=result.next_cursor;
       for(const m of result.moderation_changes||[]){const previous=messageNodes.get(m.id);if(previous){const card=messageCard(m,g,rid,true);previous.replaceWith(card);messageNodes.set(m.id,card);}}

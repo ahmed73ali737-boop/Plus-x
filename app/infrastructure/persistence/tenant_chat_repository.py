@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.infrastructure.persistence.tables import users, sites
 from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owned
-from app.infrastructure.persistence.tenant_chat_tables import event_archives, event_rooms, rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tenant_chat_tables import reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
 from app.infrastructure.persistence.tenant_chat_moderation_repository import ChatModerationStorage, message_projection
 from app.infrastructure.persistence.tenant_chat_moderation_tables import visibility
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
@@ -43,6 +43,16 @@ class SqlTenantChat(ChatModerationStorage):
         else:
             tx.execute(update(event_archives).where(event_archives.c.tenant_id==tid,
                 event_archives.c.room_id==rid, event_archives.c.revision==revision).values(**values))
+
+    def reopen_delegate(self, tx, tid, rid):
+        return tx.execute(select(reopen_delegates).where(reopen_delegates.c.tenant_id == tid,
+            reopen_delegates.c.room_id == rid)).mappings().first()
+
+    def replace_delegate(self, tx, tid, rid, values):
+        tx.execute(delete(reopen_delegates).where(reopen_delegates.c.tenant_id == tid,
+            reopen_delegates.c.room_id == rid))
+        if values:
+            tx.execute(insert(reopen_delegates).values(tenant_id=tid, room_id=rid, **values))
 
     def _scoped_rooms(self, tid):
         current = self._events(tid).where(sites.c.id == event_rooms.c.event_id).exists()

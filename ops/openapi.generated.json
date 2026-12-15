@@ -1,6 +1,50 @@
 {
   "components": {
     "schemas": {
+      "DecisionCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "required": [
+          "request_key",
+          "revision",
+          "values"
+        ],
+        "title": "DecisionCommand",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -12,6 +56,34 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LineTreatment": {
+        "additionalProperties": false,
+        "properties": {
+          "exemption_ref": {
+            "anyOf": [
+              {
+                "maxLength": 48,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exemption Ref"
+          },
+          "rate_bps": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Rate Bps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rate_bps"
+        ],
+        "title": "LineTreatment",
         "type": "object"
       },
       "PaymentTrial": {
@@ -142,6 +214,35 @@
           "action"
         ],
         "title": "ProrationTrial",
+        "type": "object"
+      },
+      "SettlementPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fee_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Fee Minor",
+            "type": "integer"
+          },
+          "payout_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Payout Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fee_minor",
+          "payout_minor",
+          "currency"
+        ],
+        "title": "SettlementPreview",
         "type": "object"
       },
       "TaxCorrection": {
@@ -291,6 +392,22 @@
             ],
             "title": "Rounding",
             "type": "string"
+          },
+          "treatments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineTreatment"
+                },
+                "maxItems": 100,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatments"
           }
         },
         "required": [
@@ -369,6 +486,16 @@
             "minItems": 1,
             "title": "Rows",
             "type": "array"
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettlementPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9423,6 +9550,136 @@
         "summary": "Update"
       }
     },
+    "/api/account/tenants/{tenant_id}/service-settings/policies/{area}": {
+      "get": {
+        "operationId": "decision_history_api_account_tenants__tenant_id__service_settings_policies__area__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "enum": [
+                "payment",
+                "proration",
+                "tax",
+                "retention"
+              ],
+              "title": "Area",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision History"
+      },
+      "put": {
+        "operationId": "decide_api_account_tenants__tenant_id__service_settings_policies__area__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "enum": [
+                "payment",
+                "proration",
+                "tax",
+                "retention"
+              ],
+              "title": "Area",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide"
+      }
+    },
     "/api/account/tenants/{tenant_id}/service-settings/tax-drafts": {
       "get": {
         "operationId": "tax_history_api_account_tenants__tenant_id__service_settings_tax_drafts_get",
@@ -10514,6 +10771,72 @@
           }
         },
         "summary": "Status"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/usage/reconciliation": {
+      "get": {
+        "operationId": "reconcile_api_account_tenants__tenant_id__usage_reconciliation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": true,
+            "schema": {
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reconcile"
       }
     },
     "/api/account/tenants/{tid}/access-transition": {
@@ -14752,6 +15075,64 @@
           }
         },
         "summary": "Handoff Metric Alert"
+      }
+    },
+    "/api/admin/sites/{sid}/metrics/history/events/{ident}/review": {
+      "put": {
+        "operationId": "review_analytics_event_api_admin_sites__sid__metrics_history_events__ident__review_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ident",
+            "required": true,
+            "schema": {
+              "title": "Ident",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Analytics Event"
       }
     },
     "/api/admin/sites/{sid}/metrics/history/rules": {

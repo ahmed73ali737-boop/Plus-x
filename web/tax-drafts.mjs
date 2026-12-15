@@ -1,7 +1,7 @@
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={input_error:'تصحيح إدخال',rate_review:'مراجعة النسبة',exemption_review:'مراجعة الإعفاء',rounding_review:'مراجعة التقريب'};
-const names={line_amounts:"توزيع البنود",jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
+const names={treatments:"ضرائب البنود",line_amounts:"توزيع البنود",jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
   rate_bps:'النسبة',rounding:'التقريب',exemption_ref:'مرجع الإعفاء'};
 const modes={exclusive:'غير شامل للضريبة',inclusive:'شامل للضريبة',exempt:'معفى'};
 const rounding={half_up:'إلى الأقرب مع رفع النصف',down:'حذف الكسر'};
@@ -24,12 +24,13 @@ function snapshot(row,correct){
   }
   return h('article',{style:'overflow-wrap:anywhere'},h('h3',{},'مسودة رقم '+row.revision+' · '+v.jurisdiction),
     row.invoice?h('p',{style:'overflow-wrap:anywhere'},'الفاتورة '+row.invoice.id+' · '+row.invoice.plan_code+' · إصدار '+row.invoice.plan_version):null,
-    h('p',{},'سريان مقترح '+v.effective_on+' · '+modes[v.mode]+' · '+v.rate_bps/100+'% · '+rounding[v.rounding]),
+    row.policy?h('p',{},row.draft_number+' · إصدار ضوابط المسودة '+row.policy.revision):null,
+    h('p',{},'سريان مقترح '+v.effective_on+' · '+modes[v.mode]+' · '+(v.treatments?'ضريبة حسب البند':v.rate_bps/100+'%')+' · '+rounding[v.rounding]),
     h('p',{},'المبلغ المدخل '+money(v.amount_minor)+(v.exemption_ref?' · مرجع الإعفاء '+v.exemption_ref:'')),
     h('strong',{},'الصافي '+money(row.net_minor)+' · الضريبة '+money(row.tax_minor)+' · الإجمالي '+money(row.gross_minor)),
-    row.draft_number?h('p',{},'مرجع المحاكاة '+row.draft_number):null,
+    row.draft_number&&!row.policy?h('p',{},'مرجع المحاكاة '+row.draft_number):null,
     row.lines?h('details',{},h('summary',{},'تفصيل البنود · أثر التقريب '+money(row.rounding_delta_minor)),
-      ...row.lines.map((line,i)=>h('p',{},'بند '+(i+1)+' · ',summary(line)))):null,
+      ...row.lines.map((line,i)=>h('p',{},'بند '+(i+1)+' · ',summary(line),v.treatments?' · '+(v.treatments[i].exemption_ref?'إعفاء '+v.treatments[i].exemption_ref:v.treatments[i].rate_bps/100+'%'):''))):null,
     row.credit_note_preview?h('p',{},'معاينة إشعار دائن '+row.credit_note_preview.number+' · '+money(row.credit_note_preview.gross_minor)+' دون ترحيل'):null,
     comparison?h('div',{},
       h('p',{},'تصحيح للمسودة رقم '+comparison.source_revision+' · '+reasons[comparison.reason_code]),
@@ -75,6 +76,7 @@ export async function taxDraftPanel(main,base,data){
       currency.input.value=item.currency;
     }
   });
+  const treatments=field('نقاط أساس لكل بند أو مرجع إعفاء مسبوق بعلامة #','text','',{maxlength:5100,placeholder:'500,1500,#EX1'});
   const parts=field('مبالغ البنود الاختيارية بأصغر وحدة مفصولة بفواصل','text','',{maxlength:1800});
   const reason=choice('سبب التصحيح',reasons);
   const sourceNote=h('p',{});
@@ -103,6 +105,7 @@ export async function taxDraftPanel(main,base,data){
     amount.input.disabled=Boolean(row.invoice);
     jurisdiction.input.value=v.jurisdiction;effective.input.value=v.effective_on;
     currency.input.value=v.currency;amount.input.value=String(v.amount_minor);
+    treatments.input.value=(v.treatments||[]).map(t=>t.exemption_ref?'#'+t.exemption_ref:t.rate_bps).join(',');
     parts.input.value=(v.line_amounts||[]).join(',');
     mode.input.value=v.mode;round.input.value=v.rounding;
     rate.input.value=String(v.rate_bps);ref.input.value=v.exemption_ref||'';toggle();
@@ -113,7 +116,7 @@ export async function taxDraftPanel(main,base,data){
   }
   const save=h('button',{type:'submit',class:'btn'},'حساب وحفظ مسودة');
   const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},correctionPanel,jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
-    amount.node,parts.node,mode.node,rate.node,ref.node,round.node,save);
+    amount.node,parts.node,treatments.node,mode.node,rate.node,ref.node,round.node,save);
   const form=h('form',{},controls);
   let revision=null,key=newRequestKey(),busy=false;
   const refresh=button('تحديث سجل المحاكاة',()=>load());
@@ -165,6 +168,14 @@ export async function taxDraftPanel(main,base,data){
         status.textContent='أدخل مبالغ صحيحة موجبة يساوي مجموعها المبلغ المحدد.';return;
       }
     }
+    if(treatments.input.value.trim()){
+      const codes=treatments.input.value.split(/[,،]/).map(v=>v.trim());
+      if(exempt||inputs.rate_bps!==0||codes.length!==inputs.line_amounts?.length||
+          codes.some(v=>!(/^(?:[0-9]{1,5}|#[a-zA-Z0-9_-]{1,48})$/.test(v))||Number(v)>10000)){
+        status.textContent='للضريبة المتعددة اختر شاملة أو مضافة، وأدخل صفرًا للمعدل العام ثم معدلًا أو إعفاءً لكل بند.';return;
+      }
+      inputs.treatments=codes.map(v=>v.startsWith('#')?{rate_bps:0,exemption_ref:v.slice(1)}:{rate_bps:Number(v),exemption_ref:null});
+    }
     if(origin&&[...new Set([...Object.keys(inputs),...Object.keys(origin.inputs)])].every(k=>JSON.stringify(inputs[k])===JSON.stringify(origin.inputs[k]))){
       status.textContent='عدّل قيمة واحدة على الأقل قبل حفظ التصحيح.';return;
     }
@@ -176,7 +187,9 @@ export async function taxDraftPanel(main,base,data){
       await load();
       status.textContent='تم حفظ المسودة رقم '+result.item.revision+'. '+status.textContent;
     }catch(error){
-      if(error.status===409){
+      if(error.message==='DECISION_ROUNDING'){
+        status.textContent='التقريب لا يطابق ضوابط الضريبة المحفوظة. راجع طريقة التقريب ثم أعد المحاولة.';
+      }else if(error.status===409){
         revision=null;key=newRequestKey();
         status.textContent='تغير السجل أو تعذرت مطابقة الفاتورة. حدّث السجل وراجع القيم قبل الحفظ.';
       }else status.textContent=error.status>=400&&error.status<500?'تعذر قبول المسودة. تحقق من البيانات والصلاحيات.':'نتيجة الحفظ غير مؤكدة. أعد المحاولة دون تغيير البيانات.';

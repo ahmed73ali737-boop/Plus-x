@@ -230,19 +230,22 @@ async function renderPass(page,slug,g){
       h('div',{class:'guest-meta'},g.organization?h('span',{},g.organization):null,g.job_title?h('span',{},g.job_title):null),
       h('div',{class:'guest-pass-actions'},h('a',{class:'btn secondary',href:'/e/'+slug},'موقع الفعالية'),g.provisional?null:button('طباعة البطاقة',()=>window.print(),'btn secondary'),button('تحديث البطاقة',async()=>{if(await reconcileGuestPass(slug,g))return;const latest=await get('guests',guestKey(slug,g.guest_number));if(latest?.verification_required||['verification_required','rejected'].includes(latest?.status)){await renderPass(page,slug,latest);return;}location.reload();},'btn'))
     ),
-    h('aside',{class:'guest-help'},h('h2',{},'كيف تستخدمها؟'),h('ol',{},h('li',{},'احتفظ بهذه البطاقة على هاتفك.'),h('li',{},'عند البوابة اعرض QR أو رقم الزائر.'),h('li',{},'يحتاج الدخول بالدعوة أو لعدد محدد من المرافقين اتصال البوابة بخادم الفعالية. ويمكن تجهيز سجل محلي للفعاليات التي تسمح سياستها بذلك.')),h('p',{class:'notice'},'رقم الهاتف هو مفتاح منع التكرار. لا نضع رقم الهاتف داخل QR، ولكل فعالية بطاقة مستقلة.'))
+    h('aside',{class:'guest-help'},h('h2',{},'كيف تستخدمها؟'),h('ol',{},h('li',{},'احتفظ بهذه البطاقة على هاتفك.'),h('li',{},'عند البوابة اعرض QR أو رقم الزائر.'),h('li',{},'يحتاج الدخول بالدعوة أو لعدد محدد من المرافقين اتصال البوابة بخادم الفعالية. ويمكن تجهيز سجل محلي للفعاليات التي تسمح سياستها بذلك.')),h('p',{class:'notice'},'رقم الهاتف هو مفتاح منع التكرار. لا نضع رقم الهاتف داخل QR، ولكل فعالية بطاقة مستقلة.'),guestDraftPanel(page))
   ));
   if(!g.provisional&&g.pass_token)host.append(linkPanel(slug,g));
 }
 
 function linkPanel(slug,guest){
   const other=field('رمز الفعالية الأخرى','text','',{maxlength:160});
-  const number=field('رقم بطاقتك الأخرى على هذا الجهاز','text','',{maxlength:32});
+  const number=field('رقم بطاقتك الأخرى','text','',{maxlength:32});
   const confirm=check('أوافق على ربط البطاقتين لسجلي الشخصي فقط دون مشاركة الملف أو تغيير صلاحية الدخول.');
   const note=h('p',{role:'status'});
   let revision=null, generation=0;
   const inspect=button('مراجعة حالة الربط',()=>send('status'));
   const grant=button('تأكيد الربط',()=>send('grant'));
+  const lost=button('سحب الربط عند فقد البطاقة الأخرى',()=>{
+    if(window.confirm('تأكيد سحب الربط للرقم المدخل دون عرض بيانات البطاقة الأخرى؟'))send('withdraw_only');
+  },'btn secondary');
   const withdraw=button('سحب الموافقة',()=>send('withdraw'),'btn secondary');
   function reset(){
     generation++;revision=null;confirm.input.checked=false;note.textContent='';
@@ -254,6 +257,13 @@ function linkPanel(slug,guest){
     if(action==='grant'&&!confirm.input.checked){note.textContent='الموافقة المستقلة مطلوبة.';return;}
     const turn=++generation;
     try{
+      if(action==='withdraw_only'){
+        await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
+          action,other_event:peer,purpose:'self_history_v1',
+          first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass}});
+        if(turn!==generation)return;
+        reset();note.textContent='تمت معالجة الطلب. يُسحب الربط إذا كانت البطاقتان متطابقتين مع موافقة نشطة.';return;
+      }
       const local=await get('guests',guestKey(peer,pass));
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
@@ -272,8 +282,102 @@ function linkPanel(slug,guest){
   reset();
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
   return h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
-    confirm.node,inspect,grant,withdraw,note);
+    h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. للسحب عند الفقد يكفي رقم البطاقة الأخرى.'),
+    confirm.node,inspect,grant,withdraw,lost,note);
 }
+// An optional form draft, never a guest credential, consent receipt or identity lookup.
+// Scope to this deployment's asset directory even under a shared-origin mount.
+const draftFields={name:['الاسم',160],organization:['الجهة',200],job_title:['المسمى الوظيفي',160]};
+const draftDurations=[5,15,60];
+function guestDraftKey(){return 'px-guest-draft-v1:'+new URL('.',import.meta.url).pathname;}
+function readGuestDraft(){
+  const raw=sessionStorage.getItem(guestDraftKey());
+  if(raw===null)return null;
+  try{
+    const {values,saved,minutes}=JSON.parse(raw),age=Date.now()-saved;
+    const valid=Number.isSafeInteger(saved)&&draftDurations.includes(minutes)&&age>=0&&age<minutes*60000&&
+      values&&Object.keys(values).length>0&&Object.entries(values).every(([k,v])=>
+        Object.hasOwn(draftFields,k)&&typeof v==='string'&&v.trim()&&v.length<=draftFields[k][1]&&!/[\u0000-\u001f\u007f]/.test(v));
+    if(valid)return{values,expires:saved+minutes*60000};
+  }catch{/* Drop unreadable drafts without disturbing registration or the offline queue. */}
+  sessionStorage.removeItem(guestDraftKey());
+  return null;
+}
+function guestDraftPanel(page,fields,resetConsent){
+  const panel=h('details',{class:'guest-draft card'});
+  const status=h('p',{role:'status',class:'muted small'});
+  const actions=h('div',{class:'actions'});
+  const scope=selectField('البيانات التي أريد حفظها',[['name','الاسم فقط'],['work','الجهة والمسمى فقط'],['all','الاسم والجهة والمسمى']],'name');
+  const duration=selectField('صلاحية المسودة',draftDurations.map(n=>[String(n),n+' دقيقة']),'15');
+  const options=h('div',{},scope.node,duration.node);
+  const summary=h('summary');
+  panel.append(summary,h('p',{class:'small'},'لجهازك الشخصي فقط. تُحفظ المسودة في جلسة المتصفح بهذا التبويب. يمكن لمن يستخدمه الاطلاع عليها. لا تشمل الهاتف أو البطاقة أو الموافقات. استخدامها لا يربط البطاقات. تُمسح عند استخدامها أو حذفها، وتنتهي صلاحيتها بعد المدة المختارة.'),options,status,actions);
+  let timer;
+  function render(message=''){
+    clearTimeout(timer);
+    actions.replaceChildren();
+    panel.hidden=false;
+    options.hidden=true;
+    summary.textContent='مسودة لفعالية أخرى (اختياري)';
+    status.textContent=message;
+    let draft;
+    try{draft=readGuestDraft();}
+    catch{status.textContent='تعذّر الوصول إلى المسودة. يمكنك التسجيل يدويًا.';return;}
+    if(draft){
+      summary.textContent='لديك مسودة مؤقتة';
+      status.textContent=[message,'تتضمن '+Object.keys(draft.values).map(k=>draftFields[k][0]).join('، ')+'. تنتهي '+new Date(draft.expires).toLocaleTimeString('ar')+'.'].join(' ');
+      timer=setTimeout(()=>render('انتهت صلاحية المسودة.'),Math.max(1,draft.expires-Date.now()));
+      if(fields){
+        const review=h('div',{class:'notice'});
+        const preview=button('معاينة المسودة لهذه الفعالية',()=>{
+          const current=readGuestDraft();
+          if(!current||current.expires!==draft.expires)return render('تغيّرت المسودة أو انتهت صلاحيتها.');
+          preview.hidden=true;
+          review.hidden=false;
+          review.replaceChildren(
+            h('p',{},'التعبئة في ',h('bdi',{},page.config.title),' ',h('bdi',{},page.slug)),
+            ...Object.entries(current.values).map(([k,v])=>h('p',{},draftFields[k][0]+' — ',h('bdi',{},v))),
+            h('p',{},'تُحفظ تعديلاتك الحالية وتُمسح المسودة كاملة عند التعبئة. لن يُرسل طلب حتى تؤكد التسجيل.'),
+            button('تعبئة الحقول الفارغة',()=>{
+              const fresh=readGuestDraft();
+              if(!fresh||JSON.stringify(fresh)!==JSON.stringify(current))return render('تغيّرت المسودة أو انتهت صلاحيتها. راجع الحقول.');
+              const empty=Object.entries(fresh.values).filter(([k])=>!fields[k].value.trim());
+              if(!empty.length)return render('الحقول معبأة بالفعل. أفرغ ما تريد تعبئته من المسودة.');
+              sessionStorage.removeItem(guestDraftKey());
+              for(const [k,v] of empty)fields[k].value=v;
+              resetConsent();
+              render('تمت تعبئة '+empty.map(([k])=>draftFields[k][0]).join('، ')+' وحذف المسودة. راجع بياناتك ووافق لهذه الفعالية قبل الإرسال.');
+            },'btn secondary'));
+        },'btn secondary');
+        actions.append(preview,review);
+        review.hidden=true;
+      }
+      actions.append(button('حذف المسودة',()=>{
+        sessionStorage.removeItem(guestDraftKey());
+        render('حُذفت المسودة. لا تتغير التسجيلات السابقة.');
+      },'btn secondary'));
+    }else if(fields){
+      options.hidden=false;
+      actions.append(button('حفظ مسودة مؤقتة',()=>{
+        const values={};
+        for(const [key,input] of Object.entries(fields)){
+          if(scope.input.value==='all'||(scope.input.value==='name' ? key==='name' : key!=='name')){
+            if(input.value.trim())values[key]=input.value.trim();
+          }
+        }
+        if(!Object.keys(values).length)return render('أدخل البيانات التي اخترت حفظها أولًا.');
+        sessionStorage.setItem(guestDraftKey(),JSON.stringify({values,saved:Date.now(),minutes:Number(duration.input.value)}));
+        render('لم تُرسل أي بيانات.');
+      },'btn secondary'));
+    }else if(!message)panel.hidden=true;
+  }
+  render();
+  panel.addEventListener('toggle',()=>{if(!panel.open)render();});
+  window.addEventListener('pagehide',()=>{clearTimeout(timer);actions.replaceChildren();});
+  window.addEventListener('pageshow',event=>{if(event.persisted)render();});
+  return panel;
+}
+
 export async function guestPage(slug,number=''){
   if(number){
     let g=await get('guests',guestKey(slug,number.toUpperCase()));
@@ -297,15 +401,19 @@ export async function guestPage(slug,number=''){
   const host=h('main',{class:'guest-shell'});
   const country=field('رمز الدولة','tel','+967',{maxlength:6,inputmode:'tel',dir:'ltr'});
   const phone=field('رقم الهاتف','tel','',{required:true,autocomplete:'tel',inputmode:'tel',dir:'ltr',placeholder:'مثال: 777123456'});
-  const name=field('الاسم — اختياري','text','',{autocomplete:'name',maxlength:160});
-  const org=field('الجهة / الشركة — اختياري','text','',{maxlength:200});
-  const job=field('المسمى الوظيفي — اختياري','text','',{maxlength:160});
+  const name=field('الاسم — اختياري','text','',{autocomplete:'name',maxlength:draftFields.name[1]});
+  const org=field('الجهة / الشركة — اختياري','text','',{maxlength:draftFields.organization[1]});
+  const job=field('المسمى الوظيفي — اختياري','text','',{maxlength:draftFields.job_title[1]});
   const notice=eventConsentNotice(page.config,page.version);
   const consent=check('أوافق على استخدام رقم الهاتف لإنشاء هوية زائر فريدة ومنع التسجيل المكرر.');
   const noticeConsent=notice?check('اطلعت على الخصوصية وشروط الاستخدام المعروضة وأوافق عليها، الإصدار '+page.version+'.',false):null;
   const form=h('form',{class:'guest-register-card card',onsubmit:async e=>{e.preventDefault();if(!consent.input.checked){toast('الموافقة مطلوبة لإنشاء بطاقة مرتبطة بالهاتف.',true);return;}if(noticeConsent&&!noticeConsent.input.checked){toast('اقرأ النص المعروض وأقرّ موافقتك قبل التسجيل.',true);return;}const submit=e.currentTarget.querySelector('button[type=submit]');submit.disabled=true;try{const g=await registerGuestOfflineFirst(slug,{notice_version:notice?page.version:undefined,notice_consent:noticeConsent?.input.checked===true,country_code:country.input.value,phone:phone.input.value,name:name.input.value.trim(),organization:org.input.value.trim(),job_title:job.input.value.trim()});history.replaceState({},'', '/e/'+slug+'/guest/'+g.guest_number);await renderPass(page,slug,g);}catch(err){toast(err.message||String(err),true);submit.disabled=false;}}},
     h('span',{class:'eyebrow'},'ONE PHONE · ONE GUEST'),h('h1',{},'بطاقتك للفعالية'),h('p',{class:'lead'},'أدخل رقم هاتفك مرة واحدة. لن ننشئ سجلًا ثانيًا للهاتف نفسه؛ وعلى جهازك الأصلي ستفتح بطاقتك نفسها، بينما جهاز جديد يحتاج إثبات البطاقة أو مساعدة المنظم.'),
-    h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,notice,noticeConsent?.node,consent.node,
+    h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,
+    guestDraftPanel(page,{name:name.input,organization:org.input,job_title:job.input},()=>{
+      consent.input.checked=false;
+      if(noticeConsent)noticeConsent.input.checked=false;
+    }),notice,noticeConsent?.node,consent.node,
     h('p',{class:'muted small'},navigator.onLine?'سيتم التحقق من عدم التكرار وإثبات ملكية البطاقة على هذا الجهاز.':'أنت دون اتصال: سنحفظ طلبًا محليًا مؤقتًا، ولا يصدر QR نهائي إلا بعد المصالحة مع خادم الفعالية.'),
     h('button',{type:'submit',class:'btn guest-submit'},'إنشاء / فتح بطاقة الزائر'));
   host.append(form,h('section',{class:'guest-side'},h('div',{class:'guest-orbit'},h('span',{},'QR'),h('small',{},'SCAN · ENTER · ENGAGE')),h('h2',{},'الدخول أسرع. التجربة تستمر.'),h('p',{},'البطاقة تعمل مع المسح عند البوابة، وربط التفاعلات، والاستبيانات، والتصويت، والمتابعة داخل الفعالية.')));

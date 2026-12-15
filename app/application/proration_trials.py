@@ -1,8 +1,10 @@
 """Owner-only rehearsals. Each preview stands alone, never summed across alternatives."""
 from app.application.audit_service import write_audit
+from app.application.tenant_decisions import active
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
 from app.domain import proration
+from app.domain.tenant_decisions import allocation
 from app.domain.tenant_billing import check, key
 from app.domain.tenant_closure import require_open
 from app.domain.tenants import require_active
@@ -74,6 +76,14 @@ def record(tx, user, tenant_id, command):
     snapshot = dict(revision=revision, inputs=inputs, created_at=now(), preview=preview,
                     delta_minor=delta, ledger=ledger, resulting_minor=ledger['remaining_minor'],
                     financial_effect='none')
+    if action == 'simulate':
+        policy = active(tx, tenant_id, 'proration')
+        if policy and delta < 0:
+            check(policy['values']['currency'] == preview['simulation']['currency'], 'DECISION_CURRENCY')
+            snapshot.update(policy=policy, allocation=allocation(ledger['remaining_minor'], policy['values']))
+    elif original['snapshot'].get('allocation'):
+        snapshot.update(policy=original['snapshot']['policy'],
+                        allocation={k: -v for k, v in original['snapshot']['allocation'].items()})
     check(store.append_proration(tx, dict(tenant_id=tenant_id, revision=revision,
           action=action, preview_receipt=receipt, request_key=request_key, snapshot=snapshot,
           actor_id=user['id'])), 'PRORATION_TRIAL_ALREADY_RECORDED')

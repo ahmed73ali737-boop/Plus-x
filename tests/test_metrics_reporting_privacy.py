@@ -496,7 +496,7 @@ def analytics_reports(reports, tmp_path, monkeypatch):
     from sqlalchemy import create_engine, insert
     from app.application import analytics_history_service as history
     from app.infrastructure.persistence.analytics_history_repository import SqlAnalyticsHistory
-    from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots
+    from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots, handoffs
     from app.infrastructure.persistence.analytics_schedule_tables import schedules
     from app.infrastructure.persistence.tenant_closure_tables import closures
     from app.infrastructure.persistence.tables import sites as site_table, users
@@ -519,7 +519,7 @@ def analytics_reports(reports, tmp_path, monkeypatch):
                     'state_revision': self.state_revision}
 
     engine = create_engine('sqlite:///' + str(tmp_path / 'history-application.sqlite'))
-    for table in (site_table, users, closures, locks, snapshots, rules, events, schedules):
+    for table in (site_table, users, closures, locks, snapshots, rules, events, handoffs, schedules):
         table.create(engine)
     with engine.begin() as tx:
         for site_id, site in reports[0].rows.items():
@@ -779,6 +779,7 @@ def test_history_http_mutations_require_csrf_and_do_not_accept_owner_or_delivery
     base = '/api/admin/sites/a/metrics/history'
     with TestClient(app) as client:
         assert client.post(base+'/snapshots', json={'title': 'Report', 'request_key': 'csrf'}).status_code == 403
+        assert client.put(base+'/events/sample/review', json={'state':'open','revision':0}).status_code == 403
         assert client.get(base).json()['snapshots'] == []
         client.headers['X-CSRF'] = 'approved'
         assert client.post(base+'/snapshots', json={'title': 'Report', 'request_key': 'owner', 'owner_id': 'other'}).status_code == 422

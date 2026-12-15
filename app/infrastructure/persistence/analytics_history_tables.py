@@ -20,6 +20,11 @@ snapshots = Table('px_analytics_snapshots', metadata,
     Column('request_hash', String(64), nullable=False),
     UniqueConstraint('owner_id', 'site_id', 'request_key', name='px_analytics_snapshot_request'),
     CheckConstraint('size_bytes > 0 AND size_bytes <= 524288', name='px_analytics_snapshot_size'),
+    Column('review_revision', Integer, nullable=False, server_default='0'),
+    Column('review_state', String(16), nullable=False, server_default='open'),
+    Column('reviewed_at', String(64)), Column('remind_at', String(64)),
+    CheckConstraint('review_revision >= 0'),
+    CheckConstraint("review_state IN ('open','acknowledged','snoozed')"),
     CheckConstraint('sequence > 0', name='px_analytics_snapshot_sequence'))
 Index('px_analytics_snapshots_scope', snapshots.c.owner_id, snapshots.c.site_id, snapshots.c.scope_hash, snapshots.c.created_at)
 Index('px_analytics_snapshots_tenant', snapshots.c.tenant_id)
@@ -52,5 +57,31 @@ events = Table('px_analytics_events', metadata,
     Column('sequence', BigInteger, nullable=False),
     Column('title', String(100), nullable=False), Column('definition', JSON, nullable=False),
     Column('evaluation', JSON, nullable=False), Column('created_at', String(64), nullable=False),
+    Column('review_revision', Integer, nullable=False, server_default='0'),
+    Column('review_state', String(16), nullable=False, server_default='open'),
+    Column('reviewed_at', String(64)), Column('remind_at', String(64)),
+    CheckConstraint('review_revision >= 0'),
+    CheckConstraint("review_state IN ('open','acknowledged','snoozed')"),
     CheckConstraint('sequence > 0', name='px_analytics_event_sequence'))
 Index('px_analytics_events_scope', events.c.owner_id, events.c.site_id, events.c.scope_hash, events.c.created_at)
+
+
+def ensure_sqlite_reviews(engine):
+    from sqlalchemy import inspect
+    if engine.dialect.name != 'sqlite':
+        return
+    with engine.begin() as tx:
+        columns = {c['name'] for c in inspect(tx).get_columns(events.name)}
+        for name, definition in (
+            ('review_revision', 'INTEGER NOT NULL DEFAULT 0 CHECK (review_revision >= 0)'),
+            ('review_state', "VARCHAR(16) NOT NULL DEFAULT 'open' CHECK (review_state IN ('open','acknowledged','snoozed'))"),
+            ('reviewed_at', 'VARCHAR(64)'), ('remind_at', 'VARCHAR(64)'),
+        ):
+            if name not in columns:
+                tx.exec_driver_sql(f'ALTER TABLE px_analytics_events ADD COLUMN {name} {definition}')
+
+handoffs = Table('px_analytics_handoffs', metadata,
+    Column('event_id', String(64), ForeignKey('px_analytics_events.id', ondelete='CASCADE'), primary_key=True),
+    Column('state', String(20), nullable=False), Column('attempt', Integer, nullable=False),
+    Column('updated_at', String(64), nullable=False),
+    CheckConstraint("state IN ('sending','accepted','retry_required')"), CheckConstraint('attempt > 0'))

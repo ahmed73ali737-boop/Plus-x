@@ -115,6 +115,31 @@ class SqlTenantUsage:
         tx.execute(update(storage_reservations).where(storage_reservations.c.tenant_id==tid,
             storage_reservations.c.export_id==ident,storage_reservations.c.state=='published').values(state='released',updated_at=at))
 
+    def verification_page(self, tx, tid, uid, category, after, limit, at):
+        if category == 'public_media':
+            ref = media.c.sha256
+            query = select(ref.label('reference'), media.c.asset_name.label('key'),
+                           media.c.size_bytes, media.c.sha256).where(media.c.tenant_id == tid)
+        elif category == 'chat_files':
+            from app.infrastructure.persistence.tenant_chat_repository import SqlTenantChat
+            from app.infrastructure.persistence.tenant_chat_moderation_repository import message_is_visible
+            chat = SqlTenantChat()
+            allowed = chat._scoped_rooms(tid).where(chat._participant(tid, uid)).subquery()
+            ref = files.c.id
+            query = select(ref.label('reference'), files.c.storage_key.label('key'),
+                           files.c.size.label('size_bytes'), files.c.sha256).where(
+                files.c.tenant_id == tid, files.c.room_id.in_(select(allowed.c.id)),
+                message_is_visible(files.c.tenant_id, files.c.message_id))
+        elif category == 'audit_exports':
+            ref = jobs.c.id
+            query = select(ref.label('reference'), jobs.c.artifact.label('key'),
+                           jobs.c.size_bytes, jobs.c.sha256).where(
+                jobs.c.tenant_id == tid, jobs.c.requester_id == uid, jobs.c.artifact.is_not(None),
+                jobs.c.state == 'complete', jobs.c.expires_at > at)
+        else:
+            raise ValueError('USAGE_STORAGE_CATEGORY_INVALID')
+        return tx.execute(query.where(ref > after).order_by(ref).limit(limit)).mappings().all()
+
     def media_asset(self,tx,tid,digest):
         return _one(tx,select(media).where(media.c.tenant_id==tid,media.c.sha256==digest))
 
@@ -159,5 +184,20 @@ class SqlTenantUsage:
 
     def download_summary(self, tx, tid, day):
         from app.infrastructure.persistence.registered_storage_tables import download_totals as t
-        return [dict(row) for row in tx.execute(select(t.c.source, t.c.bytes_admitted, t.c.requests)
-                .where(t.c.tenant_id == tid, t.c.day_utc == day).order_by(t.c.source)).mappings()]
+        from app.infrastructure.persistence.registered_storage_tables import transfers as f
+        source = t.outerjoin(f, (f.c.tenant_id == t.c.tenant_id) & (f.c.source == t.c.source)
+                             & (f.c.day_utc == t.c.day_utc))
+        query = select(t.c.source, t.c.bytes_admitted, t.c.requests, f.c.sent_bytes,
+                       f.c.completed, f.c.interrupted).select_from(source).where(
+                       t.c.tenant_id == tid, t.c.day_utc == day).order_by(t.c.source)
+        return [dict(row) for row in tx.execute(query).mappings()]
+
+    def record_transfer(self, tx, tid, source, day, size, complete):
+        from app.infrastructure.persistence.registered_storage_tables import transfers as t
+        from sqlalchemy.dialects.postgresql import insert as pg
+        from sqlalchemy.dialects.sqlite import insert as lite
+        counts = dict(sent_bytes=size, completed=int(complete), interrupted=int(not complete))
+        stmt = (pg if tx.dialect.name == 'postgresql' else lite)(t).values(
+            tenant_id=tid, source=source, day_utc=day, **counts)
+        tx.execute(stmt.on_conflict_do_update(index_elements=['tenant_id','source','day_utc'],
+            set_={k:t.c[k]+n for k,n in counts.items()}))

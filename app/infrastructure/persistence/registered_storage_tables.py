@@ -69,3 +69,12 @@ download_totals = Table('px_tenant_download_totals', metadata,
     Column('day_utc', String(10), primary_key=True),
     Column('bytes_admitted', BigInteger, nullable=False),
     Column('requests', BigInteger, nullable=False))
+
+transfers = Table('px_download_transfers', metadata,
+    Column('tenant_id', String(64), ForeignKey('px_tenants.id'), primary_key=True),
+    Column('source', String(24), primary_key=True),
+    Column('day_utc', String(10), primary_key=True),
+    Column('sent_bytes', BigInteger, nullable=False),
+    Column('completed', BigInteger, nullable=False),
+    Column('interrupted', BigInteger, nullable=False),
+    CheckConstraint('sent_bytes >= 0 AND completed >= 0 AND interrupted >= 0'))

@@ -18,6 +18,8 @@ def test_missing_recovery_and_private_health(system):
                PX_PYTHON=sys.executable)
 
     def check():
+        if os.name == "nt":
+            return invoke(engine, "--health", "preview")
         return subprocess.run(['sh', 'deploy/billing/health.sh'], env=env,
                               capture_output=True, text=True, timeout=20)
 

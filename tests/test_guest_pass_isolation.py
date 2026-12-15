@@ -197,3 +197,13 @@ def test_guest_pair_requires_both_passes_replay_and_withdrawal(environment):
     assert not public.post(path,json=dict(body,action='withdraw',revision=1)).json()['linked']
     assert public.post(path,json=body).status_code==409
     assert public.post(path,json=dict(body,action='status')).json()['revision']==2
+    assert public.post(path,json=dict(body,revision=2)).json()['linked']
+    lost=dict(body,action='withdraw_only',second=dict(number=peer['guest_number']))
+    assert public.post(path,json=dict(lost,first=proof(foreign))).status_code==403
+    unrelated=public.post(path,json=dict(lost,second=dict(number=foreign['guest_number']))).json()
+    assert public.post(path,json=dict(body,action='status')).json()['linked']
+    ack=public.post(path,json=lost).json()
+    assert ack==unrelated==public.post(path,json=lost).json()
+    assert ack==dict(request_processed=True,grants_access=False,profile_shared=False)
+    state=public.post(path,json=dict(body,action='status')).json()
+    assert state['revision']==4 and not state['linked']

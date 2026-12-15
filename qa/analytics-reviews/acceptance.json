@@ -1,0 +1,81 @@
+{
+  "base": "8fd486ee5f69a8e5decc2a46682f9bd3e5659aa2",
+  "source_fingerprints": {
+    "app/api/analytics_history_routes.py": "ff608f872cbdccc547f22990253f5d3cdd53e07dfd6fd1fd13e9e0228bd871db",
+    "app/application/analytics_history_port.py": "bdce26080359429f2918b79ce716af581222b151d79afec1f3ba7ef79a3a1196",
+    "app/application/analytics_history_service.py": "9074e532106266cf4a80b61cc6e4dbe23cf29dc7eaf904b7713fec26fb0021cd",
+    "app/domain/analytics_review.py": "25fd31a4b4376f952b481450fcb722c764a6d91e9347dde449f2bbc427febdb7",
+    "app/infrastructure/persistence/analytics_history_repository.py": "56c2320ca242f33a3da91215c8488193e5c67fc1d00d8c148b8b63ee2ad94637",
+    "app/infrastructure/persistence/analytics_history_tables.py": "bab614b1161322f8de0f9c3976e17e19f2ef06119541b3c090bb2e6ceb869cff",
+    "app/infrastructure/persistence/tables.py": "d09428df5efb26fd9ebeab37799236ad08a271cea413cfc8559e72b7aa98a86d",
+    "ops/074_analytics_event_reviews.sql": "f1736d5c5151cd8d445afc227e27dc10338b8cb070486a7cf065e323f8b74271",
+    "tests/browser_analytics_history.py": "2f977df84e3ad5f74e72318dcbecd943e1359650b7952491e53f8aec3adfe75f",
+    "tests/test_analytics_review_capacity.py": "f327c69979ad10e7ef0d0c2410a5fe1745ac77b2224d9e37c7393cd1b20fdcae",
+    "tests/test_analytics_reviews.py": "26660b0f70d9192c9b26450b43198c05cdb1a180f021e269a5cdd12047a1b869",
+    "tests/test_metrics_reporting_privacy.py": "acd64f64faa35ca62ee2e9fa3f2d81851b27018b906a9e03d1255c60b1158180",
+    "web/admin-metrics-history.mjs": "aa8233dccf3c7cbd97f1480891b45ed543709a158326e7dc2211960958bb6800"
+  },
+  "scope": "Scoped local checks on candidate files before central migration registry, API snapshot, audit catalog and SW integration. No CI, customer data, activation or external delivery.",
+  "test_groups": [
+    {
+      "command": "python -m pytest -v tests/test_analytics_reviews.py tests/test_metrics_reporting_privacy.py tests/test_analytics_history.py tests/test_analytics_schedules.py tests/test_schedule_recovery.py",
+      "passed": 122,
+      "failed": 0,
+      "skipped": 0,
+      "notes": "First sandbox run stalled at TestClient and was stopped. Complete run used loopback-enabled environment."
+    },
+    {
+      "command": "python -m pytest -q tests/test_architecture.py",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node tests/metrics_dashboard_contract.mjs",
+      "status": "METRICS_DASHBOARD_CONTRACT_PASS"
+    },
+    {
+      "command": "python -m pytest -q tests/test_analytics_review_capacity.py",
+      "backends": [
+        "SQLite",
+        "PostgreSQL 16.2, disposable isolated schema"
+      ],
+      "passed_each": 1,
+      "failed": 0,
+      "skipped": 0,
+      "observed": "20 consented rules, six 15-minute steps, 120 triggers, 100 retained, evicted returns 404. Two concurrent reviews change once. After reconnect stale review returns 409 and reopen succeeds."
+    },
+    {
+      "backend": "PostgreSQL 16.2",
+      "status": "passed",
+      "procedure": "Disposable cluster on a Unix socket. Synthetic user/site parent tables. Apply ops/057_analytics_history.sql, insert one historical event, apply ops/074_analytics_event_reviews.sql twice. Check original ID, open state, zero revision, null timestamps. Not a full release migration rehearsal."
+    },
+    {
+      "command": "python tests/browser_analytics_history.py",
+      "backend": "SQLite",
+      "checks": [
+        "advanced_filters_render_versioned_matrix_allocation_ranking_scale_utc_and_safe_groups",
+        "snapshot_persists_across_reload_stays_immutable_and_downloads_private_free_csv",
+        "schedule_monitor_filter_explicit_consent_reload_and_pause",
+        "in_app_alert_snooze_filter_acknowledge_reload_reopen",
+        "explicit_rule_evaluation_persists_one_event_and_cooldown_across_reload_then_disables_and_deletes",
+        "late_private_agency_response_cannot_restore_sensitive_rows_or_export_controls_after_context_switch"
+      ],
+      "status": "passed",
+      "page_errors": [],
+      "blocked_external_requests": [],
+      "browser_version": "156.0.8078.79",
+      "limitations": [
+        "Synthetic loopback accounts and fixture rows only",
+        "Fixture provisioning does not establish collection or publication acceptance",
+        "Platform history avoids tenant quota and legal-hold fixture setup",
+        "No provider, PostgreSQL, mobile accessibility or deployment acceptance"
+      ]
+    }
+  ],
+  "remaining": [
+    "Multi-owner production-scale load and monitoring",
+    "External delivery integration and provider confirmation",
+    "Permanent approved scheduler host"
+  ]
+}

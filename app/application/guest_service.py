@@ -162,13 +162,23 @@ def pair_choice(tx, events, body):
     from app.core.serialization import canonical_json
     repo = persistence.guests
     rows = []
+    unilateral = body.get('action') == 'withdraw_only'
+    acknowledged = dict(request_processed=True, grants_access=False, profile_shared=False)
     for eid, proof in guest_link.proofs(events, body):
         number = pass_lookup_number(proof['number'])
         row = repo.link_scope(tx, eid, number) if number else None
-        guest_link.verify(row, digest(proof['proof']))
+        if not unilateral or eid == events[0]['id']:
+            guest_link.verify(row, digest(proof['proof']))
         rows.append(row)
+    if unilateral and (not all(rows) or rows[0]['guest_id'] != rows[1]['guest_id']):
+        return acknowledged
     pair = digest(canonical_json([body['purpose'], guest_link.basis(rows)]))
     current = repo.link_choice(tx, pair)
+    if unilateral:
+        if current and current['decision'] == 'grant':
+            repo.append_choice(tx, dict(pair_key=pair, revision=current['revision']+1,
+                                        decision='withdraw', created_at=now()))
+        return acknowledged
     revision = guest_link.transition(current, body)
     if revision:
         current = dict(pair_key=pair, revision=revision, decision=body['action'], created_at=now())

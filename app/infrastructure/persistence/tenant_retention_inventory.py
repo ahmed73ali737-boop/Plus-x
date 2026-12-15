@@ -6,6 +6,9 @@ from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 
 SCOPED = (
     ('download_totals', 'px_tenant_download_totals', 'review_required'),
+    ('download_transfers', 'px_download_transfers', 'review_required'),
+    ('chat_reopen_delegates', 'px_tenant_chat_event_reopen_delegates', 'preserve_evidence'),
+    ('decision_policies', 'px_tenant_decision_policies', 'preserve_evidence'),
     ('proration_trials', 'px_tenant_proration_trials', 'preserve_evidence'),
     ('payment_trials', 'px_tenant_payment_trials', 'preserve_evidence'),
     ('tax_drafts', 'px_tenant_tax_drafts', 'preserve_evidence'),
@@ -92,6 +95,7 @@ def inventory(tx, tenant_id):
         table = metadata.tables[name]
         count(key, table, table.c.campaign_id.in_(campaign_ids), 'preserve_evidence')
     for key, name, column, parent in (
+        ('analytics_handoffs', 'px_analytics_handoffs', 'event_id', 'px_analytics_events'),
         ('settlement_references', 'px_tenant_settlement_references', 'invoice_id', 'px_tenant_invoices'),
         ('channel_history', 'px_channel_cost_history', 'usage_id', 'px_channel_cost_usage'),
         ('channel_lines', 'px_channel_cost_invoice_lines', 'invoice_id', 'px_channel_cost_invoices'),

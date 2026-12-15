@@ -318,6 +318,25 @@ def main():
                             assert db.execute('SELECT count(*) FROM px_analytics_rules WHERE id=?', (rule['id'],)).fetchone()[0] == 0
                             assert db.execute('SELECT count(*) FROM px_analytics_events WHERE rule_id=?', (rule['id'],)).fetchone()[0] == 1
                         assert len(json_ok(context.request.get(HISTORY))['events']) == 1
+                        alert = json_ok(context.request.get(HISTORY))['events'][0]
+                        assert alert['review']['state'] == 'open'
+                        review_url = HISTORY + '/events/' + alert['id'] + '/review'
+                        history.get_by_label('مدة التأجيل بالدقائق').fill('30')
+                        delayed = ui_json(page, lambda: history.get_by_role('button', name='تأجيل التنبيه').click(), review_url, 'PUT')
+                        assert delayed['review']['state'] == 'snoozed'
+                        expect(history).to_contain_text('مؤجل حتى')
+                        history.get_by_label('حالة مراجعة التنبيهات').select_option('open')
+                        expect(history).to_contain_text('لا توجد تنبيهات بهذه الحالة.')
+                        history.get_by_label('حالة مراجعة التنبيهات').select_option('snoozed')
+                        ack = ui_json(page, lambda: history.get_by_role('button', name='تأكيد مراجعة التنبيه').click(), review_url, 'PUT')
+                        assert ack['review']['state'] == 'acknowledged'
+                        page.reload()
+                        history = open_metrics(page)
+                        expect(history).to_contain_text('تمت المراجعة · آخر تعديل')
+                        screenshot(page, 'private-alert-review.png')
+                        reopened = ui_json(page, lambda: history.get_by_role('button', name='إعادة فتح التنبيه').click(), review_url, 'PUT')
+                        assert reopened['review']['state'] == 'open' and reopened['review']['revision'] == 3
+                        mark('in_app_alert_snooze_filter_acknowledge_reload_reopen')
                         mark('explicit_rule_evaluation_persists_one_event_and_cooldown_across_reload_then_disables_and_deletes')
 
                         workspace = page.get_by_label('مساحة العمل', exact=True)

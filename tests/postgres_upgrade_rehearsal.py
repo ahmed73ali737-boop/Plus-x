@@ -99,6 +99,16 @@ def main():
                 # Empty tables can have equal fingerprints despite a missing
                 # version fence or a missing single-pending-approval index.
                 schema=inspect(c)
+                mark('restored_scoped_consent_revisions',
+                     schema.get_pk_constraint('px_guest_link_choices')['constrained_columns']==['pair_key','revision'])
+                mark('restored_meter_scope',all(schema.get_pk_constraint(table)['constrained_columns']
+                     ==['tenant_id','source','day_utc'] for table in ('px_tenant_download_totals','px_download_transfers')))
+                mark('restored_handoff_event_retention',any(
+                    key['referred_table']=='px_analytics_events' and key['options'].get('ondelete')=='CASCADE'
+                    for key in schema.get_foreign_keys('px_analytics_handoffs')))
+                mark('restored_event_transfer_archive_trigger',c.execute(text(
+                    "SELECT count(*) FROM pg_trigger WHERE tgrelid='px_resource_ownerships'::regclass "
+                    "AND tgname='px_archive_departing_event_trigger' AND tgenabled='O'")).scalar_one()==1)
                 binding='px_tenant_chat_event_rooms'
                 mark('restored_single_event_binding_per_room',
                      schema.get_pk_constraint(binding)['constrained_columns']==['tenant_id','room_id'])
@@ -120,6 +130,18 @@ def main():
                 mark('restored_proration_idempotency',{
                     ('tenant_id','request_key'),('tenant_id','preview_receipt','action')
                 } <= {tuple(key['column_names']) for key in schema.get_unique_constraints(ledger)})
+                policies='px_tenant_decision_policies'
+                mark('restored_decision_revision_scope',
+                    schema.get_pk_constraint(policies)['constrained_columns']==['tenant_id','area','revision'])
+                mark('restored_decision_key_scope',any(
+                    key['column_names']==['tenant_id','request_key']
+                    for key in schema.get_unique_constraints(policies)))
+                mark('restored_reopen_archive_reference',any(
+                    key['constrained_columns']==['tenant_id','room_id']
+                    and key['referred_table']=='px_tenant_chat_event_archives'
+                    for key in schema.get_foreign_keys('px_tenant_chat_event_reopen_delegates')))
+                mark('restored_event_review',{'review_revision','review_state','reviewed_at','remind_at'} <=
+                    {column['name'] for column in schema.get_columns('px_analytics_events')})
                 tax_table='px_tenant_tax_drafts'
                 mark('restored_tax_draft_revision_scope',
                     schema.get_pk_constraint(tax_table)['constrained_columns']==['tenant_id','revision'])

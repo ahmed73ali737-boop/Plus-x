@@ -327,3 +327,24 @@ def test_admitted_download_counters_are_separate_from_billing(system):
         assert [(r['source'],r['bytes_admitted'],r['requests']) for r in rows]==[
             ('audit_export',55,1),('chat',30,2)]
         assert not persistence.tenant_usage.download_summary(tx,'another',billing.now()[:10])
+
+
+def test_download_interruption_only_counts_accepted_chunks(monkeypatch):
+    import asyncio
+    import pytest
+    from app.api import download_meter as meter
+    observed=[]
+    monkeypatch.setattr(meter,'finish_download',lambda *args:observed.append(args))
+    async def deliver():
+        async def chunks():
+            yield b'abc'
+            yield b'def'
+        async def send(msg):
+            if msg.get('body')==b'def':
+                raise OSError('stream closed')
+        response=meter.ExportDownload(None,'ticket',chunks())
+        with pytest.raises(Exception) as failure:
+            await response({'type':'http','asgi':{'spec_version':'2.4'}},None,send)
+        assert type(failure.value).__name__ in ('ClientDisconnect','OSError')
+    asyncio.run(deliver())
+    assert observed==[(None,'ticket',3,False)]
