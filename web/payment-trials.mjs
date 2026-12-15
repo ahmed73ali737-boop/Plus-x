@@ -1,6 +1,6 @@
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
-const scenarios={paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ',
+const scenarios={statement_short:'نقص مبلغ التسوية',statement_duplicate:'تكرار حركة الكشف',refund_retry:'فشل الاسترداد ثم نجاح الإعادة',paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ',
   split_refund:'استرداد كامل على دفعتين',excess_refund:'محاولة تجاوز المحصل بعد الاسترداد',
   early_refund:'وصول الاسترداد قبل التحصيل',double_capture:'تحصيل ثانٍ بمرجع مختلف',currency_mismatch:'اختلاف العملة'};
 const instructions={
@@ -12,10 +12,26 @@ const instructions={
 };
 const invoiceStates={open:'مفتوحة',settled:'مسوّاة',void:'ملغاة'};
 const results={paid:'نجاح تجريبي',failed:'تعثر تجريبي',pending:'بانتظار المطابقة',refunded:'استرداد تجريبي كامل',partial_refund:'استرداد تجريبي جزئي'};
-const decisions={applied:'احتُسب في التجربة',duplicate:'مكرر',late:'متأخر',mismatch:'غير مطابق',unmatched_refund:'استرداد غير مطابق',already_captured:'سبق احتسابه'};
-const kinds={failed:'تعثر',capture:'تحصيل',refund:'استرداد'};
+const decisions={refund_failed:'لم يُخصم الاسترداد المتعثر',applied:'احتُسب في التجربة',duplicate:'مكرر',late:'متأخر',mismatch:'غير مطابق',unmatched_refund:'استرداد غير مطابق',already_captured:'سبق احتسابه'};
+const kinds={refund_failed:'فشل استرداد',failed:'تعثر',capture:'تحصيل',refund:'استرداد'};
 
-function receipt(item,price,state){
+function statementForm(item,url){
+  const input=h('textarea',{'aria-label':'كشف تجريبي بصيغة JSON',maxlength:60000,rows:4});
+  const status=h('p',{role:'status'});
+  const compare=button('مطابقة الكشف التجريبي',async()=>{
+    compare.disabled=true;
+    try{
+      const result=await api(url+'/compare',{revision:item.revision,rows:JSON.parse(input.value)});
+      status.textContent=(result.complete?'تطابق كامل':'مراجعة مطلوبة')+' · مطابق '+result.matched_count+' · مفقود '+result.missing_count+' · دون تسوية مالية';
+    }catch{status.textContent='تعذرت المقارنة. راجع صيغة الكشف وصلاحية الوصول.';}
+    finally{compare.disabled=false;}
+  });
+  return h('details',{},h('summary',{},'مقارنة كشف مستقل للتجربة'),
+    h('p',{},'أدخل مصفوفة JSON تجريبية حتى 100 حركة دون بيانات شخصية. الاسترداد سالب. لا يُعتمد الكشف لإثبات الدفع.'),
+    h('code',{},'reference, event_id, invoice_id, checkout_id, currency, amount_minor'),input,compare,status);
+}
+
+function receipt(item,price,state,url){
   const amount=n=>price({amount_minor:n,currency:item.inputs.currency,minor_unit_exponent:item.minor_unit_exponent});
   return h('article',{style:'overflow-wrap:anywhere'},
     h('h3',{},'تجربة رقم '+item.revision+' · '+results[item.outcome]),
@@ -24,6 +40,8 @@ function receipt(item,price,state){
     h('p',{},'قيمة الفاتورة عند التجربة '+amount(item.inputs.amount_minor)+' · حالتها الآن '+(invoiceStates[state]||'غير متاحة')),
     h('p',{},'وقت التجربة '+item.created_at),
     h('strong',{},'المحصل '+amount(item.captured_minor)+' · المسترد '+amount(item.refunded_minor)+' · الصافي '+amount(item.net_minor)),
+    item.statement?h('p',{},'مطابقة كشف تجريبي · '+(item.statement.complete?'مكتملة':'غير مكتملة')+' · '+item.statement.matched_count+' حركة · '+amount(item.statement.confirmed_minor)):null,
+    statementForm(item,url),
     item.review_required?h('p',{class:'notice'},'تحتاج التجربة إلى مراجعة. راجع قرارات الأحداث غير المطابقة قبل اتخاذ أي إجراء.'):null,
     h('details',{},h('summary',{},'تفاصيل أحداث التجربة'),
       h('p',{},'مرجع التجربة '+item.checkout_id),
@@ -98,7 +116,7 @@ export function paymentTrials(main,base,invoices,price){
       const page=await api(url+(query.size?'?'+query:''));
       if(!before)history.replaceChildren();
       history.querySelector('button')?.remove();
-      history.append(...page.items.map(item=>receipt(item,price,page.invoice_states?.[item.inputs.invoice_id])));
+      history.append(...page.items.map(item=>receipt(item,price,page.invoice_states?.[item.inputs.invoice_id],url)));
       if(page.next_before)history.append(button('تجارب أقدم',()=>load(page.next_before)));
       loaded=true;
       status.textContent=notice||(page.items.length?'أحدث التجارب أولًا.':query.size?'لا توجد نتائج مطابقة.':'لا توجد تجارب مسجلة.');

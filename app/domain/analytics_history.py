@@ -164,3 +164,15 @@ def evaluate(rule, measure, at):
             return {**result, 'status': 'cooldown'}
     return {**result, 'status': 'triggered',
             'next_eligible_at': (instant(at) + timedelta(minutes=rule['cooldown_minutes'])).isoformat()}
+
+
+def delivery_consent(body):
+    from app.domain.errors import fail
+    if body != {'consent': True, 'purpose': 'rule_trigger_v1'} or body.get('consent') is not True:
+        fail('ANALYTICS_DELIVERY_CONSENT_REQUIRED')
+
+
+def require_visible_event(candidates, ident):
+    from app.domain.errors import fail, NotFound
+    if not any(row['id'] == ident for row in candidates):
+        fail('ANALYTICS_EVENT_UNAVAILABLE', NotFound)

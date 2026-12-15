@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from app.application import tenant_audit_exports as exports
+from app.application.tenant_usage import admit_download
 
 
 def install_tenant_audit_export_routes(app, engine, identify, artifacts_factory):
@@ -45,11 +46,18 @@ def install_tenant_audit_export_routes(app, engine, identify, artifacts_factory)
     @router.get('/{job_id}/download')
     def download_export(tenant_id:str,job_id:str,request:Request):
         artifacts = artifacts_factory()
+        stream = None
         try:
-            with engine.connect() as tx:
+            with engine.begin() as tx:
                 user,_ = identify(request,tx)
                 job,stream = exports.download(tx,user,tenant_id,job_id,artifacts)
-        finally: artifacts.close()
+                admit_download(tx,tenant_id,'audit_export',job['size_bytes'])
+        except Exception:
+            if stream is not None:
+                stream.close()
+            raise
+        finally:
+            artifacts.close()
         def chunks():
             try:
                 while data := stream.read(65536): yield data

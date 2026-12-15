@@ -77,7 +77,10 @@ def run_batch(engine,*,limit=25,after='',dry_run=True):
                     write_audit(tx,None,None,'tenant_subscription_cancel_effective',{'tenant_id':tenant_id,'revision':result['revision']})
                     billing_event(tx,tenant_id,cancellation['requested_by'],'subscription:'+str(result['revision']),'billing_cancel')
             output['applied']+=1
-            output['outcomes'].append({'tenant_id':tenant_id,'status':'would_apply' if dry_run else 'applied'})
+            outcome = {'tenant_id': tenant_id, 'status': 'would_apply' if dry_run else 'applied'}
+            if not dry_run:
+                outcome['receipt_hash'] = sha256(key.encode()).hexdigest()
+            output['outcomes'].append(outcome)
         except DomainError as exc:
             output['errors']+=1;output['outcomes'].append({'tenant_id':tenant_id,'code':exc.code})
         except Exception:

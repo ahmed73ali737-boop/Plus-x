@@ -59,7 +59,23 @@ def command(body):
         check(type(link['source_revision']) is int and 1 <= link['source_revision'] < 2147483647)
         require_current(link['source_revision'] <= body['revision'])
         check(link['reason_code'] in ('input_error', 'rate_review', 'exemption_review', 'rounding_review'))
-    return simulate(body['inputs'])
+    values = dict(body['inputs'])
+    amounts = values.pop('line_amounts', None)
+    result = simulate(values)
+    if amounts is not None:
+        check(isinstance(amounts, list) and 2 <= len(amounts) <= 100 and
+              all(type(v) is int and v > 0 for v in amounts) and sum(amounts) == values['amount_minor'])
+        keys = ('net_minor', 'tax_minor', 'gross_minor')
+        lines = []
+        for amount in amounts:
+            line = simulate(dict(values, amount_minor=amount))
+            lines.append({k: line[k] for k in keys})
+        totals = {k: sum(row[k] for row in lines) for k in keys}
+        check(totals['gross_minor'] <= MAX_SAFE_INTEGER)
+        result.update(**totals, lines=lines, algorithm='line-rounding-v1',
+                      rounding_delta_minor=totals['tax_minor']-result['tax_minor'])
+        result['inputs']['line_amounts'] = amounts
+    return result
 
 
 def comparison(link, source, proposed):
@@ -68,7 +84,7 @@ def comparison(link, source, proposed):
     require_current(source.get('invoice') == proposed.get('invoice'))
     require_current(source['inputs']['currency'] == proposed['inputs']['currency']
                     and source['minor_unit_exponent'] == proposed['minor_unit_exponent'])
-    changed = sorted(k for k in FIELDS if source['inputs'][k] != proposed['inputs'][k])
+    changed = sorted(k for k in FIELDS | {'line_amounts'} if source['inputs'].get(k) != proposed['inputs'].get(k))
     check(bool(changed))
     keys = ('net_minor', 'tax_minor', 'gross_minor')
     return dict(source_revision=source['revision'], reason_code=link['reason_code'],

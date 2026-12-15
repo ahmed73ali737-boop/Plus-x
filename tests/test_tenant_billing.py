@@ -21,7 +21,7 @@ def system(tmp_path,monkeypatch):
     admin=None
     url='sqlite:///'+str(tmp_path/'billing.sqlite')
     if native:
-        admin=create_engine(native)
+        admin=create_engine(native, pool_pre_ping=True)
         schema='px_billing_qa_'+uuid4().hex
         with admin.begin() as tx:
             tx.exec_driver_sql('CREATE SCHEMA '+schema)

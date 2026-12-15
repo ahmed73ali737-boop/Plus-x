@@ -65,6 +65,7 @@ export function tenantUsagePanel(tenantId){
       summary.replaceChildren(data.period?h('p',{},'الخطة '+data.period.plan_code+' · الإصدار '+data.period.version+' · '+(data.period_source==='effective'?'الفترة النافذة':'فترة سابقة أو غير نافذة')+' من '+new Date(data.period.period_start).toLocaleString('ar')+' إلى '+new Date(data.period.period_end).toLocaleString('ar')):'',
         h('p',{},!data.service_available?'الخدمة غير متاحة حاليًا؛ الأرقام سجل للفترة السابقة وليست استحقاقًا جديدًا.':data.enabled?'الحدود من إصدار العقد النافذ، وتشمل حجوزات التصدير غير المنجزة.':'لا توجد حصص استخدام مفعلة على عقد نافذ.'),
         ...Object.entries(data.metrics).map(([key,value])=>metricLine(data,key,value)),inventoryPanel(data),
+        ...(data.downloads_today||[]).map(r=>h('p',{},'تنزيلات اليوم بتوقيت UTC · '+(r.source==='chat'?'مرفقات المحادثة':'تصدير التدقيق')+' · '+r.requests+' طلب · '+r.bytes_admitted+' بايت معتمدة للإرسال دون إثبات اكتمال النقل أو احتساب رسوم')),
         h('p',{},'تبدأ العدادات الزمنية عند تفعيل كل مقياس فقط؛ لا تُختلق أرقام قديمة. تُحرر حجوزات المهمة عند الفشل أو الإلغاء أو انتهاء الصلاحية. يبقى حجم التصدير الناجح محسوبًا في فترة إنجازه، بينما تزول سعته المحتفظ بها عند تنظيف الملف. لا رسوم تلقائية من هذا السجل.'));
       if(!after)history.replaceChildren(h('h3',{},'سجل احتساب الاستخدام'));
       for(const row of data.history)history.append(h('details',{class:'card mini'},

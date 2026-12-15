@@ -175,3 +175,25 @@ def test_public_registration_cannot_inject_server_owned_admission_metadata(envir
     with app.state.engine.connect() as conn:
         metadata=conn.execute(select(event_guests.c.metadata_json)).scalar_one()
     assert metadata=={"source":"synthetic"}
+
+
+def test_guest_pair_requires_both_passes_replay_and_withdrawal(environment):
+    app, _, public, second = environment
+    first = register(public)
+    peer = register(public, 'isolation-b', name='Another event')
+    def proof(row):
+        return dict(number=row['guest_number'], proof=row['pass_token'])
+    path='/api/public/events/demo/guests/link-choice'
+    body=dict(first=proof(first), second=proof(peer), purpose='self_history_v1', other_event='isolation-b',
+              action='grant', revision=0, consent=True)
+    assert public.post(path,json=dict(body,consent=False)).status_code==422
+    assert public.post(path,json=dict(body,second=proof(first))).status_code==403
+    foreign=register(public,'isolation-b',phone='+967700002345')
+    assert public.post(path,json=dict(body,second=proof(foreign))).status_code==403
+    saved=public.post(path,json=body)
+    assert saved.is_success,saved.text
+    assert saved.json()['linked'] and not saved.json()['profile_shared']
+    assert saved.json()==public.post(path,json=body).json()
+    assert not public.post(path,json=dict(body,action='withdraw',revision=1)).json()['linked']
+    assert public.post(path,json=body).status_code==409
+    assert public.post(path,json=dict(body,action='status')).json()['revision']==2

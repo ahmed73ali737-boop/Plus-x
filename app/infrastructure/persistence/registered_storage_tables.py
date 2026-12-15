@@ -62,3 +62,10 @@ storage_reservations = Table('px_registered_storage_reservations', metadata,
     CheckConstraint('size_bytes > 0 AND size_bytes <= 9007199254740991', name='px_storage_reservation_bytes'),
     CheckConstraint("state IN ('reserved','published','released')", name='px_storage_reservation_state'))
 Index('px_registered_storage_pending', storage_reservations.c.tenant_id, storage_reservations.c.state)
+
+download_totals = Table('px_tenant_download_totals', metadata,
+    Column('tenant_id', String(64), ForeignKey('px_tenants.id'), primary_key=True),
+    Column('source', String(24), primary_key=True),
+    Column('day_utc', String(10), primary_key=True),
+    Column('bytes_admitted', BigInteger, nullable=False),
+    Column('requests', BigInteger, nullable=False))

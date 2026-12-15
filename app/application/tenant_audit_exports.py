@@ -252,6 +252,11 @@ def cleanup(database,artifacts):
             repo.update(tx,job['id'],dict(state='expired',artifact=None,lease_token=None,lease_until=None))
             tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
             persistence.tenant_usage.expire_storage_reservation(tx,job['tenant_id'],job['id'],now())
+            from app.application.audit_service import write_audit
+            write_audit(tx, None, None, 'tenant_export_cleanup_completed', {
+                'tenant_id': job['tenant_id'], 'job_id': job['id'],
+                'artifact_recorded': bool(job['artifact']), 'size_bytes': job['size_bytes'],
+                'expires_at': job['expires_at'], 'basis': 'export_ttl'})
             cleaned+=1
     return cleaned
 

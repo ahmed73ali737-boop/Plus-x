@@ -42,6 +42,8 @@ def record(tx, user, tenant_id, command):
     store = persistence.tenant_billing
     request_key = command['request_key']
     inputs = {k:v for k,v in command.items() if k != 'request_key'}
+    if not inputs.get('settlements'):
+        inputs.pop('settlements', None)  # retain compatibility with existing receipts
     old = store.proration_entry(tx, tenant_id, request_key=request_key)
     if old:
         check(old['actor_id'] == user['id'] and old['snapshot']['inputs'] == inputs,
@@ -55,6 +57,7 @@ def record(tx, user, tenant_id, command):
         check(inputs['original_revision'] is None and inputs['reason'] is None, 'PRORATION_TRIAL_INVALID')
         preview = _source(tx, tenant_id, receipt)
         delta = preview['simulation']['difference_minor']
+        ledger = proration.settlement(delta, inputs.get('settlements', []))
         event = 'tenant_proration_trial_saved'
     else:
         original = store.proration_entry(tx, tenant_id, receipt=receipt, action='simulate')
@@ -63,11 +66,13 @@ def record(tx, user, tenant_id, command):
         # Reverse exactly the stored amount, even if today's price or contract changed.
         preview = original['snapshot']['preview']
         delta = -original['snapshot']['delta_minor']
+        check('settlements' not in inputs, 'PRORATION_TRIAL_INVALID')
+        ledger = proration.compensate(original['snapshot'].get('ledger') or proration.settlement(-delta, []))
         event = 'tenant_proration_trial_reversed'
     latest = store.proration_page(tx, tenant_id, None)
     revision = latest[0]['snapshot']['revision'] + 1 if latest else 1
     snapshot = dict(revision=revision, inputs=inputs, created_at=now(), preview=preview,
-                    delta_minor=delta, resulting_minor=0 if action == 'reverse' else delta,
+                    delta_minor=delta, ledger=ledger, resulting_minor=ledger['remaining_minor'],
                     financial_effect='none')
     check(store.append_proration(tx, dict(tenant_id=tenant_id, revision=revision,
           action=action, preview_receipt=receipt, request_key=request_key, snapshot=snapshot,

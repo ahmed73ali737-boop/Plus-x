@@ -70,3 +70,41 @@ def test_trial_reconciliation_decisions_and_later_manual_settlement(system):
     after = owner.get(url).json()
     assert after['items'] == page['items']
     assert after['invoice_states'] == {invoice_id:'settled'}
+
+
+def test_statement_short_duplicate_and_refund_failure_retry(system):
+    path,url,command=sandbox_case(system)
+    owner=system[2]
+    before=owner.get(path).json()
+    for scenario in ('statement_short','statement_duplicate','refund_retry'):
+        cmd=dict(command,request_key=scenario,scenario=scenario,refund_minor=0)
+        response=owner.post(url,json=cmd)
+        assert response.is_success,response.text
+        result=response.json()['item']
+        assert result['statement']['complete']==(scenario=='refund_retry')
+        if scenario=='refund_retry':
+            assert result['events'][1]['net_after_minor']==1050
+            assert result['net_minor']==0 and result['refunded_minor']==1050
+        else:
+            assert result['review_required']
+        assert owner.post(url,json=cmd).json()['replayed']
+    assert owner.get(path).json()==before
+
+
+def test_independent_extract_rechecks_owner_reference_and_amount(system):
+    path,url,command=sandbox_case(system)
+    owner,other=system[2:]
+    before=owner.get(path).json()
+    item=owner.post(url,json=command).json()['item']
+    rows=[dict(reference=f'line-{i}',event_id=e['event_id'],checkout_id=item['checkout_id'],
+               invoice_id=command['invoice_id'],currency='KWD',
+               amount_minor=e['amount_minor']*(-1 if e['kind']=='refund' else 1))
+          for i,e in enumerate(item['events']) if e['decision']=='applied']
+    payload=dict(revision=item['revision'],rows=rows)
+    assert other.post(url+'/compare',json=payload).status_code in (403,404)
+    result=owner.post(url+'/compare',json=payload).json()
+    assert result['complete'] and result['confirmed_minor']==500 and not result['provider_verified']
+    for patch in [{'currency':'USD'}, {'invoice_id':'other'}, {'reference':rows[0]['reference']}, {'amount_minor':550}]:
+        altered=[rows[0],dict(rows[1],**patch)]
+        assert not owner.post(url+'/compare',json=dict(payload,rows=altered)).json()['complete']
+    assert owner.get(path).json()==before

@@ -22,7 +22,7 @@ from app.application.guest_gate_service import (
     record_checkin,
     validate_guest,
 )
-from app.application.guest_service import event_guest_by_number, register_guest
+from app.application.guest_service import event_guest_by_number, register_guest, pair_choice
 from app.application.invitation_service import get_policy
 from app.application.ports import persistence
 from app.domain import fail, text
@@ -64,6 +64,19 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                 "offline_registration":"random_provisional_then_reconcile",
                 "offline_edge_recommended":True,
             }
+
+    @app.post("/api/public/events/{event_slug}/guests/link-choice")
+    def guest_link_choice(event_slug: str, body: dict, response: Response):
+        other = body.get('other_event')
+        if not isinstance(other, str) or not 1 <= len(other) <= 160:
+            fail('GUEST_LINK_INVALID')
+        response.headers['Cache-Control'] = 'private, no-store'
+        with engine.begin() as tx:
+            events = [event_by_slug(tx, slug) for slug in (event_slug, other)]
+            if body.get('action') != 'withdraw':
+                for event in events:
+                    require_public_event(tx, event['id'])
+            return pair_choice(tx, events, body)
 
     def register_public_guest(conn, event, body):
         guest = register_guest(conn, event, body)

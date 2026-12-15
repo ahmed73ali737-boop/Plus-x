@@ -314,3 +314,16 @@ def test_summary_uses_a_single_instant_and_does_not_reset_expiring_reservations(
     assert expired['metrics']['export_jobs']['remaining'] is None
     denied=other.get(base+'/usage')
     assert denied.status_code in (403,404) and 'metrics' not in denied.json()
+
+
+def test_admitted_download_counters_are_separate_from_billing(system):
+    engine=system[0].state.engine
+    tid,_,_=setup(system)
+    with engine.begin() as tx:
+        for size in (10,20):
+            service.admit_download(tx,tid,'chat',size)
+        service.admit_download(tx,tid,'audit_export',55)
+        rows=persistence.tenant_usage.download_summary(tx,tid,billing.now()[:10])
+        assert [(r['source'],r['bytes_admitted'],r['requests']) for r in rows]==[
+            ('audit_export',55,1),('chat',30,2)]
+        assert not persistence.tenant_usage.download_summary(tx,'another',billing.now()[:10])

@@ -72,7 +72,15 @@ def main():
             run.click()
             expect(work.get_by_text('استُعيدت التجربة السابقة دون تكرار.')).to_be_visible()
             expect(work.get_by_text('الصافي 7.50 SAR')).to_be_visible()
-            assert len(owner.request.get(api+'/billing/payment-trials').json()['items'])==1
+            trial,=owner.request.get(api+'/billing/payment-trials').json()['items']
+            rows=[dict(reference=f'row-{i}',event_id=e['event_id'],checkout_id=trial['checkout_id'],
+                       invoice_id=trial['inputs']['invoice_id'],currency='SAR',
+                       amount_minor=e['amount_minor']*(-1 if e['kind']=='refund' else 1))
+                  for i,e in enumerate(trial['events']) if e['decision']=='applied']
+            work.get_by_text('مقارنة كشف مستقل للتجربة',exact=True).click()
+            work.get_by_label('كشف تجريبي بصيغة JSON').fill(json.dumps(rows))
+            work.get_by_text('مطابقة الكشف التجريبي',exact=True).click()
+            expect(work.get_by_text('تطابق كامل · مطابق 2 · مفقود 0')).to_be_visible()
             assert owner.request.get(api+'/billing').json()==current
             assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
             work.reload()
