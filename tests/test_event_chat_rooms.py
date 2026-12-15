@@ -60,6 +60,14 @@ def test_event_room_ownership_replay_and_access(actors, app):
     assert owner.post(path+'/messages',json=msg).status_code==404
     assert owner.put(path+'/participants/'+mid,json={}).status_code==404
     assert other.get(foreign+'/chat/rooms').json()['rooms']==[]
+    with app.state.engine.begin() as tx:
+        tx.execute(update(owned).where(owned.c.resource_id==event_id, owned.c.kind=='event')
+                   .values(tenant_id=tid))
+    returned = owner.get(path).json()['room']
+    assert returned['archived'] and returned['archive_revision'] == 1
+    assert owner.post(path+'/messages',json=dict(body='blocked',request_key=uuid4().hex)).status_code==409
+    assert owner.put(path+'/archive',json={'archived':False,'revision':1}).is_success
+    assert member.get(path).status_code == 404
 
 
 def test_archive_replay_revision_roles_and_preserved_history(actors, app):

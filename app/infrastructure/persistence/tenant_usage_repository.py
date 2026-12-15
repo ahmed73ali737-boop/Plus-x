@@ -147,3 +147,17 @@ class SqlTenantUsage:
                 and_(combined.c.created_at==at,combined.c.metric==metric,combined.c.operation_key==operation_key,combined.c.period_key>period_key)))
         return [dict(row) for row in tx.execute(query.order_by(combined.c.created_at,combined.c.metric,
             combined.c.operation_key,combined.c.period_key).limit(limit)).mappings()]
+
+    def admit_download(self, tx, tid, source, day, size):
+        from app.infrastructure.persistence.registered_storage_tables import download_totals as table
+        from sqlalchemy.dialects.postgresql import insert as pg
+        from sqlalchemy.dialects.sqlite import insert as lite
+        stmt = (pg if tx.dialect.name == 'postgresql' else lite)(table).values(
+            tenant_id=tid, source=source, day_utc=day, bytes_admitted=size, requests=1)
+        tx.execute(stmt.on_conflict_do_update(index_elements=['tenant_id', 'source', 'day_utc'],
+            set_={'bytes_admitted': table.c.bytes_admitted + size, 'requests': table.c.requests + 1}))
+
+    def download_summary(self, tx, tid, day):
+        from app.infrastructure.persistence.registered_storage_tables import download_totals as t
+        return [dict(row) for row in tx.execute(select(t.c.source, t.c.bytes_admitted, t.c.requests)
+                .where(t.c.tenant_id == tid, t.c.day_utc == day).order_by(t.c.source)).mappings()]

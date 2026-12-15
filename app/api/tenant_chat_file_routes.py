@@ -1,3 +1,4 @@
+from app.application.tenant_usage import admit_download
 from urllib.parse import quote
 from fastapi import Query, Request
 from starlette.responses import Response
@@ -67,6 +68,7 @@ def install_tenant_chat_file_routes(app,engine,identify,artifacts_factory,valida
             artifacts=artifacts_factory()
             try: data=artifacts.read(row)
             finally: artifacts.close()
+            admit_download(tx,tenant_id,'chat',len(data))
             # Bounded read under authority lock; never public FileResponse or path-based streaming.
             return Response(data,media_type='application/octet-stream',headers={**PRIVATE,
                 'Content-Disposition':"attachment; filename=download; filename*=UTF-8''"+quote(row['filename'],safe=''),

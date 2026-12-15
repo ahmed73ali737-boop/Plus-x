@@ -154,3 +154,26 @@ def list_event_guests(tx, event_id: str) -> list[dict]:
     require_active_event(tx, event_id)
     return [staff_guest_view(event_guest_view(row)) for row in persistence.guests.for_event(tx, event_id)]
 
+
+
+def pair_choice(tx, events, body):
+    """Explicit self-service association only. Never copy fields or extend admission."""
+    from app.domain import guest_link
+    from app.core.serialization import canonical_json
+    repo = persistence.guests
+    rows = []
+    for eid, proof in guest_link.proofs(events, body):
+        number = pass_lookup_number(proof['number'])
+        row = repo.link_scope(tx, eid, number) if number else None
+        guest_link.verify(row, digest(proof['proof']))
+        rows.append(row)
+    pair = digest(canonical_json([body['purpose'], guest_link.basis(rows)]))
+    current = repo.link_choice(tx, pair)
+    revision = guest_link.transition(current, body)
+    if revision:
+        current = dict(pair_key=pair, revision=revision, decision=body['action'], created_at=now())
+        repo.append_choice(tx, current)
+    return dict(linked=bool(current and current['decision'] == 'grant'),
+                revision=current['revision'] if current else 0,
+                changed_at=current['created_at'] if current else None,
+                purpose='self_history_v1', profile_shared=False, grants_access=False)

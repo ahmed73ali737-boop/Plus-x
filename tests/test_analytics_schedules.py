@@ -354,3 +354,46 @@ def test_monitor_tracks_due_lag_and_bounded_resume_without_cross_scope_details(s
     restricted = current()
     assert sum(restricted['counts'].values()) == 0
     assert restricted['last_attempted_at'] is restricted['next_future_at'] is None
+
+
+def test_one_event_handoff_requires_fresh_scope_and_distinct_consent(scheduled):
+    from app.domain.errors import DomainError
+    state=scheduled
+    enable(state)
+    due(state)
+    assert worker.run_batch(state['engine'], dry_run=False)['triggered']==1
+    consent_body={'consent':True,'purpose':'rule_trigger_v1'}
+    with state['engine'].begin() as tx:
+        ident=tx.execute(select(events.c.id)).scalar_one()
+        for invalid in ({}, dict(consent_body,consent=1),dict(consent_body,destination='other')):
+            with pytest.raises(DomainError):
+                history.authorize_delivery(tx,state['owner'],'a',ident,invalid)
+        with pytest.raises(DomainError):
+            history.authorize_delivery(tx,state['owner'],'a','other',consent_body)
+        envelope=history.authorize_delivery(tx,state['owner'],'a',ident,consent_body)
+    assert 'PRIVATE_' not in json.dumps(envelope)
+    assert history.handoff(envelope,None)['status']=='unconfigured'
+    keys=[]
+    class Recipient:
+        def deliver(self, payload, idempotency_key):
+            keys.append(idempotency_key)
+            if len(keys)==1:
+                raise TimeoutError()
+            return True
+    adapter=Recipient()
+    assert history.handoff(envelope,adapter)['status']=='retry_required'
+    assert history.handoff(envelope,adapter)['status']=='accepted'
+    assert keys==['metrics:'+ident]*2
+
+
+def test_bounded_selection_among_ten_thousand_synthetic_due_rows(scheduled):
+    from app.infrastructure.persistence.analytics_schedule_tables import schedules
+    enable(scheduled)
+    due(scheduled)
+    with scheduled['engine'].begin() as tx:
+        row = dict(tx.execute(select(schedules)).mappings().one())
+        tx.execute(schedules.insert(), [dict(row, rule_id=f'!load{i:05d}') for i in range(10000)])
+    result = worker.run_batch(scheduled['engine'], limit=100)
+    assert result['more_due_possible'] and result['selected'] == 100
+    assert [o['rule_id'] for o in result['outcomes']] == [f'!load{i:05d}' for i in range(100)]
+    assert result['evaluated'] == 0

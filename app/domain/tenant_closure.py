@@ -48,7 +48,19 @@ def review(closure, inventory, at):
         delta = datetime.fromisoformat(closure['retain_until']) - datetime.fromisoformat(at)
         days = max(0, delta.days + int(bool(delta.seconds or delta.microseconds)))
     totals = dict(preserve_financial=0, preserve_evidence=0, review_required=0)
+    dispositions = {}
     for row in inventory['categories']:
+        disposition = row['treatment']
+        if closure['legal_hold']:
+            disposition = 'legal_hold'
+        elif disposition == 'review_required':
+            if not closure['closed_at']:
+                disposition = 'open'
+            elif not closure['retention_elapsed']:
+                disposition = 'retained'
+            else:
+                disposition = 'awaiting_policy'
+        dispositions[row['category']] = disposition
         totals[row['treatment']] += row['records']
-    return {'remaining_days_ceiling': days, 'treatment_counts': totals,
+    return {'remaining_days_ceiling': days, 'treatment_counts': totals, 'dispositions': dispositions,
             'nonempty_categories': sum(row['records'] > 0 for row in inventory['categories'])}

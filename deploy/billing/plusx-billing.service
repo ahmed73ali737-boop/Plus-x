@@ -1,0 +1,14 @@
+[Unit]
+Description=Plus-x bounded billing preview
+
+[Service]
+Type=oneshot
+User=plusx
+WorkingDirectory=/opt/plusx
+EnvironmentFile=/etc/plusx/billing.env
+Environment=PX_PAGES=2 PX_LIMIT=25
+ExecStart=/bin/sh deploy/billing/preview.sh
+TimeoutStartSec=240
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077

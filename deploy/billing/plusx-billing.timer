@@ -1,0 +1,10 @@
+[Unit]
+Description=Plus-x bounded billing preview every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Persistent=true
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

@@ -2,10 +2,12 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    "tenant_export_cleanup_completed": ("tenant_id", "job_id"),
     **{'metadata_definition_'+action: ('tenant_id','definition_id','revision','review_id','reviewer_id','version') for action in
        ('created','saved','archived','submitted','approved','rejected','withdrawn','schema_exported')},
     **{'metadata_record_'+action: ('tenant_id','definition_id','record_id','revision','pending_id') for action in
        ('created','updated','assigned','commented','archived','transitioned','proposed','approved','rejected','cancelled','expired','invalidated')},
+    'metrics_alert_delivery_requested': ('tenant_id','event_id'),
     'metrics_snapshot_created': ('tenant_id', 'snapshot_id'),
     'metrics_snapshot_export': ('tenant_id', 'snapshot_id'),
     'metrics_snapshot_deleted': ('tenant_id', 'snapshot_id'),
@@ -39,6 +41,7 @@ DETAILS = {
     'tenant_service_settings_updated': ('tenant_id','revision'),
     'tenant_tax_draft_saved': ('tenant_id','revision'),
     'tenant_payment_trial_saved': ('tenant_id','revision'),
+    'tenant_payment_statement_compared': ('tenant_id','revision','complete','rows'),
     'tenant_closure_close': ('tenant_id','revision'),
     'tenant_closure_reopen': ('tenant_id','revision'),
     'tenant_closure_hold': ('tenant_id','revision'),

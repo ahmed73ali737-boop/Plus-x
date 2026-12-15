@@ -1,0 +1,44 @@
+"""Both active registrations are mandatory. A choice never grants admission."""
+import hmac
+from app.domain.errors import Conflict, Forbidden, fail
+
+
+def proofs(events, body):
+    if (body.get('action') not in ('status','grant','withdraw') or events[0]['id']==events[1]['id']
+            or body.get('purpose')!='self_history_v1'):
+        fail('GUEST_LINK_INVALID')
+    pairs = [(events[0]['id'], body.get('first')), (events[1]['id'], body.get('second'))]
+    for _, proof in pairs:
+        if not isinstance(proof, dict) or not isinstance(proof.get('number'), str):
+            fail('GUEST_LINK_INVALID')
+        if not isinstance(proof.get('proof'), str) or not 1 <= len(proof['proof']) <= 512:
+            fail('GUEST_LINK_UNAVAILABLE', Forbidden)
+    return sorted(pairs, key=lambda item:item[0])
+
+
+def verify(row, supplied):
+    if not row or not row['pass_token_hash'] or not hmac.compare_digest(row['pass_token_hash'], supplied):
+        fail('GUEST_LINK_UNAVAILABLE', Forbidden)
+
+
+def basis(rows):
+    if rows[0]['guest_id'] != rows[1]['guest_id']:
+        fail('GUEST_LINK_UNAVAILABLE', Forbidden)
+    return [[r['tenant_id'], r['event_id'], r['id']] for r in rows]
+
+
+def transition(current, body):
+    action = body['action']
+    if action == 'status':
+        return None
+    revision = current['revision'] if current else 0
+    expected = body.get('revision')
+    if type(expected) is not int or expected < 0 or (action == 'grant' and body.get('consent') is not True):
+        fail('GUEST_LINK_INVALID')
+    if expected == revision and (not current or current['decision'] != action):
+        if not current and action == 'withdraw':
+            fail('GUEST_LINK_CONFLICT', Conflict)
+        return revision+1
+    if not current or current['decision'] != action or expected not in (revision, revision-1):
+        fail('GUEST_LINK_CONFLICT', Conflict)
+    return None

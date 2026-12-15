@@ -19,6 +19,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--limit', type=int, default=25, help='Technical bound: 1..100 selected rules; default 25')
     parser.add_argument('--execute', action='store_true', help='Explicit operator action: reauthorize opted-in owners and evaluate due rules')
+    parser.add_argument("--summary", action="store_true", help="Omit identifiers from host logs")
     args = parser.parse_args()
     if not 1 <= args.limit <= 100:
         parser.error('--limit must be 1..100')
@@ -35,6 +36,8 @@ def main():
         print(json.dumps({'error': 'ANALYTICS_SCHEDULE_STORAGE_UNAVAILABLE',
                           'execution': 'bounded_one_shot_only'}))
         return 1
+    if args.summary:
+        result.pop("outcomes", None)
     print(json.dumps(result, ensure_ascii=False))
     return int(bool(result['failed']))
 

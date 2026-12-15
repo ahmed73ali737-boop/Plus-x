@@ -232,6 +232,47 @@ async function renderPass(page,slug,g){
     ),
     h('aside',{class:'guest-help'},h('h2',{},'كيف تستخدمها؟'),h('ol',{},h('li',{},'احتفظ بهذه البطاقة على هاتفك.'),h('li',{},'عند البوابة اعرض QR أو رقم الزائر.'),h('li',{},'يحتاج الدخول بالدعوة أو لعدد محدد من المرافقين اتصال البوابة بخادم الفعالية. ويمكن تجهيز سجل محلي للفعاليات التي تسمح سياستها بذلك.')),h('p',{class:'notice'},'رقم الهاتف هو مفتاح منع التكرار. لا نضع رقم الهاتف داخل QR، ولكل فعالية بطاقة مستقلة.'))
   ));
+  if(!g.provisional&&g.pass_token)host.append(linkPanel(slug,g));
+}
+
+function linkPanel(slug,guest){
+  const other=field('رمز الفعالية الأخرى','text','',{maxlength:160});
+  const number=field('رقم بطاقتك الأخرى على هذا الجهاز','text','',{maxlength:32});
+  const confirm=check('أوافق على ربط البطاقتين لسجلي الشخصي فقط دون مشاركة الملف أو تغيير صلاحية الدخول.');
+  const note=h('p',{role:'status'});
+  let revision=null, generation=0;
+  const inspect=button('مراجعة حالة الربط',()=>send('status'));
+  const grant=button('تأكيد الربط',()=>send('grant'));
+  const withdraw=button('سحب الموافقة',()=>send('withdraw'),'btn secondary');
+  function reset(){
+    generation++;revision=null;confirm.input.checked=false;note.textContent='';
+    grant.hidden=withdraw.hidden=true;
+  }
+  async function send(action){
+    const peer=other.input.value.trim(),pass=number.input.value.trim().toUpperCase();
+    if(!peer||peer===slug||!parseGuestNumber(pass)){note.textContent='تحقق من الفعالية ورقم البطاقة.';return;}
+    if(action==='grant'&&!confirm.input.checked){note.textContent='الموافقة المستقلة مطلوبة.';return;}
+    const turn=++generation;
+    try{
+      const local=await get('guests',guestKey(peer,pass));
+      if(turn!==generation)return;
+      if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
+      const result=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
+        action,revision,other_event:peer,purpose:'self_history_v1',consent:action==='grant',
+        first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass,proof:local.pass_token}});
+      if(turn!==generation)return;
+      revision=result.revision;confirm.input.checked=false;
+      grant.hidden=result.linked;withdraw.hidden=!result.linked;
+      note.textContent=(result.linked?'الربط مفعّل':'لا توجد موافقة نشطة')+' · الإصدار '+revision;
+    }catch{
+      if(turn!==generation)return;
+      reset();note.textContent='تعذر التحقق من البطاقتين. راجع الاتصال والبطاقات ثم أعد المراجعة.';
+    }
+  }
+  reset();
+  for(const input of [other.input,number.input])input.addEventListener('input',reset);
+  return h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
+    confirm.node,inspect,grant,withdraw,note);
 }
 export async function guestPage(slug,number=''){
   if(number){

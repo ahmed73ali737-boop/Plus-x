@@ -66,6 +66,10 @@ def test_retention_timeline_hash_and_legal_hold(app, monkeypatch):
     assert 'LEGAL_HOLD_ACTIVE' in held['blockers']
     assert not held['destruction_authorized'] and not held['deletion_performed']
     assert held['inventory'] == due['inventory']
+    assert set(held['review']['dispositions'].values()) == {'legal_hold'}
+    assert due['review']['dispositions']['invoices'] == 'preserve_financial'
+    assert due['review']['dispositions']['download_totals'] == 'awaiting_policy'
+    assert near['review']['dispositions']['download_totals'] == 'retained'
 
 
 def test_retention_inventory_counts_documents_without_cross_tenant_data(app):

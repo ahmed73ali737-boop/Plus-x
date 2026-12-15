@@ -5,6 +5,7 @@ from app.infrastructure.persistence.resource_ownership_tables import resource_ow
 from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 
 SCOPED = (
+    ('download_totals', 'px_tenant_download_totals', 'review_required'),
     ('proration_trials', 'px_tenant_proration_trials', 'preserve_evidence'),
     ('payment_trials', 'px_tenant_payment_trials', 'preserve_evidence'),
     ('tax_drafts', 'px_tenant_tax_drafts', 'preserve_evidence'),

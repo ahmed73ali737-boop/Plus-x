@@ -191,3 +191,19 @@ def test_tax_correction_immutable_scope_deltas_and_replay(configured):
     assert owner.post(url,json=correction).json()==dict(item=saved,replayed=True)
     assert owner.get(url).json()['items']==[row,saved,prior]
     assert owner.get(path+'/billing').json()['invoices']==[]
+
+
+def test_multi_line_rounding_and_credit_note(configured):
+    owner,_,_,_,_,_,path,_=setup_space(configured)
+    url=path+'/service-settings/tax-drafts'
+    body=tax_case(mode='exclusive',amount_minor=20,line_amounts=[10,10])
+    invalid=dict(body,inputs=dict(body['inputs'],line_amounts=[10,11]))
+    assert owner.post(url,json=invalid).status_code==422
+    row=owner.post(url,json=body).json()['item']
+    assert row['tax_minor']==2 and row['rounding_delta_minor']==1
+    changed=dict(tax_case(mode='exempt',amount_minor=20,line_amounts=[10,10],rate_bps=0,exemption_ref='A'),
+                 revision=1,correction=dict(source_revision=1,reason_code='exemption_review'))
+    note=owner.post(url,json=changed).json()['item']['credit_note_preview']
+    assert note['gross_minor']==note['tax_minor']==2 and note['number']=='SIM-CN-00000002'
+    assert owner.post(url,json=changed).json()['replayed']
+    assert owner.get(path+'/billing').json()['invoices']==[]

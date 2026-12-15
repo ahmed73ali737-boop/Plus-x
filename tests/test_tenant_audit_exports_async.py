@@ -122,6 +122,10 @@ def test_expiry_cleanup_and_safety_limit(app,actors,export_routes,monkeypatch):
     assert exports.cleanup(app.state.engine,export_routes)==1
     assert os.listdir(export_routes.fd)==[]
     assert owner.get(url).json()['state']=='expired'
+    assert exports.cleanup(app.state.engine,export_routes)==0
+    with app.state.engine.connect() as tx:
+        receipts=tx.execute(audit.select().where(audit.c.action=='tenant_export_cleanup_completed')).mappings().all()
+        assert [row['details']['job_id'] for row in receipts]==[job['id']]
 
 
 def test_storage_rejects_symlinks_and_paths(export_routes,tmp_path):

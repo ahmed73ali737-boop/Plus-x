@@ -135,6 +135,16 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     if(!value.rules.length)ruleList.append(h('p',{class:'muted'},'لا توجد قواعد محلية متاحة.'));
     for(const row of value.unavailable_rules||[])ruleList.append(h('div',{class:'notice small'},'قاعدة قديمة غير متاحة بسبب تغير نطاق الصلاحيات. يمكنك إلغاء جدولتها أو حذفها دون عرض تعريفها السابق.',row.schedule_revision?action('إلغاء جدولة القاعدة غير المتاحة',()=>changeSchedule(row.id,{mode:'cancel',revision:row.schedule_revision})):null,action('حذف القاعدة غير المتاحة',()=>mutation('/rules/'+row.id,{revision:row.revision},'DELETE','حُذفت القاعدة القديمة.'))));
     events.replaceChildren(h('h3',{},'أحدث التنبيهات المحلية'),h('p',{class:'muted small'},'تُعرض أحدث '+value.limits.event_count+' نتيجة حققت الحد خلال '+value.limits.event_days+' يومًا. التقييمات الأخرى تظهر في حالة القاعدة.'),value.events.length?table(['القاعدة','وقت التنبيه','القيمة / المقام','نافذة الاستلام UTC'],value.events.map(row=>[row.title,when(row.created_at),show(row.evaluation.value)+' / '+show(row.evaluation.denominator),utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)])):h('p',{class:'muted'},'لا توجد تنبيهات مسجلة.'));
+    if(value.events.length){
+      const choices=selectField('التنبيه المراد تسليمه',value.events.map(e=>[e.id,e.title+' · '+when(e.created_at)]),value.events[0].id);
+      events.append(choices.node,action('طلب تسليم مرجع التنبيه',()=>{
+        if(!confirm('هل توافق على إحالة مرجع التنبيه المحدد وحده إلى الموصل المعتمد؟ لا تُرسل قيم التقرير أو نصه.'))return;
+        perform(async()=>{
+          const answer=await api(base+'/events/'+encodeURIComponent(choices.input.value)+'/handoff',{consent:true,purpose:'rule_trigger_v1'});
+          return {message:({accepted:'قبل الموصل الطلب. تحقق من إيصال المستلم.',unconfigured:'لم يهيّأ موصل تسليم. بقي التنبيه محليًا.'})[answer.status]||'تعذر تأكيد الاستلام. يمكنك إعادة الطلب بالمرجع نفسه.'};
+        });
+      }));
+    }
   }
   function renderSnapshot(savedReport){
     const report=savedReport.report;previewId=savedReport.snapshot.id;
