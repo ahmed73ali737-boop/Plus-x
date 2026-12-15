@@ -64,6 +64,8 @@ def test_complete_job_idempotency_and_private_download(app,actors,export_routes)
     assert response.status_code==200,response.text
     assert response.json()['count']==507==status['count']
     assert len(response.content)==status['size_bytes']
+    transfer=owner.get(path+'/usage').json()['downloads_today'][0]
+    assert (transfer['completed'], transfer['sent_bytes'], transfer['interrupted'])==(1,len(response.content),0)
     assert hashlib.sha256(response.content).hexdigest()==status['sha256']
     assert 'SECRET_' not in response.text
     assert 'no-store' in response.headers['cache-control']
@@ -219,6 +221,8 @@ def test_artifact_larger_than_synchronous_16mib(app,actors,export_routes,monkeyp
     # HTTP streaming completion and digest covers the same private published bytes.
     response=owner.get(path+'/audit/exports/'+job['id']+'/download')
     assert len(response.content)==status['size_bytes']
+    transfer=owner.get(path+'/usage').json()['downloads_today'][0]
+    assert (transfer['completed'], transfer['sent_bytes'], transfer['interrupted'])==(1,len(response.content),0)
     assert hashlib.sha256(response.content).hexdigest()==status['sha256']
 
 

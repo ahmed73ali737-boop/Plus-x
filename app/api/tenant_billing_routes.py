@@ -28,9 +28,17 @@ class TrialRow(BaseModel):
     amount_minor: int = Field(ge=-9007199254740991, le=9007199254740991)
 
 
+class SettlementPreview(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    fee_minor: int = Field(ge=0, le=9007199254740991)
+    payout_minor: int = Field(ge=-9007199254740991, le=9007199254740991)
+    currency: str = Field(pattern='^[A-Z]{3}$')
+
+
 class TrialStatement(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     revision: int = Field(ge=1, le=2147483646)
+    settlement: SettlementPreview | None = None
     rows: list[TrialRow] = Field(min_length=1, max_length=100)
 
 
@@ -105,7 +113,7 @@ def install_tenant_billing_routes(app,engine,identify):
     def compare_statement(tenant_id: str, body: TrialStatement, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
-            return payment_trials.compare_statement(tx, user, tenant_id, body.revision, body.model_dump()['rows'])
+            return payment_trials.compare_statement(tx, user, tenant_id, **body.model_dump())
 
     @app.post('/api/account/tenants/{tenant_id}/billing/{action}')
     def mutate(tenant_id:str,action:str,body:dict,request:Request):

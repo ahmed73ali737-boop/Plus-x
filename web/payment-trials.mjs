@@ -18,17 +18,28 @@ const kinds={refund_failed:'فشل استرداد',failed:'تعثر',capture:'ت
 function statementForm(item,url){
   const input=h('textarea',{'aria-label':'كشف تجريبي بصيغة JSON',maxlength:60000,rows:4});
   const status=h('p',{role:'status'});
+  const fee=field('رسوم المزود بأصغر وحدة','number','',{min:0,step:1});
+  const payout=field('صافي التسوية الوارد بأصغر وحدة','number','',{step:1});
   const compare=button('مطابقة الكشف التجريبي',async()=>{
     compare.disabled=true;
     try{
-      const result=await api(url+'/compare',{revision:item.revision,rows:JSON.parse(input.value)});
+      const body={revision:item.revision,rows:JSON.parse(input.value)};
+      if(fee.input.value||payout.input.value){
+        if(!fee.input.value||!payout.input.value||![fee.input,payout.input].every(f=>f.checkValidity()&&Number.isSafeInteger(Number(f.value)))){
+          status.textContent='أدخل الرسوم والصافي معًا بوحدات صحيحة.';return;
+        }
+        body.settlement={fee_minor:Number(fee.input.value),payout_minor:Number(payout.input.value),currency:item.inputs.currency};
+      }
+      const result=await api(url+'/compare',body);
       status.textContent=(result.complete?'تطابق كامل':'مراجعة مطلوبة')+' · مطابق '+result.matched_count+' · مفقود '+result.missing_count+' · دون تسوية مالية';
+      if(result.settlement)status.textContent+=' · المتوقع '+result.settlement.expected_minor+' · فرق الوارد '+result.settlement.variance_minor+' بأصغر وحدة';
     }catch{status.textContent='تعذرت المقارنة. راجع صيغة الكشف وصلاحية الوصول.';}
     finally{compare.disabled=false;}
   });
   return h('details',{},h('summary',{},'مقارنة كشف مستقل للتجربة'),
     h('p',{},'أدخل مصفوفة JSON تجريبية حتى 100 حركة دون بيانات شخصية. الاسترداد سالب. لا يُعتمد الكشف لإثبات الدفع.'),
-    h('code',{},'reference, event_id, invoice_id, checkout_id, currency, amount_minor'),input,compare,status);
+    h('code',{},'reference, event_id, invoice_id, checkout_id, currency, amount_minor'),input,
+    h('p',{},'مطابقة صافي التسوية اختيارية بعملة التجربة '+item.inputs.currency+' بعد الاسترداد والرسوم.'),fee.node,payout.node,compare,status);
 }
 
 function receipt(item,price,state,url){
@@ -40,10 +51,10 @@ function receipt(item,price,state,url){
     h('p',{},'قيمة الفاتورة عند التجربة '+amount(item.inputs.amount_minor)+' · حالتها الآن '+(invoiceStates[state]||'غير متاحة')),
     h('p',{},'وقت التجربة '+item.created_at),
     h('strong',{},'المحصل '+amount(item.captured_minor)+' · المسترد '+amount(item.refunded_minor)+' · الصافي '+amount(item.net_minor)),
-    item.policy?h('p',{},'حد الاسترداد للمراجعة '+item.policy.values.refund_limit_bps/100+'% · إصدار '+item.policy.revision+
-      (item.refund_limit_exceeded?' · تجاوزت الاستردادات الحد':'')):null,
     item.statement?h('p',{},'مطابقة كشف تجريبي · '+(item.statement.complete?'مكتملة':'غير مكتملة')+' · '+item.statement.matched_count+' حركة · '+amount(item.statement.confirmed_minor)):null,
     statementForm(item,url),
+    item.policy?h('p',{},'حد الاسترداد للمراجعة '+item.policy.values.refund_limit_bps/100+'% · إصدار '+item.policy.revision+
+      (item.refund_limit_exceeded?' · تجاوزت الاستردادات الحد':'')):null,
     item.review_required?h('p',{class:'notice'},'تحتاج التجربة إلى مراجعة. راجع قرارات الأحداث غير المطابقة قبل اتخاذ أي إجراء.'):null,
     h('details',{},h('summary',{},'تفاصيل أحداث التجربة'),
       h('p',{},'مرجع التجربة '+item.checkout_id),

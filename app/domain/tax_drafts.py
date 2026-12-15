@@ -61,19 +61,39 @@ def command(body):
         check(link['reason_code'] in ('input_error', 'rate_review', 'exemption_review', 'rounding_review'))
     values = dict(body['inputs'])
     amounts = values.pop('line_amounts', None)
+    treatments = values.pop('treatments', None)
+    if treatments is not None:
+        check(isinstance(amounts, list) and isinstance(treatments, list) and len(treatments)==len(amounts)
+              and values.get('mode') in ('inclusive','exclusive') and values.get('rate_bps') == 0)
     result = simulate(values)
     if amounts is not None:
         check(isinstance(amounts, list) and 2 <= len(amounts) <= 100 and
               all(type(v) is int and v > 0 for v in amounts) and sum(amounts) == values['amount_minor'])
         keys = ('net_minor', 'tax_minor', 'gross_minor')
         lines = []
-        for amount in amounts:
-            line = simulate(dict(values, amount_minor=amount))
+        groups = {}
+        for i, amount in enumerate(amounts):
+            inputs = dict(values, amount_minor=amount)
+            if treatments is not None:
+                rule = treatments[i]
+                check(isinstance(rule, dict) and set(rule)=={'rate_bps','exemption_ref'})
+                inputs.update(rule)
+                if rule['exemption_ref'] is not None:
+                    inputs['mode'] = 'exempt'
+            line = simulate(inputs)
+            key = (inputs['mode'], inputs['rate_bps'], inputs['exemption_ref'])
+            groups[key] = groups.get(key, 0) + amount
             lines.append({k: line[k] for k in keys})
         totals = {k: sum(row[k] for row in lines) for k in keys}
         check(totals['gross_minor'] <= MAX_SAFE_INTEGER)
+        grouped_tax = sum(simulate(dict(values, amount_minor=amount, mode=mode,
+                          rate_bps=rate, exemption_ref=ref))['tax_minor']
+                          for (mode,rate,ref),amount in groups.items())
         result.update(**totals, lines=lines, algorithm='line-rounding-v1',
-                      rounding_delta_minor=totals['tax_minor']-result['tax_minor'])
+                      rounding_delta_minor=totals['tax_minor']-grouped_tax)
+        if treatments is not None:
+            result['algorithm'] = 'mixed-lines-v1'
+            result['inputs']['treatments'] = treatments
         result['inputs']['line_amounts'] = amounts
     return result
 
@@ -84,7 +104,7 @@ def comparison(link, source, proposed):
     require_current(source.get('invoice') == proposed.get('invoice'))
     require_current(source['inputs']['currency'] == proposed['inputs']['currency']
                     and source['minor_unit_exponent'] == proposed['minor_unit_exponent'])
-    changed = sorted(k for k in FIELDS | {'line_amounts'} if source['inputs'].get(k) != proposed['inputs'].get(k))
+    changed = sorted(k for k in FIELDS | {'line_amounts','treatments'} if source['inputs'].get(k) != proposed['inputs'].get(k))
     check(bool(changed))
     keys = ('net_minor', 'tax_minor', 'gross_minor')
     return dict(source_revision=source['revision'], reason_code=link['reason_code'],

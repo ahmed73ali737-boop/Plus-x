@@ -129,3 +129,26 @@ run(make_engine(os.environ['DATABASE_URL']), durable=True)
     assert state(engine, 'renewals/preview') is None
     assert run(engine, durable=True)['scan_complete']
     assert state(engine, 'renewals/preview')['cycles'] == 1
+
+
+def test_windows_lock_uses_same_byte_and_propagates_io_failure(tmp_path):
+    import errno
+    import pytest
+    class Runtime:
+        LK_NBLCK = 2
+        failure = None
+
+        def locking(self, fd, mode, count):
+            assert os.lseek(fd, 0, os.SEEK_CUR)==0 and mode==self.LK_NBLCK and count==1
+            if self.failure:
+                raise OSError(self.failure, 'test')
+    runtime=Runtime()
+    with (tmp_path/'lock').open('a+b') as handle:
+        handle.write(b'x')
+        cp._windows_lock(handle,runtime)
+        runtime.failure=errno.EACCES
+        with pytest.raises(cp.Busy):
+            cp._windows_lock(handle,runtime)
+        runtime.failure=errno.EIO
+        with pytest.raises(OSError):
+            cp._windows_lock(handle,runtime)

@@ -99,6 +99,16 @@ def main():
                 # Empty tables can have equal fingerprints despite a missing
                 # version fence or a missing single-pending-approval index.
                 schema=inspect(c)
+                mark('restored_scoped_consent_revisions',
+                     schema.get_pk_constraint('px_guest_link_choices')['constrained_columns']==['pair_key','revision'])
+                mark('restored_meter_scope',all(schema.get_pk_constraint(table)['constrained_columns']
+                     ==['tenant_id','source','day_utc'] for table in ('px_tenant_download_totals','px_download_transfers')))
+                mark('restored_handoff_event_retention',any(
+                    key['referred_table']=='px_analytics_events' and key['options'].get('ondelete')=='CASCADE'
+                    for key in schema.get_foreign_keys('px_analytics_handoffs')))
+                mark('restored_event_transfer_archive_trigger',c.execute(text(
+                    "SELECT count(*) FROM pg_trigger WHERE tgrelid='px_resource_ownerships'::regclass "
+                    "AND tgname='px_archive_departing_event_trigger' AND tgenabled='O'")).scalar_one()==1)
                 binding='px_tenant_chat_event_rooms'
                 mark('restored_single_event_binding_per_room',
                      schema.get_pk_constraint(binding)['constrained_columns']==['tenant_id','room_id'])

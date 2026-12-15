@@ -207,3 +207,15 @@ def test_multi_line_rounding_and_credit_note(configured):
     assert note['gross_minor']==note['tax_minor']==2 and note['number']=='SIM-CN-00000002'
     assert owner.post(url,json=changed).json()['replayed']
     assert owner.get(path+'/billing').json()['invoices']==[]
+
+
+def test_mixed_rates_and_exemption_are_rounded_by_group(configured):
+    owner,_,_,_,_,_,path,_=setup_space(configured)
+    url=path+'/service-settings/tax-drafts'
+    rates=[dict(rate_bps=500),dict(rate_bps=500),dict(rate_bps=1500),dict(rate_bps=0,exemption_ref='EX1')]
+    body=tax_case(mode='exclusive',amount_minor=220,line_amounts=[10,10,100,100],rate_bps=0,treatments=rates)
+    for invalid in (rates[:-1],rates[:-1]+[dict(rate_bps=10,exemption_ref='EX1')]):
+        assert owner.post(url,json=dict(body,inputs=dict(body['inputs'],treatments=invalid))).status_code==422
+    row=owner.post(url,json=body).json()['item']
+    assert (row['tax_minor'],row['gross_minor'],row['rounding_delta_minor'])==(17,237,1)
+    assert owner.post(url,json=body).json()['replayed']

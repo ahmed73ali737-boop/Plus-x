@@ -257,4 +257,12 @@ def status(tx,user,tid,after='',limit=25):
 def admit_download(tx, tid, source, size):
     contracts.check(source in ('chat', 'audit_export') and type(size) is int and size >= 0,
                     'DOWNLOAD_MEASURE_INVALID')
-    persistence.tenant_usage.admit_download(tx, tid, source, billing.now()[:10], size)
+    day = billing.now()[:10]
+    persistence.tenant_usage.admit_download(tx, tid, source, day, size)
+    return (tid, source, day, size)
+
+
+def finish_download(engine, ticket, sent, ended):
+    tid, source, day, expected = ticket
+    with persistence.transactions.write(engine) as tx:
+        persistence.tenant_usage.record_transfer(tx, tid, source, day, sent, ended and sent == expected)

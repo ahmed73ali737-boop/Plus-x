@@ -79,3 +79,9 @@ def ensure_sqlite_reviews(engine):
         ):
             if name not in columns:
                 tx.exec_driver_sql(f'ALTER TABLE px_analytics_events ADD COLUMN {name} {definition}')
+
+handoffs = Table('px_analytics_handoffs', metadata,
+    Column('event_id', String(64), ForeignKey('px_analytics_events.id', ondelete='CASCADE'), primary_key=True),
+    Column('state', String(20), nullable=False), Column('attempt', Integer, nullable=False),
+    Column('updated_at', String(64), nullable=False),
+    CheckConstraint("state IN ('sending','accepted','retry_required')"), CheckConstraint('attempt > 0'))

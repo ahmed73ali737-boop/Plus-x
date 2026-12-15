@@ -118,7 +118,9 @@ def history_for_actor(tx, user, site_id):
                 'schedule_revision': schedules[row['id']]['revision'] if row['id'] in schedules else None}
                 for row in saved_rules if row['scope_hash'] != context['scope_hash']],
             'events': [{**_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at')),
-                        'review': review.view(row, at)}
+                        'review': review.view(row, at),
+                        **({'handoff': {'status':row['handoff_state'], 'attempt':row['attempt'],
+                                       'updated_at':row['handoff_at']}} if row.get('handoff_state') else {})}
                        for row in repository.events(tx, owner, site_id, context['scope_hash'],
                            (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat(), rules.EVENT_LIMIT)],
             'limits': {'snapshot_count': rules.SNAPSHOT_LIMIT, 'snapshot_days': rules.SNAPSHOT_DAYS,
@@ -284,23 +286,6 @@ def _evaluate_locked(tx, user, context, row, sequence, at, *, evaluation_mode='e
     return {'rule': _view({**row, **changes, 'revision': row['revision'] + 1}, RULE_VIEW), 'evaluation': evaluation}
 
 
-def review_event(tx, user, site_id, ident, body):
-    context = _context(tx, user, site_id)
-    owner, repository = context['owner_id'], persistence.analytics_history
-    repository.lock(tx, owner, site_id)
-    at = now()
-    _prune(tx, context, at)
-    row = policy.owned(repository.review_target(tx, owner, site_id, ident), context)
-    changes = review.change(row, body, at)
-    _unchanged(tx, user, context)
-    if changes:
-        review.require_write(repository.update_review(tx, owner, site_id, ident, context['scope_hash'],
-                                                    row['review_revision'], changes))
-        write_audit(tx, user, site_id, 'metrics_local_event_reviewed',
-                    {**_audit_tenant(context), 'revision': changes['review_revision']})
-    return {'review': review.view({**row, **(changes or {})}, at), 'changed': bool(changes)}
-
-
 def authorize_delivery(tx, user, site_id, ident, body):
     """Resolve exactly one still-visible aggregate event at the time of handoff."""
     rules.delivery_consent(body)
@@ -325,3 +310,42 @@ def handoff(envelope, adapter):
     except Exception:
         accepted = False
     return {'status': 'accepted' if accepted is True else 'retry_required'}
+
+
+def review_event(tx, user, site_id, ident, body):
+    context = _context(tx, user, site_id)
+    owner, repository = context['owner_id'], persistence.analytics_history
+    repository.lock(tx, owner, site_id)
+    at = now()
+    _prune(tx, context, at)
+    cutoff = (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat()
+    visible = repository.events(tx, owner, site_id, context['scope_hash'], cutoff, rules.EVENT_LIMIT)
+    row = policy.owned(next((event for event in visible if event['id']==ident), None), context)
+    changes = review.change(row, body, at)
+    _unchanged(tx, user, context)
+    if changes:
+        review.require_write(repository.update_review(tx, owner, site_id, ident, context['scope_hash'],
+                                                    row['review_revision'], changes))
+        write_audit(tx, user, site_id, 'metrics_local_event_reviewed',
+                    {**_audit_tenant(context), 'revision': changes['review_revision']})
+    return {'review': review.view({**row, **(changes or {})}, at), 'changed': bool(changes)}
+
+
+def prepare_handoff(tx, user, site_id, ident, body, adapter):
+    envelope = authorize_delivery(tx, user, site_id, ident, body)
+    if adapter is None:
+        return envelope, 'unconfigured', None
+    at = rules.instant(now())
+    status, attempt = persistence.analytics_history.reserve_handoff(
+        tx, ident, at.isoformat(), (at - timedelta(minutes=5)).isoformat())
+    return envelope, status, attempt
+
+
+def dispatch_handoff(engine, adapter, envelope, status, attempt):
+    if attempt is None:
+        return dict(status=status, replayed=status == 'accepted')
+    result = handoff(envelope, adapter)
+    with persistence.transactions.write(engine) as tx:
+        saved = persistence.analytics_history.finish_handoff(
+            tx, envelope['event_id'], attempt, result['status'], rules.instant(now()).isoformat())
+    return dict(status=result['status'] if saved else 'superseded', replayed=False)

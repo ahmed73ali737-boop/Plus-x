@@ -14,6 +14,12 @@ class DecisionCommand(BaseModel):
     values: dict[str, str | int] | None
 
 
+class LineTreatment(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    rate_bps: int = Field(ge=0, le=10000)
+    exemption_ref: str | None = Field(default=None, max_length=48)
+
+
 class TaxInputs(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     jurisdiction: str = Field(pattern='^[A-Z]{2}(-[A-Z0-9]{1,8})?$')
@@ -24,6 +30,7 @@ class TaxInputs(BaseModel):
     rate_bps: int = Field(ge=0, le=10000)
     rounding: Literal['half_up', 'down']
     exemption_ref: str | None
+    treatments: list[LineTreatment] | None = Field(default=None, min_length=2, max_length=100)
     line_amounts: list[int] | None = Field(default=None, min_length=2, max_length=100)
 
 

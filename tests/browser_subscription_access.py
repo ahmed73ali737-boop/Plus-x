@@ -79,8 +79,11 @@ def main():
                   for i,e in enumerate(trial['events']) if e['decision']=='applied']
             work.get_by_text('مقارنة كشف مستقل للتجربة',exact=True).click()
             work.get_by_label('كشف تجريبي بصيغة JSON').fill(json.dumps(rows))
+            work.get_by_label('رسوم المزود بأصغر وحدة').fill('20')
+            work.get_by_label('صافي التسوية الوارد بأصغر وحدة').fill('730')
             work.get_by_text('مطابقة الكشف التجريبي',exact=True).click()
             expect(work.get_by_text('تطابق كامل · مطابق 2 · مفقود 0')).to_be_visible()
+            expect(work.get_by_text('المتوقع 730 · فرق الوارد 0')).to_be_visible()
             assert owner.request.get(api+'/billing').json()==current
             assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
             work.reload()

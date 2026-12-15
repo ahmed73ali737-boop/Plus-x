@@ -1,6 +1,6 @@
 """SQL adapter with per-owner/site mutation serialization on both supported DBs."""
 from sqlalchemy import and_, case, delete, func, insert, or_, select, update
-from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots
+from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots, handoffs
 from app.infrastructure.persistence.tenant_closure_tables import closures
 from app.infrastructure.persistence.tenant_repository import insert_once
 from app.infrastructure.persistence.analytics_schedule_repository import SqlAnalyticsSchedules
@@ -10,10 +10,10 @@ def owner_scope(table, owner_id, site_id):
     return and_(table.c.owner_id == owner_id, table.c.site_id == site_id)
 
 
-def snapshot_held():
+def snapshot_held(table=snapshots):
     # Use the artifact's recorded tenant, including after resource remapping.
     # SQL NULL never matches a tenant hold, preserving platform retention.
-    return select(closures.c.tenant_id).where(closures.c.tenant_id == snapshots.c.tenant_id,
+    return select(closures.c.tenant_id).where(closures.c.tenant_id == table.c.tenant_id,
                                              closures.c.legal_hold == 1).exists()
 
 
@@ -38,8 +38,9 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
         return [[kind, ident, current.get((kind, ident), 0)] for kind, ident in sorted(subjects)]
 
     def snapshot_tenant_ids(self, tx, owner_id, site_id):
-        return list(tx.execute(select(snapshots.c.tenant_id).where(owner_scope(snapshots, owner_id, site_id),
-                                snapshots.c.tenant_id.is_not(None)).distinct().order_by(snapshots.c.tenant_id)).scalars())
+        scopes = [select(t.c.tenant_id).where(owner_scope(t, owner_id, site_id),
+                  t.c.tenant_id.is_not(None)) for t in (snapshots, events)]
+        return sorted(tx.execute(scopes[0].union(scopes[1])).scalars())
 
     def snapshot_retention(self, tx, owner_id, site_id, tenant_id):
         count, held = tx.execute(select(func.count(), func.coalesce(func.sum(case((snapshot_held(), 1), else_=0)), 0))
@@ -59,14 +60,12 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
     def prune(self, tx, owner_id, site_id, at, event_cutoff, snapshot_limit, event_limit):
         tx.execute(delete(snapshots).where(owner_scope(snapshots, owner_id, site_id),
                                           snapshots.c.expires_at <= at, ~snapshot_held()))
-        tx.execute(delete(events).where(owner_scope(events, owner_id, site_id), events.c.created_at < event_cutoff))
+        tx.execute(delete(events).where(owner_scope(events, owner_id, site_id), events.c.created_at < event_cutoff, ~snapshot_held(events)))
         for table, limit in ((snapshots, snapshot_limit), (events, event_limit)):
             retained = list(tx.execute(select(table.c.id).where(owner_scope(table, owner_id, site_id))
                                       .order_by(table.c.sequence.desc()).limit(limit)).scalars())
             statement = delete(table).where(owner_scope(table, owner_id, site_id), table.c.id.not_in(retained))
-            if table is snapshots:
-                statement = statement.where(~snapshot_held())
-            tx.execute(statement)
+            tx.execute(statement.where(~snapshot_held(table)))
 
     def snapshots(self, tx, owner_id, site_id, scope_hash, at, limit):
         columns = [snapshots.c[name] for name in ('id', 'title', 'filters', 'schema_version', 'size_bytes', 'created_at', 'expires_at')]
@@ -119,9 +118,14 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
             rules.c.revision == expected_revision).returning(rules.c.id)).first() is not None
 
     def events(self, tx, owner_id, site_id, scope_hash, cutoff, limit):
-        return [dict(row) for row in tx.execute(select(events).where(owner_scope(events, owner_id, site_id),
-            events.c.scope_hash == scope_hash, events.c.created_at >= cutoff)
-            .order_by(events.c.sequence.desc()).limit(limit)).mappings()]
+        # Held rows beyond the normal history window remain private even after a scope change.
+        window = select(events.c.id).where(owner_scope(events, owner_id, site_id),
+            events.c.created_at >= cutoff).order_by(events.c.sequence.desc()).limit(limit).subquery()
+        query = select(events, handoffs.c.state.label('handoff_state'), handoffs.c.attempt,
+                       handoffs.c.updated_at.label('handoff_at')).join(window, events.c.id == window.c.id).outerjoin(
+            handoffs, handoffs.c.event_id == events.c.id).where(
+            events.c.scope_hash == scope_hash).order_by(events.c.sequence.desc())
+        return [dict(row) for row in tx.execute(query).mappings()]
 
     def add_event(self, tx, row):
         tx.execute(insert(events).values(**row))
@@ -134,3 +138,20 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
         return tx.execute(update(events).where(owner_scope(events, owner_id, site_id),
             events.c.id == ident, events.c.scope_hash == scope_hash,
             events.c.review_revision == revision).values(**changes)).rowcount == 1
+
+    def reserve_handoff(self, tx, ident, at, expired):
+        from app.infrastructure.persistence.analytics_history_tables import handoffs as t
+        # Called under the owner/site mutation lock. Never hold it during external I/O.
+        row = tx.execute(select(t).where(t.c.event_id == ident).with_for_update()).mappings().first()
+        if row and (row['state'] == 'accepted' or
+                    (row['state'] == 'sending' and row['updated_at'] > expired)):
+            return row['state'], None
+        attempt = row['attempt'] + 1 if row else 1
+        stmt = update(t).where(t.c.event_id == ident) if row else insert(t).values(event_id=ident)
+        tx.execute(stmt.values(state='sending', attempt=attempt, updated_at=at))
+        return 'sending', attempt
+
+    def finish_handoff(self, tx, ident, attempt, state, at):
+        from app.infrastructure.persistence.analytics_history_tables import handoffs as t
+        return tx.execute(update(t).where(t.c.event_id == ident, t.c.attempt == attempt,
+            t.c.state == 'sending').values(state=state, updated_at=at)).rowcount == 1

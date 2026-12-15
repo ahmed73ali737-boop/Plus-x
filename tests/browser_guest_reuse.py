@@ -113,7 +113,7 @@ def exercise(base, staff, temp, browser):
 
     page.get_by_text('ربط بطاقتين بموافقة مستقلة').click()
     page.get_by_label('رمز الفعالية الأخرى').fill('demo')
-    page.get_by_label('رقم بطاقتك الأخرى على هذا الجهاز').fill(first)
+    page.get_by_label('رقم بطاقتك الأخرى').fill(first)
     page.get_by_text('مراجعة حالة الربط').click()
     expect(page.get_by_text('لا توجد موافقة نشطة · الإصدار 0')).to_be_visible()
     permission = page.get_by_label('أوافق على ربط البطاقتين')

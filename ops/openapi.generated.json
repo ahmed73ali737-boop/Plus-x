@@ -58,6 +58,34 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "LineTreatment": {
+        "additionalProperties": false,
+        "properties": {
+          "exemption_ref": {
+            "anyOf": [
+              {
+                "maxLength": 48,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exemption Ref"
+          },
+          "rate_bps": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Rate Bps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rate_bps"
+        ],
+        "title": "LineTreatment",
+        "type": "object"
+      },
       "PaymentTrial": {
         "additionalProperties": false,
         "properties": {
@@ -186,6 +214,35 @@
           "action"
         ],
         "title": "ProrationTrial",
+        "type": "object"
+      },
+      "SettlementPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fee_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Fee Minor",
+            "type": "integer"
+          },
+          "payout_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Payout Minor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fee_minor",
+          "payout_minor",
+          "currency"
+        ],
+        "title": "SettlementPreview",
         "type": "object"
       },
       "TaxCorrection": {
@@ -335,6 +392,22 @@
             ],
             "title": "Rounding",
             "type": "string"
+          },
+          "treatments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineTreatment"
+                },
+                "maxItems": 100,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatments"
           }
         },
         "required": [
@@ -413,6 +486,16 @@
             "minItems": 1,
             "title": "Rows",
             "type": "array"
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettlementPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

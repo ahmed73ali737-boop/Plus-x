@@ -154,6 +154,17 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
       const review=row.review, path='/events/'+encodeURIComponent(row.id)+'/review';
       const change=(state,extra={})=>mutation(path,{state,revision:review.revision,...extra},'PUT','حُفظت حالة التنبيه.');
       const controls=h('div',{class:'actions'});
+      if(row.handoff){
+        const states={accepted:'قبله الموصل',sending:'بانتظار تأكيد الموصل',retry_required:'يحتاج إعادة محاولة'};
+        controls.append(h('p',{},states[row.handoff.status]+' · المحاولة '+row.handoff.attempt+' · '+when(row.handoff.updated_at)));
+      }
+      if(row.handoff?.status!=='accepted')controls.append(action('طلب تسليم مرجع التنبيه',()=>{
+        if(!confirm('هل توافق على إحالة مرجع التنبيه المحدد وحده إلى الموصل المعتمد؟ لا تُرسل قيم التقرير أو نصه.'))return;
+        perform(async()=>{
+          const answer=await api(base+'/events/'+encodeURIComponent(row.id)+'/handoff',{consent:true,purpose:'rule_trigger_v1'});
+          return {history:await api(base),message:({sending:'طلب التسليم قيد المعالجة.',superseded:'انتهت مهلة المحاولة. راجع النتيجة الحالية.',accepted:'قبل الموصل الطلب. تحقق من إيصال المستلم.',unconfigured:'لم يهيّأ موصل تسليم. بقي التنبيه محليًا.'})[answer.status]||'تعذر تأكيد الاستلام. يمكنك إعادة الطلب بالمرجع نفسه.'};
+        });
+      }));
       if(review.state!=='open')controls.append(action('إعادة فتح التنبيه',()=>change('open')));
       if(review.state!=='acknowledged'){
         const minutes=field('مدة التأجيل بالدقائق','number','60',{required:true,min:limits.snooze_min,max:limits.snooze_max,step:1});
@@ -166,22 +177,9 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
         h('p',{class:'muted small'},'القيمة / المقام: '+show(row.evaluation.value)+' / '+show(row.evaluation.denominator)),
         h('p',{class:'muted small'},'نافذة الاستلام UTC: '+utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)),controls);
     }
-    function offerDelivery(visible){
-      if(visible.length){
-        const choices=selectField('التنبيه المراد تسليمه',visible.map(e=>[e.id,e.title+' · '+when(e.created_at)]),visible[0].id);
-        results.append(choices.node,action('طلب تسليم مرجع التنبيه',()=>{
-          if(!confirm('هل توافق على إحالة مرجع التنبيه المحدد وحده إلى الموصل المعتمد؟ لا تُرسل قيم التقرير أو نصه.'))return;
-          perform(async()=>{
-            const answer=await api(base+'/events/'+encodeURIComponent(choices.input.value)+'/handoff',{consent:true,purpose:'rule_trigger_v1'});
-            return {message:({accepted:'قبل الموصل الطلب. تحقق من إيصال المستلم.',unconfigured:'لم يهيّأ موصل تسليم. بقي التنبيه محليًا.'})[answer.status]||'تعذر تأكيد الاستلام. يمكنك إعادة الطلب بالمرجع نفسه.'};
-          });
-        }));
-      }
-    }
     function draw(){
       const visible=rows.filter(row=>eventFilter==='all'||row.review.state===eventFilter);
       results.replaceChildren(...visible.map(card));
-      offerDelivery(visible);
       if(!visible.length)results.append(h('p',{class:'muted'},rows.length?'لا توجد تنبيهات بهذه الحالة.':'لا توجد تنبيهات مسجلة.'));
     }
     filter.input.addEventListener('change',()=>{eventFilter=filter.input.value;draw();buttons();});

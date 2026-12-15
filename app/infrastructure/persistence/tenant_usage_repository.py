@@ -184,5 +184,20 @@ class SqlTenantUsage:
 
     def download_summary(self, tx, tid, day):
         from app.infrastructure.persistence.registered_storage_tables import download_totals as t
-        return [dict(row) for row in tx.execute(select(t.c.source, t.c.bytes_admitted, t.c.requests)
-                .where(t.c.tenant_id == tid, t.c.day_utc == day).order_by(t.c.source)).mappings()]
+        from app.infrastructure.persistence.registered_storage_tables import transfers as f
+        source = t.outerjoin(f, (f.c.tenant_id == t.c.tenant_id) & (f.c.source == t.c.source)
+                             & (f.c.day_utc == t.c.day_utc))
+        query = select(t.c.source, t.c.bytes_admitted, t.c.requests, f.c.sent_bytes,
+                       f.c.completed, f.c.interrupted).select_from(source).where(
+                       t.c.tenant_id == tid, t.c.day_utc == day).order_by(t.c.source)
+        return [dict(row) for row in tx.execute(query).mappings()]
+
+    def record_transfer(self, tx, tid, source, day, size, complete):
+        from app.infrastructure.persistence.registered_storage_tables import transfers as t
+        from sqlalchemy.dialects.postgresql import insert as pg
+        from sqlalchemy.dialects.sqlite import insert as lite
+        counts = dict(sent_bytes=size, completed=int(complete), interrupted=int(not complete))
+        stmt = (pg if tx.dialect.name == 'postgresql' else lite)(t).values(
+            tenant_id=tid, source=source, day_utc=day, **counts)
+        tx.execute(stmt.on_conflict_do_update(index_elements=['tenant_id','source','day_utc'],
+            set_={k:t.c[k]+n for k,n in counts.items()}))

@@ -51,3 +51,26 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
     assert admin.get(api).json()['events'][0]['review']['state'] == 'acknowledged'
     assert admin.put(path, json={'revision': 0, 'state': 'open'}).status_code == 409
     assert admin.put(path, json={'revision': 1, 'state': 'open'}).json()['review']['revision'] == 2
+
+    # Retried handoff uses the original event key. Never send a second time
+    # after durable acceptance, even when the application reconnects.
+    send = path.removesuffix('/review')+'/handoff'
+    consent = dict(consent=True, purpose='rule_trigger_v1')
+    assert admin.post(send,json=consent).json()['status']=='unconfigured'
+    keys = []
+    class LocalSink:
+        def deliver(self, payload, idempotency_key):
+            keys.append(idempotency_key)
+            if len(keys)==1:
+                raise TimeoutError()
+            return True
+    monkeypatch.setattr(app.state,'analytics_delivery_adapter',LocalSink(),raising=False)
+    assert admin.post(send,json=consent).json()['status']=='retry_required'
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(lambda _:admin.post(send,json=consent).json()['status'], range(2)))
+    assert 'accepted' in results and set(results) <= {'sending','accepted'}
+    engine.dispose()
+    assert admin.post(send,json=consent).json()==dict(status='accepted',replayed=True)
+    assert admin.post(send,json=dict(consent,consent=False)).status_code==422
+    assert keys==['metrics:'+events[0]['id']]*2
+    assert admin.get(api).json()['events'][0]['handoff']['attempt']==2

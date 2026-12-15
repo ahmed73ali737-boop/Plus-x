@@ -18,8 +18,9 @@ def install_analytics_history_routes(app, engine, identify):
     def handoff_metric_alert(sid: str, ident: str, body: dict, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
-            envelope = history.authorize_delivery(tx, user, sid, ident, body)
-        return history.handoff(envelope, getattr(app.state, 'analytics_delivery_adapter', None))
+            adapter = getattr(app.state, 'analytics_delivery_adapter', None)
+            claim = history.prepare_handoff(tx, user, sid, ident, body, adapter)
+        return history.dispatch_handoff(engine, adapter, *claim)
 
     @app.post(prefix + '/snapshots')
     def create_analytics_snapshot(sid: str, body: dict, request: Request):

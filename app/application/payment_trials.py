@@ -77,7 +77,7 @@ def run(tx, user, tid, command):
     return dict(item=snapshot, replayed=False)
 
 
-def compare_statement(tx, user, tid, revision, rows):
+def compare_statement(tx, user, tid, revision, rows, settlement=None):
     """Compare an independent sandbox extract. Never trust it as evidence of payment."""
     persistence.billing_party.lock_users(tx, [user['id']])
     require_tenant_owner(tx, user, tid, lock=True)
@@ -87,6 +87,8 @@ def compare_statement(tx, user, tid, revision, rows):
     checkout = dict(tenant_id=tid, checkout_id=snapshot['checkout_id'],
                     invoice_id=snapshot['inputs']['invoice_id'], currency=snapshot['inputs']['currency'])
     result = rules.match_statement(checkout, snapshot, [dict(row, tenant_id=tid) for row in rows])
+    if settlement is not None:
+        result = rules.compare_payout(checkout, snapshot, result, settlement)
     write_audit(tx, user, None, 'tenant_payment_statement_compared',
                 dict(tenant_id=tid, revision=revision, complete=result['complete'], rows=len(rows)))
     return dict(result, simulation_only=True, provider_verified=False)

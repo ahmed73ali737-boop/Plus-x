@@ -132,3 +132,17 @@ def test_only_unsettled_credit_is_allocated_and_reversed(system):
     assert item['allocation'] == dict(offset_minor=80, carry_minor=20, refund_review_minor=0)
     undo = owner.post(url, json=UNDO).json()['item']
     assert undo['ledger']['remaining_minor'] == 0 and sum(undo['allocation'].values()) == -100
+
+
+def test_settled_credit_cannot_be_allocated_twice(system):
+    owner = system[2]
+    base, *_ = prepare(system, 350)
+    values = dict(credit_mode='offset', currency='KWD', offset_cap_minor=75)
+    assert owner.put(path(base, 'proration'), json=command('policy', values)).is_success
+    url = base+'/proration-trials'
+    result = owner.post(url, json=dict(COMMAND, settlements=[100, 90])).json()['item']
+    assert result['resulting_minor'] == -60
+    assert result['allocation'] == dict(offset_minor=60, carry_minor=0, refund_review_minor=0)
+    reverse = owner.post(url, json=UNDO).json()['item']
+    assert reverse['allocation']['offset_minor'] == -60
+    assert reverse['ledger']['remaining_minor'] == 0

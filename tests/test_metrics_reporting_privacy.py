@@ -496,7 +496,7 @@ def analytics_reports(reports, tmp_path, monkeypatch):
     from sqlalchemy import create_engine, insert
     from app.application import analytics_history_service as history
     from app.infrastructure.persistence.analytics_history_repository import SqlAnalyticsHistory
-    from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots
+    from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots, handoffs
     from app.infrastructure.persistence.analytics_schedule_tables import schedules
     from app.infrastructure.persistence.tenant_closure_tables import closures
     from app.infrastructure.persistence.tables import sites as site_table, users
@@ -519,7 +519,7 @@ def analytics_reports(reports, tmp_path, monkeypatch):
                     'state_revision': self.state_revision}
 
     engine = create_engine('sqlite:///' + str(tmp_path / 'history-application.sqlite'))
-    for table in (site_table, users, closures, locks, snapshots, rules, events, schedules):
+    for table in (site_table, users, closures, locks, snapshots, rules, events, handoffs, schedules):
         table.create(engine)
     with engine.begin() as tx:
         for site_id, site in reports[0].rows.items():

@@ -153,3 +153,14 @@ def match_statement(checkout, projected, statement):
                 confirmed_minor=sum(expected[k] for k in matched),
                 complete=bool(expected) and not projected['review_required'] and not mismatch and len(matched)==len(expected),
                 mismatch=mismatch, financial_effect='none')
+
+
+def compare_payout(checkout, snapshot, result, settlement):
+    """Never clear an unmatched statement just because two net amounts agree."""
+    check(settlement['currency'] == checkout['currency'], 'PAYMENT_TRIAL_INVALID', InvalidInput)
+    expected = snapshot['net_minor'] - settlement['fee_minor']
+    variance = settlement['payout_minor'] - expected
+    check(abs(variance) <= MAX_SAFE_INTEGER, 'PAYMENT_TRIAL_INVALID', InvalidInput)
+    return dict(result, complete=result['complete'] and variance == 0,
+                mismatch=result['mismatch'] or variance != 0,
+                settlement=dict(**settlement, expected_minor=expected, variance_minor=variance))

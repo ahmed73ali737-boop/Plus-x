@@ -237,12 +237,15 @@ async function renderPass(page,slug,g){
 
 function linkPanel(slug,guest){
   const other=field('رمز الفعالية الأخرى','text','',{maxlength:160});
-  const number=field('رقم بطاقتك الأخرى على هذا الجهاز','text','',{maxlength:32});
+  const number=field('رقم بطاقتك الأخرى','text','',{maxlength:32});
   const confirm=check('أوافق على ربط البطاقتين لسجلي الشخصي فقط دون مشاركة الملف أو تغيير صلاحية الدخول.');
   const note=h('p',{role:'status'});
   let revision=null, generation=0;
   const inspect=button('مراجعة حالة الربط',()=>send('status'));
   const grant=button('تأكيد الربط',()=>send('grant'));
+  const lost=button('سحب الربط عند فقد البطاقة الأخرى',()=>{
+    if(window.confirm('تأكيد سحب الربط للرقم المدخل دون عرض بيانات البطاقة الأخرى؟'))send('withdraw_only');
+  },'btn secondary');
   const withdraw=button('سحب الموافقة',()=>send('withdraw'),'btn secondary');
   function reset(){
     generation++;revision=null;confirm.input.checked=false;note.textContent='';
@@ -254,6 +257,13 @@ function linkPanel(slug,guest){
     if(action==='grant'&&!confirm.input.checked){note.textContent='الموافقة المستقلة مطلوبة.';return;}
     const turn=++generation;
     try{
+      if(action==='withdraw_only'){
+        await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
+          action,other_event:peer,purpose:'self_history_v1',
+          first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass}});
+        if(turn!==generation)return;
+        reset();note.textContent='تمت معالجة الطلب. يُسحب الربط إذا كانت البطاقتان متطابقتين مع موافقة نشطة.';return;
+      }
       const local=await get('guests',guestKey(peer,pass));
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
@@ -271,9 +281,9 @@ function linkPanel(slug,guest){
   }
   reset();
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
-  return h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),
-    h('p',{class:'small'},'ربط البطاقتين مستقل عن مسودة التسجيل. يلزم وجود البطاقتين على هذا الجهاز. راجع حالة الربط أولًا، ويمكنك سحب الموافقة من هنا.'),other.node,number.node,
-    confirm.node,inspect,grant,withdraw,note);
+  return h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
+    h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. للسحب عند الفقد يكفي رقم البطاقة الأخرى.'),
+    confirm.node,inspect,grant,withdraw,lost,note);
 }
 // An optional form draft, never a guest credential, consent receipt or identity lookup.
 // Scope to this deployment's asset directory even under a shared-origin mount.

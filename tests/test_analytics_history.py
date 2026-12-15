@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, insert, select, update
 from app.domain import InvalidInput, metrics
 from app.domain import analytics_history as history
 from app.infrastructure.persistence.analytics_history_repository import SqlAnalyticsHistory
-from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots
+from app.infrastructure.persistence.analytics_history_tables import events, locks, rules, snapshots, handoffs
 from app.infrastructure.persistence.tenant_closure_tables import closures
 from app.infrastructure.persistence.tables import sites, users
 
@@ -69,7 +69,7 @@ def test_count_zero_can_trigger_but_small_score_samples_and_unavailable_scores_c
 @pytest.fixture
 def sql_history(tmp_path):
     engine = create_engine('sqlite:///' + str(tmp_path / 'analytics-history.sqlite'))
-    for table in (sites, users, closures, locks, snapshots, rules, events):
+    for table in (sites, users, closures, locks, snapshots, rules, events, handoffs):
         table.create(engine)
     with engine.begin() as tx:
         for site_id in ('a', 'b'):
@@ -178,3 +178,33 @@ def test_sql_scope_generations_include_absent_membership_subject_and_participati
         later = repository.authority_generations(tx, 'owner', ['a'], [])
         assert ['membership', membership, 2] in later and ['participation', 'participation', 2] in later
         assert history.fingerprint(first) != history.fingerprint(later)
+
+
+def test_held_alert_receipts_do_not_extend_history(sql_history):
+    engine,repo=sql_history
+    from app.infrastructure.persistence.tenant_tables import tenants
+    tenants.create(engine)
+    at='2026-12-15T10:00:00+00:00'
+    with engine.begin() as tx:
+        tx.exec_driver_sql('PRAGMA foreign_keys=ON')
+        tx.execute(insert(tenants).values(id="tenant-a",owner_user_id="owner",request_key="test",name="Example",created_at=at))
+        tx.execute(insert(closures).values(tenant_id='tenant-a',revision=1,legal_hold=1))
+        for seq in range(1,4):
+            tx.execute(insert(events).values(id=str(seq),owner_id='owner',site_id='a',tenant_id='tenant-a',
+                scope_hash='s',rule_id='r',sequence=seq,title='held',definition={},evaluation={},created_at=at))
+        assert repo.reserve_handoff(tx,'1',at,'2026-12-15T09:55:00+00:00')==('sending',1)
+        assert repo.reserve_handoff(tx,'1',at,'2026-12-15T09:59:00+00:00')==('sending',None)
+        assert repo.reserve_handoff(tx,'1','2026-12-15T10:06:00+00:00',at)==('sending',2)
+        assert not repo.finish_handoff(tx,'1',1,'retry_required',at)
+        assert repo.finish_handoff(tx,'1',2,'accepted',at)
+        repo.prune(tx,'owner','a',at,at,20,2)
+        assert [e['id'] for e in repo.events(tx,'owner','a','s',at,2)]==['3','2']
+        later='2027-03-01T10:00:00+00:00'
+        repo.prune(tx,'owner','a',later,later,20,2)
+        assert not repo.events(tx,'owner','a','s',later,2)
+        assert len(tx.execute(select(events)).all())==3
+        assert tx.execute(select(handoffs.c.state)).scalar_one()=='accepted'
+        tx.execute(update(closures).values(legal_hold=0))
+        repo.prune(tx,'owner','a',later,later,20,2)
+        assert not tx.execute(select(events)).first()
+        assert not tx.execute(select(handoffs)).first()

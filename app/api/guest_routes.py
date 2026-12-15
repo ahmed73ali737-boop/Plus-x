@@ -73,7 +73,7 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
         response.headers['Cache-Control'] = 'private, no-store'
         with engine.begin() as tx:
             events = [event_by_slug(tx, slug) for slug in (event_slug, other)]
-            if body.get('action') != 'withdraw':
+            if body.get('action') not in ('withdraw','withdraw_only'):
                 for event in events:
                     require_public_event(tx, event['id'])
             return pair_choice(tx, events, body)

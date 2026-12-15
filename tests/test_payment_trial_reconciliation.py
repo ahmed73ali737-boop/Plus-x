@@ -108,3 +108,15 @@ def test_independent_extract_rechecks_owner_reference_and_amount(system):
         altered=[rows[0],dict(rows[1],**patch)]
         assert not owner.post(url+'/compare',json=dict(payload,rows=altered)).json()['complete']
     assert owner.get(path).json()==before
+    settlement=dict(fee_minor=12,payout_minor=488,currency='KWD')
+    settled=dict(payload,settlement=settlement)
+    assert owner.post(url+'/compare',json=settled).json()['complete']
+    assert not owner.post(url+'/compare',json=dict(settled,rows=rows[:1])).json()['complete']
+    for diff in [-1,1]:
+        data=dict(payload,settlement=dict(settlement,payout_minor=488+diff))
+        result=owner.post(url+'/compare',json=data).json()
+        assert not result['complete'] and result['settlement']['variance_minor']==diff
+    for patch in [dict(currency='USD'),dict(fee_minor=-1),dict(payout_minor=True)]:
+        data=dict(payload,settlement=dict(settlement,**patch))
+        assert owner.post(url+'/compare',json=data).status_code==422
+    assert owner.get(path).json()==before
