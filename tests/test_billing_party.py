@@ -132,3 +132,22 @@ def test_waiting_delegated_read_rechecks_revocation_postgresql(system,monkeypatc
             assert not future.done()
             billing_party.delegate(tx,actor,tenant,{'user_id':uid,'revision':1,'request_key':'revoke-wait','enabled':False})
         assert future.result(timeout=10).status_code==403
+
+
+def test_read_delegation_never_grants_payment_trial_or_tax_access(system):
+    _, _, owner, reader = system
+    tenant, billing, body = setup(system, amount=1000)
+    base = billing.removesuffix('/billing')
+    actor = member(owner, reader, tenant)
+    invoice = owner.post(billing+'/enroll',json=body).json()['invoice']
+    assert grant(owner,base+'/billing-party',actor).is_success
+    assert reader.get(billing).json()['billing_permissions']['source']=='delegated'
+    trial = dict(invoice_id=invoice['id'], amount_minor=1000, currency='KWD', scenario='paid', request_key=uuid4().hex)
+    url = billing+'/payment-trials'
+    assert owner.post(url,json=trial).is_success
+    assert reader.get(url).status_code==403
+    assert reader.post(url,json=trial).status_code==403
+    assert reader.get(base+'/service-settings/tax-drafts').status_code==403
+    assert owner.post(base+'/closure',json={'revision':0,'retention_days':10}).is_success
+    assert owner.post(url,json=trial).status_code==403
+    assert len(owner.get(url).json()['items'])==1

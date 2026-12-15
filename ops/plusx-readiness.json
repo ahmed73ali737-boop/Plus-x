@@ -1,6 +1,6 @@
 {
   "schema": "plusx.readiness/1",
-  "as_of": "2026-12-14",
+  "as_of": "2026-12-15",
   "basis": "جرد تنفيذ المصدر مع مراجع الشيفرة وحالات قبول معدّة؛ وجود حالة قبول لا يثبت تنفيذها. تصف حالات التأجيل نقطة التسليم الأصلية. راجع نتائج القبول اللاحقة في docs/ACCEPTANCE_20261214_AR.md. دليل الدمج والرفع هو رأس main المقروء من GitHub؛ لا يمثل الرفع خدمة حية أو قبولًا تشغيليًا.",
   "scoring": "وزن واحد لكل معيار مصدر. جزئي ومفتوح يبقيان غير مكتملين؛ التشغيل والاختيارات منفصلان.",
   "criteria": [
@@ -610,12 +610,15 @@
         "app/application/tenant_context.py",
         "app/infrastructure/persistence/tenant_context_repository.py",
         "web/tenant-context.mjs",
-        "tests/test_tenant_context.py"
+        "tests/test_tenant_context.py",
+        "tests/browser_guest_flow.py",
+        "docs/TENANT_CONTINUATION_AR.md"
       ],
       "remaining": "نُفذ تفضيل المساحة النشطة للحساب مع مراجعة وأجيال العضوية وإعادة التحقق. يبقى نموذج الهوية والموافقة المشتركة للضيف عبر الفعاليات والمساحات؛ التفضيل لا يمنح تفويضًا ولا يغير كلمات المرور والجلسات العالمية.",
       "configuration": "تفضيل شخصي صريح يمكن تغييره أو إزالته؛ لا يتحول إلى مساحة مفوضة عند تغير العضوية.",
       "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14"
+      "source_progress_date": "2026-12-14",
+      "source_update": "حفظ طلب الضيف والموافقة وإيصال المزامنة بمعاملات محلية ومعالجة الرفض والتكرار."
     },
     {
       "id": "proration",
@@ -684,9 +687,18 @@
       "status": "partial",
       "title": "الدفع الخارجي وأحداثه والاسترداد",
       "trial_required": false,
-      "evidence": [],
-      "remaining": "تنفيذ محول checkout وأحداث موقعة ومنع تكرار ودفتر استرداد ومصالحة مزود؛ إعدادات المزود الحالية مسودة فقط.",
-      "configuration": "إعدادات الخدمات الحالية لمعرف المزود والعملة ومرجع السر؛ يلزم تنفيذ المحول واختباره."
+      "evidence": [
+        "tests/browser_subscription_access.py",
+        "docs/TENANT_CONTINUATION_AR.md",
+        "app/application/payment_trials.py",
+        "app/domain/payment_trials.py",
+        "tests/test_tenant_billing.py",
+        "web/payment-trials.mjs",
+        "ops/067_payment_trials.sql"
+      ],
+      "remaining": "يظل مطلوبًا موصل دفع خارجي موثوق ومصادقة إشعارات المزود ومطابقتها ودفتر الاسترداد والتسوية الفعلية. لا آثار مالية للتجارب.",
+      "configuration": "إعدادات الخدمات الحالية لمعرف المزود والعملة ومرجع السر؛ يلزم تنفيذ المحول واختباره.",
+      "source_update": "تجربة دفع موقعة محليًا تشمل التأخر والتكرار والتعثر والاسترداد ومطابقة مبلغ الفاتورة."
     },
     {
       "id": "external_event_delivery",
@@ -713,12 +725,15 @@
         "app/infrastructure/persistence/tenant_retention_inventory.py",
         "web/retention-preview.mjs",
         "app/application/tenant_closure.py",
-        "ops/060_registered_storage_usage.sql"
+        "ops/060_registered_storage_usage.sql",
+        "tests/browser_tenant_operations.py",
+        "docs/TENANT_CONTINUATION_AR.md"
       ],
       "remaining": "نُفذت معاينة أصناف البيانات والبايتات المسجلة والملكية الصريحة والنطاقات المجهولة، وحماية لقطات التقارير والتصدير بالحجز القانوني. يبقى اعتماد سياسة الإتلاف حسب الصنف والولاية والموافقات المستقلة وإيصال التنفيذ ومعالجة النسخ الاحتياطية والهوية المشتركة والسجلات المالية؛ المعاينة لا تجيز الإتلاف ولا تنفذه.",
       "configuration": "مدة الاحتفاظ والحجز القانوني متاحان. الإتلاف النهائي يحتاج سياسة وصلاحية منفصلتين؛ انتهاء الصلاحية ليس إذن إتلاف.",
       "current_verification": "deferred_by_user",
-      "source_progress_date": "2026-12-14"
+      "source_progress_date": "2026-12-14",
+      "source_update": "مراجعة أصناف الاحتفاظ وتصفية المعالجة والأيام المتبقية مع التسويات وتجارب الدفع."
     },
     {
       "id": "ad_campaigns",
@@ -1005,10 +1020,13 @@
         "web/tax-drafts.mjs",
         "ops/066_tax_drafts.sql",
         "tests/test_tenant_service_settings.py",
-        "tests/test_tenant_billing.py"
+        "tests/test_tenant_billing.py",
+        "tests/browser_proration_preview.py",
+        "docs/TENANT_CONTINUATION_AR.md"
       ],
       "remaining": "تحتاج السياسة الفعلية إلى موافقة الولاية واعتماد الاستحقاق والإعفاءات والتقريب والترقيم القانوني والمستندات والإشعارات الدائنة. المدخلات الحالية محاكاة لبند واحد فقط ولا تنشئ ضرائب أو مبالغ مستحقة.",
-      "configuration": "إعدادات خدمات المساحة ← محاكاة ضريبة الفاتورة"
+      "configuration": "إعدادات خدمات المساحة ← محاكاة ضريبة الفاتورة",
+      "source_update": "تصحيحات مرتبطة بإصدار سابق مع حفظ السبب والقيم الأصلية والفروق."
     }
   ],
   "completion_batch_20261213": "Five bounded subscription streams implemented and locally accepted; preserve broader criterion boundaries. Consumption remains partial for wider storage coverage. Source percentage remains50/62; operational criteria unchanged/unverified.",

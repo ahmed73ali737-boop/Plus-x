@@ -1,17 +1,81 @@
-import {h,api,button,modal} from './ui.mjs';
+import {h,api,button,modal,field,selectField} from './ui.mjs';
 
 const labels={chat_rooms:'غرف المحادثة',chat_messages:'رسائل المحادثة',chat_files:'مرفقات المحادثة',moderation_reports:'بلاغات المراجعة',support_tickets:'تذاكر الدعم',support_messages:'ردود الدعم',audit_exports:'مهام التصدير',consent_receipts:'إثباتات الموافقة',subscriptions:'الاشتراكات',invoices:'الفواتير',billing_receipts:'إيصالات الفوترة',site_pages:'الصفحات والفعاليات المرتبطة',published_versions:'نسخ النشر',visitor_submissions:'مشاركات الزوار'};
 Object.assign(labels,{moderation_consents:'موافقات مشاركة البلاغات',moderation_delegations:'تفويضات مراجعة البلاغات',moderation_decisions:'قرارات البلاغات والاعتراضات',ad_campaigns:'الحملات المحلية',campaign_receipts:'إيصالات إجراءات الحملات',campaign_material_versions:'نسخ المواد المعتمدة',campaign_approvals:'اعتمادات الحملات',campaign_decisions:'قرارات الحملات',access_transitions:'انتقالات سياسة الإتاحة',access_receipts:'إيصالات مهلة السماح',analytics_snapshots:'لقطات التقارير المحتفظ بها',analytics_rules:'قواعد التنبيه المحلي',analytics_schedules:'جدولة التنبيهات وموافقاتها الحالية',analytics_alert_events:'وقائع التنبيه المحلي',registered_media:'وسائط عامة مسندة للمساحة',registered_media_receipts:'إيصالات إسناد الوسائط',export_byte_receipts:'إيصالات بايتات التصدير',storage_reservations:'حجوزات التخزين',owner_recovery_cases:'طلبات استعادة الملكية',owner_recovery_attestations:'إقرارات أهلية الاستعادة والإخطار',owner_recovery_decisions:'قرارات استعادة الملكية',registration_notice_events:'سجلات التسجيل وإقرارات النص'});
 Object.assign(labels,{metadata_definitions:'تعريفات الأنواع المرنة',metadata_definition_versions:'إصدارات التعريفات المعتمدة',metadata_definition_reviews:'مراجعات التعريفات',metadata_definition_receipts:'إيصالات تهيئة التعريفات',metadata_records:'السجلات المرنة',metadata_record_counters:'تسلسل ترقيم السجلات',metadata_record_events:'تاريخ إجراءات السجلات',metadata_record_pending:'اعتمادات الإجراءات المعلقة',metadata_record_receipts:'إيصالات إجراءات السجلات'});
 const unknown={backups:'النسخ الاحتياطية',unattributed_legacy_media:'وسائط قديمة لم يُثبت مالكها',unmapped_platform_analytics:'لقطات منصة غير مسندة لمساحة',shared_guest_identity:'هوية الضيف المشتركة بين الفعاليات',global_account_records:'السجلات العالمية للحسابات',self_certificate_assets:'أصول خدمة الشهادات الذاتية',global_audit_retention:'سياسة الاحتفاظ بسجل التدقيق العالمي'};
 const blockers={APPROVED_ERASURE_POLICY_REQUIRED:'تحتاج كل فئة إلى سياسة محو معتمدة.',BACKUP_SCOPE_UNVERIFIED:'نطاق النسخ الاحتياطية لم يُثبت بعد.',SHARED_IDENTITY_POLICY_REQUIRED:'يلزم فصل الهوية المشتركة وحقوق المساحات الأخرى.',FINANCIAL_AND_CONSENT_RECORDS_PRESERVED:'تُحفظ السجلات المالية وإثباتات الموافقة.',LEGAL_HOLD_ACTIVE:'الحجز القانوني مفعل.',TENANT_NOT_CLOSED:'المساحة لم تُغلق.',RETENTION_PERIOD_NOT_ELAPSED:'مدة الاحتفاظ لم تنتهِ.',EXPORT_JOBS_ACTIVE:'توجد مهام تصدير معلقة أو قيد التشغيل.'};
-export function retentionPreviewButton(tid){return button('معاينة بيانات الاحتفاظ والمتطلبات المتبقية',async()=>{
-  const data=await api('/api/account/tenants/'+encodeURIComponent(tid)+'/closure/retention-preview');
-  const body=h('div',{},h('p',{class:'notice'},'هذه معاينة للسجلات المرتبطة بالمساحة، ولا تحذف بيانات أو تعتمد المحو. لا تشمل فحص الملفات الفعلية أو النسخ الاحتياطية.'),h('p',{},'وقت المعاينة: '+new Date(data.as_of).toLocaleString('ar-YE')));
-  body.append(h('table',{},h('thead',{},h('tr',{},h('th',{},'الفئة'),h('th',{},'السجلات'),h('th',{},'المعاملة'))),h('tbody',{},data.inventory.categories.map(row=>h('tr',{},h('td',{},labels[row.category]||row.category),h('td',{},row.records.toLocaleString('ar-YE')),h('td',{},row.treatment==='preserve_financial'?'حفظ مالي':row.treatment==='preserve_evidence'?'حفظ الإثباتات':'تحتاج سياسة ومراجعة'))))));
-  body.append(h('p',{},'أحجام مسجلة: '+data.inventory.registered_chat_bytes.toLocaleString('ar-YE')+' بايت للمرفقات، و'+data.inventory.registered_export_bytes.toLocaleString('ar-YE')+' بايت للتصدير.'),h('h3',{},'متطلبات قبل بحث المحو'),h('ul',{},data.blockers.map(code=>h('li',{},blockers[code]||code))),h('p',{class:'muted'},'لا يمكن استنتاج أن البيانات قابلة للحذف من انتهاء مدة الاحتفاظ وحده.'));
+Object.assign(labels,{
+  payment_trials:'تجارب الدفع المعزولة',tax_drafts:'مسودات محاكاة الضريبة',billing_parties:'أطراف الفوترة',billing_grants:'تفويضات قراءة الفوترة',
+  billing_party_receipts:'إيصالات أطراف الفوترة',renewals:'طلبات التجديد',usage_entries:'قيود الاستهلاك',
+  quota_reservations:'حجوزات الحصص',reminder_receipts:'إيصالات إعداد التذكيرات',reminder_events:'أحداث التذكير',
+  reminder_attempts:'محاولات التذكير',channel_rates:'تعرفات القنوات',channel_usage:'استهلاك القنوات',
+  channel_invoices:'فواتير القنوات',settlement_references:'مراجع التسوية',channel_history:'تاريخ تكلفة القنوات',
+  channel_lines:'بنود فواتير القنوات',channel_mappings:'مطابقات فواتير القنوات'
+});
+const treatments={preserve_financial:'حفظ مالي',preserve_evidence:'حفظ الإثباتات',review_required:'تحتاج سياسة ومراجعة'};
+function render(body,data){
+  const row=data.closure,summary=data.review;
+  const counts=summary.treatment_counts;
+  const duration=row.closed_at
+    ?(row.retention_elapsed?'انتهت مدة الاحتفاظ.':'الأيام المتبقية بالتقريب لأعلى '+summary.remaining_days_ceiling)+
+      ' · نهاية المدة '+new Date(row.retain_until).toLocaleString('ar-YE')
+    :'تبدأ مدة الاحتفاظ عند الإغلاق.';
+  body.append(h('p',{},duration),h('p',{},row.legal_hold?'الحجز القانوني مفعل.':'الحجز القانوني غير مفعل.'),
+    h('p',{},'مهام التصدير النشطة '+data.inventory.active_export_jobs),
+    h('h3',{},'متطلبات قبل بحث المحو'),h('ul',{},data.blockers.map(code=>h('li',{},blockers[code]||code))),
+    h('p',{class:'muted'},'لا يمكن استنتاج أن البيانات قابلة للحذف من انتهاء مدة الاحتفاظ وحده.'),
+    h('h3',{},'السجلات حسب المعاملة'),
+    h('p',{},Object.entries(treatments).map(([key,label])=>label+' '+counts[key].toLocaleString('ar-YE')).join(' · ')));
+  const search=field('بحث في فئات الاحتفاظ','search');
+  const treatment=selectField('معاملة السجلات',[['','الكل'],...Object.entries(treatments)],'');
+  const populated=h('input',{type:'checkbox'});
+  const table=h('tbody',{}),status=h('p',{role:'status'});
+  function filter(){
+    const term=search.input.value.trim().toLowerCase();
+    const filtered=data.inventory.categories.filter(item=>
+      (!populated.checked||item.records>0)&&(!treatment.input.value||treatment.input.value===item.treatment)
+      &&(labels[item.category]||item.category).toLowerCase().includes(term));
+    table.replaceChildren(...filtered.map(item=>h('tr',{},h('td',{},labels[item.category]||item.category),
+      h('td',{},item.records.toLocaleString('ar-YE')),h('td',{},treatments[item.treatment]||item.treatment))));
+    status.textContent=filtered.length?'عدد الفئات المعروضة '+filtered.length+' · الفئات غير الفارغة في الجرد '+summary.nonempty_categories:'لا توجد فئات مطابقة.';
+  }
+  search.input.addEventListener('input',filter);
+  treatment.input.addEventListener('change',filter);
+  populated.addEventListener('change',filter);
+  body.append(search.node,treatment.node,h('label',{},populated,'إخفاء الفئات الفارغة'),status,
+    h('div',{style:'overflow:auto'},h('table',{},h('thead',{},h('tr',{},h('th',{},'الفئة'),h('th',{},'السجلات'),h('th',{},'المعاملة'))),table)));
+  filter();
   const storage=data.inventory.registered_storage;
   if(storage)body.append(h('h3',{},'التخزين المسجل للمساحة'),h('ul',{},[['ملفات المحادثة',storage.chat_files],['الوسائط العامة المسندة',storage.public_media],['ملفات التصدير المحتفظ بها',storage.audit_exports],['لقطات التقارير',storage.analytics_snapshots],['حجوزات التصدير الجارية',storage.export_reservations]].map(([label,value])=>h('li',{},label+': '+value.toLocaleString('ar-YE')+' بايت'))),h('p',{class:'muted'},'هذه أحجام من سجلات الإسناد؛ ليست قياسًا للقرص أو الملفات غير المسندة.'));
   body.append(h('h3',{},'نطاقات تحتاج تحديدًا مستقلاً'),h('ul',{},data.inventory.unknown_scopes.map(name=>h('li',{},unknown[name]||name))));
-  modal('معاينة الاحتفاظ',body,true);
-},'btn secondary');}
+}
+
+export function retentionPreviewButton(tid){
+  return button('معاينة بيانات الاحتفاظ والمتطلبات المتبقية',async()=>{
+    const body=h('div',{}),stamp=h('p',{'aria-live':'polite'});
+    const refresh=button('تحديث معاينة الاحتفاظ',load);
+    const dialog=modal('معاينة الاحتفاظ',h('div',{},
+      h('p',{class:'notice'},'هذه معاينة للسجلات المرتبطة بالمساحة، ولا تحذف بيانات أو تعتمد المحو. لا تشمل فحص الملفات الفعلية أو النسخ الاحتياطية.'),
+      refresh,stamp,body),true);
+    const path=location.pathname;
+    let previous;
+    async function load(){
+      refresh.disabled=true;
+      stamp.textContent='جارٍ جلب الجرد…';
+      body.replaceChildren();
+      try{
+        const data=await api('/api/account/tenants/'+encodeURIComponent(tid)+'/closure/retention-preview');
+        if(!dialog.open||location.pathname!==path||data.tenant_id!==tid){dialog.close();return;}
+        const delta=previous?(data.preview_hash===previous?' · لم تتغير الأعداد وحالة الاحتفاظ':' · تغير الجرد أو حالة الاحتفاظ'):'';
+        stamp.textContent='وقت المعاينة '+new Date(data.as_of).toLocaleString('ar-YE')+delta;
+        render(body,data);
+        previous=data.preview_hash;
+      }catch(error){
+        body.replaceChildren();
+        stamp.textContent=[401,403,404].includes(error.status)?'تعذر الوصول إلى الجرد. تحقق من صلاحية المالك.':'تعذر جلب المعاينة. أعد المحاولة.';
+      }finally{refresh.disabled=false;}
+    }
+    await load();
+  },'btn secondary');
+}

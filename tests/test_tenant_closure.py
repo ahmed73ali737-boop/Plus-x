@@ -35,3 +35,64 @@ def test_retention_explicit_validated_and_hold_revision(app):
     assert summary['legal_hold'] is True and summary['revision']==2
     assert not summary['destruction_authorized']
     assert member.put(path+'/closure/hold',json={'revision':2,'enabled':False}).status_code==403
+
+
+def test_retention_timeline_hash_and_legal_hold(app, monkeypatch):
+    from app.application import tenant_closure
+    owner,_,member,_,_,_,path,_=setup_space(app)
+    endpoint = path+'/closure/retention-preview'
+    assert member.get(endpoint).status_code == 403
+    open_view = owner.get(endpoint).json()
+    assert open_view['review']['remaining_days_ceiling'] is None
+    assert 'TENANT_NOT_CLOSED' in open_view['blockers']
+    clock = ['2028-02-28T12:00:00+00:00']
+    monkeypatch.setattr(tenant_closure,'now',lambda:clock[0])
+    assert owner.post(path+'/closure',json={'revision':0,'retention_days':2}).is_success
+    start = owner.get(endpoint).json()
+    assert start['review']['remaining_days_ceiling'] == 2
+    clock[0]='2028-03-01T11:59:59.999999+00:00'
+    near = owner.get(endpoint).json()
+    assert near['review']['remaining_days_ceiling'] == 1
+    assert near['preview_hash'] == start['preview_hash']
+    assert 'RETENTION_PERIOD_NOT_ELAPSED' in near['blockers']
+    clock[0]='2028-03-01T15:00:00+03:00'
+    due = owner.get(endpoint).json()
+    assert due['review']['remaining_days_ceiling'] == 0
+    assert 'RETENTION_PERIOD_NOT_ELAPSED' not in due['blockers']
+    assert due['preview_hash'] != near['preview_hash']
+    assert owner.put(path+'/closure/hold',json={'revision':1,'enabled':True}).is_success
+    held = owner.get(endpoint).json()
+    assert held['preview_hash'] != due['preview_hash']
+    assert 'LEGAL_HOLD_ACTIVE' in held['blockers']
+    assert not held['destruction_authorized'] and not held['deletion_performed']
+    assert held['inventory'] == due['inventory']
+
+
+def test_retention_inventory_counts_documents_without_cross_tenant_data(app):
+    from sqlalchemy import insert
+    from app.infrastructure.persistence.tenant_billing_tables import invoices, settlement_references
+    from app.infrastructure.persistence.tenant_channel_cost_tables import invoices as costs, lines
+    owner,oid,other,_,_,_,path,_=setup_space(app)
+    tid = path.rsplit('/',1)[1]
+    foreign = other.post('/api/account/tenants',json={'name':'Other','request_key':uuid4().hex}).json()['id']
+    for tenant in [tid,foreign]:
+        with app.state.engine.begin() as tx:
+            for _ in range(1 if tenant==tid else 3):
+                ident=uuid4().hex
+                tx.execute(insert(invoices).values(id=ident,tenant_id=tenant,value={'private':'TEST_PRIVATE'}))
+                tx.execute(insert(settlement_references).values(invoice_id=ident,reference='TEST_PRIVATE'+ident))
+                tx.execute(insert(costs).values(id=ident,tenant_id=tenant,provider_ref='TEST_PRIVATE',invoice_ref=ident,
+                    currency='USD',minor_unit_exponent=2,total_minor=1,fingerprint=ident,created_at='2028',created_by=oid))
+                tx.execute(insert(lines).values(invoice_id=ident,line_ref='TEST_PRIVATE',external_ref=ident,channel='email',
+                    units=1,amount_minor=1))
+    response = owner.get(path+'/closure/retention-preview')
+    assert response.is_success,response.text
+    assert 'TEST_PRIVATE' not in response.text and foreign not in response.text
+    data = response.json()
+    rows = data['inventory']['categories']
+    counts = {r['category']:r['records'] for r in rows}
+    assert all(counts[k]==1 for k in ('invoices','settlement_references','channel_invoices','channel_lines'))
+    assert counts['tax_drafts']==0
+    assert len(counts) == len(rows)
+    assert sum(counts.values()) == sum(data['review']['treatment_counts'].values())
+    assert data['review']['nonempty_categories'] == sum(n>0 for n in counts.values())

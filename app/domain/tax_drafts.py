@@ -48,12 +48,38 @@ def simulate(values):
 
 
 def command(body):
-    check(set(body) == {'request_key', 'revision', 'inputs', 'invoice_id'})
+    check(set(body) - {'correction'} == {'request_key', 'revision', 'inputs', 'invoice_id'})
     ref = body['invoice_id']
     check(ref is None or isinstance(ref, str) and re.fullmatch('[a-zA-Z0-9_-]{1,64}', ref))
     check(type(body['revision']) is int and 0 <= body['revision'] < 2147483647)
     check(isinstance(body['request_key'], str) and re.fullmatch('[A-Za-z0-9_-]{1,140}', body['request_key']))
+    link = body.get('correction')
+    if link is not None:
+        check(isinstance(link, dict) and set(link) == {'source_revision', 'reason_code'})
+        check(type(link['source_revision']) is int and 1 <= link['source_revision'] < 2147483647)
+        require_current(link['source_revision'] <= body['revision'])
+        check(link['reason_code'] in ('input_error', 'rate_review', 'exemption_review', 'rounding_review'))
     return simulate(body['inputs'])
+
+
+def comparison(link, source, proposed):
+    # Keep corrections flat. Never copy earlier corrections or settlement metadata.
+    require_current(source is not None and source['revision'] == link['source_revision'])
+    require_current(source.get('invoice') == proposed.get('invoice'))
+    require_current(source['inputs']['currency'] == proposed['inputs']['currency']
+                    and source['minor_unit_exponent'] == proposed['minor_unit_exponent'])
+    changed = sorted(k for k in FIELDS if source['inputs'][k] != proposed['inputs'][k])
+    check(bool(changed))
+    keys = ('net_minor', 'tax_minor', 'gross_minor')
+    return dict(source_revision=source['revision'], reason_code=link['reason_code'],
+                changed_fields=changed, original={k: source[k] for k in keys},
+                delta={k: proposed[k] - source[k] for k in keys})
+
+
+def require_same_link(saved, link):
+    prior = saved.get('correction')
+    require_current(link == (None if prior is None else {
+        'source_revision': prior['source_revision'], 'reason_code': prior['reason_code']}))
 
 
 def source_invoice(invoice, inputs):

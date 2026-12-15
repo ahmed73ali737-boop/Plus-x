@@ -16,11 +16,18 @@ class TaxInputs(BaseModel):
     exemption_ref: str | None
 
 
+class TaxCorrection(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    source_revision: int = Field(ge=1, lt=2147483647)
+    reason_code: Literal['input_error', 'rate_review', 'exemption_review', 'rounding_review']
+
+
 class TaxDraftCommand(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
     revision: int = Field(ge=0, lt=2147483647)
     inputs: TaxInputs
+    correction: TaxCorrection | None = None
     invoice_id: str | None = Field(default=None, pattern='^[a-zA-Z0-9_-]{1,64}$')
 
 
@@ -45,7 +52,11 @@ def install_tenant_service_settings_routes(app, engine, identify):
 
     @router.post('/tax-drafts')
     def simulate_tax(tenant_id: str, body: TaxDraftCommand, request: Request):
-        """Save a non-posting single-line simulation. No invoices or balances are changed."""
+        """Save a simulation or a linked correction to an earlier tenant revision.
+
+        Corrections preserve the currency and invoice reference. The response
+        includes original amounts and signed deltas in minor units. No posting.
+        """
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return tax_drafts.save(tx, user, tenant_id, body.model_dump())

@@ -22,6 +22,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
 
+ZXING_PATH = "/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar"
+ZXING_PRIMARY = "https://repo.maven.apache.org" + ZXING_PATH
+ZXING_MIRROR = "https://maven-central.storage-download.googleapis.com" + ZXING_PATH
+
+
 def download_verified_dependency(url, destination, expected_hash):
     if destination.exists():
         if hashlib.sha256(destination.read_bytes()).hexdigest() != expected_hash:
@@ -29,7 +34,10 @@ def download_verified_dependency(url, destination, expected_hash):
         return
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=60) as response:
+            # Keep the same three-attempt bound and the original digest. Only
+            # the pinned public artifact may use the alternate Central mirror.
+            source = ZXING_MIRROR if url == ZXING_PRIMARY and attempt == 2 else url
+            with urllib.request.urlopen(source, timeout=60) as response:
                 content = response.read(1024 * 1024 + 1)
             break
         except urllib.error.HTTPError as error:
@@ -65,9 +73,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     decoder = out / "zxing-core-3.5.3.jar"
     decoder_hash = "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82"
-    download_verified_dependency(
-        "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar",
-        decoder, decoder_hash)
+    download_verified_dependency(ZXING_PRIMARY, decoder, decoder_hash)
     gen, classes, dex = [out / x for x in ("generated", "classes", "dex")]
     for directory in (gen, classes, dex):
         if directory.exists(): shutil.rmtree(directory)

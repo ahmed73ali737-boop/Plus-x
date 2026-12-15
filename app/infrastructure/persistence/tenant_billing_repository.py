@@ -1,10 +1,24 @@
 from sqlalchemy import select, insert, update, delete, func, inspect, table, column
-from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references
+from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references, payment_trials
 from app.infrastructure.persistence.tenant_tables import tenant_memberships
 from app.infrastructure.persistence.tenant_repository import insert_once
 
 
 class SqlTenantBilling:
+    def trials(self, tx, tenant_id, before):
+        query = select(payment_trials.c.snapshot, payment_trials.c.revision).where(
+            payment_trials.c.tenant_id==tenant_id)
+        if before is not None:
+            query = query.where(payment_trials.c.revision < before)
+        return tx.execute(query.order_by(payment_trials.c.revision.desc()).limit(11)).mappings().all()
+
+    def trial_receipt(self, tx, tenant_id, key):
+        return tx.execute(select(payment_trials).where(payment_trials.c.tenant_id==tenant_id,
+            payment_trials.c.request_key==key)).mappings().first()
+
+    def append_trial(self, tx, values):
+        return insert_once(tx, payment_trials, values, ['tenant_id','revision'])
+
     def get(self,tx,tenant_id):
         return tx.execute(select(subscriptions.c.value).where(subscriptions.c.tenant_id==tenant_id)).scalar_one_or_none()
 

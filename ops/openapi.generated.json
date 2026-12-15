@@ -14,9 +14,100 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "PaymentTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "refund_minor": {
+            "default": 0,
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Refund Minor",
+            "type": "integer"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "scenario": {
+            "enum": [
+              "paid",
+              "failed",
+              "retry",
+              "reordered",
+              "refund",
+              "mismatch"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_key",
+          "invoice_id",
+          "currency",
+          "amount_minor",
+          "scenario"
+        ],
+        "title": "PaymentTrial",
+        "type": "object"
+      },
+      "TaxCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "reason_code": {
+            "enum": [
+              "input_error",
+              "rate_review",
+              "exemption_review",
+              "rounding_review"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "source_revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Source Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_revision",
+          "reason_code"
+        ],
+        "title": "TaxCorrection",
+        "type": "object"
+      },
       "TaxDraftCommand": {
         "additionalProperties": false,
         "properties": {
+          "correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxCorrection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inputs": {
             "$ref": "#/components/schemas/TaxInputs"
           },
@@ -1486,6 +1577,108 @@
           }
         },
         "summary": "History"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/payment-trials": {
+      "get": {
+        "description": "Owner-only history of synthetic trials, newest first.",
+        "operationId": "trial_history_api_account_tenants__tenant_id__billing_payment_trials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trial History"
+      },
+      "post": {
+        "description": "Run an isolated scenario against an open invoice. Never posts a payment or refund.",
+        "operationId": "payment_trial_api_account_tenants__tenant_id__billing_payment_trials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentTrial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Payment Trial"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/preview/change": {
@@ -8812,7 +9005,7 @@
         "summary": "Tax History"
       },
       "post": {
-        "description": "Save a non-posting single-line simulation. No invoices or balances are changed.",
+        "description": "Save a simulation or a linked correction to an earlier tenant revision.\n\nCorrections preserve the currency and invoice reference. The response\nincludes original amounts and signed deltas in minor units. No posting.",
         "operationId": "simulate_tax_api_account_tenants__tenant_id__service_settings_tax_drafts_post",
         "parameters": [
           {

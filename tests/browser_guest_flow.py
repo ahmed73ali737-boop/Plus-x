@@ -286,6 +286,74 @@ try:
         mobile.get_by_role("heading",name="بطاقتك للفعالية",exact=True).wait_for()
         assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         mobile.screenshot(path=str(ROOT/"qa/guest-mobile.png"),full_page=False)
+        # An unknown response must leave exactly the original event-scoped
+        # request. A definitive rejection requires a fresh visitor decision.
+        seen=[]
+        reject=False
+        def guest_reply(route):
+            items=route.request.post_data_json['items']
+            assert len(items)==1
+            seen.append(items[0])
+            status='rejected' if reject else 'unknown'
+            route.fulfill(status=200,json={'receipts':[{'client_id':items[0]['client_id'],'status':status}]})
+        mobile.route('**/guests/sync',guest_reply)
+        def register(name):
+            mobile.get_by_label("رقم الهاتف",exact=True).fill("0777 801 999")
+            mobile.get_by_label("الاسم — اختياري",exact=True).fill(name)
+            for box in mobile.locator(".guest-register-card input[type=checkbox]").all():
+                box.check()
+            mobile.get_by_role("button",name="إنشاء / فتح بطاقة الزائر",exact=True).click()
+        # Abort immediately after staging the queued item. Neither the draft
+        # nor the phone mapping should survive a failed transaction.
+        mobile.evaluate("""()=>{
+          const add=IDBObjectStore.prototype.add;
+          IDBObjectStore.prototype.add=function(...args){
+            const request=add.apply(this,args);
+            if(this.name==='guest_outbox'){
+              IDBObjectStore.prototype.add=add;
+              this.transaction.abort();
+            }
+            return request;
+          };
+        }""")
+        register('طلب متوقف')
+        expect(mobile.get_by_text('تعذر حفظ حالة التسجيل على هذا الجهاز.',exact=False)).to_be_visible()
+        assert not seen and mobile.evaluate("""async()=>{
+          const m=await import('/assets/offline.mjs');
+          return !(await m.all('guests')).length && !(await m.all('guest_outbox')).length;
+        }""")
+        mark('aborted_guest_submission_leaves_no_partial_pass_or_phone_map')
+        mobile.reload()
+        register('طلب أصلي')
+        expect(mobile.get_by_role('heading',name='طلب أصلي',exact=True)).to_be_visible()
+        assert seen and all(item==seen[0] for item in seen)
+        assert mobile.evaluate("""async()=>{
+          const m=await import('/assets/offline.mjs');
+          const queue=await m.all('guest_outbox');
+          return queue.length===1 && queue[0].status==='pending' && queue[0].slug==='demo' &&
+            queue[0].body.notice_consent===true && !(await m.all('guests')).some(g=>g.phone);
+        }""")
+        mobile.goto(URL+'/e/demo/guest')
+        register('اسم مختلف')
+        expect(mobile.get_by_role('heading',name='طلب أصلي',exact=True)).to_be_visible()
+        reject=True
+        mobile.get_by_role('button',name='تحديث البطاقة',exact=True).click()
+        expect(mobile.get_by_role('heading',name='لم يُقبل طلب التسجيل')).to_be_visible()
+        assert len(seen)>=3 and all(item==seen[0] for item in seen)
+        assert mobile.evaluate("""async()=>{
+          const m=await import('/assets/offline.mjs');
+          const local=await m.all('guests'),receipts=await m.all('guest_receipts');
+          return !(await m.all('guest_outbox')).length && local.length===1 &&
+            local[0].status==='rejected' && !local[0].phone && !local[0].name && !local[0].pass_token &&
+            receipts.length===1 && !receipts[0].pass_token && receipts[0].status==='rejected';
+        }""")
+        mobile.unroute('**/guests/sync',guest_reply)
+        mobile.get_by_role('link',name='مراجعة البيانات والموافقة من جديد').click()
+        expect(mobile.locator('.guest-register-card input[type=checkbox]')).to_have_count(2)
+        expect(mobile.locator('.guest-register-card input:checked')).to_have_count(0)
+        register('طلب جديد')
+        expect(mobile.locator('img.guest-qr')).to_be_visible()
+        mark('unknown_guest_response_preserves_original_then_rejection_requires_fresh_consent')
         mobile_context.close()
         mark("guest_mobile_no_horizontal_overflow")
 

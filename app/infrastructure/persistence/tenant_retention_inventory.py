@@ -5,6 +5,20 @@ from app.infrastructure.persistence.resource_ownership_tables import resource_ow
 from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 
 SCOPED = (
+    ('payment_trials', 'px_tenant_payment_trials', 'preserve_evidence'),
+    ('tax_drafts', 'px_tenant_tax_drafts', 'preserve_evidence'),
+    ('billing_parties', 'px_billing_parties', 'preserve_financial'),
+    ('billing_grants', 'px_billing_view_grants', 'preserve_evidence'),
+    ('billing_party_receipts', 'px_billing_party_receipts', 'preserve_evidence'),
+    ('renewals', 'px_tenant_renewals', 'preserve_evidence'),
+    ('usage_entries', 'px_tenant_usage_ledger', 'preserve_evidence'),
+    ('quota_reservations', 'px_tenant_quota_reservations', 'review_required'),
+    ('reminder_receipts', 'px_subscription_reminder_settings_receipts', 'preserve_evidence'),
+    ('reminder_events', 'px_subscription_reminder_events', 'preserve_evidence'),
+    ('reminder_attempts', 'px_subscription_reminder_attempts', 'preserve_evidence'),
+    ('channel_rates', 'px_channel_cost_rates', 'preserve_financial'),
+    ('channel_usage', 'px_channel_cost_usage', 'preserve_financial'),
+    ('channel_invoices', 'px_channel_cost_invoices', 'preserve_financial'),
     ('metadata_definitions', 'px_metadata_definitions', 'preserve_evidence'),
     ('metadata_definition_versions', 'px_metadata_definition_versions', 'preserve_evidence'),
     ('metadata_definition_reviews', 'px_metadata_definition_reviews', 'preserve_evidence'),
@@ -47,37 +61,55 @@ SCOPED = (
 
 
 def inventory(tx, tenant_id):
-    result = []
+    # Only independent scalar aggregates, never a join multiplying unrelated rows.
+    # Each category and the active-job check use the same statement snapshot.
+    aggregates = {}
+    treatments = {}
+
+    def count(key, table, condition, treatment):
+        aggregates[key] = select(func.count()).select_from(table).where(condition).scalar_subquery()
+        treatments[key] = treatment
+
+    def owned_ids(name):
+        table = metadata.tables[name]
+        return select(table.c.id).where(table.c.tenant_id == tenant_id)
+
     for key, name, treatment in SCOPED:
         table = metadata.tables[name]
-        count = tx.execute(select(func.count()).select_from(table).where(table.c.tenant_id == tenant_id)).scalar_one()
-        result.append({'category': key, 'records': count, 'treatment': treatment})
+        count(key, table, table.c.tenant_id == tenant_id, treatment)
     owned = select(resource_ownerships.c.resource_id).where(resource_ownerships.c.tenant_id == tenant_id,
                 resource_ownerships.c.kind.in_(('event', 'agency')))
     for key, table, column in (('site_pages', sites, sites.c.id), ('published_versions', versions, versions.c.site_id),
                                ('visitor_submissions', submissions, submissions.c.site_id)):
-        count = tx.execute(select(func.count()).select_from(table).where(column.in_(owned))).scalar_one()
-        result.append({'category': key, 'records': count, 'treatment': 'review_required'})
-    campaigns = metadata.tables['px_ad_campaigns']
-    campaign_ids = select(campaigns.c.id).where(campaigns.c.tenant_id == tenant_id)
+        count(key, table, column.in_(owned), 'review_required')
+    campaign_ids = owned_ids('px_ad_campaigns')
     for key, name in (('campaign_material_versions', 'px_ad_campaign_snapshots'),
                       ('campaign_approvals', 'px_ad_campaign_approvals'), ('campaign_decisions', 'px_ad_campaign_events')):
         table = metadata.tables[name]
-        count = tx.execute(select(func.count()).select_from(table).where(table.c.campaign_id.in_(campaign_ids))).scalar_one()
-        result.append({'category': key, 'records': count, 'treatment': 'preserve_evidence'})
-    notice_events = tx.execute(select(func.count()).select_from(audit).where(audit.c.site_id.in_(owned),
-        audit.c.action.in_(('guest_registration_consent', 'onsite_registration', 'invitation_rsvp',
-                           'public_registration_requested')))).scalar_one()
-    result.append({'category': 'registration_notice_events', 'records': notice_events, 'treatment': 'preserve_evidence'})
+        count(key, table, table.c.campaign_id.in_(campaign_ids), 'preserve_evidence')
+    for key, name, column, parent in (
+        ('settlement_references', 'px_tenant_settlement_references', 'invoice_id', 'px_tenant_invoices'),
+        ('channel_history', 'px_channel_cost_history', 'usage_id', 'px_channel_cost_usage'),
+        ('channel_lines', 'px_channel_cost_invoice_lines', 'invoice_id', 'px_channel_cost_invoices'),
+        ('channel_mappings', 'px_channel_cost_mappings', 'invoice_id', 'px_channel_cost_invoices'),
+    ):
+        table = metadata.tables[name]
+        count(key, table, table.c[column].in_(owned_ids(parent)), 'preserve_financial')
+    count('registration_notice_events', audit, audit.c.site_id.in_(owned) &
+          audit.c.action.in_(('guest_registration_consent', 'onsite_registration', 'invitation_rsvp',
+                              'public_registration_requested')), 'preserve_evidence')
+    active = select(func.count()).select_from(jobs).where(jobs.c.tenant_id == tenant_id,
+                          jobs.c.state.in_(('queued', 'running'))).scalar_subquery()
+    statement = select(*(expr.label(key) for key, expr in aggregates.items()), active.label('active_export_jobs'))
+    counts = tx.execute(statement).mappings().one()
+    result = [dict(category=key, treatment=treatment, records=counts[key]) for key, treatment in treatments.items()]
     # Reuse the same registered-byte definition shown by the usage screen. This
     # does not infer ownership of legacy shared assets or measure physical disk.
     from app.infrastructure.persistence.tenant_usage_repository import SqlTenantUsage
     storage = SqlTenantUsage().storage_inventory(tx, tenant_id)
-    active_jobs = tx.execute(select(func.count()).select_from(jobs).where(jobs.c.tenant_id == tenant_id,
-                            jobs.c.state.in_(('queued', 'running')))).scalar_one()
     return {'categories': result, 'registered_chat_bytes': storage['chat_files'],
             'registered_export_bytes': storage['audit_exports'], 'registered_storage': storage,
-            'active_export_jobs': active_jobs,
+            'active_export_jobs': counts['active_export_jobs'],
             'physical_files_examined': False, 'backups_examined': False,
             'unknown_scopes': ['backups', 'unattributed_legacy_media', 'unmapped_platform_analytics',
                                'shared_guest_identity', 'global_account_records',

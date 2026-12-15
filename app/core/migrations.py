@@ -73,6 +73,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/064_metadata_definitions.sql",
     ROOT / "ops/065_metadata_records.sql",
     ROOT / "ops/066_tax_drafts.sql",
+    ROOT / "ops/067_payment_trials.sql",
 
 )
 

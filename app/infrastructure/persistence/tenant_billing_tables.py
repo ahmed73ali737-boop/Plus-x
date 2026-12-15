@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, JSON, String, Table
+from sqlalchemy import Column, ForeignKey, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
 from app.infrastructure.persistence.tables import metadata
 
 subscriptions=Table('px_tenant_subscriptions',metadata,
@@ -18,3 +18,12 @@ quota_reservations=Table('px_tenant_quota_reservations',metadata,
 settlement_references=Table('px_tenant_settlement_references',metadata,
     Column('reference',String(140),primary_key=True),
     Column('invoice_id',String(64),ForeignKey('px_tenant_invoices.id'),nullable=False,unique=True))
+
+payment_trials = Table('px_tenant_payment_trials', metadata,
+    Column('tenant_id',String(64),ForeignKey('px_tenants.id'),primary_key=True),
+    Column('revision',Integer,primary_key=True),
+    Column('actor_id',String(64),nullable=False),
+    Column('request_key',String(140),nullable=False),
+    Column('snapshot',JSON,nullable=False),
+    CheckConstraint('revision > 0',name='px_trial_revision'),
+    UniqueConstraint('tenant_id','request_key',name='px_trial_request'))

@@ -1,3 +1,4 @@
+from datetime import datetime
 from app.domain.errors import fail, Conflict
 
 
@@ -35,6 +36,19 @@ def require_open(row):
 def view(row,at):
     result=dict(row) if row else dict(revision=0,closed_at=None,retain_until=None,retention_days=None,legal_hold=False)
     result['legal_hold']=bool(result['legal_hold'])
-    result['retention_elapsed']=bool(result['closed_at'] and result['retain_until']<=at)
+    result['retention_elapsed']=bool(result['closed_at'] and datetime.fromisoformat(result['retain_until']) <= datetime.fromisoformat(at))
     result['destruction_authorized']=False
     return result
+
+
+def review(closure, inventory, at):
+    # Time remaining is derived for display and never grants erasure authority.
+    days = None
+    if closure['closed_at']:
+        delta = datetime.fromisoformat(closure['retain_until']) - datetime.fromisoformat(at)
+        days = max(0, delta.days + int(bool(delta.seconds or delta.microseconds)))
+    totals = dict(preserve_financial=0, preserve_evidence=0, review_required=0)
+    for row in inventory['categories']:
+        totals[row['treatment']] += row['records']
+    return {'remaining_days_ceiling': days, 'treatment_counts': totals,
+            'nonempty_categories': sum(row['records'] > 0 for row in inventory['categories'])}

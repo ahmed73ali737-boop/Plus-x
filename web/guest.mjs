@@ -1,5 +1,5 @@
 import {h,root,api,field,selectField,check,button,toast,brand,eventConsentNotice} from './ui.mjs';
-import {bundle,get,put,del,all,status as offlineStatus,activate} from './offline.mjs';
+import {bundle,db,get,put,del,all,status as offlineStatus,activate} from './offline.mjs';
 
 function cleanLocalPhone(raw,countryCode='+967'){
   const digitMap={'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9','۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9'};
@@ -53,6 +53,69 @@ async function cacheQr(slug,g){
   }catch{}
   return g;
 }
+// A visible pass, its event-specific phone map and the original consent
+// envelope must commit together, even if the tab closes while saving.
+async function guestTransaction(start){
+  const connection=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=connection.transaction(['guests','guest_outbox','guest_receipts'],'readwrite');
+    let result;
+    tx.oncomplete=()=>resolve(result);
+    tx.onabort=()=>reject(new Error('تعذر حفظ حالة التسجيل على هذا الجهاز. أعد المحاولة.'));
+    start(tx.objectStore('guests'),tx.objectStore('guest_outbox'),tx.objectStore('guest_receipts'),value=>{result=value;});
+  });
+}
+async function applyRegistrationReceipt(slug,item,receipt){
+  if(!['accepted','verification_required','rejected'].includes(receipt.status))return;
+  if(receipt.status==='accepted'&&!/^G-[0-9A-F]{30}$/.test(receipt.guest_number||''))return;
+  return guestTransaction((guests,outbox,receipts,done)=>{
+    const request=outbox.get(item.id);
+    request.onsuccess=()=>{
+      const current=request.result;
+      // Ignore stale or duplicate replies from another tab. A transport
+      // failure or an unknown decision never consumes an unconfirmed item.
+      if(current?.status!=='pending'||current.slug!==slug||current.local_id!==item.local_id||
+         current.body.client_id!==receipt.client_id)return;
+      const lookup=guests.get(current.local_id);
+      lookup.onsuccess=()=>{
+        const local=lookup.result;
+        if(!local?.provisional||local.status!=='pending_sync'||local.slug!==slug||
+           local.id!==guestKey(slug,local.guest_number)||local.pass_token!==current.body.pass_token)return;
+        const at=new Date().toISOString();
+        const summary={id:item.id,slug,status:receipt.status,at,notice_version:current.body.notice_version,
+          notice_consent:current.body.notice_consent===true};
+        if(receipt.status==='accepted'){
+          const id=guestKey(slug,receipt.guest_number);
+          const canonical={...local,id,guest_number:receipt.guest_number,pass_token:receipt.pass_token||local.pass_token||current.body.pass_token||'',
+            status:'registered',synced:true,provisional:false,verification_required:false,created:receipt.created,updated_at:at};
+          delete canonical.phone;
+          guests.put(canonical);
+          guests.put({id:current.local_id,slug,status:'reconciled',redirect_to:id,synced:true,provisional:false,updated_at:at});
+          if(current.phone_key)guests.put({id:current.phone_key,kind:'phone_map',provisional_id:current.local_id,redirect_to:id,updated_at:at});
+          done(canonical);
+        }else if(receipt.status==='verification_required'){
+          guests.put({id:current.local_id,slug,guest_number:local.guest_number,status:'verification_required',
+            verification_required:true,synced:true,provisional:false,updated_at:at});
+          done(true);
+        }else{
+          // A definite rejection is terminal. No QR or personal fields are
+          // retained. A visitor can start a new, explicitly consented request.
+          guests.put({id:current.local_id,slug,guest_number:local.guest_number,status:'rejected',
+            provisional:true,updated_at:at});
+          if(current.phone_key){
+            const mapping=guests.get(current.phone_key);
+            mapping.onsuccess=()=>{
+              if(mapping.result?.provisional_id===local.id)guests.delete(current.phone_key);
+            };
+          }
+          done(true);
+        }
+        receipts.put(summary);
+        outbox.delete(current.id);
+      };
+    };
+  });
+}
 async function syncGuestRegistrations(slug){
   if(!navigator.onLine)return{synced:0};
   const pending=(await all('guest_outbox')).filter(x=>x.slug===slug&&x.status==='pending').slice(0,100);
@@ -62,51 +125,48 @@ async function syncGuestRegistrations(slug){
     const out=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/sync',{items:pending.map(x=>x.body)});
     for(const receipt of out.receipts||[]){
       const item=pending.find(x=>x.body.client_id===receipt.client_id);if(!item)continue;
-      if(receipt.status==='accepted'){
-        const {pass_token:receiptPassToken,...safeReceipt}=receipt;
-        await put('guest_receipts',{id:item.id,...safeReceipt,at:new Date().toISOString()});
-        await del('guest_outbox',item.id);
-        const local=item.local_id?await get('guests',item.local_id):null;
-        const canonicalId=guestKey(slug,receipt.guest_number);
-        const canonical={...(local||{}),id:canonicalId,slug,guest_number:receipt.guest_number,pass_token:receiptPassToken||local?.pass_token||item.body.pass_token||'',status:'registered',synced:true,provisional:false,verification_required:false,created:receipt.created,updated_at:new Date().toISOString()};
-        delete canonical.phone;
-        await put('guests',canonical);await cacheQr(slug,canonical);
-        if(local&&item.local_id!==canonicalId)await put('guests',{...local,id:item.local_id,phone:'',pass_token:'',status:'reconciled',redirect_to:canonicalId,synced:true,provisional:false,updated_at:new Date().toISOString()});
-        if(item.phone_key)await put('guests',{id:item.phone_key,kind:'phone_map',provisional_id:item.local_id,redirect_to:canonicalId,updated_at:new Date().toISOString()});
-        synced++;
-      }else if(receipt.status==='verification_required'){
-        await put('guest_receipts',{id:item.id,...receipt,at:new Date().toISOString()});
-        await del('guest_outbox',item.id);
-        const local=item.local_id?await get('guests',item.local_id):null;
-        if(local)await put('guests',{...local,phone:'',pass_token:'',status:'verification_required',verification_required:true,synced:true,provisional:false,qr_data_url:'',updated_at:new Date().toISOString()});
-        synced++;
-      }else await put('guest_outbox',{...item,status:'rejected',error:receipt.error});
+      const saved=await applyRegistrationReceipt(slug,item,receipt);
+      if(saved?.guest_number)await cacheQr(slug,saved);
+      if(saved)synced++;
     }
-  }catch{}
+  }catch{/* Keep unconfirmed envelopes unchanged for reconnect. */}
   return{synced};
 }
 async function registerGuestOfflineFirst(slug,values){
   const phone=cleanLocalPhone(values.phone,values.country_code);
-  const fingerprint=await localPhoneFingerprint(phone);
-  const phoneKey=localPhoneKey(slug,fingerprint);
-  const mapping=await get('guests',phoneKey);
-  let existing=mapping?.provisional_id?await get('guests',mapping.provisional_id):null;
-  if(mapping?.redirect_to){const canonical=await get('guests',mapping.redirect_to);if(canonical&&parseGuestNumber(canonical.guest_number))return canonical;if(canonical)existing=canonical;}
-  if(existing?.redirect_to){const canonical=await get('guests',existing.redirect_to);if(canonical&&parseGuestNumber(canonical.guest_number))return canonical;if(canonical)existing=canonical;}
-  if(existing?.verification_required||existing?.status==='verification_required')return existing;
-  const provisionalNumber=existing?.provisional?existing.guest_number:newProvisionalNumber();
-  const id=guestKey(slug,provisionalNumber);
-  const pass_token=existing?.pass_token||newPassToken();
-  const local={id,slug,guest_number:provisionalNumber,phone,pass_token,name:values.name||existing?.name||'',job_title:values.job_title||existing?.job_title||'',organization:values.organization||existing?.organization||'',status:'pending_sync',verification_required:false,synced:false,provisional:true,qr_data_url:'',updated_at:new Date().toISOString()};
-  await put('guests',local);
-  await put('guests',{id:phoneKey,kind:'phone_map',provisional_id:id,redirect_to:null,updated_at:new Date().toISOString()});
-  const pending=(await all('guest_outbox')).find(x=>x.slug===slug&&x.local_id===id&&x.status==='pending');
-  if(!pending){
-    const client_id=crypto.randomUUID();
-    await put('guest_outbox',{id:client_id,slug,local_id:id,phone_key:phoneKey,status:'pending',body:{client_id,phone,country_code:values.country_code,name:local.name,job_title:local.job_title,organization:local.organization,pass_token:local.pass_token,consent:true,notice_version:values.notice_version,...(values.notice_consent===true?{notice_consent:true}:{})}});
-  }
+  const phoneKey=localPhoneKey(slug,await localPhoneFingerprint(phone));
+  const local=await guestTransaction((guests,outbox,receipts,done)=>{
+    const create=()=>{
+      const guest_number=newProvisionalNumber(),id=guestKey(slug,guest_number);
+      const pass_token=newPassToken(),client_id=crypto.randomUUID(),updated_at=new Date().toISOString();
+      const record={id,slug,guest_number,pass_token,name:values.name,job_title:values.job_title,
+        organization:values.organization,status:'pending_sync',synced:false,provisional:true,updated_at};
+      guests.add(record);
+      guests.put({id:phoneKey,kind:'phone_map',provisional_id:id,redirect_to:null,updated_at});
+      outbox.add({id:client_id,slug,local_id:id,phone_key:phoneKey,status:'pending',body:{
+        client_id,phone,country_code:values.country_code,name:values.name,job_title:values.job_title,
+        organization:values.organization,pass_token,consent:true,notice_version:values.notice_version,
+        ...(values.notice_consent===true?{notice_consent:true}:{})}});
+      done(record);
+    };
+    const mapping=guests.get(phoneKey);
+    mapping.onsuccess=()=>{
+      const id=mapping.result?.redirect_to||mapping.result?.provisional_id;
+      if(!id){create();return;}
+      const previous=guests.get(id);
+      previous.onsuccess=()=>{
+        const existing=previous.result;
+        if(existing?.slug===slug&&existing.status!=='rejected'&&
+           (existing.provisional||existing.verification_required||parseGuestNumber(existing.guest_number))){
+          // Reopening cannot change the profile shown for an in-flight consent.
+          done(existing);
+        }else create();
+      };
+    };
+  });
+  if(!local.provisional)return local;
   await syncGuestRegistrations(slug);
-  const reconciled=await get('guests',id);
+  const reconciled=await get('guests',local.id);
   if(reconciled?.redirect_to){const canonical=await get('guests',reconciled.redirect_to);if(canonical)return canonical;}
   return reconciled||local;
 }
@@ -134,6 +194,12 @@ async function renderPass(page,slug,g){
     host.append(h('section',{class:'guest-empty card'},h('h1',{},'تعذر العثور على بطاقة الزائر'),h('p',{class:'muted'},'سجّل برقم هاتفك أو جهّز هذه البطاقة على الجهاز قبل العمل دون اتصال.'),h('a',{class:'btn',href:'/e/'+slug+'/guest'},'إنشاء / استرجاع البطاقة')));
     return;
   }
+  if(g.status==='rejected'){
+    host.append(h('section',{class:'guest-empty card'},h('h1',{},'لم يُقبل طلب التسجيل'),
+      h('p',{class:'notice'},'لن يُعاد إرسال هذا الطلب. راجع بياناتك والإشعار المنشور للفعالية قبل تقديم طلب جديد.'),
+      h('a',{class:'btn',href:'/e/'+slug+'/guest'},'مراجعة البيانات والموافقة من جديد')));
+    return;
+  }
   if(g.verification_required||g.status==='verification_required'){
     host.append(h('section',{class:'guest-empty card guest-verification-required'},
       h('span',{class:'eyebrow'},'GUEST PASS · PROTECTED'),
@@ -149,7 +215,7 @@ async function renderPass(page,slug,g){
   }
   if(navigator.onLine&&!g.qr_data_url&&!g.provisional)g=await cacheQr(slug,g);
   if(g.provisional){
-    const reconcileAndRender=async()=>{if(await reconcileGuestPass(slug,g))return;const latest=await get('guests',guestKey(slug,g.guest_number));if(latest?.verification_required||latest?.status==='verification_required')await renderPass(page,slug,latest);};
+    const reconcileAndRender=async()=>{if(await reconcileGuestPass(slug,g))return;const latest=await get('guests',guestKey(slug,g.guest_number));if(latest?.verification_required||['verification_required','rejected'].includes(latest?.status))await renderPass(page,slug,latest);};
     window.addEventListener('online',reconcileAndRender,{once:true});
     if(navigator.onLine){await reconcileAndRender();if(!document.body.contains(host))return;}
   }
@@ -158,10 +224,11 @@ async function renderPass(page,slug,g){
       h('div',{class:'guest-pass-glow'}),
       h('div',{class:'guest-pass-head'},h('div',{},h('span',{class:'eyebrow'},'EVENTNA GUEST PASS'),h('h1',{},g.name||'زائر')),h('span',{class:'live-pill'},g.synced?'مسجّلة بالخادم':'محفوظة محليًا')),
       h('p',{class:'guest-event'},page.config.title),
+      g.provisional?h('p',{class:'notice'},'بقي طلب التسجيل الأصلي محفوظًا لهذه الفعالية. إعادة فتح البطاقة لا تعدّل بيانات الطلب أو موافقته.'):null,
       h('div',{class:'guest-number'},h('span',{},g.provisional?'رقم محلي مؤقت':'رقم الزائر'),h('strong',{},g.guest_number)),
       g.qr_data_url?h('img',{src:g.qr_data_url,alt:'QR '+g.guest_number,class:'guest-qr'}):h('div',{class:'qr-pending'},h('strong',{},g.provisional?'بانتظار خادم الفعالية لإنشاء QR النهائي':'QR ينتظر المزامنة'),h('small',{},g.provisional?'هذا الرقم المحلي لا يكشف هاتفك ولا يُستخدم كبطاقة دخول نهائية. عند الاتصال بخادم الفعالية سيستبدل برقم QR آمن.':'عند الوصول لخادم الفعالية سيظهر QR تلقائيًا.')),
       h('div',{class:'guest-meta'},g.organization?h('span',{},g.organization):null,g.job_title?h('span',{},g.job_title):null),
-      h('div',{class:'guest-pass-actions'},h('a',{class:'btn secondary',href:'/e/'+slug},'موقع الفعالية'),g.provisional?null:button('طباعة البطاقة',()=>window.print(),'btn secondary'),button('تحديث البطاقة',async()=>{if(await reconcileGuestPass(slug,g))return;const latest=await get('guests',guestKey(slug,g.guest_number));if(latest?.verification_required||latest?.status==='verification_required'){await renderPass(page,slug,latest);return;}location.reload();},'btn'))
+      h('div',{class:'guest-pass-actions'},h('a',{class:'btn secondary',href:'/e/'+slug},'موقع الفعالية'),g.provisional?null:button('طباعة البطاقة',()=>window.print(),'btn secondary'),button('تحديث البطاقة',async()=>{if(await reconcileGuestPass(slug,g))return;const latest=await get('guests',guestKey(slug,g.guest_number));if(latest?.verification_required||['verification_required','rejected'].includes(latest?.status)){await renderPass(page,slug,latest);return;}location.reload();},'btn'))
     ),
     h('aside',{class:'guest-help'},h('h2',{},'كيف تستخدمها؟'),h('ol',{},h('li',{},'احتفظ بهذه البطاقة على هاتفك.'),h('li',{},'عند البوابة اعرض QR أو رقم الزائر.'),h('li',{},'يحتاج الدخول بالدعوة أو لعدد محدد من المرافقين اتصال البوابة بخادم الفعالية. ويمكن تجهيز سجل محلي للفعاليات التي تسمح سياستها بذلك.')),h('p',{class:'notice'},'رقم الهاتف هو مفتاح منع التكرار. لا نضع رقم الهاتف داخل QR، ولكل فعالية بطاقة مستقلة.'))
   ));
