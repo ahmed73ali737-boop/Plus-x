@@ -120,3 +120,9 @@ denominator or posts a financial entry. Legacy media and operational storage
 still have no inferred tenant allocation. Regression cases are in
 `tests/test_certificate_storage_inventory.py`, `tests/browser_certificate_storage.py`,
 `tests/test_metrics_reporting_privacy.py` and `tests/metrics_dashboard_contract.mjs`.
+
+## جرد الكتل على مضيف الاختبار
+
+يستخدم `tools/physical_inventory.py` عدد الكتل مضروبًا في 512 على الأنظمة التي توفر `st_blocks`. على Windows يقرأ `AllocationSize` من `FileStandardInfo` بمقبض الملف بعد مطابقة هويته وعدد الروابط. تُستبعد نقاط إعادة التحليل والروابط الرمزية ولا يُتبع مسارها. استخدم مجلدات مخصصة ثابتة أثناء الجرد.
+
+التخصيص على نظام الملفات قد يختلف عن الحجم المنطقي وعن التكلفة التي يحسبها المزود. عند تعذر القراءة يظهر `read_errors` و`incomplete_scan` وتبقى وحدات الملف غير محتسبة. لا تستبدلها بحجم المحتوى ولا تعتمد المجموع الناقص للفوترة. تظل الملفات ذات الروابط المتعددة خارج إسناد المستأجر. الاختبار `tests/test_physical_inventory.py` ينشئ مجلدات مؤقتة ويختبر الوصلات وتكرار الروابط وفشل القياس.

@@ -9,6 +9,45 @@ import re
 CATEGORIES = ('media', 'legacy', 'backups', 'database', 'temporary', 'exports', 'chat')
 
 
+def _windows_allocation(handle):
+    """FILE_STANDARD_INFO reports allocated bytes, including sparse file semantics."""
+    import ctypes
+    from ctypes import wintypes
+
+    class StandardInfo(ctypes.Structure):
+        _fields_ = [('allocation', ctypes.c_int64), ('eof', ctypes.c_int64),
+                    ('links', wintypes.DWORD), ('deleting', ctypes.c_ubyte),
+                    ('directory', ctypes.c_ubyte)]
+
+    read = ctypes.WinDLL('kernel32', use_last_error=True).GetFileInformationByHandleEx
+    read.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    read.restype = wintypes.BOOL
+    info = StandardInfo()
+    if not read(handle, 1, ctypes.byref(info), ctypes.sizeof(info)):  # FileStandardInfo
+        raise ctypes.WinError(ctypes.get_last_error())
+    if info.directory or info.deleting or info.allocation < 0:
+        raise OSError('allocation unavailable')
+    return info.allocation
+
+
+def allocated_bytes(path, item):
+    if hasattr(item, 'st_blocks'):
+        return item.st_blocks * 512
+    if os.name != 'nt':
+        raise OSError('allocation unsupported')
+    import msvcrt
+    with path.open('rb') as stream:
+        opened = os.fstat(stream.fileno())
+        if not os.path.samestat(item, opened) or item.st_nlink != opened.st_nlink:
+            raise OSError('inventory changed')
+        return _windows_allocation(msvcrt.get_osfhandle(stream.fileno()))
+
+
+def redirected(item):
+    return stat.S_ISLNK(item.st_mode) or bool(getattr(item, 'st_file_attributes', 0) &
+                                             stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def inventory(roots):
     return _scan([(None, category, root) for category, root in roots.items()])
 
@@ -33,7 +72,7 @@ def reconcile(entries):
 def _scan(scopes, manifest=False):
     paths = []
     for tid, category, root in scopes:
-        if category not in CATEGORIES or root.is_symlink() or not root.is_dir():
+        if category not in CATEGORIES or not root.is_dir() or redirected(root.lstat()):
             raise ValueError('invalid inventory scope')
         path = root.resolve()
         if any(path == old or old in path.parents or path in old.parents for old in paths):
@@ -53,9 +92,17 @@ def _scan(scopes, manifest=False):
         for folder, dirs, files in os.walk(root, followlinks=False, onerror=error):
             for name in dirs + files:
                 try:
-                    item = (Path(folder) / name).lstat()
+                    entry = Path(folder) / name
+                    item = entry.lstat()
                 except OSError as exc:
+                    if name in dirs:
+                        dirs.remove(name)
                     error(exc)
+                    continue
+                if redirected(item):
+                    if name in dirs:
+                        dirs.remove(name)
+                    info['excluded'] += 1
                     continue
                 if stat.S_ISDIR(item.st_mode):
                     continue
@@ -73,7 +120,11 @@ def _scan(scopes, manifest=False):
                         unassigned += size
                         seen[key] = (None, size)
                 else:
-                    size = item.st_blocks * 512
+                    try:
+                        size = allocated_bytes(entry, item)
+                    except OSError as exc:
+                        error(exc)
+                        continue
                     # A link outside the manifest could belong to a different tenant.
                     owner = tid if item.st_nlink == 1 else None
                     seen[key] = (owner, size)
