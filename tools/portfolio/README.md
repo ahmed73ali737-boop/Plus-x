@@ -17,3 +17,5 @@ The first command reads tracked HEAD source paths matching a literal keyword and
 The first command reads Git HEAD, traces literal local Python and JavaScript/TypeScript imports and lists potential SQL references. Ambiguous targets, external modules and C# namespaces need manual review. Package initialization, aliases, dynamic loading, ORM mapping and generated code may add dependencies. Inspect the remaining queue before extraction.
 
 The second compares a local snapshot and optional incoming files with a trusted origin manifest. Record a 40-hex source commit in commit and a files array with relative path, source, local_sha256 and source_sha256 per file. Keep private provenance outside public projects. The command never writes changes. Exit 1 flags a review, including when local customizations predate an incoming update. A review is advisory and does not block the product build.
+
+[تجهيز نسخة مستقلة ومقارنة المسارات المحلية](STAGE_AR.md) · Offline staging and destination mapping.

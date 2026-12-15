@@ -47,6 +47,15 @@ def links(path, data, paths):
                 if not base:
                     options.extend([posixpath.join(parent,p) for p in options.copy()])
                 candidates(name,options)
+                # from package import module can execute the submodule as well as __init__.
+                if isinstance(node,ast.ImportFrom) and node.module:
+                    for alias in node.names:
+                        child=posixpath.join(unit,alias.name)
+                        variants=[child+'.py',child+'/__init__.py']
+                        if not base:
+                            variants.extend([posixpath.join(parent,p) for p in variants.copy()])
+                        if any(v in paths for v in variants):
+                            candidates(name+'.'+alias.name,variants)
     elif path.endswith(JS_EXT):
         for name in IMPORT_JS.findall(text):
             if not name.startswith('.'):
@@ -65,7 +74,7 @@ def links(path, data, paths):
     return sorted(resolved),sorted(pending)
 
 
-def trace(entries,limit=200):
+def trace(entries,limit=200,git=git):
     if not entries or not 1<=limit<=1000:
         raise ValueError('invalid bounds')
     sha=git('rev-parse','HEAD').decode().strip()
