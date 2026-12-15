@@ -183,6 +183,9 @@
   "/api/account/tenants/{tenant_id}/channels/{channel}": [
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/chat/events": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/chat/moderation": [
     "get"
   ],
@@ -1082,6 +1085,9 @@
   ],
   "/api/self-certificates/requests/{ident}/retry": [
     "post"
+  ],
+  "/api/self-certificates/storage": [
+    "get"
   ],
   "/api/signup-request": [
     "post"

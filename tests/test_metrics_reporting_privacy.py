@@ -821,3 +821,22 @@ def test_new_use_policy_blocks_creation_rule_edits_and_evaluation_but_preserves_
         assert paused['enabled'] is False
         assert history.delete_rule(tx, user, 'a', rule['id'], {'revision': paused['revision']}) == {'deleted': True}
         assert history.delete_snapshot(tx, user, 'a', saved['id']) == {'deleted': True}
+
+
+def test_visible_snapshot_inventory_respects_scope_changes_and_recorded_ownership(analytics_reports):
+    from app.application import analytics_history_service as history
+    from app.infrastructure.persistence.analytics_history_tables import snapshots
+    from sqlalchemy import update
+    engine, _, tenant, _ = analytics_reports
+    user = actor('analyst')
+    with engine.begin() as tx:
+        saved = history.create_snapshot(tx, user, 'a', {'title': 'Storage', 'request_key': 'visible-storage'})['snapshot']
+        size = saved['size_bytes']
+        assert history.history_for_actor(tx, user, 'a')['visible_storage'] == {
+            'bytes': size, 'unmapped_count': 0, 'unmapped_bytes': 0}
+        tx.execute(update(snapshots).where(snapshots.c.id == saved['id']).values(tenant_id=None))
+        assert history.history_for_actor(tx, user, 'a')['visible_storage'] == {
+            'bytes': size, 'unmapped_count': 1, 'unmapped_bytes': size}
+        tenant.epoch += 1
+        assert history.history_for_actor(tx, user, 'a')['visible_storage'] == {
+            'bytes': 0, 'unmapped_count': 0, 'unmapped_bytes': 0}

@@ -95,3 +95,7 @@
 .selfcert-verification .muted{font-size:12px;line-height:1.9;margin:10px 0 0}
 .selfcert-verification .text-btn{display:inline-flex;align-items:center;min-height:44px;margin:6px 0 0}
 @media(max-width:600px){.selfcert-certificate-header{padding:18px 14px}.selfcert-certificate-details{grid-template-columns:minmax(0,1fr);gap:12px}.selfcert-verification{padding:14px 12px}.selfcert-certificate-heading{align-items:flex-start}.selfcert-public .selfcert-share{gap:6px}.selfcert-public .selfcert-share .btn{margin:4px 0}}
+
+.selfcert-storage{margin-block:1rem;background:white;border:1px solid #e0e8ea;border-radius:1rem;padding:1rem;overflow-wrap:anywhere}
+.selfcert-storage summary{font-weight:700;color:#176b73;cursor:pointer}
+.selfcert-storage li{padding-block:.25rem}

@@ -95,3 +95,28 @@ The root may replace the export action free-text filter with its shared safe-act
 `tests/test_registered_storage_usage.py` is prepared and **unrun**. It covers old policy preservation and unknown history, explicit ownership, exact media retries and conflicts, same-tenant and cross-tenant deduplication, concurrent admission, file-write rollback, pre-publication export refusal, publication-failure retry, cancellation release, held completed/pending expiry, and mapped versus platform snapshot inventory. Existing usage, billing, export, campaign, and analytics-history cases remain relevant. The optional native PostgreSQL fixture is required for actual PostgreSQL locking evidence; SQLite results alone would not establish it.
 
 The final authorized UI pass should cover Arabic scope labels, changing Studio selection while a dialog remains open, a lost upload response followed by the same-key retry, a changed tenant mapping, over-limit/inactive errors with preserved input, old/new plan editor defaults, unknown byte history, retained/reserved totals, failed-export retry, and held expiry. No browser, syntax checker, migration, scanner, or test has been run in this implementation phase.
+
+## Account and snapshot inventories, 2026-12-15
+
+The account usage panel links to the certificate library at `/certificates`.
+Opening its storage panel requests `GET /api/self-certificates/storage`.
+The live account history permission applies even when new issuance is paused.
+The server uses only the session account ID. It groups retained asset rows by
+kind (background, stamp, final, thumbnail, export) and sums their stored
+`size_bytes`. An asset used by several revisions counts once. Distinct records
+with identical file content count separately. Cleanup affects the next read.
+This is a registry total. It does not verify physical file presence. The
+response excludes object names, IDs, digests, and source metadata.
+
+The report history response includes `visible_storage` with exact `bytes`,
+`unmapped_count` and `unmapped_bytes` for the returned snapshot page. The
+unmapped subset uses the original null tenant reference. The summary follows
+the same owner, page, grant generation, expiry and visibility filters as the
+displayed snapshots. Expired snapshots retained under a hold are absent from
+this view and remain subject to existing tenant inventory rules.
+
+Neither view assigns ownership, modifies plan versions, changes the registered-v2
+denominator or posts a financial entry. Legacy media and operational storage
+still have no inferred tenant allocation. Regression cases are in
+`tests/test_certificate_storage_inventory.py`, `tests/browser_certificate_storage.py`,
+`tests/test_metrics_reporting_privacy.py` and `tests/metrics_dashboard_contract.mjs`.

@@ -16,6 +16,14 @@ def install_tenant_chat_routes(app, engine, identify):
             require_active(tenant)
         return tenant,user['id']
 
+    @app.get(BASE+'/chat/events')
+    def events(tenant_id:str, request:Request, response:Response, after:str=Query('',max_length=64),
+               limit:int=Query(50,ge=1,le=100)):
+        with engine.begin() as tx:
+            tenant,_=access(tx,request,tenant_id)
+            response.headers.update(PRIVATE)
+            return chat.list_events(tx,tenant,after,limit)
+
     @app.get(BASE+'/chat/rooms')
     def rooms(tenant_id:str,request:Request,response:Response,offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100)):
         with engine.begin() as tx:

@@ -29,6 +29,7 @@ SCOPED = (
     ('metadata_record_pending', 'px_metadata_record_pending', 'preserve_evidence'),
     ('metadata_record_receipts', 'px_metadata_record_receipts', 'preserve_evidence'),
     ('chat_rooms', 'px_tenant_chat_rooms', 'review_required'),
+    ('event_chat_links', 'px_tenant_chat_event_rooms', 'review_required'),
     ('chat_messages', 'px_tenant_chat_messages', 'review_required'),
     ('chat_files', 'px_tenant_chat_files', 'review_required'),
     ('moderation_reports', 'px_tenant_chat_reports', 'review_required'),

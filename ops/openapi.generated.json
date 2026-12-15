@@ -3407,6 +3407,66 @@
         "summary": "Configure"
       }
     },
+    "/api/account/tenants/{tenant_id}/chat/events": {
+      "get": {
+        "operationId": "events_api_account_tenants__tenant_id__chat_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Events"
+      }
+    },
     "/api/account/tenants/{tenant_id}/chat/moderation": {
       "get": {
         "operationId": "moderation_queue_api_account_tenants__tenant_id__chat_moderation_get",
@@ -19294,6 +19354,22 @@
           }
         },
         "summary": "Retry"
+      }
+    },
+    "/api/self-certificates/storage": {
+      "get": {
+        "operationId": "certificate_storage_api_self_certificates_storage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Certificate Storage"
       }
     },
     "/api/signup-request": {

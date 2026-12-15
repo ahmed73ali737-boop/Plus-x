@@ -102,7 +102,14 @@ def history_for_actor(tx, user, site_id):
     schedules = repository.schedules(tx, owner, site_id)
     visible = [{**_view(row, RULE_VIEW), 'schedule': timing.view(schedules.get(row['id']), at)}
                for row in saved_rules if row['scope_hash'] == context['scope_hash']]
-    return {'snapshots': repository.snapshots(tx, owner, site_id, context['scope_hash'], at, rules.SNAPSHOT_LIMIT),
+    # Only sum the rows already visible to this actor and scope. Old grants,
+    # expired held rows and other owners must not be exposed via aggregates.
+    snapshots = repository.snapshots(tx, owner, site_id, context['scope_hash'], at, rules.SNAPSHOT_LIMIT)
+    unmapped = [row for row in snapshots if row['unmapped']]
+    return {'snapshots': snapshots,
+            'visible_storage': {'bytes': sum(row['size_bytes'] for row in snapshots),
+                                'unmapped_count': len(unmapped),
+                                'unmapped_bytes': sum(row['size_bytes'] for row in unmapped)},
             'rules': visible, 'schedule_monitor': timing.monitor(visible, at),
             # Only opaque IDs/revisions of the actor's own old rules are exposed
             # so the owner can delete unusable rules without reading old data.

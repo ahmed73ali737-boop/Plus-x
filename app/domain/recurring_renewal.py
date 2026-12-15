@@ -35,3 +35,26 @@ def command(row,index,revision):
 def validate_period(row,index,data,definition):
     expected=command(row,index,data['revision'])
     check(data['period_start']==expected['period_start'] and data['period_end']==expected['period_end'] and definition==row['definition'],'RENEWAL_SERIES_PERIOD_CHANGED')
+
+
+WORKER_ATTEMPT_LIMIT = 5
+
+
+def cycle_attempts(row):
+    cycle = len(row.get('cycles', []))
+    return sum(item.get('cycle', 0) == cycle for item in row.get('worker_attempts', []))
+
+
+def progress(row, at):
+    """Describe the current cycle, without granting authority to execute it."""
+    cycles = row.get('cycles', [])
+    pending = row['status'] == 'scheduled'
+    due = pending and row['due_at'] <= at
+    automatic = pending and row.get('worker_consent') is True
+    attempts = cycle_attempts(row) if automatic else 0
+    issued = sum(item['status'] == 'applied' for item in cycles)
+    skipped = sum(item['status'] == 'skipped_expired' for item in cycles)
+    return {'due': due, 'observed_at': at,
+            'attempts_remaining': max(0, WORKER_ATTEMPT_LIMIT - attempts) if automatic else None,
+            'issued_cycles': issued, 'skipped_cycles': skipped,
+            'completed_without_invoice': row['status'] == 'applied' and skipped > 0 and not issued}

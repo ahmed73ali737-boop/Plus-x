@@ -71,6 +71,7 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
     def snapshots(self, tx, owner_id, site_id, scope_hash, at, limit):
         columns = [snapshots.c[name] for name in ('id', 'title', 'filters', 'schema_version', 'size_bytes', 'created_at', 'expires_at')]
         columns.append(snapshot_held().label('legal_hold'))
+        columns.append(snapshots.c.tenant_id.is_(None).label('unmapped'))
         return [dict(row) for row in tx.execute(select(*columns).where(owner_scope(snapshots, owner_id, site_id),
             snapshots.c.scope_hash == scope_hash, snapshots.c.expires_at > at)
             .order_by(snapshots.c.sequence.desc()).limit(limit)).mappings()]

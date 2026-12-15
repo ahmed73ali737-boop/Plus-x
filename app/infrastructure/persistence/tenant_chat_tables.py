@@ -32,3 +32,10 @@ outbox = Table('px_tenant_channel_outbox', metadata,
     UniqueConstraint('message_id','channel'),CheckConstraint("state IN ('pending','claimed','delivered')"))
 Index('px_chat_outbox_pending',outbox.c.state,outbox.c.available_at)
 from app.infrastructure.persistence import tenant_chat_moderation_tables  # register additive visibility and reports
+
+# Kept independently of site lifetime so removal cannot convert a scoped
+# conversation to an ordinary room or transfer its messages to a new owner.
+event_rooms = Table('px_tenant_chat_event_rooms', metadata,
+    Column('tenant_id',String(64),primary_key=True),Column('room_id',String(64),primary_key=True),
+    Column('event_id',String(64),nullable=False),
+    ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_rooms.tenant_id','px_tenant_chat_rooms.id']))

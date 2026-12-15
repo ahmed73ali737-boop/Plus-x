@@ -7,6 +7,30 @@ const descriptions={models:'صمّم نموذجك مرة واحدة، ثم اس�
 const states={registered:'مسجل',processing:'قيد التوليد',failed:'متعثر',issued:'صادر'};
 const formatDate=value=>{if(!value)return '—';const date=new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)?value:value+'Z');return Number.isNaN(date.getTime())?value:new Intl.DateTimeFormat('ar',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(date)+' UTC';};
 
+function storagePanel(){
+ const names={background:'الخلفيات',stamp:'الأختام',final:'الشهادات الصادرة',thumbnail:'المصغرات',export:'ملفات التصدير'};
+ const number=value=>new Intl.NumberFormat('ar').format(value);
+ const result=h('div',{role:'status','aria-live':'polite'});
+ const refresh=h('button',{type:'button',class:'btn secondary',onclick:load},'تحديث الجرد');
+ const panel=h('details',{class:'selfcert-storage'},h('summary',{},'مساحة ملفات الشهادات في حسابي'),
+   h('p',{},'كل ملف مسجل يُحسب مرة واحدة مهما تكرر استخدامه. هذه المساحة خارج حصص المستأجرين ولا تترتب عليها رسوم.'),refresh,result);
+ panel.addEventListener('toggle',()=>{if(panel.open)load();});
+ async function load(){
+  if(refresh.disabled)return;
+  refresh.disabled=true;
+  result.textContent='جارٍ حساب مساحة الملفات…';
+  try{
+   const data=await api(A+'/storage');
+   const lines=Object.entries(data.by_kind).map(([kind,row])=>h('li',{},names[kind]||kind,' · ',number(row.count),' ملف · ',number(row.bytes),' بايت'));
+   result.replaceChildren(h('p',{},'آخر قراءة ',formatDate(data.as_of)),lines.length?
+    h('div',{},h('strong',{},number(data.asset_count),' ملف · ',number(data.retained_bytes),' بايت'),h('ul',{},lines)):
+    h('p',{},'لا توجد ملفات شهادات مسجلة لحسابك.'));
+  }catch(error){result.textContent=message(error);}
+  finally{refresh.disabled=false;}
+ }
+ return panel;
+}
+
 export async function selfCertificateAdmin(){
  let access;
  try{const me=await api('/api/auth/me');setCSRF(me.csrf,me.idle_timeout_seconds);access=await api(A+'/access');}
@@ -22,7 +46,7 @@ export async function selfCertificateAdmin(){
  const summary=h('div',{class:'selfcert-summary'}),tabButtons={};
  const badge=(text,state='')=>h('span',{class:'selfcert-badge '+state},text);
  const header=h('header',{class:'selfcert-heading'},h('a',{href:'/admin',class:'selfcert-brand'},'إيفنتنا',h('small',{},'إيفنتنا · استوديو الشهادات')),h('a',{href:'/admin',class:'btn secondary'},'العودة للإدارة'));
- const main=h('main',{class:'selfcert-admin'},h('section',{class:'selfcert-hero'},h('div',{},h('span',{class:'eyebrow'},'خدمة الشهادات'),h('h1',{},'من تصميمك إلى شهادة يعتز بها المشارك'),h('p',{},'مكتبة خاصة بحسابك، وروابط طلب مستقلة، وسجل يجمع كل شهادة.')),badge(access.can_manage?'المكتبة متاحة':'السجل السابق متاح',access.can_manage?'active':'paused')),summary,tabs,filters,error,content,h('p',{class:'selfcert-privacy'},'مكتبتك وسجلك خاصان بحسابك. يمكنك إدارة النماذج دون فعالية؛ إنشاء الرابط يحتاج فعالية مخولًا بها.'),h('a',{href:'/admin?certificates=legacy',class:'selfcert-legacy-link'},'السجل وأدوات الإصدار السابقة'));
+ const main=h('main',{class:'selfcert-admin'},h('section',{class:'selfcert-hero'},h('div',{},h('span',{class:'eyebrow'},'خدمة الشهادات'),h('h1',{},'من تصميمك إلى شهادة يعتز بها المشارك'),h('p',{},'مكتبة خاصة بحسابك، وروابط طلب مستقلة، وسجل يجمع كل شهادة.')),badge(access.can_manage?'المكتبة متاحة':'السجل السابق متاح',access.can_manage?'active':'paused')),summary,storagePanel(),tabs,filters,error,content,h('p',{class:'selfcert-privacy'},'مكتبتك وسجلك خاصان بحسابك. يمكنك إدارة النماذج دون فعالية؛ إنشاء الرابط يحتاج فعالية مخولًا بها.'),h('a',{href:'/admin?certificates=legacy',class:'selfcert-legacy-link'},'السجل وأدوات الإصدار السابقة'));
  root.replaceChildren(h('div',{class:'selfcert-dashboard'},header,main));
  for(const key of Object.keys(titles)){
   const b=button(titles[key],async()=>{tab=key;offset=0;query='';stateFilter='';search.input.value='';state.input.value='';await draw();},'selfcert-tab');

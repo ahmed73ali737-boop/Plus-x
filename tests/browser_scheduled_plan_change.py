@@ -1,5 +1,5 @@
-"""Deferred real-browser acceptance: Arabic mobile preview, replace and withdraw."""
-import json,tempfile
+"""Real-browser acceptance: Arabic mobile preview, replace and withdraw."""
+import json,os,tempfile
 from datetime import datetime,timezone
 from pathlib import Path
 from uuid import uuid4
@@ -10,7 +10,7 @@ from test_admission_http_ack import running_server
 def main():
     with tempfile.TemporaryDirectory(prefix='plusx-plan-change-browser-') as folder:
         with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=os.getenv('PX_CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
             accounts=json.loads((Path(folder)/'accounts.json').read_text());sessions=[]
             for account in accounts[:2]:
                 ctx=browser.new_context(base_url=base,viewport={'width':390,'height':844})
@@ -28,6 +28,8 @@ def main():
             assert owner.request.post(api+'/billing/enroll',headers=headers,data={'plan_code':'change-base','version':1,'revision':0,'request_key':'enroll','period_start':start.isoformat(),'period_end':end.isoformat()}).ok
             before=owner.request.get(api+'/billing').json()
             page=owner.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            # A fast device clock must never make a future request appear actionable.
+            page.clock.set_fixed_time(end.replace(year=end.year+1))
             page.goto('/account/tenants/'+tenant+'/renewal')
             for code in ['change-next','change-third']:
                 selection=page.get_by_label('الباقة المطلوبة للدورة التالية',exact=True)
@@ -40,6 +42,10 @@ def main():
                 page.get_by_role('button',name='تأكيد تغيير الباقة عند نهاية الدورة',exact=True).click()
                 expect(page.get_by_role('button',name='إلغاء التجديد المجدول',exact=True)).to_have_count(1)
                 expect(page.get_by_role('heading',name=code+' · إصدار 1',exact=True)).to_be_visible()
+                expect(page.locator('.renewal-progress')).to_contain_text('موعد التنفيذ القادم')
+                expect(page.get_by_role('button',name='تطبيق التجديد المستحق',exact=True)).to_have_count(0)
+                with page.expect_response(lambda r:r.url.endswith('/renewals') and r.request.method=='GET'):
+                    page.get_by_role('button',name='تحديث حالة التجديد',exact=True).click()
                 page.reload()
                 expect(page.get_by_role('heading',name=code+' · إصدار 1',exact=True)).to_be_visible()
                 assert owner.request.get(api+'/billing').json()==before

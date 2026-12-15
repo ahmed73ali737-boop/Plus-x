@@ -130,6 +130,12 @@ class SqlSelfCertificateRepository:
         total = tx.execute(select(func.count()).select_from(models).where(scope)).scalar_one()
         return [dict(row) for row in tx.execute(query).mappings()], total
 
+    def asset_inventory(self, tx, owner_id):
+        # One row per stored object, irrespective of how many revisions use it.
+        rows = tx.execute(select(assets.c.kind, func.count(), func.sum(assets.c.size_bytes))
+                          .where(assets.c.owner_account_id == owner_id).group_by(assets.c.kind))
+        return {kind: {'count': count, 'bytes': int(size)} for kind, count, size in rows}
+
     def asset(self, tx, owner_id, asset_id, kind=None):
         query = select(assets).where(assets.c.id == asset_id, assets.c.owner_account_id == owner_id)
         if kind is not None:

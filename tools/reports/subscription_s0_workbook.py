@@ -33,6 +33,7 @@ def main():
     batch = workbook.create_sheet('القبول المرحلي')
     records = json.loads((ROOT / 'qa/financial-previews/journeys.json').read_text())
     records.extend(json.loads((ROOT / 'qa/tenant-continuation/journeys.json').read_text()))
+    records.extend(json.loads((ROOT / 'qa/schedule-recovery/journeys.json').read_text()))
     batch.append(list(records[0]))
     for record in records:
         batch.append([record[key] for key in records[0]])
@@ -46,6 +47,8 @@ def main():
     progress.append(['تنفيذ المصدر', f'{done}/{len(source)} ({100*done/len(source):.1f}%)', 'وزن متساو لكل بند مكتمل'])
     progress.append(['متطلبات التجربة في المصدر', f"{sum(row['status']=='implemented' for row in trial)}/{len(trial)}", 'وجود التنفيذ لا يثبت تشغيله على المضيف'])
     progress.append(['القبول التشغيلي', f"{sum(row['status']=='verified' for row in ops)}/{len(ops)}", 'يتطلب كل بند دليلًا من البيئة المستهدفة'])
+    progress.append(['رحلات الاشتراك S0', '18/20 حسب جرد 13 ديسمبر', 'الاحتساب المالي والدفع الخارجي ما زالا مفتوحين. أرقام ورقة النطاق والجاهزية تاريخية.'])
+    progress.append(['MVP وإنتاج', 'غير مثبتين', 'تُظهر ورقة القبول المرحلي الأدلة المحددة لكل دفعة ولا تحل محل القبول التشغيلي.'])
     for item in source:
         if item['status']!='implemented':
             progress.append([item['title'], 'جزئي' if item['status']=='partial' else 'مفتوح', item['remaining']])

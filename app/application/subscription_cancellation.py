@@ -54,8 +54,10 @@ def run_batch(engine,*,limit=25,after='',dry_run=True):
     rules.check(type(dry_run) is bool,'RENEWAL_WORKER_MODE_INVALID')
     rules.check(isinstance(after,str) and len(after)<=64,'BILLING_CANCELLATION_CURSOR_INVALID')
     store=persistence.tenant_billing
-    with engine.begin() as tx:ids=store.cancellation_candidates(tx,after,limit)
-    output={'checked':0,'applied':0,'errors':0,'dry_run':dry_run,'next_after':ids[-1] if len(ids)==limit else None,'outcomes':[]}
+    with engine.begin() as tx:ids=store.cancellation_candidates(tx,after,limit+1)
+    more=len(ids)>limit
+    ids=ids[:limit]
+    output={'checked':0,'applied':0,'errors':0,'dry_run':dry_run,'next_after':ids[-1] if more else None,'outcomes':[]}
     for tenant_id in ids:
         try:
             with engine.begin() as tx:
@@ -77,5 +79,8 @@ def run_batch(engine,*,limit=25,after='',dry_run=True):
             output['applied']+=1
             output['outcomes'].append({'tenant_id':tenant_id,'status':'would_apply' if dry_run else 'applied'})
         except DomainError as exc:
-            output['errors']+=1;output['outcomes'].append({'tenant_id':tenant_id,'code':str(exc)})
+            output['errors']+=1;output['outcomes'].append({'tenant_id':tenant_id,'code':exc.code})
+        except Exception:
+            output['errors']+=1
+            output['outcomes'].append({'tenant_id':tenant_id,'code':'CANCELLATION_STORAGE_FAILED'})
     return output
