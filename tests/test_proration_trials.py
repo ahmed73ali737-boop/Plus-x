@@ -63,6 +63,11 @@ def test_signed_delta_once_and_reversal_with_new_price(system, amount):
     assert reversal['resulting_minor'] == 0 and reversal['delta_minor'] == amount - 100
     assert original['reversed_by'] == reversal['revision'] == 2
     assert reversal['preview'] == original['preview']
+    assert len(original['journals']) == len(reversal['journals']) == int(amount != 100)
+    if amount != 100:
+        assert original['journals'][0]['total_minor']==abs(100-amount)
+        assert reversal['journals'][0]['lines']==[dict(account=r['account'],debit_minor=r['credit_minor'],
+            credit_minor=r['debit_minor']) for r in original['journals'][0]['lines']]
     assert owner.get(base).json() == before
 
 

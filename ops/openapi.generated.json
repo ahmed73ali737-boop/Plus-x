@@ -590,6 +590,86 @@
         "title": "TaxCorrection",
         "type": "object"
       },
+      "TaxCreditCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "issue",
+              "reverse"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "gross_minor": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Minor"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "reason": {
+            "enum": [
+              "return",
+              "price_adjustment",
+              "correction"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "sequence": {
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "source_sequence": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sequence"
+          }
+        },
+        "required": [
+          "request_key",
+          "action",
+          "sequence",
+          "reason"
+        ],
+        "title": "TaxCreditCommand",
+        "type": "object"
+      },
       "TaxDraftCommand": {
         "additionalProperties": false,
         "properties": {
@@ -10560,7 +10640,9 @@
                 "proration",
                 "tax",
                 "retention",
-                "download"
+                "download",
+                "storage",
+                "retention_classes"
               ],
               "title": "Area",
               "type": "string"
@@ -10629,7 +10711,9 @@
                 "proration",
                 "tax",
                 "retention",
-                "download"
+                "download",
+                "storage",
+                "retention_classes"
               ],
               "title": "Area",
               "type": "string"
@@ -10816,6 +10900,106 @@
           }
         },
         "summary": "Preview Tax"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/{revision}/credits": {
+      "get": {
+        "operationId": "credit_history_api_account_tenants__tenant_id__service_settings_tax_drafts__revision__credits_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit History"
+      },
+      "post": {
+        "operationId": "credit_entry_api_account_tenants__tenant_id__service_settings_tax_drafts__revision__credits_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxCreditCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit Entry"
       }
     },
     "/api/account/tenants/{tenant_id}/subscription-reminders": {

@@ -99,6 +99,10 @@ def test_register_replay_compensation_and_cross_format_collision(system):
     reverse=register+'/reverse'
     assert owner.post(reverse,json=dict(reversal,revision=0)).status_code==409
     saved=owner.post(reverse,json=reversal).json()['item']
+    forward=responses[0].json()['item']['journals'][0]
+    assert forward['total_minor']==500 and forward['currency']=='KWD'
+    assert saved['journals'][0]['lines']==[dict(account=r['account'],debit_minor=r['credit_minor'],
+        credit_minor=r['debit_minor']) for r in forward['lines']]
     assert saved['items'][0]['payout_minor']==-480 and saved['items'][0]['fee_minor']==-20
     assert owner.post(reverse,json=reversal).json()['replayed']
     assert owner.post(reverse,json=dict(reversal,revision=2,request_key='again')).status_code==409

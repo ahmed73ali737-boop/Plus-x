@@ -9,6 +9,7 @@ export const tenantAuditActions=Object.freeze({
  tenant_ownership_proposed:'ترشيح مالك جديد',tenant_ownership_accepted:'قبول نقل الملكية',tenant_ownership_cancelled:'إلغاء طلب نقل الملكية',
  tenant_invitation_created:'إنشاء دعوة',tenant_invitation_accepted:'قبول دعوة',tenant_invitation_revoked:'إبطال دعوة',tenant_member_removed:'إزالة عضوية',
  tenant_support_created:'فتح طلب دعم',tenant_support_replied:'رد على طلب دعم',tenant_support_triaged:'تحديث طلب دعم',tenant_support_rated:'تقييم طلب دعم',
+ tenant_tax_credit_saved:'تسجيل حركة إشعار دائن تجريبي',
  tenant_bank_match_saved:'حفظ مطابقة بنكية تجريبية',tenant_bank_match_reversed:'عكس مطابقة بنكية تجريبية',
  tenant_bank_candidates_viewed:'معاينة بدائل المطابقة',tenant_continuation_declined:'رفض طلب متابعة محادثة',
  tenant_chat_event_continued:'إنشاء غرفة متابعة',tenant_continuation_requested:'طلب غرفة متابعة',tenant_continuation_withdrawn:'سحب طلب المتابعة',

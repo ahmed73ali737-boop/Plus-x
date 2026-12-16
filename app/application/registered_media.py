@@ -56,7 +56,7 @@ def upload(tx,user,body,artifacts):
     if not binding:
         repo.add_media_site(tx,{'tenant_id':tid,'sha256':value['sha256'],'site_id':site['id'],
                                'created_by':actor['id'],'created_at':at})
-    admission=tenant_usage.check_retained_capacity(tx,tid)
+    admission=tenant_usage.check_retained_capacity(tx,tid,category=None if existing else 'public_media')
     # The file is immutable and globally content-addressed, while logical bytes
     # are charged once per tenant. A rolled-back transaction may leave an
     # unregistered file; it never creates guessed ownership or a quota receipt.

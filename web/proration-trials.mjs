@@ -1,3 +1,4 @@
+import {journalView} from './trial-journals.mjs';
 import {api,button,h,msg,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={wrong_choice:'اختيار غير صحيح',new_terms:'تغير شروط الباقة',test_complete:'انتهاء التجربة'};
@@ -67,6 +68,7 @@ export function prorationTrials(base){
       h('p',{},p.target_plan_code+' · إصدار '+p.target_plan_version+' · فاتورة المصدر '+p.source_invoice_id),
       h('p',{},'توقيت الفرق '+s.effective_at+' · سُجّل '+row.created_at),
       h('p',{},'حركة القيد · '+amount(row.delta_minor,s)));
+    for(const journal of row.journals||[])card.append(journalView(journal));
     if(row.allocation)card.append(h('p',{},'توزيع الرصيد بعد التسويات بإصدار '+row.policy.revision+
       ' · ترحيل '+amount(row.allocation.carry_minor,s)+' · مقاصة '+amount(row.allocation.offset_minor,s)+
       ' · مراجعة استرداد '+amount(row.allocation.refund_review_minor,s)));

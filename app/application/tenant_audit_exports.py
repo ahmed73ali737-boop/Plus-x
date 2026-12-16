@@ -66,17 +66,27 @@ def request(tx, user, tenant_id, body):
                attempt=0,lease_token=None,lease_until=None,artifact=None,count=None,size_bytes=None,sha256=None,error=None)
     tenant_usage.record(tx,tenant_id,'export_jobs',job['id'],reserved=True)
     repo.add(tx,job)
+    from app.application.tenant_decisions import active
+    policy=active(tx,tenant_id,'retention_classes')
+    if policy:
+        until=max(job['expires_at'],later(at,policy['values']['export_days']*86400))
+        repo.retain(tx,dict(tenant_id=tenant_id,job_id=job['id'],
+                    policy_revision=policy['revision'],preserve_until=until))
     return rules.view(job,at)
 
 
 def status(tx,user,tenant_id,ident):
     job=owned(tx,user,tenant_id,ident)
     closure=persistence.tenant_closure.get(tx,tenant_id)
-    return _view(job,persistence.tenant_usage.storage_reservation(tx,tenant_id,ident),bool(closure and closure['legal_hold']))
+    retention=persistence.tenant_audit_exports.retention_for(tx,tenant_id,[ident])
+    return _view(job,persistence.tenant_usage.storage_reservation(tx,tenant_id,ident),
+                 bool(closure and closure['legal_hold']),retention.get(ident))
 
 
-def _view(job,reservation=None,hold=False):
+def _view(job,reservation=None,hold=False,retention=None):
     result=rules.view(job,now())
+    if retention:
+        result.update(preserve_until=retention['preserve_until'],policy_revision=retention['policy_revision'])
     result['retained_artifact']=bool(job['artifact'])
     result['retained_under_hold']=bool(hold and job['artifact'])
     result['byte_reservation']=None if not reservation else {
@@ -90,7 +100,8 @@ def listing(tx,user,tenant_id):
     receipts=persistence.tenant_usage.export_reservations(tx,tenant_id,[job['id'] for job in jobs])
     closure=persistence.tenant_closure.get(tx,tenant_id)
     hold=bool(closure and closure['legal_hold'])
-    return {'jobs':[_view(row,receipts.get(row['id']),hold) for row in jobs],'retention_hold':hold}
+    policies=persistence.tenant_audit_exports.retention_for(tx,tenant_id,[row['id'] for row in jobs])
+    return {'jobs':[_view(row,receipts.get(row['id']),hold,policies.get(row['id'])) for row in jobs],'retention_hold':hold}
 
 
 def change(tx,user,tenant_id,ident,operation):
@@ -248,6 +259,10 @@ def cleanup(database,artifacts):
                     repo.update(tx,job['id'],dict(state='failed',error='AUDIT_EXPORT_EXPIRED',lease_token=None,lease_until=None))
                 tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)
                 continue
+            if job['artifact']:
+                retention=repo.retention_for(tx,job['tenant_id'],[job['id']]).get(job['id'])
+                if retention and retention['preserve_until']>now():
+                    continue
             artifacts.cleanup(job)
             repo.update(tx,job['id'],dict(state='expired',artifact=None,lease_token=None,lease_until=None))
             tenant_usage.finish_export(tx,job['tenant_id'],job['id'],completed=False)

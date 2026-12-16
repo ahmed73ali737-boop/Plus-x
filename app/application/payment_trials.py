@@ -146,7 +146,9 @@ def record_bank(tx, user, tid, command):
         source = store.bank_entry(tx, tid, revision=reverse)
         items = bank_trial.reverse_items(source)
         action = 'tenant_bank_match_reversed'
-    snapshot = dict(revision=current+1, created_at=now(), items=items, reversed_revision=reverse,
+    from app.domain import trial_journal
+    journals = [trial_journal.bank(item) for item in items]
+    snapshot = dict(journals=journals, revision=current+1, created_at=now(), items=items, reversed_revision=reverse,
                     reason=command.get('reason'), provider_verified=False, simulation_only=True,
                     financial_effect='none')
     values = dict(tenant_id=tid, actor_id=user['id'], request_key=key, fingerprint=fingerprint,

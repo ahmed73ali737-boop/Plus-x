@@ -169,6 +169,22 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "erp.journal-validation",
+      "path": "app/domain/journal_validation",
+      "upstreamRepository": "ahmed73ali737-boop/erp-platform",
+      "upstreamRevision": "c86770de372c656b6e23e3a71f2d371e6a93fa42",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "ba7e6cf14584cfbe75103595d0a08741a6073391ee1f75059b3f10947a9127f1",
+          "gitBlob": "dd5fe7bf72517d6d50d7de4482d95cc43a079d47",
+          "executable": false
+        }
+      }
     }
   ]
 }

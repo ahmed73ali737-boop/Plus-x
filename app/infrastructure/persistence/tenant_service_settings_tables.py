@@ -36,3 +36,17 @@ policies = Table('px_tenant_decision_policies', metadata,
     Column('snapshot', Text, nullable=False),
     CheckConstraint('revision > 0', name='px_decision_revision'),
     UniqueConstraint('tenant_id', 'request_key', name='px_decision_key'))
+
+from sqlalchemy import ForeignKeyConstraint
+
+tax_credits = Table('px_tenant_tax_credit_entries', metadata,
+    Column('tenant_id', String(64), primary_key=True),
+    Column('draft_revision', Integer, primary_key=True),
+    Column('sequence', Integer, primary_key=True),
+    Column('request_key', String(140), nullable=False),
+    Column('actor_id', String(64), nullable=False),
+    Column('snapshot', Text, nullable=False),
+    CheckConstraint('sequence > 0'),
+    UniqueConstraint('tenant_id', 'request_key'),
+    ForeignKeyConstraint(['tenant_id', 'draft_revision'],
+                         ['px_tenant_tax_drafts.tenant_id', 'px_tenant_tax_drafts.revision']))

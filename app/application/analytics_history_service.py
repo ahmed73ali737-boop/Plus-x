@@ -188,7 +188,7 @@ def create_snapshot(tx, user, site_id, body):
     repository.add_snapshot(tx, row)
     _prune(tx, context, at)
     if context['tenant_id'] is not None:
-        tenant_usage.check_retained_capacity(tx, context['tenant_id'], operation='storage_bytes')
+        tenant_usage.check_retained_capacity(tx, context['tenant_id'], operation='storage_bytes', category='analytics_snapshots')
     write_audit(tx, user, site_id, 'metrics_snapshot_created', {**_audit_tenant(context), 'snapshot_id': row['id'], 'size_bytes': size,
                 'expires_at': row['expires_at'], 'sensitive_fields_included': False})
     return {'snapshot': _view({**row, 'legal_hold': retention['current_tenant_held']}, SNAPSHOT_VIEW), 'replayed': False}

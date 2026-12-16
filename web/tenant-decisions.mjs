@@ -1,9 +1,15 @@
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
-const areas={download:'سقف التنزيل اليومي',proration:'رصيد فرق السعر',payment:'مراجعة رد المدفوعات',tax:'ترقيم وتقريب المسودات الضريبية',retention:'حد الاحتفاظ عند الإغلاق'};
+const groups={
+  storage:{chat_files:'ملفات المحادثة',public_media:'الوسائط المسجلة',audit_exports:'صادرات التدقيق وحجوزاتها',analytics_snapshots:'لقطات التحليلات'},
+  retention_classes:{chat_days:'المحادثات',media_days:'الوسائط',support_days:'الدعم',export_days:'التصدير من تاريخ الطلب'}
+};
+const areas={storage:'سقوف التخزين حسب الصنف',retention_classes:'مدد الاحتفاظ حسب الصنف',download:'سقف التنزيل اليومي',proration:'رصيد فرق السعر',payment:'مراجعة رد المدفوعات',tax:'ترقيم وتقريب المسودات الضريبية',retention:'حد الاحتفاظ عند الإغلاق'};
 const modes={carry:'ترحيل الرصيد',refund_review:'مراجعة الاسترداد',offset:'مقاصة بسقف محدد'};
 const rounding={down:'حذف الكسر',half_up:'إلى الأقرب مع رفع النصف'};
 const help={
+  storage:'أدخل حد كل صنف بالبايت. يمنع الصفر زيادة الحجم. تسري الحدود مع قيود الخطة الحالية، ولا تحذف الملفات الموجودة.',
+  retention_classes:'بالأيام. يأخذ الإغلاق الموحد أطول مدة للمحادثات والوسائط والدعم مع الحد العام. تحتفظ الصادرات الجديدة بمدة مستقلة لا تمدّد التنزيل، وتشغل حصة التخزين حتى تنظيفها.',
   download:'يسري فورًا على مجموع البايتات المصرح بتنزيلها لمرفقات المحادثة وصادرات التدقيق في يوم UTC. تحتسب المحاولات المنقطعة. يمنع الصفر أي تنزيل جديد بحجم موجب.',
   proration:'اختر طريقة معالجة الرصيد التجريبي والعملة. أدخل سقف المقاصة بأصغر وحدة نقدية عند اختيارها.',
   payment:'تُطلب المراجعة عند تجاوز نسبة المبلغ المسترد هذا الحد. كل 100 نقطة أساس تساوي 1٪. تبقى مراجعات المطابقة الإلزامية سارية.',
@@ -12,6 +18,7 @@ const help={
 };
 function describe(area,v){
   if(!v)return 'غير مفعّلة';
+  if(groups[area])return Object.entries(groups[area]).map(([k,label])=>label+' '+v[k]+(area==='storage'?' بايت':' يوم')).join(' · ');
   if(area==='download')return 'السقف اليومي '+v.daily_bytes+' بايت';
   if(area==='payment')return 'حد المراجعة '+v.refund_limit_bps+' نقطة أساس';
   if(area==='tax')return v.prefix+' · '+rounding[v.rounding];
@@ -29,7 +36,11 @@ function inputs(area,currencies,v){
   function integer(key,label,min,max){
     fields[key]=field(label,'number',v[key],{min,max,step:1,required:true});
   }
-  if(area==='proration'){
+  if(groups[area]){
+    const bytes=area==='storage';
+    for(const [key,label] of Object.entries(groups[area]))
+      integer(key,label+(bytes?' بالبايت':' بالأيام'),bytes?0:1,bytes?Number.MAX_SAFE_INTEGER:36500);
+  }else if(area==='proration'){
     choice('credit_mode','معالجة الرصيد',modes);
     choice('currency','عملة سياسة الرصيد',Object.fromEntries(currencies.map(c=>[c,c])));
     integer('offset_cap_minor','سقف المقاصة بأصغر وحدة',1,Number.MAX_SAFE_INTEGER);

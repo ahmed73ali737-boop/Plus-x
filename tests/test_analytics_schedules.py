@@ -397,3 +397,25 @@ def test_bounded_selection_among_ten_thousand_synthetic_due_rows(scheduled):
     assert result['more_due_possible'] and result['selected'] == 100
     assert [o['rule_id'] for o in result['outcomes']] == [f'!load{i:05d}' for i in range(100)]
     assert result['evaluated'] == 0
+
+
+def test_multiple_pages_advance_past_ties_and_failed_storage(scheduled,monkeypatch):
+    from app.infrastructure.persistence.analytics_schedule_tables import schedules
+    enable(scheduled)
+    due(scheduled)
+    with scheduled['engine'].begin() as tx:
+        row = dict(tx.execute(select(schedules)).mappings().one())
+        tx.execute(schedules.insert(), [dict(row,rule_id=f'!batch{i:05d}') for i in range(12)])
+    summary=worker.run_window(scheduled['engine'],limit=3,pages=3)
+    assert summary['selected']==9 and summary['more_due_possible'] and 'outcomes' not in summary
+    visited=[]
+    def capture(tx,hint):
+        visited.append(hint['rule_id'])
+        if len(visited)==1:
+            raise RuntimeError('simulated storage failure')
+        return dict(result='skipped',code='changed_or_not_due')
+    monkeypatch.setattr(worker,'_execute',capture)
+    summary=worker.run_window(scheduled['engine'],limit=3,pages=8,dry_run=False)
+    assert len(set(visited))==len(visited)==13 and summary['failed']==1
+    assert summary['skipped']==12 and summary['pages']==5 and not summary['more_due_possible']
+    assert summary['review_required'] and row['owner_id'] not in str(summary)

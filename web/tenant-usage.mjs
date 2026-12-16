@@ -43,6 +43,11 @@ function inventoryPanel(data){
   const inventory=data.storage_inventory;if(!inventory)return null;
   const scope=inventory.quota_scope,wide=scope==='registered-v2';
   return h('section',{class:'card mini'},h('h3',{},'المخزون المسجل المعروف'),
+    data.category_limits?h('section',{},h('h4',{},'حدود الأصناف · إصدار '+data.category_limits.revision),
+      ...Object.entries(data.category_limits.categories).map(([k,row])=>h('p',{},
+        inventoryLabels[k]+' · مستخدم '+amount(row.used)+' من '+amount(row.limit)+' بايت · متبقٍ '+amount(row.remaining)+
+        (row.over_limit?' · تجاوز السقف، أُوقفت الزيادة':''))),
+      h('small',{},'تشمل الصادرات حجوزاتها. قد يكون الحد المتاح بموجب الخطة أصغر.')):null,
     h('p',{},'مقام حد التخزين: '+storageScopeLabels[scope]+'. '+(wide?'يشمل الحجوزات قبل نشر ملفات التصدير.':'لا تُضاف الوسائط أو الصادرات إلى مقام حد هذا الإصدار القديم.')),
     h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'الصنف'),h('th',{scope:'col'},'بايت'),h('th',{scope:'col'},'ضمن حد هذا الإصدار'))),
       h('tbody',{},Object.entries(inventoryLabels).map(([key,label])=>h('tr',{},h('th',{scope:'row'},label),h('td',{},amount(inventory[key])),h('td',{},wide||key==='chat_files'?'نعم':'خارج نطاق الحد'))))),

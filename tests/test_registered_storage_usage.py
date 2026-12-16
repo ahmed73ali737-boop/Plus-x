@@ -361,3 +361,61 @@ def test_public_media_link_publish_replay_and_collision(tmp_path):
         store._write_windows(name, data)
     assert target.read_bytes() == b'collision'
     assert list(tmp_path.iterdir()) == [target]
+
+
+def test_owner_caps_are_independent_of_plan_and_do_not_charge_dedup(system,tmp_path):
+    state=configure(system,tmp_path,scope=None)
+    owner=system[2]
+    endpoint=state['base']+'/service-settings/policies/storage'
+    values=dict(chat_files=0,public_media=32,audit_exports=0,analytics_snapshots=0)
+    post=dict(revision=0,request_key='storage',values=values)
+    assert owner.put(endpoint,json=dict(post,values=dict(values,chat_files=-1))).status_code==422
+    owner.put(endpoint,json=post).raise_for_status()
+    data=b'\x89PNG\r\n\x1a\n'+b'w'*24
+    upload(state,payload(state,data))
+    assert upload(state,payload(state,data))['storage']['tenant_deduplicated']
+    with pytest.raises(DomainError,match='STORAGE_CATEGORY_LIMIT'):
+        upload(state,payload(state,data+b'x'))
+    assert snapshot(system,state)['category_limits']['categories']['public_media']['remaining']==0
+    with pytest.raises(DomainError,match='STORAGE_CATEGORY_LIMIT'):
+        with state['app'].state.engine.begin() as tx:
+            usage.record(tx,state['tenant_id'],'storage_bytes','blocked',1)
+    with pytest.raises(DomainError,match='STORAGE_CATEGORY_LIMIT'):
+        with state['app'].state.engine.begin() as tx:
+            usage.reserve_export_bytes(tx,state['tenant_id'],'blocked',1)
+    owner.put(endpoint,json=dict(revision=1,request_key='off',values=None)).raise_for_status()
+    assert snapshot(system,state)['category_limits'] is None
+
+
+def test_retention_frozen_at_request_expiry_hold_cleanup(system,tmp_path,quota_store,monkeypatch):
+    state=configure(system,tmp_path)
+    owner=system[2]
+    endpoint=state['base']+'/service-settings/policies/retention_classes'
+    values=dict(chat_days=5,media_days=60,support_days=10,export_days=3)
+    owner.put(endpoint,json=dict(revision=0,request_key='keep',values=values)).raise_for_status()
+    preview=owner.get(state['base']+'/closure/retention-preview').json()
+    assert preview['retention_classes']['values']==values
+    assert owner.post(state['base']+'/closure',json=dict(revision=0,retention_days=59)).status_code==409
+    engine=state['app'].state.engine
+    request_export(state)
+    owner.put(endpoint,json=dict(revision=1,request_key='clear',values=None)).raise_for_status()
+    job=exports.claim(engine)
+    artifacts=quota_store(tmp_path/'private')
+    try:
+        assert exports.build(engine,artifacts,job,heartbeat=False)
+        monkeypatch.setattr(exports,'now',lambda:job['expires_at'])
+        assert exports.cleanup(engine,artifacts)==0
+        with engine.begin() as tx:
+            result=exports.status(tx,state['actor'],state['tenant_id'],job['id'])
+            assert result['policy_revision']==1 and result['preserve_until']>job['expires_at']
+            assert result['state']=='expired' and result['retained_artifact']
+            with pytest.raises(DomainError,match='AUDIT_EXPORT_EXPIRED'):
+                exports.download(tx,state['actor'],state['tenant_id'],job['id'],artifacts)
+        hold(state,True)
+        monkeypatch.setattr(exports,'now',lambda:result['preserve_until'])
+        assert exports.cleanup(engine,artifacts)==0
+        hold(state,False)
+        assert exports.cleanup(engine,artifacts)==1
+        assert exports.cleanup(engine,artifacts)==0
+    finally:
+        artifacts.close()

@@ -63,7 +63,7 @@ def _admission(ctx,metric):
         **({'storage_scope':rules.storage_scope(ctx['policy'])} if metric=='storage_bytes' else {})}
 
 
-def check_retained_capacity(tx,tid,*,operation='storage_bytes'):
+def check_retained_capacity(tx,tid,*,operation='storage_bytes',category=None):
     """Guard a newly added registered component in the same business transaction.
 
     Caller holds the tenant lock before mutation (and before per-resource locks).
@@ -76,6 +76,8 @@ def check_retained_capacity(tx,tid,*,operation='storage_bytes'):
     value=ctx['policy'] if ctx else None
     covered=bool(ctx and rules.storage_scope(value)=='registered-v2')
     inventory=persistence.tenant_usage.storage_inventory(tx,tid)
+    if category:
+        rules.require_category_capacity(inventory,decision(tx,tid,'storage'),category,0)
     limit=value['limits']['storage_bytes'] if covered else None
     contracts.check(not covered or limit is None or inventory['capacity_bytes']<=limit,
                     'TENANT_USAGE_STORAGE_BYTES_EXCEEDED')
@@ -90,13 +92,18 @@ def record(tx,tid,metric,resource_id,amount=1,*,reserved=False):
     # plan changes and quota consumers; it never grants a role or room permission.
     _new_operation(tx,tid,metric)
     ctx=context(tx,tid,require_service=True)
-    if ctx is None or not rules.metered(ctx['policy'],metric):return None
+    metered=bool(ctx and rules.metered(ctx['policy'],metric))
+    storage_policy=decision(tx,tid,'storage') if metric=='storage_bytes' else None
+    if not metered and not storage_policy:return None
     repo=persistence.tenant_usage
     key=rules.operation(resource_id)
-    existing=repo.active(tx,tid,metric,key)
+    existing=repo.active(tx,tid,metric,key) if metered else None
     if existing:
         contracts.check(existing['amount']==amount,'USAGE_OPERATION_CONFLICT')
         return existing
+    if storage_policy:
+        rules.require_category_capacity(repo.storage_inventory(tx,tid),storage_policy,'chat_files',amount)
+    if not metered:return None
     bucket='retained' if metric=='storage_bytes' else ctx['period_key']
     used=_storage_used(tx,tid,ctx['policy']) if metric=='storage_bytes' else repo.total(tx,tid,metric,bucket)
     rules.capacity(metric,used,amount,ctx['policy']['limits'][metric])
@@ -141,6 +148,8 @@ def reserve_export_bytes(tx,tid,ident,size):
     previous_storage=repo.storage_reservation(tx,tid,ident)
     previous_size=previous_storage['size_bytes'] if previous_storage and previous_storage['state']=='reserved' else 0
     covered=bool(ctx and rules.storage_scope(value)=='registered-v2')
+    storage_policy=decision(tx,tid,'storage')
+    rules.require_category_capacity(inventory,storage_policy,'audit_exports',size-previous_size)
     storage_limit=value['limits']['storage_bytes'] if covered else None
     if covered:rules.capacity('storage_bytes',inventory['capacity_bytes']-previous_size,size,storage_limit)
     key=rules.operation(ident)
@@ -175,6 +184,9 @@ def reserve_export_bytes(tx,tid,ident,size):
         'export_limit':value['limits']['export_bytes'] if metered else None,
         'period':{k:ctx['contract'][k] for k in ('plan_code','version','period_start','period_end')} if ctx else None,
         'financial_effect':'none','at':at}
+    if storage_policy:
+        receipt.update(category_policy_revision=storage_policy['revision'],
+                       category_limit=storage_policy['values']['audit_exports'])
     history=list(previous_storage['receipt'].get('admission_history',[])) if previous_storage else []
     latest=history[-1] if history else {}
     if (not previous_storage or previous_storage['state']=='released'
@@ -249,6 +261,7 @@ def status(tx,user,tid,after='',limit=25):
     downloads=repo.download_summary(tx,tid,at[:10])
     return {'as_of':at,'service_available':service_available,'allowance_available':allowance_available,'period_source':'effective' if effective else 'historical' if display else 'none','enabled':enabled,'tenant_active':tenant['state']=='active','service_status':contracts.effective_status(current,at),
             'period':None if display is None else {k:display[k] for k in ('period_start','period_end','plan_code','version')},
+            'category_limits':rules.category_limits(inventory,decision(tx,tid,'storage')),
             'downloads_today':downloads,
             'download_limit':rules.daily_limit(downloads,decision(tx,tid,'download')),
             'metrics':metrics,'history':page,'next_after':next_after,'financial_effect':'none',

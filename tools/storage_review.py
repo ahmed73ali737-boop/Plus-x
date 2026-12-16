@@ -43,8 +43,8 @@ def digest_file(path, expected, archives=None):
     return digest
 
 
-def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None):
-    if excluded_sha256 is None and shared is None:
+def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, backup_budgets=None):
+    if excluded_sha256 is None and shared is None and backup_budgets is None:
         raise ValueError('missing review criteria')
     if excluded_sha256 is not None and (
             not isinstance(excluded_sha256, list) or not 1 <= len(excluded_sha256) <= 100000
@@ -99,6 +99,30 @@ def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None):
         if not blocked:
             report.update(proposed_bytes=assigned)
         report.update(unallocated_bytes=residual)
+    if backup_budgets is not None:
+        if not isinstance(backup_budgets,dict) or not backup_budgets or any(
+                row['category']!='backups' for row in entries):
+            raise ValueError('dedicated backup manifest required')
+        owners = {row['tenant_id'] for row in entries if row['tenant_id'] is not None}
+        if any(row['tenant_id'] is None for row in entries):
+            if not shared or set(shared) != {'backups'}:
+                raise ValueError('missing allocation of shared backup storage')
+            owners.update(shared['backups']['weights'])
+        if owners != set(backup_budgets):
+            raise ValueError('incomplete backup scope')
+        plans = {}
+        for tid, budget in backup_budgets.items():
+            if (not isinstance(budget,dict) or set(budget)!={'limit','additional'}
+                    or not all(type(n) is int and 0 <= n < 2**63 for n in budget.values())):
+                raise ValueError('invalid backup capacity')
+            used = report.get('proposed_bytes',scan['assigned_bytes']).get(tid,0)
+            plans[tid] = dict(allocated=used,remaining=max(0,budget['limit']-used),
+                              excess=max(0,used+budget['additional']-budget['limit']),**budget)
+        blocked |= scan['unassigned_bytes'] != 0 and 'proposed_bytes' not in report
+        if not blocked:
+            report['backup_capacity'] = plans
+            blocked = any(row['excess'] for row in plans.values())
+        report['within_backup_limits'] = not blocked
     report['requires_review'] = blocked
     return report
 

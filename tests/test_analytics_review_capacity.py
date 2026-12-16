@@ -60,33 +60,37 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
     assert admin.get(api).json()['handoff_configured'] is False
     from app.infrastructure.analytics_relay import AnalyticsRelay
     relay = AnalyticsRelay({('other-site','other-owner'): 'never opened'})
-    monkeypatch.setattr(app.state, 'analytics_delivery_adapter', relay)
-    assert admin.post(send,json=consent).json()['status']=='unconfigured'
-    scoped = admin.get(api).json()
-    assert not scoped['handoff_configured'] and 'handoff' not in scoped['events'][0]
-    assert 'never opened' not in str(scoped)
-    keys = []
-    class LocalSink:
-        def deliver(self, payload, idempotency_key):
-            keys.append(idempotency_key)
-            if len(keys)==1:
-                raise TimeoutError()
-            return True
-    monkeypatch.setattr(app.state,'analytics_delivery_adapter',LocalSink(),raising=False)
-    assert admin.post(send,json=consent).json()['status']=='retry_required'
-    first = admin.get(api).json()
-    assert first['handoff_configured']
-    receipt = first['events'][0]['handoff']
-    assert receipt['retry_due'] and receipt['retry_at'] == receipt['updated_at']
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results=list(pool.map(lambda _:admin.post(send,json=consent).json()['status'], range(2)))
-    assert 'accepted' in results and set(results) <= {'sending','accepted'}
-    engine.dispose()
-    assert admin.post(send,json=consent).json()==dict(status='accepted',replayed=True)
-    assert admin.post(send,json=dict(consent,consent=False)).status_code==422
-    assert keys==['metrics:'+events[0]['id']]*2
-    accepted = admin.get(api).json()['events'][0]['handoff']
-    assert accepted['attempt']==2 and not accepted['retry_due'] and accepted['retry_at'] is None
+    original = app.state.analytics_delivery_adapter
+    try:
+        app.state.analytics_delivery_adapter = relay
+        assert admin.post(send,json=consent).json()['status']=='unconfigured'
+        scoped = admin.get(api).json()
+        assert not scoped['handoff_configured'] and 'handoff' not in scoped['events'][0]
+        assert 'never opened' not in str(scoped)
+        keys = []
+        class LocalSink:
+            def deliver(self, payload, idempotency_key):
+                keys.append(idempotency_key)
+                if len(keys)==1:
+                    raise TimeoutError()
+                return True
+        app.state.analytics_delivery_adapter = LocalSink()
+        assert admin.post(send,json=consent).json()['status']=='retry_required'
+        first = admin.get(api).json()
+        assert first['handoff_configured']
+        receipt = first['events'][0]['handoff']
+        assert receipt['retry_due'] and receipt['retry_at'] == receipt['updated_at']
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(lambda _:admin.post(send,json=consent).json()['status'], range(2)))
+        assert 'accepted' in results and set(results) <= {'sending','accepted'}
+        engine.dispose()
+        assert admin.post(send,json=consent).json()==dict(status='accepted',replayed=True)
+        assert admin.post(send,json=dict(consent,consent=False)).status_code==422
+        assert keys==['metrics:'+events[0]['id']]*2
+        accepted = admin.get(api).json()['events'][0]['handoff']
+        assert accepted['attempt']==2 and not accepted['retry_due'] and accepted['retry_at'] is None
+    finally:
+        app.state.analytics_delivery_adapter = original
 
 
 def test_handoff_eligibility_boundary_and_expiration():

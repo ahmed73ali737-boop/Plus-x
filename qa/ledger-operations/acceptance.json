@@ -1,0 +1,48 @@
+{
+  "base_commit": "72ba179ff7e85cbbc7b837806b13d32f8d10d716",
+  "scope": "isolated local synthetic fixtures; overlapping suites, not production acceptance",
+  "as_of": "2026-12-16",
+  "suites": [
+    {
+      "profile": "sqlite and portable",
+      "selection": "tests/test_{architecture,api_contract,tenant_service_settings,registered_storage_usage,storage_review,restore_archives,guest_pass_isolation,event_chat_rooms,bank_trial,bank_candidates,proration_trials,analytics_schedules,analytics_review_capacity,analytics_relay,analytics_history,analytics_reviews,tenant_decisions,readiness_report,upgrade_safety,pwa_install_contract,tenant_audit,tenant_audit_export}.py tools/asset-control/test_asset_control.py",
+      "passed": 240,
+      "teardown_errors": 1
+    },
+    {
+      "profile": "disposable PostgreSQL environment",
+      "selection": "tests/test_{tenant_service_settings,guest_pass_isolation,event_chat_rooms,bank_candidates,bank_trial,analytics_review_capacity,tenant_audit_exports_async,tenant_usage}.py",
+      "passed": 99,
+      "teardown_errors": 1
+    },
+    {
+      "profile": "sqlite and portable",
+      "selection": "tests/test_{analytics_review_capacity,proration_trials,bank_trial,tenant_service_settings,billing_timer,billing_checkpoint,guest_pass_isolation,analytics_schedules,tenant_renewal,tenant_chat_files,tenant_decisions}.py",
+      "passed": 150,
+      "teardown_errors": 0
+    },
+    {
+      "profile": "disposable PostgreSQL environment",
+      "selection": "tests/test_{bank_trial,proration_trials,analytics_review_capacity,tenant_service_settings}.py",
+      "passed": 51,
+      "teardown_errors": 0
+    }
+  ],
+  "repair": "In both initial combined runs, pytest failed to remove analytics_delivery_adapter at teardown. Restore the original instance explicitly in finally. Both cases passed in isolation in both profiles and in the final focused runs.",
+  "browser_reruns": "The credit form skips zero invoices. Use a positive independent draft after resetting the mixed-rate input. Repeat interrupted Chromium navigation, screenshot and click checks serially.",
+  "browser_passed": [
+    "tests/browser_guest_reuse.py",
+    "tests/browser_tenant_operations.py",
+    "tests/browser_tenant_communications.py",
+    "tests/browser_event_chat_rooms.py",
+    "tests/browser_proration_preview.py",
+    "tests/browser_subscription_access.py",
+    "tests/browser_analytics_history.py"
+  ],
+  "openapi_current": true,
+  "registered_assets": 9,
+  "systemd_templates_verified": true,
+  "upgrade_rehearsal": "qa/upgrade-rehearsal.json",
+  "external_dispatch": false,
+  "host_activation": false
+}

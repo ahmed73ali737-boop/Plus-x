@@ -1,3 +1,4 @@
+import {journalView} from './trial-journals.mjs';
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const scenarios={statement_short:'نقص مبلغ التسوية',statement_duplicate:'تكرار حركة الكشف',refund_retry:'فشل الاسترداد ثم نجاح الإعادة',paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ',
@@ -117,6 +118,7 @@ function bankPreview(url,denied){
         const card=h('section',{},h('h4',{},'القيد '+item.revision+' · '+title),
           h('p',{},item.created_at),...item.items.map(row=>h('p',{},'تجربة '+row.trial_revision+
             ' · صافي '+row.payout_minor+' · رسوم '+row.fee_minor+' · '+row.currency+' بأصغر وحدة')));
+        for(const journal of item.journals||[])card.append(journalView(journal));
         if(item.active){
           const reason=selectField('سبب عكس المطابقة '+item.revision,Object.entries(reasonLabels),'wrong_statement');
           let key=newRequestKey();

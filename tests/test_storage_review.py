@@ -85,3 +85,24 @@ def test_content_change_during_digest_blocks_allocation(tmp_path, monkeypatch):
     monkeypatch.setattr(hashlib,'file_digest',changing)
     with pytest.raises(OSError, match='changed during'):
         storage.digest_file(target, target.lstat())
+
+
+def test_backup_budget_exact_boundary_scope_and_overflow(tmp_path):
+    item=tmp_path/'copy'
+    item.write_bytes(b'b'*8192)
+    size=allocated_bytes(item,item.stat())
+    entries=[dict(tenant_id='one',category='backups',root=str(tmp_path))]
+    budget={'one':dict(limit=size+12,additional=12)}
+    report=storage.review(entries,backup_budgets=budget)
+    assert report['within_backup_limits'] and report['backup_capacity']['one']['remaining']==12
+    budget['one']['additional']+=1
+    result=storage.review(entries,backup_budgets=budget)
+    assert result['requires_review'] and result['backup_capacity']['one']['excess']==1
+    for invalid in ({}, {'other':budget['one']}, {'one':dict(limit=0,additional=True)}):
+        with pytest.raises(ValueError):
+            storage.review(entries,backup_budgets=invalid)
+    entries[0]['tenant_id']=None
+    with pytest.raises(ValueError):
+        storage.review(entries,backup_budgets=budget)
+    shared={'backups':dict(expected_bytes=size,weights={'one':1})}
+    assert storage.review(entries,shared=shared,backup_budgets=budget)['requires_review']

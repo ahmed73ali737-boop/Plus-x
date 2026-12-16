@@ -1,3 +1,4 @@
+import {journalView,creditBook} from './trial-journals.mjs';
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={input_error:'تصحيح إدخال',rate_review:'مراجعة النسبة',exemption_review:'مراجعة الإعفاء',rounding_review:'مراجعة التقريب'};
@@ -16,7 +17,7 @@ function numbers(text){
     .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776));
 }
 
-function snapshot(row,correct){
+function snapshot(row,correct,url){
   const v=row.inputs;
   const money=n=>{
     const digits=String(Math.abs(n)).padStart(row.minor_unit_exponent+1,'0'), k=digits.length-row.minor_unit_exponent;
@@ -42,6 +43,8 @@ function snapshot(row,correct){
     row.credit_schedule?.credited?h('p',{},'إجمالي الدفعات الدائنة · ',summary(row.credit_schedule.credited)):null,
     row.credit_schedule?.remaining_lines?h('details',{},h('summary',{},'الأرصدة المتبقية لكل بند'),
       ...row.credit_schedule.remaining_lines.map(item=>h('p',{},'رصيد البند '+item.line+' · ',summary(item)))):null,
+    journalView(row.journal),
+    url&&!row.credit_schedule&&!comparison&&row.gross_minor>0?creditBook(url,row,Boolean(correct),money):null,
     row.credit_schedule?h('details',{},h('summary',{},'معاينة الدفعات الدائنة · المتبقي '+money(row.credit_schedule.remaining_gross_minor)),
       ...row.credit_schedule.items.map((part,i)=>h('p',{},'دفعة '+(i+1)+' · بند '+part.line+' · ',summary(part),
         ' · المتبقي للبند '+money(part.line_remaining_minor))),
@@ -166,7 +169,7 @@ export async function taxDraftPanel(main,base,data){
         history.replaceChildren();
       }
       history.querySelector('[data-older]')?.remove();
-      history.append(...page.items.map(row=>snapshot(row,data.writable?startCorrection:null)));
+      history.append(...page.items.map(row=>snapshot(row,data.writable?startCorrection:null,url)));
       if(page.next_before){
         const older=button('عرض مسودات أقدم',()=>load(page.next_before));
         older.dataset.older='';history.append(older);

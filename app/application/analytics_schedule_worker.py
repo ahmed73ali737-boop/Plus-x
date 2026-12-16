@@ -86,9 +86,12 @@ def _execute(tx, hint):
 
 def run_batch(engine, *, limit=25, dry_run=True):
     policy.require_batch(limit, dry_run)
-    at = now()
+    return _page(engine, now(), None, limit, dry_run)[0]
+
+
+def _page(engine, at, after, limit, dry_run):
     with persistence.transactions.read(engine) as tx:
-        window = persistence.analytics_history.due_schedules(tx, at, limit + 1)
+        window = persistence.analytics_history.due_schedules(tx, at, limit + 1, after)
     candidates = window[:limit]
     result = {'dry_run': dry_run, 'selected': len(candidates), 'evaluated': 0, 'triggered': 0,
               'blocked': 0, 'failed': 0, 'skipped': 0, 'outcomes': [],
@@ -113,4 +116,32 @@ def run_batch(engine, *, limit=25, dry_run=True):
             # payload, actor label or metric value crosses the CLI boundary.
             result['failed'] += 1
             result['outcomes'].append({**diagnostic, 'code': 'storage_failed'})
-    return result
+    cursor = (candidates[-1]['next_due_at'],candidates[-1]['rule_id']) if candidates else None
+    return result, cursor
+
+
+def run_window(engine, *, limit=25, pages=1, dry_run=True):
+    # Fixed cutoff and strictly increasing key. A failed write cannot monopolize
+    # this run. Only the per-rule committed next_due_at survives a restart.
+    policy.require_batch(limit, dry_run)
+    if type(pages) is not int or not 1 <= pages <= 100:
+        raise ValueError('Invalid page count')
+    at, after = now(), None
+    total = dict(observed_at=at, dry_run=dry_run, delivery='in_app_only', execution='bounded_window',
+                 pages=0, oldest_due_lag_seconds=None, more_due_possible=False,
+                 selected=0, evaluated=0, triggered=0, blocked=0, failed=0, skipped=0)
+    for _ in range(pages):
+        page, cursor = _page(engine,at,after,limit,dry_run)
+        if not total['pages']:
+            total['oldest_due_lag_seconds'] = page['oldest_due_lag_seconds']
+        total['pages'] += 1
+        for key in ('selected','evaluated','triggered','blocked','failed','skipped'):
+            total[key] += page[key]
+        total['more_due_possible'] = page['more_due_possible']
+        if not page['more_due_possible']:
+            break
+        if cursor is None or cursor == after:
+            raise RuntimeError('Non-advancing schedule selection')
+        after = cursor
+    total['review_required'] = bool(total['failed'] or total['blocked'])
+    return total

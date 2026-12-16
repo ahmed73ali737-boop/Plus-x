@@ -207,6 +207,15 @@ def test_guest_pair_requires_both_passes_replay_and_withdrawal(environment):
     assert ack==dict(request_processed=True,grants_access=False,profile_shared=False)
     state=public.post(path,json=dict(body,action='status')).json()
     assert state['revision']==4 and not state['linked']
+    request=dict(body,action='history',revision=4)
+    result=public.post(path,json=request)
+    assert 'no-store' in result.headers['cache-control'].split(', ')
+    history=result.json()['items']
+    assert [r['decision'] for r in history]==['withdraw','grant','withdraw','grant']
+    assert all(set(r)=={'decision','revision','created_at'} for r in history)
+    assert public.post(path,json=dict(request,before=3)).json()['items']==history[2:]
+    assert public.post(path,json=dict(request,revision=2)).status_code==409
+    assert public.post(path,json=dict(request,second=proof(foreign))).status_code==403
 
 
 def test_withdraw_pair_without_second_number_has_uniform_response(environment):

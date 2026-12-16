@@ -30,7 +30,11 @@ class SqlAnalyticsSchedules:
         tx.execute(delete(schedules).where(schedules.c.owner_id == owner_id,
             schedules.c.site_id == site_id, schedules.c.rule_id == rule_id))
 
-    def due_schedules(self, tx, at, limit):
+    def due_schedules(self, tx, at, limit, after=None):
         columns = [schedules.c[key] for key in ('rule_id', 'owner_id', 'site_id', 'tenant_id', 'revision', 'next_due_at')]
-        return [dict(row) for row in tx.execute(select(*columns).where(schedules.c.state == 'active',
-            schedules.c.next_due_at <= at).order_by(schedules.c.next_due_at, schedules.c.rule_id).limit(limit)).mappings()]
+        c = schedules.c
+        query = select(*columns).where(c.state == 'active', c.next_due_at <= at)
+        if after:
+            due, rule_id = after
+            query = query.where((c.next_due_at > due) | ((c.next_due_at == due) & (c.rule_id > rule_id)))
+        return [dict(row) for row in tx.execute(query.order_by(c.next_due_at,c.rule_id).limit(limit)).mappings()]

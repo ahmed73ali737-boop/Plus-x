@@ -70,3 +70,37 @@ def test_timer_rejects_unbounded_or_invalid_intervals(command):
                                 env=dict(os.environ, PX_QUEUE_SECONDS=budget),
                                 capture_output=True, text=True, timeout=3)
         assert result.returncode == 2 and 'INVALID_QUEUE_TIMEOUT' in result.stdout
+
+
+def test_opt_in_schedule_separates_preview_and_execution(system):
+    engine=system[0].state.engine
+    cp.schema.create_all(engine)
+    env=dict(os.environ,DATABASE_URL=engine.url.render_as_string(hide_password=False),
+             PX_APPROVED_SCHEDULE='billing',PX_LIMIT='3',PX_PAGES='1')
+    command=[sys.executable,'tools/local_schedule.py','--execute','billing']
+    for index in range(2):
+        result=subprocess.run(command,env=env,timeout=40,capture_output=True,text=True)
+        assert result.returncode==0,result.stdout
+        assert result.stdout.count('"dry_run": false')==2 and 'outcomes' not in result.stdout
+        if index:
+            assert result.stdout.count('"deferred": true')==2
+    with engine.begin() as tx:
+        assert set(dict(tx.execute(select(cp.states)).all()))=={'renewals/execute','cancellations/execute'}
+
+
+def test_opt_in_queue_scope_and_timeout(capsys):
+    from tools.local_schedule import launch
+    visited=[]
+    def runner(command,**kwargs):
+        visited.append(command)
+        if len(visited)==1:
+            raise subprocess.TimeoutExpired(command,1)
+        return subprocess.CompletedProcess(command,0)
+    env=dict(DATABASE_URL='local',PX_APPROVED_SCHEDULE='billing')
+    assert launch(env,'analytics',runner)==2
+    assert launch(dict(env,PX_PAGES='11'),'billing',runner)==2
+    assert not visited
+    assert launch(env,'billing',runner)==124
+    assert len(visited)==2 and '--cancellations' in visited[1]
+    assert launch(dict(env,PX_APPROVED_SCHEDULE='analytics'),'analytics',runner)==0
+    assert '--summary' in visited[-1] and '--execute' in visited[-1]

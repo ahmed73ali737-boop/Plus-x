@@ -151,6 +151,14 @@ class SqlGuestRepository:
         return tx.execute(select(choices).where(choices.c.pair_key == pair_key)
                           .order_by(choices.c.revision.desc()).limit(1)).mappings().first()
 
+    def link_history(self, tx, pair_key, before):
+        from app.infrastructure.persistence.tables import guest_link_choices as choices
+        c = choices.c
+        query = select(c.revision,c.decision,c.created_at).where(c.pair_key==pair_key)
+        if before is not None:
+            query = query.where(c.revision<before)
+        return tx.execute(query.order_by(c.revision.desc()).limit(11)).mappings().all()
+
     def append_choice(self, tx, values):
         from app.infrastructure.persistence.tables import guest_link_choices
         tx.execute(insert(guest_link_choices).values(**values))

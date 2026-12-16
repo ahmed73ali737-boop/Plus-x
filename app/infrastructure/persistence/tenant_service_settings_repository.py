@@ -1,5 +1,5 @@
 from sqlalchemy import select, insert, update
-from app.infrastructure.persistence.tenant_service_settings_tables import service_settings as settings, service_settings_receipts as receipts, tax_drafts, policies
+from app.infrastructure.persistence.tenant_service_settings_tables import service_settings as settings, service_settings_receipts as receipts, tax_drafts, policies, tax_credits
 from app.infrastructure.persistence.tenant_repository import insert_once
 from app.domain.tenant_service_settings import same
 
@@ -45,3 +45,15 @@ class SqlTenantServiceSettings:
 
     def append_policy(self, tx, values):
         return insert_once(tx, policies, values, ['tenant_id', 'area', 'revision'])
+
+    def credits(self, tx, tid, draft):
+        c = tax_credits.c
+        return tx.execute(select(c.snapshot).where(c.tenant_id == tid, c.draft_revision == draft)
+                          .order_by(c.sequence).limit(201)).scalars().all()
+
+    def credit_receipt(self, tx, tid, key):
+        c = tax_credits.c
+        return tx.execute(select(tax_credits).where(c.tenant_id == tid, c.request_key == key)).mappings().first()
+
+    def append_credit(self, tx, values):
+        return insert_once(tx, tax_credits, values, ['tenant_id','draft_revision','sequence'])
