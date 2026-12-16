@@ -3,12 +3,13 @@ from app.domain.errors import fail
 
 DETAILS = {
     **{'tenant_evidence_'+action: ('tenant_id','invoice_id','revision') for action in
-       ('submitted','approved','declined','withdrawn','void')},
+       ('submitted','approved','declined','withdrawn','void','compared')},
     "tenant_export_cleanup_completed": ("tenant_id", "job_id"),
     **{'metadata_definition_'+action: ('tenant_id','definition_id','revision','review_id','reviewer_id','version') for action in
        ('created','saved','archived','submitted','approved','rejected','withdrawn','schema_exported')},
     **{'metadata_record_'+action: ('tenant_id','definition_id','record_id','revision','pending_id') for action in
        ('created','updated','assigned','commented','archived','transitioned','proposed','approved','rejected','cancelled','expired','invalidated')},
+    'metrics_local_events_export': ('tenant_id', 'rows'),
     'metrics_alert_delivery_requested': ('tenant_id','event_id'),
     'metrics_snapshot_created': ('tenant_id', 'snapshot_id'),
     'metrics_snapshot_export': ('tenant_id', 'snapshot_id'),
@@ -43,6 +44,7 @@ DETAILS = {
     'tenant_service_settings_updated': ('tenant_id','revision'),
     'tenant_decision_policy_saved': ('tenant_id','revision'),
     'metrics_local_event_reviewed': ('tenant_id','revision'),
+    'tenant_tax_review_prepared': ('tenant_id','revision','sequence'),
     'tenant_tax_credit_saved': ('tenant_id','revision','sequence','action'),
     'tenant_tax_draft_saved': ('tenant_id','revision'),
     'tenant_bank_candidates_viewed': ('tenant_id','rows'),

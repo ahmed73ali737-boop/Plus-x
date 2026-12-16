@@ -98,3 +98,21 @@ def test_sqlite_upgrade_of_previous_event_is_repeatable():
     with engine.connect() as tx:
         assert tx.exec_driver_sql('SELECT * FROM px_analytics_events').one() == ('original', 0, 'open', None, None)
     engine.dispose()
+
+
+def test_events_export_reauthorizes_current_scope_and_hides_rule_data(alert):
+    state, event = alert
+    def report():
+        with state['engine'].begin() as tx:
+            return history.events_csv(tx, state['owner'], 'a', [('review', 'open')])
+    first = report()
+    assert event['id'] in first and 'PRIVATE_' not in first and event['rule_id'] not in first
+    assert 'denominator' not in first and 'evaluation' not in first
+    state['tenant'].epoch += 1
+    assert event['id'] not in report()
+    state['tenant'].epoch -= 1
+    state['clock']['at'] = '2027-01-13T11:00:01+00:00'
+    assert event['id'] not in report()
+    audits = [r for r in state['audit'].rows if r['action'] == 'metrics_local_events_export']
+    assert [r['details']['rows'] for r in audits] == [1, 0, 0]
+    assert event['id'] not in json.dumps(audits)

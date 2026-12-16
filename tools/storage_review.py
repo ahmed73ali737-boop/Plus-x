@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from tools.restore_archives import ArchiveReview
+from tools.storage_links import LinkPools
 from tools.physical_inventory import CATEGORIES, reconcile, redirected
 
 
@@ -37,14 +38,15 @@ def digest_file(path, expected, archives=None):
             raise OSError('file changed before review')
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         if archives is not None:
-            archives.inspect(stream, opened.st_size, path.suffix)
+            archives.inspect(stream, opened.st_size, path.name)
         if stamp(os.fstat(stream.fileno())) != stamp(opened) or stamp(path.lstat()) != stamp(expected):
             raise OSError('file changed during review')
     return digest
 
 
-def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, backup_budgets=None):
-    if excluded_sha256 is None and shared is None and backup_budgets is None:
+def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, backup_budgets=None,
+           hardlinks=None):
+    if excluded_sha256 is None and shared is None and backup_budgets is None and hardlinks is None:
         raise ValueError('missing review criteria')
     if excluded_sha256 is not None and (
             not isinstance(excluded_sha256, list) or not 1 <= len(excluded_sha256) <= 100000
@@ -76,7 +78,9 @@ def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, b
         root = Path(row['root'])
         if '..' in root.parts or not root.is_absolute() or any(redirected(p.lstat()) for p in root.parents):
             raise ValueError('expected dedicated physical roots')
-    scan = reconcile(entries, inspect_file=inspect_file)
+    links = LinkPools() if hardlinks is not None else None
+    scan = reconcile(entries, inspect_file=inspect_file,
+                     inspect_link=links.observe if links else None)
     report = dict(inventory=scan, financial_effect='none', deleted_files=0)
     blocked = scan['incomplete_scan']
     if excluded:
@@ -85,10 +89,10 @@ def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, b
         report['databases'] = archives.databases.report()
         blocked |= archives.databases.matches > 0 or bool(archives.databases.reasons)
         report.update(checked_files=checked, reappeared_files=matches)
-    if shared is not None:
+    if shared is not None or links is not None:
         assigned = dict(scan['assigned_bytes'])
         residual = scan['unassigned_bytes']
-        for category, policy in shared.items():
+        for category, policy in (shared or {}).items():
             if (not isinstance(policy, dict) or set(policy) != {'expected_bytes', 'weights'}
                     or type(policy['expected_bytes']) is not int
                     or policy['expected_bytes'] != pools.get(category)):
@@ -97,6 +101,13 @@ def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, b
             for tid, amount in apportion(size, policy['weights']).items():
                 assigned[tid] = assigned.get(tid, 0) + amount
             residual -= size
+        if links is not None:
+            link_report, allocations = links.plan(hardlinks, apportion)
+            report['hardlinks'] = link_report
+            blocked |= bool(link_report['unresolved_files'] or link_report['unapproved_pools'])
+            for tid, amount in allocations.items():
+                assigned[tid] = assigned.get(tid, 0) + amount
+                residual -= amount
         blocked |= residual != 0
         if not blocked:
             report.update(proposed_bytes=assigned)

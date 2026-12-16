@@ -274,12 +274,23 @@ def request_continuation(tx, tenant, uid, rid, body):
     return state
 
 
-def requested_rooms(tx, tenant, after, limit):
+def requested_rooms(tx, tenant, after, limit, event_id=None, requester=None):
     require_owner(tenant)
     tid = tenant['id']
     owner = persistence.tenants.lock_owner(tx, tid)
-    rows = persistence.tenant_chat.continuation_page(tx, tid, owner, after, limit+1)
+    rows = persistence.tenant_chat.continuation_page(tx, tid, owner, after, limit+1, event_id=event_id, requester=requester)
     return dict(items=[dict(row) for row in rows[:limit]], has_more=len(rows)>limit)
+
+
+def own_requested_rooms(tx, tenant, uid, after, limit, event_id=None):
+    tid = tenant['id']
+    owner = persistence.tenants.lock_owner(tx, tid)
+    rows = persistence.tenant_chat.continuation_page(tx, tid, owner, after, limit+1,
+        event_id=event_id, requester=uid, mine=True)
+    items = [dict(view(row, 'room_id event_id name changed_at'),
+                  withdrawal=dict(view(row, 'owner_revision archive_revision revision'), requested=False))
+             for row in rows[:limit]]
+    return dict(items=items, next_after=rows[limit-1]['id'] if len(rows)>limit else None)
 
 
 def decline_continuation(tx, tenant, uid, ident, body):

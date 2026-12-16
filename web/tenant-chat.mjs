@@ -38,7 +38,10 @@ export async function tenantChatPage(main,id,userId){
         toggle.disabled=true;
         try{
           const next=await api(path(rid)+'/continuation',{...request,requested:!request.requested},'PUT');
-          if(current(g,rid))showArchive(room,g,rid,false,people,null,next);
+          if(current(g,rid)){
+            showArchive(room,g,rid,false,people,null,next);
+            invalidateRequests();
+          }
         }catch(e){if(current(g,rid)){status.textContent=msg(e);await poll();}}
         finally{toggle.disabled=false;}
       },'btn secondary');
@@ -94,7 +97,7 @@ export async function tenantChatPage(main,id,userId){
       void poll();return;
     }
     status.textContent=msg(e);if([401,403,404].includes(e.status)){
-    clearRoom();
+    clearRoom();invalidateRequests();
     listRequest++;rooms.replaceChildren();
     if(e.status===404)list().catch(err=>{status.textContent=msg(err);});
   }}
@@ -186,19 +189,52 @@ export async function tenantChatPage(main,id,userId){
   }));
   feed.append(title,archivePanel,button('حالة بلاغاتي',()=>selected?showOwnChatReports({tenantId:id,roomId:selected,isCurrent:(()=>{const g=generation,rid=selected;return()=>current(g,rid);})()}):undefined,'btn secondary'),messages,composer,h('h3',{},'المرفقات الخاصة'),h('p',{},'أرفق الملفات برسائلك بعد إرسالها. TXT وPNG وJPG فقط، حتى 2 ميغابايت وخمسة ملفات لكل رسالة.'),button('تحديث المرفقات',()=>loadFiles(true),'btn secondary'),files,fileMore,query.node,button('بحث',()=>search(true),'btn secondary'),results,searchMore);
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'محادثات المساحة'),h('p',{},'تتحدث الرسائل تلقائيًا عند الاتصال. لا تصل رسائل الغرفة إلا إلى المشاركين المخولين.'),status,filter.node,button('تحديث المحادثات',()=>list(),'btn secondary'),rooms,feed,manage);
-  if(owner){
-    const requests=h('div'),requestNotice=h('p',{role:'status'});
-    let inboxVersion=0;
+  const requests=h('div'),requestNotice=h('p',{role:'status'});
+  const requestEvent=field('معرّف الفعالية للمتابعة','search','',{maxlength:64});
+  const requester=owner?selectField('تصفية طلبات المتابعة حسب المشارك',
+    [['','كل المشاركين'],...data.members.map(m=>[m.user_id,m.name])],''):null;
+  let inboxVersion=0;
+  function invalidateRequests(){
+    inboxVersion++;requests.replaceChildren();requestNotice.textContent='';
+  }
+  requestEvent.input.addEventListener('input',invalidateRequests);
+  requester?.input.addEventListener('change',invalidateRequests);
+  {
     async function loadRequests(after=''){
       const version=++inboxVersion;
       requestNotice.textContent='جارٍ التحقق من الطلبات…';
       try{
-        const page=await api(base+'/chat/continuations?after='+encodeURIComponent(after));
+        const params=new URLSearchParams({after});
+        if(requestEvent.input.value.trim())params.set('event_id',requestEvent.input.value.trim());
+        if(requester?.input.value)params.set('requester',requester.input.value);
+        const page=await api(base+'/chat/continuations'+(owner?'':'/mine')+'?'+params);
         if(version!==inboxVersion)return;
         if(!after)requests.replaceChildren();
         requests.querySelector('[data-more]')?.remove();
         requestNotice.textContent=page.items.length||after?'':'لا توجد طلبات متابعة متاحة.';
         for(const item of page.items){
+          if(!owner){
+            const open=button('فتح الأرشيف الأصلي',async()=>{
+              clearRoom();selected=item.room_id;status.textContent='';
+              await Promise.all([poll(),loadFiles(true)]);
+            },'btn secondary');
+            const withdraw=button('سحب هذا الطلب',async()=>{
+              if(!confirm('سحب طلبك قبل قبول المالك؟'))return;
+              withdraw.disabled=true;
+              try{
+                await api(path(item.room_id)+'/continuation',item.withdrawal,'PUT');
+                if(selected===item.room_id)await poll();
+                await loadRequests();
+              }catch(e){
+                await loadRequests();
+                requestNotice.textContent=[404,409].includes(e.status)?
+                  'تغيّر الطلب أو انتهت المشاركة. راجع الطلبات الحالية.':msg(e);
+              }finally{withdraw.disabled=false;}
+            },'btn secondary');
+            requests.append(h('div',{},h('p',{},item.name+' · فعالية '+item.event_id+
+              ' · '+new Date(item.changed_at).toLocaleString('ar')),open,withdraw));
+            continue;
+          }
           const accept=button('قبول طلب المتابعة',async()=>{
             if(!confirm('فتح غرفة مستقلة لك ولصاحب الطلب فقط دون الاطلاع على الأرشيف؟'))return;
             accept.disabled=decline.disabled=true;
@@ -228,14 +264,22 @@ export async function tenantChatPage(main,id,userId){
           requests.append(h('div',{},h('p',{},(names.get(item.user_id)||'مشارك')+' · فعالية '+item.event_id+
             ' · '+new Date(item.changed_at).toLocaleString('ar')),accept,decline));
         }
-        if(page.has_more){
-          const more=button('طلبات متابعة إضافية',()=>loadRequests(page.items.at(-1).id),'btn secondary');
+        const next=owner?(page.has_more?page.items.at(-1).id:null):page.next_after;
+        if(next){
+          const more=button('طلبات متابعة إضافية',()=>loadRequests(next),'btn secondary');
           more.dataset.more='true';requests.append(more);
         }
       }catch(e){if(version===inboxVersion){requests.replaceChildren();requestNotice.textContent=msg(e);}}
     }
-    main.append(h('section',{class:'access-form'},h('h2',{},'طلبات متابعة المشاركين'),
-      button('عرض طلبات المتابعة',()=>loadRequests(),'btn secondary'),requestNotice,requests));
+    main.append(h('section',{class:'access-form'},h('h2',{},owner?'طلبات متابعة المشاركين':'طلبات المتابعة المعلّقة'),
+      requestEvent.node,...(owner?[requester.node]:[]),
+      button(owner?'عرض طلبات المتابعة':'عرض طلباتي المعلّقة',()=>loadRequests(),'btn secondary'),
+      button('مسح مرشحات المتابعة',()=>{
+        requestEvent.input.value='';if(requester)requester.input.value='';
+        invalidateRequests();return loadRequests();
+      },'btn secondary'),requestNotice,requests));
+  }
+  if(owner){
     const orphanList=h('div'),notice=h('p',{role:'status'});
     let orphanRequest=0;
     async function listOrphans(after=''){

@@ -1,4 +1,7 @@
 """Owner-only rehearsals. Each preview stands alone, never summed across alternatives."""
+import hashlib
+import json
+
 from app.application.audit_service import write_audit
 from app.application.tenant_decisions import active
 from app.application.ports import persistence
@@ -37,7 +40,13 @@ def _source(tx, tenant_id, receipt):
     return preview
 
 
-def record(tx, user, tenant_id, command):
+def _digest(tenant_id, actor_id, request_key, snapshot):
+    # Never pin the clock or the next global revision, which unrelated trials may advance.
+    payload = dict(tenant_id=tenant_id, actor_id=actor_id, request_key=request_key, item=snapshot)
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def record(tx, user, tenant_id, command, *, preview_only=False):
     persistence.billing_party.lock_users(tx, [user['id']])
     tenant = require_tenant_owner(tx, user, tenant_id, lock=True)
     require_active(tenant)
@@ -45,10 +54,13 @@ def record(tx, user, tenant_id, command):
     store = persistence.tenant_billing
     request_key = command['request_key']
     inputs = {k:v for k,v in command.items() if k != 'request_key'}
+    if inputs.get('preview_digest') is None:
+        inputs.pop('preview_digest', None)
     if not inputs.get('settlements'):
         inputs.pop('settlements', None)  # retain compatibility with existing receipts
     old = store.proration_entry(tx, tenant_id, request_key=request_key)
     if old:
+        check(not preview_only, 'PRORATION_TRIAL_ALREADY_RECORDED')
         check(old['actor_id'] == user['id'] and old['snapshot']['inputs'] == inputs,
               'BILLING_IDEMPOTENCY_CONFLICT')
         return {'item':old['snapshot'], 'replayed':True}
@@ -72,9 +84,8 @@ def record(tx, user, tenant_id, command):
         check('settlements' not in inputs, 'PRORATION_TRIAL_INVALID')
         ledger = proration.compensate(original['snapshot'].get('ledger') or proration.settlement(-delta, []))
         event = 'tenant_proration_trial_reversed'
-    latest = store.proration_page(tx, tenant_id, None)
-    revision = latest[0]['snapshot']['revision'] + 1 if latest else 1
-    snapshot = dict(revision=revision, inputs=inputs, created_at=now(), preview=preview,
+    pin = inputs.pop('preview_digest', None)
+    snapshot = dict(inputs=inputs, preview=preview,
                     delta_minor=delta, ledger=ledger, resulting_minor=ledger['remaining_minor'],
                     financial_effect='none')
     from app.domain import trial_journal
@@ -87,6 +98,15 @@ def record(tx, user, tenant_id, command):
     elif original['snapshot'].get('allocation'):
         snapshot.update(policy=original['snapshot']['policy'],
                         allocation={k: -v for k, v in original['snapshot']['allocation'].items()})
+    if preview_only or pin:
+        digest = _digest(tenant_id, user['id'], request_key, snapshot)
+        if preview_only:
+            return dict(item=snapshot, digest=digest, preview_only=True)
+        check(pin == digest, 'PRORATION_TRIAL_PREVIEW_STALE')
+        inputs['preview_digest'] = pin
+    latest = store.proration_page(tx, tenant_id, None)
+    revision = latest[0]['snapshot']['revision'] + 1 if latest else 1
+    snapshot.update(revision=revision, created_at=now())
     check(store.append_proration(tx, dict(tenant_id=tenant_id, revision=revision,
           action=action, preview_receipt=receipt, request_key=request_key, snapshot=snapshot,
           actor_id=user['id'])), 'PRORATION_TRIAL_ALREADY_RECORDED')

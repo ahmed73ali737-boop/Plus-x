@@ -163,6 +163,17 @@ class SqlGuestRepository:
         from app.infrastructure.persistence.tables import guest_link_choices
         tx.execute(insert(guest_link_choices).values(**values))
 
+    def withdrawal_record(self, tx, pair_key, revision):
+        from app.infrastructure.persistence.tables import link_withdrawal_codes as codes
+        return tx.execute(select(codes.c.code_hash, codes.c.issued_at).where(
+            codes.c.pair_key == pair_key, codes.c.revision == revision
+        ).with_for_update()).mappings().first()
+
+    def cancel_withdrawal_code(self, tx, pair_key, revision, code_hash):
+        from app.infrastructure.persistence.tables import link_withdrawal_codes as codes
+        return tx.execute(codes.delete().where(codes.c.pair_key == pair_key,
+            codes.c.revision == revision, codes.c.code_hash == code_hash)).rowcount == 1
+
     def replace_withdrawal_code(self, tx, values):
         from app.infrastructure.persistence.tables import link_withdrawal_codes as codes
         from sqlalchemy.dialects.postgresql import insert as pg

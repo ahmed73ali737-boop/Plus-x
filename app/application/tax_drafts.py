@@ -90,7 +90,7 @@ def _calculate(tx, user, tenant_id, body, *, persist, preview_digest=None):
     return dict(item=view(row), replayed=False)
 
 
-def credit_context(tx, user, tid, revision, *, write=False):
+def _saved_draft(tx, user, tid, revision, *, write):
     rules.check(1 <= revision < 2147483647)
     tenant = require_tenant_owner(tx, user, tid, lock=True)
     if write:
@@ -99,7 +99,12 @@ def credit_context(tx, user, tid, revision, *, write=False):
     store = persistence.tenant_service_settings
     rows = store.tax_history(tx, tid, revision+1)
     rules.require_current(rows and rows[0]['revision']==revision)
-    draft = view(rows[0])
+    return view(rows[0])
+
+
+def credit_context(tx, user, tid, revision, *, write=False):
+    draft = _saved_draft(tx, user, tid, revision, write=write)
+    store = persistence.tenant_service_settings
     # Embedded plans and linked corrections are separate what-if branches.
     check(not draft.get('credit_schedule') and not draft.get('correction'), 'TAX_CREDIT_BRANCH')
     return draft, [json.loads(raw)['item'] for raw in store.credits(tx, tid, revision)]
@@ -131,3 +136,18 @@ def record_credit(tx, user, tid, revision, body):
     write_audit(tx, user, None, 'tenant_tax_credit_saved', dict(tenant_id=tid, revision=revision,
                 sequence=item['sequence'], action=item['action']))
     return dict(item=item, replayed=False)
+
+
+def review(tx, user, tid, revision, through):
+    from app.domain import tax_credits
+    draft = _saved_draft(tx, user, tid, revision, write=True)
+    rows = persistence.tenant_service_settings.credits(tx, tid, revision)
+    history = [json.loads(raw)['item'] for raw in rows]
+    report = tax_credits.review(tid, draft, history, through)
+    payload = canonical_json(report)
+    sequence = report['through_sequence']
+    write_audit(tx, user, None, 'tenant_tax_review_prepared',
+                dict(tenant_id=tid, revision=revision, sequence=sequence))
+    # The watermark stays outside the digest so prior cuts can be reproduced.
+    return dict(document=payload, sha256=digest(payload), through_sequence=sequence,
+                latest_sequence=len(history), financial_effect='none')

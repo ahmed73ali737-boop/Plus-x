@@ -52,7 +52,7 @@ def inventory(roots):
     return _scan([(None, category, root) for category, root in roots.items()])
 
 
-def reconcile(entries, *, inspect_file=None):
+def reconcile(entries, *, inspect_file=None, inspect_link=None):
     """Operator-supplied dedicated roots. Shared blocks never get assigned by scan order."""
     if not isinstance(entries, list) or not 1 <= len(entries) <= 1000:
         raise ValueError('invalid scope list')
@@ -66,10 +66,10 @@ def reconcile(entries, *, inspect_file=None):
         if not isinstance(row['root'], str) or not Path(row['root']).is_absolute():
             raise ValueError('expected absolute root')
         scopes.append((tid, row['category'], Path(row['root'])))
-    return _scan(scopes, manifest=True, inspect_file=inspect_file)
+    return _scan(scopes, manifest=True, inspect_file=inspect_file, inspect_link=inspect_link)
 
 
-def _scan(scopes, manifest=False, inspect_file=None):
+def _scan(scopes, manifest=False, inspect_file=None, inspect_link=None):
     paths = []
     for tid, category, root in scopes:
         if category not in CATEGORIES or not root.is_dir() or redirected(root.lstat()):
@@ -115,6 +115,11 @@ def _scan(scopes, manifest=False, inspect_file=None):
                 if key in seen:
                     info['hardlink_aliases'] += 1
                     prior, size = seen[key]
+                    if inspect_link is not None:
+                        try:
+                            inspect_link(entry, item, tid, category, size)
+                        except OSError as exc:
+                            error(exc)
                     if prior is not None and prior != tid:
                         assigned[prior] -= size
                         unassigned += size
@@ -122,6 +127,8 @@ def _scan(scopes, manifest=False, inspect_file=None):
                 else:
                     try:
                         size = allocated_bytes(entry, item)
+                        if inspect_link is not None and item.st_nlink != 1:
+                            inspect_link(entry, item, tid, category, size)
                         if inspect_file is not None:
                             inspect_file(entry, item, tid, category, size)
                     except OSError as exc:

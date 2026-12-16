@@ -98,7 +98,7 @@ class ReverseMatch(BankRegisterCommand):
     reason: Literal['wrong_statement', 'fee_correction', 'duplicate_review']
 
 
-class ProrationTrial(BaseModel):
+class ProrationTrialPreview(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
     preview_key: str = Field(min_length=1, max_length=122)
@@ -106,6 +106,10 @@ class ProrationTrial(BaseModel):
     settlements: list[int] = Field(default_factory=list, max_length=24)
     original_revision: int | None = Field(default=None, ge=1, le=2147483647)
     reason: Literal['wrong_choice', 'new_terms', 'test_complete'] | None = None
+
+
+class ProrationTrial(ProrationTrialPreview):
+    preview_digest: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
 
 
 def install_tenant_billing_routes(app,engine,identify):
@@ -136,6 +140,14 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             return proration_trials.history(tx, user, tenant_id, before)
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/proration-trials/preview')
+    def preview_trial(tenant_id: str, body: ProrationTrialPreview, request: Request):
+        """Quote settlement or compensation. Pass digest as preview_digest when recording."""
+        from app.application import proration_trials
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return proration_trials.record(tx, user, tenant_id, body.model_dump(), preview_only=True)
 
     @app.post('/api/account/tenants/{tenant_id}/billing/proration-trials')
     def proration_trial(tenant_id: str, body: ProrationTrial, request: Request):

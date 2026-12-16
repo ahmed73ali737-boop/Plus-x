@@ -33,11 +33,22 @@ def install_tenant_chat_routes(app, engine, identify):
 
     @app.get(BASE+'/chat/continuations')
     def requested_rooms(tenant_id:str,request:Request,response:Response,after:str=Query('',max_length=64),
-                        limit:int=Query(30,ge=1,le=100)):
+                        limit:int=Query(30,ge=1,le=100),
+                        event_id:str|None=Query(None,min_length=1,max_length=64),
+                        requester:str|None=Query(None,min_length=1,max_length=64)):
         with engine.begin() as tx:
             tenant,_=access(tx,request,tenant_id)
             response.headers.update(PRIVATE)
-            return chat.requested_rooms(tx,tenant,after,limit)
+            return chat.requested_rooms(tx,tenant,after,limit,event_id,requester)
+
+    @app.get(BASE+'/chat/continuations/mine')
+    def own_requested_rooms(tenant_id:str,request:Request,response:Response,
+                            after:str=Query('',max_length=64),limit:int=Query(30,ge=1,le=100),
+                            event_id:str|None=Query(None,min_length=1,max_length=64)):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id)
+            response.headers.update(PRIVATE)
+            return chat.own_requested_rooms(tx,tenant,uid,after,limit,event_id)
 
     @app.post(BASE+'/chat/continuations/{request_id}/decline')
     def decline_request(tenant_id:str,request_id:str,body:dict,request:Request,response:Response):

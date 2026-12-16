@@ -327,6 +327,17 @@ def main():
                         expect(history).to_contain_text('لا توجد تنبيهات بهذه الحالة.')
                         delivery.select_option('none')
                         expect(history).to_contain_text('دون طلب إحالة')
+                        attempts = history.get_by_label('عدد محاولات الإحالة')
+                        evidence = history.get_by_role('link', name='تنزيل حالات التنبيهات المصفاة CSV')
+                        attempts.select_option('repeated')
+                        expect(evidence).to_have_count(0)
+                        attempts.select_option('all')
+                        with page.expect_download() as download:
+                            evidence.click()
+                        raw = Path(download.value.path()).read_text(encoding='utf-8-sig')
+                        data = list(csv.DictReader(io.StringIO(raw)))
+                        assert len(data)==1 and data[0]['event_id']==alert['id']
+                        assert data[0]['handoff_status']=='none' and PRIVATE_EMAIL not in raw and RULE_NAME not in raw
                         delivery.select_option('all')
                         review_url = HISTORY + '/events/' + alert['id'] + '/review'
                         history.get_by_label('مدة التأجيل بالدقائق').fill('30')

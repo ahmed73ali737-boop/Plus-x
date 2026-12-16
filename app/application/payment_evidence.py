@@ -3,7 +3,7 @@ from app.application.audit_service import write_audit
 from app.application.ports import persistence
 from app.application.tenant_notifications import billing_event
 from app.application.tenants import require_tenant_owner
-from app.domain import payment_evidence as rules
+from app.domain import payment_evidence as rules, evidence_statement
 from app.domain.accounts import require_platform
 from app.domain.errors import Forbidden, NotFound
 from app.domain.tenant_billing import check
@@ -74,8 +74,24 @@ def submit(tx, user, tid, body):
     return rules.public(row)
 
 
-def finish(tx, user, tid, row, state, reason):
+def compare_evidence(tx, user, tid, revision, body):
+    ownership = scope(tx, user, tid, platform=True)
+    row = persistence.tenant_billing.evidence_entry(tx, tid, revision=revision)
+    check(row, 'EVIDENCE_NOT_FOUND', NotFound)
+    check(row['state'] == 'pending', 'EVIDENCE_CLOSED')
+    proof = row['submission']
+    check(user['id'] != proof['actor_id'], 'EVIDENCE_INDEPENDENT_REVIEW', Forbidden)
+    check(ownership['revision'] == proof['owner_revision'] and ownership['user_id'] == proof['actor_id'],
+          'EVIDENCE_OWNER_CHANGED')
+    report = evidence_statement.compare(row, body)
+    audit(tx, user, tid, row, 'compared')
+    return report
+
+
+def finish(tx, user, tid, row, state, reason, match=None):
     decision = {'actor_id': user['id'], 'reason': reason, 'decided_at': now()}
+    if match:
+        decision.update(statement_digest=match['digest'], booking=match['booking'])
     check(persistence.tenant_billing.decide_evidence(tx, tid, row['revision'], state, decision),
           'EVIDENCE_CLOSED')
     audit(tx, user, tid, row, state)
@@ -102,7 +118,14 @@ def decide(tx, user, tid, revision, body, *, platform):
         check(body["confirmed"] is True, "EVIDENCE_CONFIRMATION_REQUIRED")
         check(all(body[k] == submission[k] for k in
                   ('reference', 'invoice_id', 'currency', 'amount_minor', 'kind')), 'EVIDENCE_MISMATCH')
+    pin = body.get('statement')
+    match = None
+    if pin:
+        match = evidence_statement.compare(row, pin['source'])
+        check(match.get('digest') == pin['digest'], 'EVIDENCE_PREVIEW_CHANGED')
     if row['state'] != 'pending':
+        check(row['decision'].get('statement_digest') == (pin or {}).get('digest'),
+              'EVIDENCE_CLOSED')
         check(row['state'] == state and row['decision']['actor_id'] == user['id'] and
               row['decision']['reason'] == reason, 'EVIDENCE_CLOSED')
         return rules.public(row)
@@ -116,7 +139,7 @@ def decide(tx, user, tid, revision, body, *, platform):
     rules.validate(invoice, submission, refunded)
     # Close before calling the existing manual path. A failed claim, quota or
     # subscription check rolls back the decision, notifications and audit too.
-    result = finish(tx, user, tid, row, state, reason)
+    result = finish(tx, user, tid, row, state, reason, match)
     if row['kind'] == 'payment':
         from app.application.tenant_billing import reconcile
         reconcile(tx, user, tid, invoice_id, {**submission, 'request_key': 'proof-' + new_id()})

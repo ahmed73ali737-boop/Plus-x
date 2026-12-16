@@ -106,3 +106,61 @@ def test_backup_budget_exact_boundary_scope_and_overflow(tmp_path):
         storage.review(entries,backup_budgets=budget)
     shared={'backups':dict(expected_bytes=size,weights={'one':1})}
     assert storage.review(entries,shared=shared,backup_budgets=budget)['requires_review']
+
+
+def link_scope(root):
+    folders = [root/'first', root/'second']
+    for folder in folders:
+        folder.mkdir()
+    item = folders[0]/'private'
+    item.write_bytes(b'content'*2000)
+    (folders[1]/'other').hardlink_to(item)
+    (folders[1]/'third').hardlink_to(item)
+    entries = [dict(tenant_id=tid, root=str(folder), category='backups')
+               for tid, folder in zip(('a','b'),folders)]
+    size = allocated_bytes(item, item.stat())
+    policy = dict(category='backups', expected_bytes=size, expected_files=1,
+                  expected_aliases=3, weights={'a':1, 'b':2})
+    return entries, policy, item
+
+
+def test_explicit_link_pool_discovery_proposal_and_budget(tmp_path):
+    entries, policy, item = link_scope(tmp_path)
+    size = policy['expected_bytes']
+    discovery = storage.review(entries, hardlinks=[])
+    assert discovery['requires_review'] and 'proposed_bytes' not in discovery
+    assert discovery['hardlinks']['pools'] == [
+        dict(category='backups', owners=['a','b'], files=1, aliases=3, allocated_bytes=size)]
+    assert str(tmp_path) not in str(discovery) and 'private' not in str(discovery)
+    budgets = {tid:dict(limit=amount, additional=0)
+               for tid,amount in storage.apportion(size,policy['weights']).items()}
+    def proposal(rows):
+        return storage.review(rows, hardlinks=[policy], backup_budgets=budgets)
+    report = proposal(entries)
+    assert report == proposal(entries[::-1])
+    assert report['within_backup_limits'] and not report['requires_review']
+    assert report['proposed_bytes'] == storage.apportion(size, policy['weights'])
+    assert report['unallocated_bytes']==0 and report['financial_effect']=='none'
+    budgets['b']['additional'] = 1
+    assert proposal(entries)['backup_capacity']['b']['excess'] == 1
+    excluded = [hashlib.sha256(item.read_bytes()).hexdigest()]
+    blocked = storage.review(entries, hardlinks=[policy], excluded_sha256=excluded)
+    assert blocked['reappeared_files']==1 and 'proposed_bytes' not in blocked
+
+
+def test_link_pool_requires_complete_alias_count_and_matching_manifest(tmp_path):
+    entries, policy, item = link_scope(tmp_path)
+    for change in [dict(weights={'a':1}), dict(expected_files=True), dict(expected_aliases=2),
+                   dict(category='chat'), dict(expected_bytes=policy['expected_bytes']+1)]:
+        with pytest.raises(ValueError):
+            storage.review(entries, hardlinks=[dict(policy, **change)])
+    with pytest.raises(ValueError):
+        storage.review(entries, hardlinks=[policy,policy])
+    for row in [dict(tenant_id=None), dict(category='chat')]:
+        result = storage.review([entries[0], dict(entries[1],**row)], hardlinks=[])
+        assert result['hardlinks']['unresolved_files']==1 and result['requires_review']
+    (tmp_path/'outside').hardlink_to(item)
+    report = storage.review(entries, hardlinks=[])
+    assert report['requires_review'] and report['hardlinks']['unresolved_files']==1
+    with pytest.raises(ValueError):
+        storage.review(entries, hardlinks=[policy])

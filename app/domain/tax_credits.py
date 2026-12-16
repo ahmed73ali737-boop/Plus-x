@@ -54,3 +54,29 @@ def create(draft, history, command):
                 draft_revision=draft['revision'], draft_number=draft.get('draft_number') or f"SIM-{draft['revision']:08d}",
                 reason=command['reason'], action=command['action'], financial_effect='none',
                 journal=trial_journal.tax(currency, amounts, -1))
+
+
+def review(tenant_id, draft, history, through):
+    """Reproduce a cut without applying today's rates or including later movements."""
+    if through is None:
+        through = len(history)
+    tax_drafts.require_current(0 <= through <= len(history) <= 200)
+    simulation = draft.get('credit_schedule') or draft.get('correction')
+    tax_drafts.require_current(not simulation or not history)
+    items = history[:through]
+    currency = draft['inputs']['currency']
+    for sequence, item in enumerate(items, 1):
+        tax_drafts.require_current(
+            item['sequence'] == sequence and item['draft_revision'] == draft['revision']
+            and item['currency'] == currency and item['financial_effect'] == 'none'
+            and item['net_minor'] + item['tax_minor'] == item['gross_minor'])
+    report = dict(schema='plusx.tax-review/1', tenant_id=tenant_id, draft=draft,
+                  through_sequence=through, credits=items, financial_effect='none')
+    if not simulation:
+        balance = summary(draft, items)
+        for key in ('gross_minor', 'tax_minor'):
+            remaining = balance['remaining_'+key]
+            tax_drafts.require_current(0 <= remaining == draft[key] - sum(row[key] for row in items))
+        report['balance'] = dict(balance, remaining_net_minor=balance['remaining_gross_minor']
+                                 - balance['remaining_tax_minor'])
+    return report

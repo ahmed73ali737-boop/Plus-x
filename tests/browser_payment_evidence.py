@@ -51,6 +51,14 @@ def main():
                 expect(owner.get_by_text(reference,exact=True)).to_be_visible()
                 click(admin,'عرض فواتير المستأجر')
                 expect(admin.get_by_text(reference,exact=True)).to_be_visible()
+                admin.get_by_text('مقارنة اختيارية بكشف CSV',exact=True).click()
+                admin.get_by_label('رمز الحساب البديل',exact=True).fill('local')
+                movement='-0.350' if index else '1.050'
+                content='date,account,currency,reference,amount,balance,status\n'+f'2026-12-16,local,KWD,{reference},{movement},3,BOOK'
+                admin.get_by_label('كشف الإثبات CSV',exact=True).set_input_files(
+                    dict(name='redacted.csv',mimeType='text/csv',buffer=content.encode()))
+                click(admin,'مقارنة الكشف دون اعتماد')
+                expect(admin.get_by_text('حركة مطابقة بتاريخ 2026-12-16')).to_be_visible()
                 admin.get_by_label('المرجع من الكشف',exact=True).fill(reference)
                 admin.get_by_label('المبلغ من الكشف',exact=True).fill(str(amount))
                 click(admin,'اعتماد المطابقة')
