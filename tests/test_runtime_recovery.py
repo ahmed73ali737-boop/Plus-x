@@ -51,3 +51,29 @@ def test_recovery_subnet_handles_null_ipam_and_excludes_existing_networks():
     assert chosen.subnet_of(ipaddress.ip_network('10.233.128.0/17'))
     with pytest.raises(RuntimeError,match='NO_ISOLATED_RECOVERY_SUBNET'):
         recovery_subnet([{'IPAM':{'Config':[{'Subnet':'10.233.0.0/16'}]}}])
+
+
+def test_recovery_initial_failure_survives_secondary_diagnostics(tmp_path, monkeypatch, capsys):
+    import subprocess
+    import runtime_recovery_acceptance as recovery
+
+    def fake(command, **kwargs):
+        if command[0]=='git':
+            return 'c'*40
+        if command[:3]==['docker','network','ls']:
+            return ''
+        assert command[:2]==['docker','compose']
+        action=command[6]
+        if action in ('up','exec'):
+            raise subprocess.CalledProcessError(1,command,output=action+' '+kwargs['env']['RECOVERY_DB_PASSWORD'])
+        assert action in ('ps','logs','down')
+        return ''
+
+    monkeypatch.setattr(recovery,'OUT',tmp_path)
+    monkeypatch.setattr(recovery.subprocess,'check_output',fake)
+    assert recovery.main()==1
+    report=json.loads((tmp_path/'results.json').read_text())
+    assert report['failed_command']=='up' and report['status']=='failed'
+    assert report['failure_containers']['app']['state']=='missing'
+    assert (tmp_path/'command-failure.log').read_text()=='up [redacted]'
+    assert capsys.readouterr().err=='Compose up failed (1). See command-failure.log\n'

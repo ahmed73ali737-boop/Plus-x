@@ -486,7 +486,7 @@ jobs:
       - name: Exercise independent source locks and negative controls
         run: python tools/source_lock_diagnostics.py --controls --checkouts --output qa/ci/container-import/source-locks.json
       - name: Build production image
-        run: sed '1s|^FROM python:|FROM public.ecr.aws/docker/library/python:|' ops/Dockerfile | docker build --build-arg "PULSEX_SOURCE_SHA=$SOURCE_HEAD" -f - -t pulsex-ci .
+        run: docker build --build-arg PYTHON_IMAGE=public.ecr.aws/docker/library/python --build-arg "PULSEX_SOURCE_SHA=$SOURCE_HEAD" -f ops/Dockerfile -t pulsex-ci .
       - name: Verify runtime imports and migration assets inside image
         run: docker run --rm -e PULSEX_EXPECTED_SOURCE_SHA="$SOURCE_HEAD" --entrypoint python pulsex-ci -c "import os, fastapi, sqlalchemy, psycopg, qrcode; import app.server; from app.core.build_info import runtime_identity; assert runtime_identity()['build']=='git-'+os.environ['PULSEX_EXPECTED_SOURCE_SHA']; from tools.migrate_postgres import MIGRATIONS; assert all(p.is_file() for p in MIGRATIONS); print('container-runtime-and-migrations-ok')"
       - name: Record successful container import acceptance

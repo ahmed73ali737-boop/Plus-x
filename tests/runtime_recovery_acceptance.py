@@ -36,14 +36,27 @@ def main():
         try:
             return subprocess.check_output([*command,*args],cwd=ROOT,env=env,text=True,stderr=subprocess.STDOUT,timeout=timeout)
         except subprocess.CalledProcessError as error:
+            if 'failed_command' in report:
+                raise
+            report['failed_command']=args[0]
+            print(f'Compose {args[0]} failed ({error.returncode}). See command-failure.log',file=sys.stderr)
             (OUT/'command-failure.log').write_text((error.output or '').replace(env['RECOVERY_DB_PASSWORD'],'[redacted]'),encoding='utf-8')
             raise
     def cid(service):return run('ps','-q',service).strip()
     def inspect(container):return json.loads(subprocess.check_output(['docker','inspect',container],text=True))[0]
     def snapshot():
-        return {service:{'id':cid(service),'state':inspect(cid(service))['State']['Status'],
-                        'networks':{k:v['IPAddress'] for k,v in inspect(cid(service))['NetworkSettings']['Networks'].items()}}
-                for service in ('app','postgres','proxy')}
+        result={}
+        for service in ('app','postgres','proxy'):
+            container=cid(service)
+            if not container:
+                if 'error' not in report:
+                    raise RuntimeError('RECOVERY_CONTAINER_MISSING:'+service)
+                result[service]={'id':None,'state':'missing','networks':{}}
+                continue
+            details=inspect(container)
+            result[service]={'id':container,'state':details['State']['Status'],
+                             'networks':{k:v['IPAddress'] for k,v in details['NetworkSettings']['Networks'].items()}}
+        return result
     with httpx.Client(base_url='http://127.0.0.1:18080',trust_env=False,timeout=4) as client:
         def wait_ready(start=None):
             start=time.monotonic() if start is None else start
