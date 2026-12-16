@@ -1,3 +1,4 @@
+from app.infrastructure.persistence.tenant_billing_tables import evidence, manual_refs
 from sqlalchemy import select, insert, update, delete, func, inspect, table, column
 from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references, payment_trials
 from app.infrastructure.persistence.tenant_billing_tables import bank_claims, bank_register, proration_trials as scenarios
@@ -163,3 +164,41 @@ class SqlTenantBilling:
                     query=query.join(devices,devices.c.id==inventory.c[ident]).where(devices.c.status=='active')
                 for key in tx.execute(query).scalars():
                     self.reserve(tx,tenant_id,resource,key)
+
+    def evidence_page(self, tx, tid, before=None, pending=False, invoice=None):
+        c = evidence.c
+        query = select(evidence).where(c.tenant_id == tid)
+        if before is not None:
+            query = query.where(c.revision < before)
+        if pending:
+            query = query.where(c.state == 'pending')
+        if invoice is not None:
+            query = query.where(c.invoice_id == invoice)
+        return tx.execute(query.order_by(c.revision.desc()).limit(21)).mappings().all()
+
+    def evidence_entry(self, tx, tid, *, key=None, revision=None):
+        c = evidence.c
+        match = c.request_key == key if key else c.revision == revision
+        return tx.execute(select(evidence).where(c.tenant_id == tid, match)).mappings().first()
+
+    def refund_totals(self, tx, tid):
+        c = evidence.c
+        rows = tx.execute(select(c.invoice_id, func.sum(c.amount_minor)).where(
+            c.tenant_id == tid, c.state == 'approved', c.kind == 'refund').group_by(c.invoice_id))
+        return {invoice: int(amount) for invoice, amount in rows}
+
+    def add_evidence(self, tx, values):
+        tx.execute(insert(evidence).values(**values))
+
+    def decide_evidence(self, tx, tid, revision, state, decision):
+        c = evidence.c
+        return tx.execute(update(evidence).where(c.tenant_id == tid, c.revision == revision,
+            c.state == 'pending').values(state=state, decision=decision).returning(c.revision)).first() is not None
+
+    def claim_manual_ref(self, tx, tid, invoice, reference):
+        # Existing settlements predate the shared payment/refund register.
+        if tx.execute(select(settlement_references.c.invoice_id).where(
+                settlement_references.c.reference == reference)).first():
+            return False
+        return insert_once(tx, manual_refs, dict(reference=reference, tenant_id=tid,
+                           invoice_id=invoice), ['reference'])

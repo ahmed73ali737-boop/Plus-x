@@ -82,6 +82,13 @@
   "/api/account/tenants/{tenant_id}/billing-party/delegations/{user_id}": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/billing/evidence": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/evidence/{revision}/withdraw": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/history": [
     "get"
   ],
@@ -920,6 +927,12 @@
   ],
   "/api/admin/tenants/{tenant_id}/billing": [
     "get"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/evidence": [
+    "get"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/review": [
+    "post"
   ],
   "/api/admin/tenants/{tenant_id}/billing/invoices/{invoice_id}/reconcile": [
     "post"

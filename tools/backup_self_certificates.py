@@ -3,6 +3,10 @@ from pathlib import Path,PurePosixPath
 import argparse,hashlib,json,os,re,shutil,subprocess,tempfile,time,zipfile
 from datetime import datetime,timezone
 ROOT=Path(__file__).resolve().parents[1]
+if __package__ in (None, ''):
+    import sys
+    sys.path.insert(0, str(ROOT))
+from tools.backup_capacity import CapacityWriter, reserved_archive
 NAME=re.compile(r'^[A-Za-z0-9_-]{1,100}$')
 DBNAME=re.compile(r'^[A-Za-z0-9_]{1,63}$')
 
@@ -28,6 +32,13 @@ def backup(container,user,database,data_dir,destination,*,writers_stopped=False,
     if not data_dir.is_dir() or destination.exists() or destination.is_relative_to(data_dir):
         raise ValueError('BACKUP_PATH_INVALID')
     destination.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with reserved_archive(destination) as (target, limit):
+        result = _write(container,user,database,data_dir,target,keyring,started,limit)
+    result['artifact'] = str(destination)
+    return result
+
+
+def _write(container,user,database,data_dir,destination,keyring,started,limit):
     files={}
     with tempfile.TemporaryDirectory(prefix='certificate-backup-') as temp:
         dump=Path(temp)/'database.dump'
@@ -55,7 +66,7 @@ def backup(container,user,database,data_dir,destination,*,writers_stopped=False,
                         if path.is_file() and not path.is_symlink():candidates.append(('keys/keyring.json.versions/'+path.name,path))
         fd=os.open(destination,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
         try:
-            with os.fdopen(fd,'wb') as stream,zipfile.ZipFile(stream,'w',compression=zipfile.ZIP_DEFLATED,allowZip64=True) as archive:
+            with os.fdopen(fd,'wb') as stream,zipfile.ZipFile(CapacityWriter(stream,limit) if limit else stream,'w',compression=zipfile.ZIP_DEFLATED,allowZip64=True) as archive:
                 for name,path in candidates:
                     files[name]={'sha256':digest(path),'size_bytes':path.stat().st_size}
                     archive.write(path,name)

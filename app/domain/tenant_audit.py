@@ -2,6 +2,8 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    **{'tenant_evidence_'+action: ('tenant_id','invoice_id','revision') for action in
+       ('submitted','approved','declined','withdrawn','void')},
     "tenant_export_cleanup_completed": ("tenant_id", "job_id"),
     **{'metadata_definition_'+action: ('tenant_id','definition_id','revision','review_id','reviewer_id','version') for action in
        ('created','saved','archived','submitted','approved','rejected','withdrawn','schema_exported')},

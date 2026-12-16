@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-16",
+  "change_base": "5556ef4ae40089b0648501b29002c950fb97d398",
+  "scope": "Local synthetic selections, not full suite. Counts across databases overlap. No provider, deployment, hosted workflows or production approval.",
+  "source_hashes": {
+    "app/api/payment_evidence_routes.py": "35afed52b6c1311ebaf07f961082bf838607cc48ad088b4e54415174be953716",
+    "app/api/tenant_billing_routes.py": "fe28d874e9324b645a13a0a5c1385901da8c5dbecb3a1b8d756163fcbf4305f5",
+    "app/application/payment_evidence.py": "61436acab63d10a015231fca98e6347f75651c9009bddac8502fbabdddbce62e",
+    "app/application/tenant_billing.py": "886ff471406a8e44b18c693d3ce3048e6612d29ba19c6b228e2cb3820dd0c982",
+    "app/application/tenant_billing_ports.py": "8edef9e4c6db780e417721d2ad0e628c6148b5ad3bcbfcda78cea91ede13b2b0",
+    "app/core/migrations.py": "9e6c296e896567f222487c943d2f06b2446822ecfa98c7c8aba76054788a9edf",
+    "app/domain/payment_evidence.py": "1956e9941e7f1b66b0d284d85158e0de9dcf6e5d7ef25d311cdecb93a45870b1",
+    "app/domain/payment_order/__init__.py": "cf86521771cbbed42b74dfde1da641d31a4c4216807a63223691554b0257b3e4",
+    "app/domain/tenant_audit.py": "61aff130d4ee2e12852096e89efa562fa208599f407df9a68257b4a2da8e55bf",
+    "app/domain/tenant_notifications.py": "1a3d0f326c0171ee7db5bc19634a0d269f156641cbed6c39b4cf105866f7231b",
+    "app/infrastructure/persistence/tenant_billing_repository.py": "c4d240d399c9e4b0be46ebf2473b8a43013a8885511a82035884aa86a11eee48",
+    "app/infrastructure/persistence/tenant_billing_tables.py": "602e28b19f1355e5b5d6525b85d12ce2d71f76fb676cf2e1005197bf96a16ba9",
+    "app/infrastructure/persistence/tenant_retention_inventory.py": "7ea11887c284da2c1209c3943b6475092d9c303c0ef3072aab69d5a3cb77a756",
+    "docs/operations/financial-evidence-ar.md": "cadc70123788c8906d63132b91a798a5f4a3c8912657caeb62374ac7a36393a0",
+    "docs/operations/local-reuse-ar.md": "c4c05ad8d7cfed4d999347212bcf7f4c07852832614f5c5244412bd12cf03c0b",
+    "ops/084_payment_evidence.sql": "128df46e2be07c9a9cefa55af524234e1cd390a3f956a6bf4c38c6042a4757b9",
+    "ops/api-contract-v1.json": "fc4d3f31515f00131f5cb153b85f5d48c8ea43695a7259f12e79d0e0953fd6c7",
+    "ops/openapi.generated.json": "5225ff9c00a9bd0062ed4affe8fc4c6115f6eb430aa6627d6cb9bcc9d262133c",
+    "ops/plusx-readiness.json": "71b8974fa8476e89a95eb4a7c1c667a2640dd64c37fd9531cd02e9c448fe29f0",
+    "qa/upgrade-rehearsal.json": "039fb7d69a50d51a22fb5fa43f752bc6c89ccdf702ef191430bb27dc202a642f",
+    "tests/browser_payment_evidence.py": "52f07bea10c2fd5cfab633ca35d48265dfa964e5b523be0521dd8d9007aac541",
+    "tests/postgres_upgrade_rehearsal.py": "280c7ba3abe73658aba3a42967dd00def720c66bcd8adcaef1a6fc45e77e2207",
+    "tests/test_backup_capacity.py": "0d9367f6a5c1c3a4f9856140b127de1ad8e841551f0365279cc7b69bb565de94",
+    "tests/test_payment_evidence.py": "7c55eeae7e8c1ff86b5be8d2f11f4a84a8f4e84664a37e370e5bf03214514fa2",
+    "tools/asset-control/assets.lock.json": "868a9023ae0626e8b6d17f2961d1d3afdfff9ff55667b28fb845be418262a835",
+    "tools/backup_capacity.py": "6140ab17bd34b6727fb4f51842fed55546743b29c67a2c1ab55d757a38f31d5e",
+    "tools/backup_local.py": "00bbbc4fa6efe541d1a7320edbd2117744b919a2f5513cf580f6e67bf757df2e",
+    "tools/backup_self_certificates.py": "00d9eb52efbdde4867a99d5f4256f71283ee9e9ea39c7b922d000f863fa2bd04",
+    "tools/restore_archives.py": "ce72208e194b80e98e7a570bde165f9938d2c030837b9288a4c36c2547ddfe24",
+    "tools/restore_database.py": "d333b984e27c8f4d33f74105883f5ab4cf6fa53ef5e93b01b2b4a5b733083b29",
+    "tools/storage_review.py": "c16a157610788471eae1b2e561969e413747a93188ebd6b82444aec48805fc51",
+    "web/payment-evidence.mjs": "453b2f4f639e2bdcac406b9e5a1baab0bc72c6d9cf6d4731f4b3c22f7f1fd1d0",
+    "web/sw.js": "a9feac67ecfae675b94b12514db76680c89d26b2b9a031877236fa540bee3135",
+    "web/tenant-audit-catalog.mjs": "d14e7a6c5960348e8046b154357f1276230f6611f8ef1d5098c60f02546ce9bb",
+    "web/tenant-billing.mjs": "a1e9ce91f82f38c629dbb719b23ea268ed554211106007af676cc7acf384ce0e",
+    "web/tenant-notifications.mjs": "37b1a7badbc84209f27dbe153a3afe11e72e95cab1080683ee8f0cbf6a7cb0bc",
+    "web/tenant-reconciliation.mjs": "0bfbaed8301e968bcd517029b98159157ec72510466f2135cd93064f7748e21e"
+  },
+  "pytest": [
+    {
+      "backend": "local",
+      "summary": "268 passed, 2 skipped, 3 warnings in 235.73s (0:03:55)",
+      "files": [
+        "tests/test_payment_evidence.py",
+        "tests/test_backup_capacity.py",
+        "tests/test_tenant_billing.py",
+        "tests/test_tenant_billing_history.py",
+        "tests/test_tenant_billing_preview.py",
+        "tests/test_tenant_service_settings.py",
+        "tests/test_architecture.py",
+        "tests/test_api_contract.py",
+        "tests/test_readiness_report.py",
+        "tests/test_tenant_audit.py",
+        "tests/test_tenant_closure.py",
+        "tests/test_pwa_install_contract.py",
+        "tests/test_bank_trial.py",
+        "tests/test_bank_candidates.py",
+        "tests/test_payment_trial_reconciliation.py",
+        "tests/test_tenant_notifications.py",
+        "tests/test_billing_notification_locks.py",
+        "tests/test_billing_party.py",
+        "tests/test_storage_review.py",
+        "tests/test_storage_reconciliation.py",
+        "tests/test_restore_archives.py",
+        "tests/test_registered_storage_usage.py",
+        "tests/test_upgrade_safety.py",
+        "tests/test_tenant_usage.py",
+        "tests/test_tenant_renewal.py",
+        "tests/test_billing_timer.py",
+        "tests/test_billing_checkpoint.py",
+        "tests/test_recurring_renewal.py",
+        "tests/test_tenant_decisions.py",
+        "tools/asset-control/test_asset_control.py"
+      ],
+      "k": ""
+    },
+    {
+      "backend": "local",
+      "summary": "128 passed, 1 skipped, 3 warnings in 160.38s (0:02:40)",
+      "files": [
+        "tests/test_guest_pass_isolation.py",
+        "tests/test_proration_preview.py",
+        "tests/test_proration_trials.py",
+        "tests/test_subscription_access_policy.py",
+        "tests/test_subscription_cancellation.py",
+        "tests/test_subscription_reactivation.py",
+        "tests/test_subscription_reminders.py",
+        "tests/test_tenant_chat_moderation.py",
+        "tests/test_tenant_chat_moderation_delegation.py",
+        "tests/test_tenant_chat_storage_platform.py"
+      ],
+      "k": ""
+    },
+    {
+      "backend": "local",
+      "summary": "70 passed, 3 warnings in 8.79s",
+      "files": [
+        "tests/test_analytics_relay.py",
+        "tests/test_analytics_review_capacity.py",
+        "tests/test_analytics_reviews.py",
+        "tests/test_analytics_history.py",
+        "tests/test_analytics_schedules.py"
+      ],
+      "k": ""
+    },
+    {
+      "backend": "local",
+      "summary": "2 passed, 5 deselected, 3 warnings in 3.67s",
+      "files": [
+        "tests/test_payment_evidence.py"
+      ],
+      "k": "owner_transfer or suspended_tenant"
+    },
+    {
+      "backend": "PostgreSQL 16.2",
+      "summary": "33 passed, 3 warnings in 54.02s",
+      "files": [
+        "tests/test_payment_evidence.py",
+        "tests/test_tenant_billing.py",
+        "tests/test_billing_notification_locks.py",
+        "tests/test_tenant_audit.py",
+        "tests/test_tenant_closure.py"
+      ],
+      "k": ""
+    },
+    {
+      "backend": "PostgreSQL 16.2",
+      "summary": "63 passed, 3 warnings in 130.47s (0:02:10)",
+      "files": [
+        "tests/test_billing_party.py",
+        "tests/test_tenant_usage.py",
+        "tests/test_tenant_renewal.py",
+        "tests/test_billing_checkpoint.py",
+        "tests/test_recurring_renewal.py"
+      ],
+      "k": ""
+    },
+    {
+      "backend": "PostgreSQL 16.2",
+      "summary": "3 passed, 18 deselected, 3 warnings in 8.11s",
+      "files": [
+        "tests/test_payment_evidence.py",
+        "tests/test_subscription_reminders.py"
+      ],
+      "k": "owner_transfer or suspended_tenant or runner_waiting_for_actor"
+    }
+  ],
+  "notes": [
+    "The two ownership/suspension tests were added after the first local and PG selections and run separately. All three PostgreSQL-only lock tests skipped locally passed on native PostgreSQL.",
+    "Native pg_dump and pg_restore used a disposable loopback database and replaced the Docker command wrapper with native commands. Confirmed the reserved archive, rejection of a second archive and restoration of a synthetic row. Docker was not exercised.",
+    "Migration and restore checks are recorded separately in qa/upgrade-rehearsal.json. Windows guard tested on Linux. No native Windows run."
+  ],
+  "chromium_passed": [
+    "tests/browser_payment_evidence.py",
+    "tests/browser_subscription_access.py",
+    "tests/browser_proration_preview.py",
+    "tests/browser_tenant_usage.py",
+    "tests/browser_chat_moderation.py",
+    "tests/browser_guest_reuse.py",
+    "tests/browser_analytics_history.py"
+  ],
+  "analytics_inbox": {
+    "synthetic": true,
+    "local_only": true,
+    "workers": 4,
+    "requests": 1000,
+    "confirmed": 1000,
+    "elapsed_seconds": 2.952
+  },
+  "source_checks": [
+    "OpenAPI current",
+    "10 registered local assets verified",
+    "22 reviewed consolidation sources",
+    "JavaScript syntax for edited modules",
+    "git diff --check"
+  ]
+}

@@ -1,6 +1,66 @@
 {
   "components": {
     "schemas": {
+      "AcceptEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "payment",
+              "refund"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "const": "matched",
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_./-]{0,139}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "state": {
+            "const": "approved",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "invoice_id",
+          "reference",
+          "amount_minor",
+          "currency",
+          "confirmed",
+          "state",
+          "reason"
+        ],
+        "title": "AcceptEvidence",
+        "type": "object"
+      },
       "BankTarget": {
         "additionalProperties": false,
         "properties": {
@@ -283,6 +343,33 @@
         "title": "DecisionCommand",
         "type": "object"
       },
+      "DeclineEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "not_found",
+              "wrong_amount",
+              "wrong_invoice",
+              "duplicate",
+              "unverified"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "const": "declined",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason"
+        ],
+        "title": "DeclineEvidence",
+        "type": "object"
+      },
       "DownloadProof": {
         "additionalProperties": false,
         "properties": {
@@ -561,6 +648,60 @@
           "currency"
         ],
         "title": "SettlementPreview",
+        "type": "object"
+      },
+      "SubmitEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "payment",
+              "refund"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_./-]{0,139}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "invoice_id",
+          "reference",
+          "amount_minor",
+          "currency",
+          "confirmed",
+          "request_key"
+        ],
+        "title": "SubmitEvidence",
         "type": "object"
       },
       "TaxCorrection": {
@@ -1017,6 +1158,12 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WithdrawEvidence": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "WithdrawEvidence",
         "type": "object"
       }
     }
@@ -2285,6 +2432,191 @@
           }
         },
         "summary": "Delegation"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/evidence": {
+      "get": {
+        "operationId": "load_api_account_tenants__tenant_id__billing_evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Pending",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invoice",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load"
+      },
+      "post": {
+        "operationId": "submit_evidence_api_account_tenants__tenant_id__billing_evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Evidence"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/evidence/{revision}/withdraw": {
+      "post": {
+        "operationId": "withdraw_evidence_api_account_tenants__tenant_id__billing_evidence__revision__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Evidence"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/history": {
@@ -18432,6 +18764,154 @@
           }
         },
         "summary": "Admin Status"
+      }
+    },
+    "/api/admin/tenants/{tenant_id}/billing/evidence": {
+      "get": {
+        "operationId": "load_api_admin_tenants__tenant_id__billing_evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Pending",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invoice",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load"
+      }
+    },
+    "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/review": {
+      "post": {
+        "operationId": "review_evidence_api_admin_tenants__tenant_id__billing_evidence__revision__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AcceptEvidence"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeclineEvidence"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Evidence"
       }
     },
     "/api/admin/tenants/{tenant_id}/billing/invoices/{invoice_id}/reconcile": {

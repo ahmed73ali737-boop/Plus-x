@@ -172,6 +172,17 @@ def main():
                     schema.get_pk_constraint('px_download_receipts')['constrained_columns']==['tenant_id','id'])
                 mark('restored_event_review',{'review_revision','review_state','reviewed_at','remind_at'} <=
                     {column['name'] for column in schema.get_columns('px_analytics_events')})
+                for table in ('px_payment_evidence','px_manual_references'):
+                    mark('restored_'+table+'_scope',any(
+                        key['constrained_columns']==['tenant_id','invoice_id']
+                        and key['referred_table']=='px_tenant_invoices'
+                        and key['referred_columns']==['tenant_id','id']
+                        for key in schema.get_foreign_keys(table)))
+                mark('restored_pending_payment_unique',any(
+                    idx['name']=='px_payment_pending' and idx['unique']
+                    and idx['column_names']==['tenant_id','invoice_id']
+                    and 'pending' in str(idx.get('dialect_options'))
+                    for idx in schema.get_indexes('px_payment_evidence')))
                 mark('restored_export_retention',any(
                     key['constrained_columns']==['job_id'] and key['referred_table']=='px_tenant_audit_exports'
                     for key in schema.get_foreign_keys('px_export_retention')))

@@ -1,3 +1,4 @@
+import {evidencePanel} from './payment-evidence.mjs';
 import {prorationTrials} from './proration-trials.mjs';
 import {paymentTrials} from './payment-trials.mjs';
 import {tenantAccessPolicyPanel} from './access-policy.mjs';
@@ -94,6 +95,7 @@ export async function tenantBillingPage(main,id){
   const invoices=h('section',{class:'access-form'},h('h2',{},'الفواتير'));
   for(const invoice of data.invoices)invoices.append(h('article',{class:'card'},h('strong',{},price(invoice)),h('p',{},invoice.id),h('p',{},({open:'مفتوحة',settled:'مسواة',void:'ملغاة'})[invoice.status]||invoice.status),h('p',{},invoice.status==='void'?'أُلغيت هذه الفاتورة ولا يلزم تسويتها.':invoice.settlement==='manual_platform_attestation'?'مصالحة يدوية من إدارة المنصة':invoice.settlement==='zero_price'?'باقة مجانية':'بانتظار التسوية')));
   main.append(invoices);
+  if(data.billing_permissions?.manage)main.append(evidencePanel(base,data.invoices,refresh));
   if(data.billing_permissions?.manage)paymentTrials(main,base,data.invoices,price);
   await billingHistory(main,base,trials.action);
 }

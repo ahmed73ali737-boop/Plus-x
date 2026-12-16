@@ -11,6 +11,7 @@ from pathlib import Path
 from sqlalchemy.engine import make_url
 from app.core.build_info import runtime_identity
 from app.core.settings import load_settings
+from tools.backup_capacity import CapacityWriter, reserved_archive
 ROOT=Path(__file__).resolve().parents[1]  # Legacy local-backup root override; production uses resolved Settings.
 
 def backup() -> Path:
@@ -27,6 +28,14 @@ def backup() -> Path:
     destination=config.backup_dir
     destination.mkdir(mode=0o700,parents=True,exist_ok=True)
     out=destination/("pulsex-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")+".zip")
+    if out.resolve().is_relative_to(config.media_dir.resolve()):
+        raise ValueError('BACKUP_MEDIA_OVERLAP')
+    with reserved_archive(out) as (target, limit):
+        _write(config, source, target, limit)
+    return out
+
+
+def _write(config, source, out, limit):
     descriptor=os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     try:
         with tempfile.TemporaryDirectory(prefix="pulsex-sqlite-backup-") as tmp:
@@ -37,7 +46,7 @@ def backup() -> Path:
                     raise RuntimeError("SQLITE_BACKUP_INTEGRITY_FAILED")
             with os.fdopen(descriptor,"wb") as handle:
                 descriptor=-1
-                with zipfile.ZipFile(handle,"w",compression=zipfile.ZIP_DEFLATED) as archive:
+                with zipfile.ZipFile(CapacityWriter(handle,limit) if limit else handle,"w",compression=zipfile.ZIP_DEFLATED) as archive:
                     archive.write(snapshot,"data/"+source.name)
                     media=config.media_dir
                     if media.exists():
@@ -50,7 +59,9 @@ def backup() -> Path:
                         "contains_sensitive_data":True,"generated_credentials_included":False,
                         "restore":"Stop the application. Restore into an isolated DATA_DIR and verify before use."
                     },ensure_ascii=False,indent=2))
-        return out
+        with zipfile.ZipFile(out) as archive:
+            if archive.testzip() is not None:
+                raise RuntimeError("SQLITE_ARCHIVE_INTEGRITY_FAILED")
     except BaseException:
         if descriptor>=0:
             os.close(descriptor)

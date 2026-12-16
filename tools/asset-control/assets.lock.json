@@ -185,6 +185,22 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "erp.payment-order",
+      "path": "app/domain/payment_order",
+      "upstreamRepository": "ahmed73ali737-boop/erp-platform",
+      "upstreamRevision": "c86770de372c656b6e23e3a71f2d371e6a93fa42",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "cf86521771cbbed42b74dfde1da641d31a4c4216807a63223691554b0257b3e4",
+          "gitBlob": "d5b0a329c60916c8e817301f851844c60612fcd1",
+          "executable": false
+        }
+      }
     }
   ]
 }
