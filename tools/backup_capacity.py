@@ -27,7 +27,10 @@ def policy(destination):
     path = os.environ.get('PX_BACKUP_BUDGET_FILE')
     if path is None:
         return None
-    root = destination.parent
+    return read_policy(destination.parent, path)
+
+
+def read_policy(root, path):
     if (not path or not Path(path).is_absolute() or not root.is_absolute()
             or '..' in root.parts or any(redirected(p.lstat()) for p in (root, *root.parents))
             or Path(path).resolve().is_relative_to(root)):

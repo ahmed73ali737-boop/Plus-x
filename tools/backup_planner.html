@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>تخطيط سعة النسخ الاحتياطية</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1020px;padding:clamp(12px,4vw,44px);font:16px/1.7 system-ui,sans-serif;background:#f2f6f8;color:#173149;overflow-wrap:anywhere}
+header{background:#113448;color:white;padding:24px;border-radius:16px}
+h1,h2,p{margin:.25em 0}h1{font-size:clamp(23px,4vw,32px)}h2{font-size:19px}
+small{color:#a3e4de}section,article,footer{background:white;border:1px solid #dce3e8;border-radius:14px;padding:18px;margin-top:14px}
+main{display:grid;gap:0 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}
+input,button{font:inherit;border:1px solid #8ca7b4;border-radius:8px;padding:8px;width:100%;min-width:0}
+input{direction:ltr;text-align:right}label{display:block;margin:8px 0}button{cursor:pointer;background:#086860;color:white;margin-top:8px}
+button:disabled{background:#5a6c78;cursor:default}output{display:block;font-weight:600;color:#086860}
+.bad{color:#a33119}bdi{direction:ltr}#status{margin-top:14px}
+</style>
+<header><small>Plus-x · تخطيط محلي دون اتصال</small><h1>سعة النسخ الاحتياطية</h1>
+<p id="summary"></p></header>
+<section><h2>محاكاة حجز نسخة واحدة</h2>
+<p>القيم بالبايت. أدخل وزنًا صحيحًا من 1 إلى مليار لكل مستأجر وحدّه الإجمالي. تُوزع البايتات المتبقية بحسب أكبر كسر ثم ترتيب المعرّف. تعاد القسمة على إجمالي الاستخدام بعد الحجز.</p>
+<label>الحجز المطلوب بالبايت<input id="reserve" inputmode="numeric" maxlength="19"></label>
+<label>البحث بمعرّف المستأجر<input id="filter" type="search"></label>
+<p>يشمل الحساب جميع المستأجرين حتى عند البحث. لا تدخل بيانات شخصية.</p></section>
+<button id="reset" hidden>استرجاع القيم الأصلية</button><main></main>
+<footer><p id="status" role="status"></p><button id="save" disabled>تنزيل مسودة الأوزان والحدود</button>
+<p>المسودة لا تفعّل الحجز. أعد احتسابها بأداة المشغّل على المجلد نفسه قبل اعتماد الإعدادات. لا يُحفظ إدخالك عند إغلاق الصفحة.</p></footer>
+<script>
+'use strict';
+const state=__BACKUP_STATE__;
+const find=id=>document.getElementById(id), main=document.querySelector('main');
+const fmt=n=>n.toLocaleString('en-US'), used=BigInt(state.used);
+find('summary').textContent='الاستخدام الفعلي '+fmt(used)+' بايت · '+state.tenants.length+' مستأجر';
+function input(box,text,tid){
+  const label=document.createElement('label'), el=document.createElement('input');
+  label.textContent=text;el.inputMode='numeric';el.maxLength=19;
+  el.setAttribute('aria-label',text+' '+tid);label.append(el);box.append(label);return el;
+}
+const rows=state.tenants.map(id=>{
+  const box=document.createElement('article'), heading=document.createElement('h2'), out=document.createElement('output');
+  heading.textContent=id;heading.dir='ltr';box.append(heading);
+  const weight=input(box,'الوزن',id), limit=input(box,'الحد بالبايت',id);
+  box.append(out);main.append(box);return {box,id,weight,limit,out};
+});
+function read(el,min,max=9223372036854775807n){
+  const s=el.value.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+  if(!/^(0|[1-9][0-9]{0,18})$/.test(s)||BigInt(s)<min||BigInt(s)>max)throw Error();
+  return BigInt(s);
+}
+function split(n,weights){
+  const total=weights.reduce((a,b)=>a+b,0n);
+  const parts=weights.map(w=>n*w/total);
+  const order=weights.map((w,i)=>({i,r:n*w%total}));
+  order.sort((a,b)=>a.r===b.r?a.i-b.i:a.r>b.r?-1:1);
+  const extra=n-parts.reduce((a,b)=>a+b,0n);
+  for(let i=0;i<Number(extra);i++)parts[order[i].i]++;
+  return parts;
+}
+function restore(){
+  if(!state.current)return;
+  find('reset').hidden=false;
+  find('reserve').value=state.current.reserve;
+  for(const r of rows){
+    r.weight.value=state.current.weights[r.id];
+    r.limit.value=state.current.limits[r.id];
+  }
+}
+restore();
+find('reset').onclick=()=>{restore();update();};
+const save=find('save'),message=find('status');
+function update(){
+  save.disabled=true;message.className='bad';
+  for(const r of rows)r.out.textContent='';
+  try{
+    const reserve=read(find('reserve'),1n), weights=rows.map(r=>read(r.weight,1n,1000000000n));
+    const limits=rows.map(r=>read(r.limit,0n)),before=split(used,weights),after=split(used+reserve,weights);
+    let blocked=0;
+    rows.forEach((r,i)=>{
+      const left=limits[i]-(after[i]>before[i]?after[i]:before[i]);
+      if(left<0n)blocked++;
+      r.out.className=left<0n?'bad':'';
+      r.out.textContent='الحالي '+fmt(before[i])+' · بعد الحجز '+fmt(after[i])+
+        (left<0n?' · عجز '+fmt(-left):' · أقل متبقٍ '+fmt(left));
+    });
+    if(blocked){message.textContent='تعذّر الحجز. تجاوز الحد لدى '+blocked+' من المستأجرين.';return;}
+    message.className='';message.textContent='ضمن الحدود · الإجمالي بعد الحجز '+fmt(used+reserve)+' بايت';
+    const values=nums=>Object.fromEntries(rows.map((r,i)=>[r.id,String(nums[i])]));
+    save.disabled=false;
+    return {schema:state.schema,snapshot:state.snapshot,reserve:String(reserve),weights:values(weights),limits:values(limits)};
+  }catch{message.textContent='أكمل جميع القيم بأعداد صحيحة ضمن الحدود.';}
+}
+find('filter').oninput=e=>{for(const r of rows)r.box.hidden=!r.id.includes(e.target.value.trim());};
+document.addEventListener('input',e=>{if(e.target!==find('filter'))update();});
+save.onclick=()=>{
+  const draft=update();if(!draft)return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(draft)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='backup-draft.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+update();
+</script>
+</html>
