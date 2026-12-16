@@ -416,3 +416,106 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     assert peer.post(approval(stale),json=accept).status_code==409
     assert peer.post(queue+'/'+stale['id']+'/decline',json=confirm).status_code==409
     assert not member.get(expired).json()['continuation']['requested']
+
+
+def recovery_room(actors, app):
+    (outside,uid),(original,oid),(member,mid),(peer,pid)=actors
+    base=space(original)
+    for person in (outside,member,peer):
+        join(original,person,base)
+    tid=base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(owned).values(tenant_id=tid,kind='event',resource_id='event-demo'))
+    path=base+'/chat/rooms'
+    rid=original.post(path,json=dict(name='Private title',event_id='event-demo',
+        participant_ids=[oid,mid],request_key=uuid4().hex)).json()['id']
+    path+='/'+rid
+    original.post(path+'/messages',json=dict(body='Original content',request_key=uuid4().hex)).raise_for_status()
+    original.put(path+'/archive',json=dict(archived=True,revision=0)).raise_for_status()
+    offers=base+'/ownership-transfers'
+    token=original.post(offers,json=dict(target_user_id=uid,request_key=uuid4().hex)).json()['transfer']['id']
+    outside.post(offers+'/'+token+'/accept').raise_for_status()
+    return path, base+'/chat/recoveries'
+
+
+def consent(client, path, agree=True):
+    state=client.get(path).json()['recovery']
+    return dict(scope=state['scope'],revision=state['revision'],agree=agree)
+
+
+def test_recovery_unanimous_private_replay_and_pause(actors, app):
+    from concurrent.futures import ThreadPoolExecutor
+    (owner,uid),(author,aid),(member,mid),(peer,pid)=actors
+    room,queue=recovery_room(actors,app)
+    vote=room+'/recovery'
+    assert member.get(queue).status_code==403 and owner.get(room).status_code==404
+    body=consent(member,room)
+    assert member.put(vote,json=body,headers={'X-CSRF':'bad'}).status_code==403
+    assert member.put(vote,json=dict(body,agree=1)).status_code==422
+    assert peer.put(vote,json=body).status_code==owner.put(vote,json=body).status_code==404
+    row=member.put(vote,json=body).json()
+    assert row['count']==1 and row['total']==2
+    assert member.put(vote,json=body).json()==row
+    assert not owner.get(queue).json()['items']
+    author.put(vote,json=consent(author,room)).raise_for_status()
+    item,=owner.get(queue).json()['items']
+    assert set(item)=={'event_id','id','changed_at'}
+    assert all(s not in str(item) for s in (mid,aid,'Private title',room.split('/')[-1]))
+    target=queue+'/'+item['id']+'/decision'
+    approve=dict(decision='approved',confirm=True)
+    assert owner.post(target,json=dict(approve,confirm=1)).status_code==422
+    assert member.post(target,json=approve).status_code==403
+    member.put(vote,json=consent(member,room,False)).raise_for_status()
+    assert owner.post(target,json=approve).status_code==404
+    member.put(vote,json=consent(member,room)).raise_for_status()
+    target=queue+'/'+owner.get(queue).json()['items'][0]['id']+'/decision'
+    with ThreadPoolExecutor(2) as pool:
+        decisions=list(pool.map(lambda _:owner.post(target,json=approve),range(2)))
+    assert all(d.json()==dict(decision='approved') for d in decisions)
+    assert owner.get(room).status_code==404 and owner.get(queue).json()['items']==[]
+    assert owner.put(room+'/participants/'+uid,json={}).status_code==404
+    view=member.get(room).json()
+    assert not view['room']['archived'] and view['room']['archive_revision']==2
+    assert 'Original content' in str(view)
+    member.post(room+'/messages',json=dict(body='Restored',request_key=uuid4().hex)).raise_for_status()
+    pause=dict(revision=view['pause_recovery'],confirm=True)
+    assert owner.post(vote+'/pause',json=pause).status_code==404
+    for _ in range(2):
+        assert member.post(vote+'/pause',json=pause).json()==dict(archived=True)
+    after=member.get(room).json()
+    assert after['room']['archived'] and after['recovery']['count']==0
+    assert member.post(room+'/messages',json=dict(body='No',request_key=uuid4().hex)).status_code==409
+    with app.state.engine.connect() as tx:
+        assert len(tx.execute(select(audit.c.id).where(audit.c.action=='tenant_chat_recovery_approved')).all())==1
+
+
+def test_recovery_decline_membership_change_and_successor_exclusion(actors,app):
+    (owner,_),(author,aid),(member,mid),_=actors
+    room,queue=recovery_room(actors,app)
+    vote=room+'/recovery'
+    for client in (author,member):
+        client.put(vote,json=consent(client,room)).raise_for_status()
+    target=queue+'/'+owner.get(queue).json()['items'][0]['id']+'/decision'
+    reject=dict(confirm=True,decision='declined')
+    assert owner.post(target,json=reject).is_success and owner.post(target,json=reject).is_success
+    assert owner.post(target,json=dict(reject,decision='approved')).status_code==409
+    assert member.get(room).json()['recovery']['declined']
+    for client in (author,member):
+        client.put(vote,json=consent(client,room)).raise_for_status()
+    stale=consent(member,room,False)
+    target=queue+'/'+owner.get(queue).json()['items'][0]['id']+'/decision'
+    owner.delete(room+'/participants/'+aid).raise_for_status()
+    assert not owner.get(queue).json()['items']
+    assert owner.post(target,json=dict(reject,decision='approved')).status_code==404
+    assert member.put(vote,json=stale).status_code==409
+    assert member.get(room).json()['recovery']['count']==0
+    member.put(vote,json=consent(member,room)).raise_for_status()
+    target=queue+'/'+owner.get(queue).json()['items'][0]['id']+'/decision'
+    req=member.get(room).json()['continuation']
+    member.put(room+'/continuation',json=dict(req,requested=True)).raise_for_status()
+    continuation=queue.replace('recoveries','continuations')
+    proposal=owner.get(continuation).json()['items'][0]
+    owner.post(continuation+'/'+proposal['id']+'/accept',json=dict(confirm_new_room=True)).raise_for_status()
+    assert owner.post(target,json=dict(reject,decision='approved')).status_code==404
+    assert member.get(room).json()['room']['archived']
+    assert not owner.get(queue).json()['items']

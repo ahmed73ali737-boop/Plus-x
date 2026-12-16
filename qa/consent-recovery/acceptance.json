@@ -1,0 +1,205 @@
+{
+  "base": "903ff34d26eda8d461ac523b64c08c013fdaeb6a",
+  "decision_controls": "fbda27b9383f91d1f4a3b7b5656169795813f255",
+  "tested_tree_before_evidence": "619c916b28924e48795611719512ef3b5a6770ce",
+  "scope": "Synthetic local fixtures only. Overlapping groups are not additive. PostgreSQL group also includes pure logic, HTTP and CLI tests. The five local skips need PostgreSQL and their two modules were run with disposable PostgreSQL.",
+  "groups": {
+    "offline_contracts_retry": {
+      "command": "python -m pytest -q tests/test_guest_frontend_security.py tests/test_journey_boundaries.py",
+      "summary": "13 passed, 3 warnings in 3.28s",
+      "skipped": []
+    },
+    "local": {
+      "command": "export PYTHONPATH=.:tests\npython -m pytest -q -rs tests/test_{event_chat_rooms,guest_pass_isolation,analytics_receipts,analytics_history,analytics_relay,analytics_review_capacity,analytics_reviews,analytics_schedules,billing_timer,architecture,api_contract,tenant_audit,tenant_closure,tenant_chat,tenant_chat_moderation,tenant_chat_moderation_delegation,tenant_audit_exports_async,guest_frontend_security,journey_boundaries,guest_identity,guest_profile_http,guest_profile_isolation,pwa_install_contract,storage_review,restore_archives,tenant_service_settings,proration_trials,payment_evidence,readiness_report}.py tools/asset-control/test_asset_control.py",
+      "summary": "1 failed, 314 passed, 5 skipped, 3 warnings in 215.68s (0:03:35)",
+      "skipped": [
+        "SKIPPED [1] tests/test_tenant_audit_exports_async.py:147: requires disposable PostgreSQL test database",
+        "SKIPPED [1] tests/test_guest_profile_isolation.py:47: requires disposable PostgreSQL test database",
+        "SKIPPED [1] tests/test_guest_profile_isolation.py:66: requires disposable PostgreSQL test database",
+        "SKIPPED [1] tests/test_guest_profile_isolation.py:97: requires disposable PostgreSQL test database",
+        "SKIPPED [1] tests/test_guest_profile_isolation.py:130: requires disposable PostgreSQL test database"
+      ]
+    },
+    "renewal": {
+      "command": "python -m pytest -q -rs tests/test_{billing_checkpoint,billing_monitor,billing_report,recurring_renewal,tenant_renewal,subscription_cancellation}.py",
+      "summary": "59 passed, 3 warnings in 81.47s (0:01:21)",
+      "skipped": []
+    },
+    "postgresql_configured": {
+      "command": "python -m pytest -q tests/test_{event_chat_rooms,guest_pass_isolation,analytics_receipts,analytics_review_capacity,tenant_closure,tenant_audit,tenant_audit_exports_async,guest_profile_isolation,analytics_reviews,tenant_service_settings,proration_trials,payment_evidence}.py",
+      "summary": "127 passed, 3 warnings in 224.53s (0:03:44)",
+      "skipped": []
+    }
+  },
+  "chromium_sqlite": {
+    "tests/browser_event_chat_rooms.py": {
+      "exit_code": 0,
+      "checks": [
+        "PASS unanimous writing recovery and pause without new owner access",
+        "PASS 158.0.8127.0 event chat on mobile viewport, reload and revocation"
+      ]
+    },
+    "tests/browser_guest_reuse.py": {
+      "exit_code": 0,
+      "checks": [
+        "PASS per-field opt-in, independent tab, destination review, fresh consent and two distinct passes",
+        "PASS selected expiry and pass-wide withdrawal without a peer identifier",
+        "PASS no implicit linking after reuse, separate verified grant and withdrawal",
+        "PASS saved draft revocation across reload and five-minute expiry",
+        "PASS disallowed fields discarded and registration with unavailable tab storage"
+      ]
+    },
+    "tests/browser_analytics_receipts.py": {
+      "exit_code": 0,
+      "checks": [
+        "PASS receipt-only match after manual local ACK, no redelivery, persisted after reload"
+      ]
+    },
+    "tests/browser_analytics_history.py": {
+      "exit_code": 0,
+      "checks": [
+        "PASS advanced_filters_render_versioned_matrix_allocation_ranking_scale_utc_and_safe_groups",
+        "PASS snapshot_persists_across_reload_stays_immutable_and_downloads_private_free_csv",
+        "PASS schedule_monitor_filter_explicit_consent_reload_and_pause",
+        "PASS in_app_alert_snooze_filter_acknowledge_reload_reopen",
+        "PASS explicit_rule_evaluation_persists_one_event_and_cooldown_across_reload_then_disables_and_deletes",
+        "PASS late_private_agency_response_cannot_restore_sensitive_rows_or_export_controls_after_context_switch"
+      ]
+    },
+    "tests/browser_payment_evidence.py": {
+      "exit_code": 0,
+      "checks": [
+        "PASS Chromium mobile: payment evidence, admin decision, partial refund, net CSV"
+      ]
+    },
+    "tests/browser_proration_preview.py": {
+      "exit_code": 0,
+      "checks": [
+        "PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile"
+      ]
+    }
+  },
+  "distinct_passing_pytest_cases": 379,
+  "case_set_sha256": "5dca5e900a52c7a7cfeea5db377eb514edc48d28c16d500d7a97faf606ef75fe",
+  "resolution": "The local selection initially missed fake-indexeddb. Installed pinned 6.2.4 with npm ci --ignore-scripts --no-audit --no-fund in tests/offline-runtime and reran both modules. All 13 passed including test_transformed_runtime_boundaries. PostgreSQL covered all 5 skips. 320 core cases plus 59 distinct worker and billing cases. No code changes during final runs.",
+  "browser_runner": "PYTHONPATH=.:tests python tests/browser_<name>.py with Playwright launch executable_path set to local Chromium. Sequential runs.",
+  "database": "Disposable PostgreSQL on localhost. PX_TENANT_TEST_DATABASE_URL, PX_SUPPORT_TEST_DATABASE_URL, PX_BILLING_TEST_DATABASE_URL and PX_POSTGRES_TEST_URL point to this test instance only.",
+  "restore": {
+    "command": "python tests/postgres_upgrade_rehearsal.py",
+    "report": "qa/upgrade-rehearsal.json",
+    "checks": 47,
+    "status": "passed"
+  },
+  "additional_passed": [
+    "python tools/generate_openapi.py --check",
+    "python tools/asset-control/asset_control.py verify",
+    "python tools/verify_consolidation_assets.py",
+    "node --check on changed web scripts",
+    "systemd-analyze verify on receipt preview and local opt-in service and timer templates",
+    "git diff --check"
+  ],
+  "prior_runs": "Fixed missing CheckConstraint import and two guest UI mocks. A preliminary run overlapped local conflict resolution and is excluded. The reported test selections ran after integrating the two branches.",
+  "exclusions": [
+    "Live payments, legal issuance and ledger posting",
+    "External analytics delivery",
+    "Production installation, schedule activation, physical erasure and device acceptance",
+    "Windows and full repository test suite"
+  ],
+  "sha256": {
+    ".github/workflows/pulsex-ci.yml": "470a231fd0de039ab54749814a3150c982b50d3eafd267a9773194a4bb565d18",
+    "app/api/analytics_history_routes.py": "5d08ee739a12df097f0774e0c361785d8f4f50ed8d5519451205072ddf56f47c",
+    "app/api/guest_routes.py": "394979b535d4b73215e166bb33d9ed6094dc82de60a3bdc0fd6ee0446daf9fba",
+    "app/api/payment_evidence_routes.py": "645989e0aa177f81c675f8577abc9273e7798e0238401fcf38851c40ec656a63",
+    "app/api/tenant_billing_routes.py": "e8b89acc9c4380b9611644df73777d89136aaab25b7fce00cb8542cbfa7bc26e",
+    "app/api/tenant_chat_routes.py": "bac1a57b33f0c216cfa8dc5baa02960d6659620727b3556ecd456f81ad3141ba",
+    "app/api/tenant_service_settings_routes.py": "d96b6b71d49815f433190e3fc4e3a8420e7569b83ae038c1792d20f41faf07be",
+    "app/application/analytics_history_port.py": "985c7be440e9bb4a644ad3f78c5f68d69200622f74de051aa269d30a6a2869ba",
+    "app/application/analytics_history_service.py": "b64cfbfe0b13e5f47cfcba24e2c52301749999169e6152a874cba65e1cec164e",
+    "app/application/analytics_receipts.py": "a2feffebfb5c3bf52a24deb0405b3da951b95f7673ef5000b495999297266ab3",
+    "app/application/chat_recovery.py": "b9724bca0532ff6f46650bab89b1864edbe10b62cce2d05e28ef98bfaeed5ad7",
+    "app/application/guest_service.py": "930189b52c6c98eb1ccacf965b44b8ca9f714a7b4e32c01c9646ca8df9c89dd3",
+    "app/application/payment_evidence.py": "72ae4c948dffd96400412f6242df38e849b222f66ab62a4a7cca73285249b468",
+    "app/application/ports.py": "6b56f24f7a38a8e7a1f5613d185d6f7cae57b21c173e847e580b306ae5adb9fb",
+    "app/application/proration_trials.py": "21294b138b8acc7613059d5f6336e5224daedf60b1d11cad170272b92d521bd2",
+    "app/application/tax_drafts.py": "c0e2bf80e73f2f68439ef9b01aa39c7f725dc3d9f0db60ecee6a1be410a8dff5",
+    "app/application/tenant_chat.py": "c57b1f580dcf513ccd684050327a74ee2dcb59c83cc1b76d49e416f6d9bed423",
+    "app/application/tenant_chat_port.py": "23210a8038b0837f87ed60187d86ade422a6aa98c663410517f8d70036b4b61b",
+    "app/core/migrations.py": "47690372b1a99c39d2d2ef528ad8898e9abe08724a40f02b3e2c7892be5f7f9e",
+    "app/domain/analytics_evidence.py": "4577601ef833957d79f798b42ebc0bbe59e653d822e0af103c51bc7e539eafed",
+    "app/domain/chat_recovery.py": "6464e2b64a0368cf7cc81df6defa08b5aeb1a64ded388c18278de7ac94bcbb7e",
+    "app/domain/evidence_statement.py": "6527f31ac5e9ca6fefe33d6635aa51fb74fbacad6b03d00d30d0df9aa8c46301",
+    "app/domain/guest_link.py": "39ac8c1681f700814c344d10223c7f1250eb8ae9486ef79f907d9683216106c2",
+    "app/domain/independent_quorum/__init__.py": "ad9f2418d58aab80003360a76ba96f4ad39e829946be53d53f56585abd7301f3",
+    "app/domain/tax_credits.py": "8951a434a181134832db5f7c4715971c10cd97e81878e55de71ba51b585f0940",
+    "app/domain/tenant_audit.py": "ff3202d0206fb43346c3399c174cb795fa25470af647767295bcf3e89634d5da",
+    "app/infrastructure/analytics_relay.py": "da940ada577f5767f6c3ec274d9e0efb2cec0bb1e17ef90a18e9d671261ddc23",
+    "app/infrastructure/persistence/analytics_history_repository.py": "7cd091bbe1cccf997774452336732e4aa2b818d59a750ff2ed41551dd3474a78",
+    "app/infrastructure/persistence/guest_repository.py": "f9337289dde8a6b8d83560295efcf8833ea4357289a5bce50468aaadd6326447",
+    "app/infrastructure/persistence/tables.py": "9fc0f7950308f86f2af0f226987cfc9ad0f10f5185449b9a4d737bc64167ef45",
+    "app/infrastructure/persistence/tenant_chat_repository.py": "51b80f09753cb89df65be20c14991557d674a20e738d9c1e7af7832c3d657073",
+    "app/infrastructure/persistence/tenant_chat_tables.py": "8e4c4adab61f50aac85accf04173d64fdecf05bfbe460ddb8989538354254b2c",
+    "app/infrastructure/persistence/tenant_retention_inventory.py": "26228e7846a16d5f0c2f5de5515a450d21d52920a5f0693c00a6857f10d6581d",
+    "app/infrastructure/tenant_audit_artifacts.py": "26e22dc3f650df131280974f620dd81e77dce47b43fa1144289f70441eee0aff",
+    "deploy/analytics/plusx-receipts@.service": "919b320f71aba4c69394147e346f89eb63c8bf11285de8a914891efa6a339320",
+    "deploy/analytics/plusx-receipts@.timer": "910fd84fe035cf193ec57ef4b9131b7ea2a9dfa256fe584ff8bffadf73ba0190",
+    "docs/operations/analytics-receipts-ar.md": "b783fb0999ce9db6b2f4bc2a5963f953f2db114265a24c0e38f6171b198ab2b5",
+    "docs/operations/chat-pending-ar.md": "195d622049e8f4ff91aca68b86deb8b830ff07a9ed93998ded0ef13f6fc34a0b",
+    "docs/operations/consent-recovery-ar.md": "a52332aac178068c4b497337adeeb93be4d246e5d74baae55be4f5a5b2b35343",
+    "docs/operations/event-chat-rooms.md": "a9bf3f184d4a64e9bbabdabf0f7a043c871f18dd33f529695fc3bdc049ddae4a",
+    "docs/operations/financial-evidence-ar.md": "b95a62a6c9082608a0c83b200e40b4c74b87f5b10c73cd6b1f4c451331cde698",
+    "docs/operations/guest-code-control-ar.md": "2398eaca3a92eb3507fad6fb5cdca1f6e7109f19a9efa076d4d584ef6ac50bf9",
+    "docs/operations/local-reuse-ar.md": "bb57a84d35307ee685c26396c651c6ce42f3e172f5f04dc537a6b5e3e9189b52",
+    "docs/operations/proration-settlement-preview-ar.md": "56965e171895cae25b61c1258227882faa993f3019fee2f26c8069889bcc16ac",
+    "docs/operations/storage-links-ar.md": "7ae36fadbc9dbd0e616182ba5e053178bcee659afebecbb062f3b89a2f51b7ef",
+    "docs/operations/tax-review-copy-ar.md": "e59925c75eccba7c6b443fae26706f34f6b196faaa17ddf9844173a904e9b8cc",
+    "docs/s0/PLUSX_SUBSCRIPTIONS_S0_20261210.xlsx": "04d31ab70055a6af8051374c1e1e89a38b71e241e8df42c891288a46abcf557c",
+    "docs/s0/SUBSCRIPTION_S0_WORKLOG_AR.md": "ae214e4f5b17c7c1f59a36b458ee8a9257d358229161d8ab90ffbe94f094c22d",
+    "ops/085_chat_recovery.sql": "5649f6ad961cc83f248730d86218a2099c2088e4f92ec52ee3950a54539032da",
+    "ops/086_guest_link_control.sql": "2d6a934c33cafd2c191149d4a0a18cabebd85b647b15c61fc16d5c03ff1e989c",
+    "ops/api-contract-v1.json": "d62e7f50f1a55f6d3484f5bc831cede25b61200313ee88e64e683f7bbf87f5cb",
+    "ops/openapi.generated.json": "092db19292185c41870e18503aea3515693c95a0986af7abe68092fa8b299ee6",
+    "ops/plusx-readiness.json": "f1c7bfb6a1a2097ec748e0791978f501e5b21f3e5887538c2987bfb2a7d14aef",
+    "qa/decision-controls/acceptance.json": "10814348023bddb3c673dff39d7d7a3f8124516174eaf39d6910373a37415c1a",
+    "qa/decision-controls/assets.json": "3b987b886f4c1e0133ef6d09a34f66b5b94c4c9ff1fbef81987c81d2bd0d19b1",
+    "qa/decision-controls/journeys.json": "c7479bc3a0ced36fde10fe8a3f0deed97c4bfa2d1337ac185d3f139ba87300c5",
+    "qa/decision-controls/readiness.json": "0c59552d588a39926746e09c6ef5114b36324fdb3aa7be95a8f1d5dda4118a07",
+    "qa/decision-controls/restore.json": "f58cac1175c6d54e56df1855d0c22fcbff3694c79d5d5e0dea244d1e8ad9208c",
+    "qa/upgrade-rehearsal.json": "6abd1ba4151a84087f146d51929e5ec7a8454d6b02cb4d6699ee9ce48d0d2d0c",
+    "tests/browser_analytics_history.py": "3b2e5d0512a01bd0d88d1b6d23a968f3de041b9a76f76428aab7f20e43481e67",
+    "tests/browser_analytics_receipts.py": "7278fd8e5aa06ad458881f1f6b408f73b12f880c3375384fc614c1ab71b202b4",
+    "tests/browser_event_chat_rooms.py": "7a111ff4a541b5e3557c9cedba9008f78c543ca5e9755f6836b365cd2366d748",
+    "tests/browser_guest_reuse.py": "4d4c369d4e5572c4aa7bbac78619ce55a05278eea883e408c844a7754fd29723",
+    "tests/browser_payment_evidence.py": "4887010468c2101d060454a2e154357445949d292fe2bf12d3d537b6f6d5c408",
+    "tests/browser_proration_preview.py": "b63e43fa2d866750d84556e0eb3d8f80db27fe507ac7bf594a995ea8d2d012a8",
+    "tests/journey_boundaries.mjs": "99db3a35817cb2dc89d46874412b93fc5271faafb7d2dcca298582c007f136a2",
+    "tests/postgres_upgrade_rehearsal.py": "1d63db751ffeb14dffe325ddcb20abcd55745a40f73ec94466feee3245554117",
+    "tests/test_analytics_receipts.py": "389de6a1e109a9ab7cae401744a40a37381694f901f1ea2ee09f99785f4bc607",
+    "tests/test_analytics_review_capacity.py": "0cee5d86cdec71c8710d8d57121ad0a0975d357f5a07f80412724c4e5c6da2c1",
+    "tests/test_analytics_reviews.py": "d30e0cb475b3d8ec077e6cb0aeac964b10ac2489dabd460638c38b8f5733a1aa",
+    "tests/test_event_chat_rooms.py": "5670b081630d33df19e2c24c203d1773593b74d634176a73b87d7ad4f9b18a9c",
+    "tests/test_guest_frontend_security.mjs": "cec7724c430d7754bb86ef6d163ebd2944d9353a7f0a194777fdf73e2b261e1a",
+    "tests/test_guest_pass_isolation.py": "ec84e723ebc60bb4359342ed8b44a5dbdd13fcfd5070892dfb614054a0caae79",
+    "tests/test_payment_evidence.py": "d5c1c24b5100b2762c6b7026015bc564ff4f07bf2629015a25eff15b7c4573f9",
+    "tests/test_proration_trials.py": "18e72a8dc6f859b79dffe0362ce6eb214d138899165af6413dfc14362e536a0b",
+    "tests/test_restore_archives.py": "7ea2a430b8776c362e2d39ed81dd63b0a9afa9944915b8960c836b007eb9c5b6",
+    "tests/test_storage_review.py": "fc35cb63ac413bb95ffbcc11f4f7684deaa73a81ac5e0c93cf75c0fb4864180e",
+    "tests/test_tenant_service_settings.py": "2a4868f847888e8c35daa5223c9036de704ca29b9f128545ef14f381a5da1777",
+    "tools/analytics_receipts.py": "ecf242a1a509cc1e5e8485fecd3c878bea2809eaabafc13b4a7a30c8055b1c1a",
+    "tools/asset-control/assets.lock.json": "a80f4425f24c8203755ef2df173c4036e33830533c8c1a8e5eb41c767305edaa",
+    "tools/local_schedule.py": "77c171a8d9f5f709542294436a73b217918c57725e89f1650a5ff9105a9b232b",
+    "tools/physical_inventory.py": "496f36663cb9a20058ae4d044a333230e08c52649e42f93ac07a1be9559f1af9",
+    "tools/reports/subscription_s0_workbook.py": "06dcc4b333cfdc3608cbe3d8dbee295a71eba895d1d30138e0286fd3f25f0574",
+    "tools/restore_archives.py": "a4c748bcfb42b704648a574e150b732b3b56d7ffb5032f71509cb8f83554092c",
+    "tools/storage_links.py": "331fcd3aa13060cc71b46e208ecd19f2a3c10f01b1d578008e11d828859bc1e9",
+    "tools/storage_review.py": "5ccc9b781a808b8064cbe0cc016935f98f30c3d405eecd51113007cc86b4da31",
+    "web/admin-metrics-history.mjs": "6016de80a70edd986b53b7ea4590530f8ee8e1b6def5640e508844e17cd03198",
+    "web/chat-recovery.mjs": "4beaf23392a0c55d013706809d4ec17cb796f1db11ad29fb2001528f414dadfb",
+    "web/guest.mjs": "781d679dc9a2d3e8678c3703fbf0ec7060d4c9379701e82e872c8ebfb7508bc4",
+    "web/payment-evidence.mjs": "6bc824ed040a43bc989045422f325754a8f19e527cd0e8d370d190a9895f73d6",
+    "web/proration-trials.mjs": "5b396cb43522ec63291618389e08824c4929beea7e8f3f6727ad69ea85eee826",
+    "web/sw.js": "2bbcc8deccfac5d907dc3025aa789f85c845c4796b70eab77f87c11fffaee026",
+    "web/tax-drafts.mjs": "d1699337880ca72b80683ca4164aa23ceb668c82d7157c50e9ef9dcd3b941673",
+    "web/tenant-audit-catalog.mjs": "01e341ade61a3ba2920dc212beee1a9261dc04429730afa905e589c70ec836ff",
+    "web/tenant-chat.mjs": "40632884e877ac8a16c45c936e273951dd895df98fb6c70173a009e43cc2df70"
+  }
+}

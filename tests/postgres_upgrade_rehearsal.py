@@ -172,6 +172,16 @@ def main():
                     schema.get_pk_constraint('px_download_receipts')['constrained_columns']==['tenant_id','id'])
                 mark('restored_event_review',{'review_revision','review_state','reviewed_at','remind_at'} <=
                     {column['name'] for column in schema.get_columns('px_analytics_events')})
+                mark('restored_chat_recovery_scope',any(
+                    key['constrained_columns']==['tenant_id','room_id']
+                    and key['referred_table']=='px_tenant_chat_event_archives'
+                    for key in schema.get_foreign_keys('px_chat_recovery')))
+                mark('restored_link_term_scope',any(
+                    key['constrained_columns']==['pair_key','revision']
+                    and key['referred_table']=='px_guest_link_choices'
+                    for key in schema.get_foreign_keys('px_guest_link_terms')))
+                mark('restored_guest_withdrawal_receipts',
+                    schema.get_pk_constraint('px_guest_withdrawal_receipts')['constrained_columns']==['request_hash'])
                 for table in ('px_payment_evidence','px_manual_references'):
                     mark('restored_'+table+'_scope',any(
                         key['constrained_columns']==['tenant_id','invoice_id']

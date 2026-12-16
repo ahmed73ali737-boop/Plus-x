@@ -184,16 +184,21 @@ def pair_choice(tx, events, body):
         return acknowledged
     pair = digest(canonical_json([body['purpose'], guest_link.basis(rows)]))
     current = repo.link_choice(tx, pair)
+    days = guest_link.duration(body)
+    term = repo.link_term(tx,pair,current['revision']) if current else None
+    at = now()
+    expired = guest_link.is_expired(term,at)
     if body['action']=='history':
         version = current['revision'] if current else 0
         before = guest_link.history_cursor(body,version)
         page = repo.link_history(tx, pair, before)
-        return dict(items=[dict(row) for row in page[:10]],revision=version,
+        return dict(items=[{k:v for k,v in row.items() if v is not None} for row in page[:10]],revision=version,
                     next_before=page[9]['revision'] if len(page)>10 else None,
                     profile_shared=False, grants_access=False)
     if body['action']=='issue_withdrawal':
         import secrets
         guest_link.issuance(current,body)
+        guest_link.require_current_term(term,term['valid_days'] if term else None,expired)
         code='PXW1-'+secrets.token_hex(32)
         record = dict(pair_key=pair, revision=current['revision'], code_hash=digest(code), issued_at=now())
         repo.replace_withdrawal_code(tx, record)
@@ -201,7 +206,7 @@ def pair_choice(tx, events, body):
         return dict(code=code,revision=current['revision'],grants_access=False,
                     withdrawal_code=guest_link.code_receipt(pair, record))
     if body['action'] in ('status', 'cancel_withdrawal_code'):
-        linked = bool(current and current['decision'] == 'grant')
+        linked = bool(current and current['decision'] == 'grant' and not expired)
         record = repo.withdrawal_record(tx, pair, current['revision']) if linked else None
         receipt = guest_link.code_receipt(pair, record)
         if body['action'] == 'cancel_withdrawal_code' and guest_link.cancellation(current, body, receipt):
@@ -210,6 +215,7 @@ def pair_choice(tx, events, body):
             write_audit(tx, None, None, 'guest_withdrawal_code_cancelled', {'revision':current['revision']})
             receipt = None
         return dict(linked=linked, revision=current['revision'] if current else 0,
+                    **(dict(expires_at=term['expires_at'],expired=expired) if term else {}),
                     changed_at=current['created_at'] if current else None, withdrawal_code=receipt,
                     purpose='self_history_v1', profile_shared=False, grants_access=False)
     if unilateral:
@@ -217,11 +223,22 @@ def pair_choice(tx, events, body):
             repo.append_choice(tx, dict(pair_key=pair, revision=current['revision']+1,
                                         decision='withdraw', created_at=now()))
         return acknowledged
-    revision = guest_link.transition(current, body)
+    # A fresh consent after expiry needs the current revision. Replaying an older
+    # command must never restart its lifetime or turn an expired grant back on.
+    renewal = expired and body['action']=='grant' and body.get('revision')==current['revision']
+    prior = dict(current,decision='withdraw') if renewal else current
+    revision = guest_link.transition(prior, body)
+    if not revision and body['action']=='grant':
+        guest_link.require_current_term(term,days,expired)
     if revision:
-        current = dict(pair_key=pair, revision=revision, decision=body['action'], created_at=now())
+        current = dict(pair_key=pair, revision=revision, decision=body['action'], created_at=at)
         repo.append_choice(tx, current)
-    return dict(linked=bool(current and current['decision'] == 'grant'),
+        term, expired = None, False
+        if days:
+            term = dict(pair_key=pair,revision=revision,valid_days=days,expires_at=guest_link.term_end(at,days))
+            repo.add_link_term(tx,term)
+    return dict(linked=bool(current and current['decision'] == 'grant' and not expired),
+                **(dict(expires_at=term['expires_at'],expired=expired) if term else {}),
                 revision=current['revision'] if current else 0,
                 changed_at=current['created_at'] if current else None,
                 purpose='self_history_v1', profile_shared=False, grants_access=False)
@@ -231,3 +248,35 @@ def withdraw_pair(tx, body):
     from app.domain.guest_link import withdrawal_code
     persistence.guests.withdraw_by_code(tx,digest(withdrawal_code(body)),now())
     return dict(request_processed=True,grants_access=False,profile_shared=False)
+
+
+def withdraw_pass_links(tx, event_id, body):
+    """Only withdraw grants involving this exact registration. Never enumerate peers to the client."""
+    from app.domain import guest_link
+    from app.core.serialization import canonical_json
+    guest_link.sweep(body)
+    repo = persistence.guests
+    number = pass_lookup_number(body['number'])
+    source = repo.link_scope(tx, event_id, number) if number else None
+    guest_link.verify(source, digest(body['proof']))
+    ack = dict(request_processed=True, grants_access=False, profile_shared=False)
+    key = digest(canonical_json(['withdraw-pass-v1', source['id'], body['request_key']]))
+    at = now()
+    if not repo.mark_guest_withdrawal(tx, key, at):
+        return ack
+    after = ''
+    while True:
+        peers = repo.peer_scopes(tx, source['guest_id'], event_id, after)
+        if not peers:
+            break
+        keys = []
+        for peer in peers:
+            rows = sorted((source, peer), key=lambda r:r['event_id'])
+            keys.append(digest(canonical_json(['self_history_v1', guest_link.basis(rows)])))
+        for key in repo.linked_pairs(tx, keys):
+            current = repo.link_choice(tx, key)
+            if current and current['decision']=='grant':
+                repo.append_choice(tx, dict(pair_key=key,revision=current['revision']+1,
+                                            decision='withdraw',created_at=at))
+        after = peers[-1]['id']
+    return ack

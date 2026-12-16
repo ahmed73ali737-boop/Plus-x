@@ -154,7 +154,9 @@ class SqlGuestRepository:
     def link_history(self, tx, pair_key, before):
         from app.infrastructure.persistence.tables import guest_link_choices as choices
         c = choices.c
-        query = select(c.revision,c.decision,c.created_at).where(c.pair_key==pair_key)
+        from app.infrastructure.persistence.tables import guest_link_terms as terms
+        query = select(c.revision,c.decision,c.created_at,terms.c.expires_at).outerjoin(terms,
+            (c.pair_key==terms.c.pair_key) & (c.revision==terms.c.revision)).where(c.pair_key==pair_key)
         if before is not None:
             query = query.where(c.revision<before)
         return tx.execute(query.order_by(c.revision.desc()).limit(11)).mappings().all()
@@ -197,3 +199,32 @@ class SqlGuestRepository:
             return
         insert_once(tx, guest_link_choices,dict(pair_key=row['pair_key'],revision=row['revision']+1,
             decision='withdraw',created_at=at),['pair_key','revision'])
+
+    def link_term(self, tx, pair_key, revision):
+        from app.infrastructure.persistence.tables import guest_link_terms as terms
+        return tx.execute(select(terms).where(terms.c.pair_key==pair_key,
+                          terms.c.revision==revision)).mappings().first()
+
+    def add_link_term(self, tx, values):
+        from app.infrastructure.persistence.tables import guest_link_terms
+        tx.execute(insert(guest_link_terms).values(**values))
+
+    def mark_guest_withdrawal(self, tx, request_hash, at):
+        from app.infrastructure.persistence.tables import guest_withdrawal_receipts
+        from app.infrastructure.persistence.tenant_repository import insert_once
+        return insert_once(tx,guest_withdrawal_receipts,dict(request_hash=request_hash,processed_at=at),
+                           ['request_hash'])
+
+    def peer_scopes(self, tx, guest_id, source_id, after):
+        # Never select a peer's name, pass, phone, profile, or bearer credential.
+        from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owners
+        c = event_guests.c
+        statement = select(c.id,c.guest_id,c.event_id,owners.c.tenant_id).outerjoin(owners,
+            (owners.c.kind=='event') & (owners.c.resource_id==c.event_id)).where(
+            c.guest_id==guest_id, c.event_id!=source_id, c.id>after).order_by(c.id).limit(100)
+        return tx.execute(statement).mappings().all()
+
+    def linked_pairs(self, tx, keys):
+        from app.infrastructure.persistence.tables import guest_link_choices as choices
+        return tx.execute(select(choices.c.pair_key).where(choices.c.revision==1,
+                          choices.c.pair_key.in_(keys)).order_by(choices.c.pair_key)).scalars().all()

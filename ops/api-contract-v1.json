@@ -256,6 +256,12 @@
   "/api/account/tenants/{tenant_id}/chat/orphans": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/chat/recoveries": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/recoveries/{request_id}/decision": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms": [
     "get",
     "post"
@@ -305,6 +311,12 @@
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/read": [
     "put"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery/pause": [
+    "post"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/reports": [
     "get"
@@ -828,6 +840,9 @@
   "/api/admin/sites/{sid}/metrics/history/events/{ident}/review": [
     "put"
   ],
+  "/api/admin/sites/{sid}/metrics/history/receipts/reconcile": [
+    "post"
+  ],
   "/api/admin/sites/{sid}/metrics/history/rules": [
     "post"
   ],
@@ -1077,6 +1092,9 @@
     "post"
   ],
   "/api/public/events/{event_slug}/guests/sync": [
+    "post"
+  ],
+  "/api/public/events/{event_slug}/guests/withdraw-links": [
     "post"
   ],
   "/api/public/events/{event_slug}/guests/{guest_number}": [

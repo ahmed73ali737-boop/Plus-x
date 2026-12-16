@@ -1,7 +1,7 @@
 from __future__ import annotations
 import os
 from pathlib import Path
-from sqlalchemy import create_engine, MetaData, Table, Column, String, Integer, Text, JSON, ForeignKey, ForeignKeyConstraint, UniqueConstraint, Index, event
+from sqlalchemy import CheckConstraint, create_engine, MetaData, Table, Column, String, Integer, Text, JSON, ForeignKey, ForeignKeyConstraint, UniqueConstraint, Index, event
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.engine import make_url
 from app.core.paths import resolve_database_url
@@ -367,3 +367,12 @@ link_withdrawal_codes = Table('px_link_withdrawal_codes', metadata,
     Column('code_hash', String(64), nullable=False, unique=True),
     Column('issued_at', String(64), nullable=False),
     ForeignKeyConstraint(['pair_key','revision'], ['px_guest_link_choices.pair_key','px_guest_link_choices.revision']))
+
+guest_link_terms = Table('px_guest_link_terms',metadata,
+    Column('pair_key',String(64),primary_key=True),Column('revision',Integer,primary_key=True),
+    Column('valid_days',Integer,nullable=False),Column('expires_at',String(64),nullable=False),
+    CheckConstraint('revision > 0'),CheckConstraint('valid_days IN (1,7,30,90)'),
+    ForeignKeyConstraint(['pair_key','revision'],['px_guest_link_choices.pair_key','px_guest_link_choices.revision']))
+
+guest_withdrawal_receipts = Table('px_guest_withdrawal_receipts', metadata,
+    Column('request_hash',String(64),primary_key=True),Column('processed_at',String(64),nullable=False))

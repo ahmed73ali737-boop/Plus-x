@@ -2,6 +2,9 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    'metrics_local_receipt_matched': ('tenant_id','event_id'),
+    'tenant_chat_recovery_approved': ('tenant_id','revision'),
+    'tenant_chat_recovery_declined': ('tenant_id','revision'),
     **{'tenant_evidence_'+action: ('tenant_id','invoice_id','revision') for action in
        ('submitted','approved','declined','withdrawn','void','compared')},
     "tenant_export_cleanup_completed": ("tenant_id", "job_id"),

@@ -201,6 +201,22 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "bt.independent-quorum",
+      "path": "app/domain/independent_quorum",
+      "upstreamRepository": "ahmed73ali737-boop/business-transformer",
+      "upstreamRevision": "9017c51edf81cf20f6a73abb773f3cc060748a31",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "ad9f2418d58aab80003360a76ba96f4ad39e829946be53d53f56585abd7301f3",
+          "gitBlob": "574898bc81d4ccb3b86b782acc9f1f9c786fa51a",
+          "executable": false
+        }
+      }
     }
   ]
 }

@@ -39,6 +39,14 @@ def install_analytics_history_routes(app, engine, identify):
             claim = history.prepare_handoff(tx, user, sid, ident, body, adapter)
         return history.dispatch_handoff(engine, adapter, *claim)
 
+    @app.post(prefix + '/receipts/reconcile')
+    def sync_analytics_receipts(sid: str, request: Request, response: Response):
+        from app.application.analytics_receipts import reconcile
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+        response.headers['Cache-Control'] = 'private, no-store'
+        return reconcile(engine, getattr(app.state,'analytics_delivery_adapter',None),user['id'],sid,execute=True)
+
     @app.post(prefix + '/snapshots')
     def create_analytics_snapshot(sid: str, body: dict, request: Request):
         with engine.begin() as tx:

@@ -155,3 +155,10 @@ class SqlAnalyticsHistory(SqlAnalyticsSchedules):
         from app.infrastructure.persistence.analytics_history_tables import handoffs as t
         return tx.execute(update(t).where(t.c.event_id == ident, t.c.attempt == attempt,
             t.c.state == 'sending').values(state=state, updated_at=at)).rowcount == 1
+
+    def confirm_handoff(self, tx, ident, attempt, state, at):
+        if state not in ('retry_required','sending'):
+            return False
+        c = handoffs.c
+        return tx.execute(update(handoffs).where(c.event_id == ident, c.attempt == attempt,
+            c.state == state).values(state='accepted',updated_at=at).returning(c.event_id)).first() is not None

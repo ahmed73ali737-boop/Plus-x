@@ -155,8 +155,15 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     may_reopen = bool(row['archived'] and tenant['role'] != 'owner'
                       and _may_reopen(tx, tenant['id'], uid, row))
     settings = {}
+    from app.application import chat_recovery
+    if row['event_id'] and not row['archived'] and row['archive_revision']:
+        pause = chat_recovery.pause_revision(tx, tenant['id'], uid, row)
+        if pause is not None:
+            settings['pause_recovery'] = pause
     if row['archived'] and tenant['role'] != 'owner':
         settings['continuation'] = _continuation_state(tx, tenant['id'], uid, row)
+        if settings['continuation']:
+            settings['recovery'] = chat_recovery.status(tx, tenant['id'], row, uid)
     if row['archived']:
         link = store.successor(tx, tenant['id'], rid)
         settings['continued'] = link is not None

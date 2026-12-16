@@ -1,5 +1,5 @@
 from fastapi import Query, Request, Response
-from app.application import tenant_chat as chat
+from app.application import chat_recovery, tenant_chat as chat
 from app.application import tenant_chat_moderation as moderation
 from app.application.tenants import require_tenant_member
 from app.domain.tenants import require_active
@@ -15,6 +15,35 @@ def install_tenant_chat_routes(app, engine, identify):
         if write:
             require_active(tenant)
         return tenant,user['id']
+
+    @app.put(BASE+'/chat/rooms/{room_id}/recovery')
+    def vote_recovery(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat_recovery.vote(tx,tenant,uid,room_id,body)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/recovery/pause')
+    def pause_recovery(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat_recovery.pause(tx,tenant,uid,room_id,body)
+
+    @app.get(BASE+'/chat/recoveries')
+    def recoveries(tenant_id:str,request:Request,response:Response,after:str=Query('',max_length=64),
+                   limit:int=Query(20,ge=1,le=50)):
+        with engine.begin() as tx:
+            tenant,_=access(tx,request,tenant_id)
+            response.headers.update(PRIVATE)
+            return chat_recovery.queue(tx,tenant,after,limit)
+
+    @app.post(BASE+'/chat/recoveries/{request_id}/decision')
+    def decide_recovery(tenant_id:str,request_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat_recovery.decide(tx,tenant,uid,request_id,body)
 
     @app.get(BASE+'/chat/events')
     def events(tenant_id:str, request:Request, response:Response, after:str=Query('',max_length=64),

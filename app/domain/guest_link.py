@@ -80,6 +80,41 @@ def history_cursor(body, revision):
     return before
 
 
+def duration(body):
+    if 'valid_days' not in body:
+        return None
+    value = body['valid_days']
+    if body.get('action') != 'grant' or type(value) is not int or value not in (1,7,30,90):
+        fail('GUEST_LINK_INVALID')
+    return value
+
+
+def term_end(at, days):
+    from datetime import datetime, timedelta
+    return (datetime.fromisoformat(at) + timedelta(days=days)).isoformat()
+
+
+def is_expired(term, at):
+    from datetime import datetime
+    return bool(term and datetime.fromisoformat(at) >= datetime.fromisoformat(term['expires_at']))
+
+
+def require_current_term(term, days, expired=False):
+    if expired or (term['valid_days'] if term else None) != days:
+        fail('GUEST_LINK_CONFLICT',Conflict)
+
+
+def sweep(body):
+    import re
+    if (set(body) != {'number','proof','request_key','confirm_withdraw_all'}
+            or body['confirm_withdraw_all'] is not True
+            or not isinstance(body['number'],str) or not 1 <= len(body['number']) <= 64
+            or not isinstance(body['proof'],str) or not 1 <= len(body['proof']) <= 512
+            or not isinstance(body['request_key'],str)
+            or not re.fullmatch('[A-Za-z0-9_-]{16,96}',body['request_key'])):
+        fail('GUEST_LINK_INVALID')
+
+
 def code_receipt(pair, record):
     # This version identifies a specific issue, never the bearer code or its hash.
     import hashlib

@@ -1,0 +1,13 @@
+[Unit]
+Description=Preview existing Plus-x local analytics receipts at offset %i
+
+[Service]
+Type=oneshot
+User=plusx
+WorkingDirectory=/opt/plusx
+EnvironmentFile=/etc/plusx/analytics.env
+ExecStart=/usr/bin/python3 tools/analytics_receipts.py --limit 25 --offset %i
+TimeoutStartSec=180
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes

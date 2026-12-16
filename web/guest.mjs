@@ -1,4 +1,4 @@
-import {h,root,api,field,selectField,check,button,toast,brand,eventConsentNotice} from './ui.mjs';
+import {newRequestKey,h,root,api,field,selectField,check,button,toast,brand,eventConsentNotice} from './ui.mjs';
 import {bundle,db,get,put,del,all,status as offlineStatus,activate} from './offline.mjs';
 
 function cleanLocalPhone(raw,countryCode='+967'){
@@ -261,7 +261,20 @@ function linkPanel(slug,guest){
   const number=field('رقم بطاقتك الأخرى','text','',{maxlength:32});
   const confirm=check('أوافق على ربط البطاقتين لسجلي الشخصي فقط دون مشاركة الملف أو تغيير صلاحية الدخول.');
   const note=h('p',{role:'status'});
-  let revision=null, generation=0;
+  const duration=selectField('مدة موافقة الربط',[['','حتى السحب'],['1','يوم واحد'],['7','7 أيام'],['30','30 يومًا'],['90','90 يومًا']],'');
+  duration.input.addEventListener('change',()=>{confirm.input.checked=false;});
+  let revision=null, generation=0, sweepKey=newRequestKey();
+  const sweep=button('سحب جميع روابط هذه البطاقة',async()=>{
+    if(!window.confirm('سحب موافقات الربط الحالية لهذه البطاقة مع الفعاليات الأخرى؟ لن تتغير صلاحية الدخول أو الروابط بين البطاقات الأخرى.'))return;
+    reset();
+    const turn=generation;
+    try{
+      await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/withdraw-links',{
+        number:guest.guest_number,proof:guest.pass_token,request_key:sweepKey,confirm_withdraw_all:true});
+      sweepKey=newRequestKey();
+      if(turn===generation)note.textContent='عولج طلب سحب روابط البطاقة دون عرض أي فعالية أخرى.';
+    }catch{if(turn===generation)note.textContent='تعذّر تأكيد السحب. أعد المحاولة بالبطاقة نفسها.';}
+  },'btn secondary');
   const inspect=button('مراجعة حالة الربط',()=>send('status'));
   const grant=button('تأكيد الربط',()=>send('grant'));
   const codeBox=h('div',{}),history=h('div',{});
@@ -295,7 +308,7 @@ function linkPanel(slug,guest){
     codeBox.replaceChildren();
     history.replaceChildren();
     showCodeState();
-    review.hidden=grant.hidden=withdraw.hidden=issue.hidden=true;
+    duration.node.hidden=review.hidden=grant.hidden=withdraw.hidden=issue.hidden=true;
   }
   async function send(action,before=null){
     const peer=other.input.value.trim(),pass=number.input.value.trim().toUpperCase();
@@ -316,16 +329,19 @@ function linkPanel(slug,guest){
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
       const result=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
+        ...(action==='grant'&&duration.input.value?{valid_days:Number(duration.input.value)}:{}),
         action,revision,...(before?{before}:{}),other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}
           :action==='cancel_withdrawal_code'?{confirm_cancel:true,code_version:codeVersion}:{consent:action==='grant'}),
         first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass,proof:local.pass_token}});
       if(turn!==generation)return;
       revision=result.revision;confirm.input.checked=false;
+      if(action==='grant'&&result.linked)sweepKey=newRequestKey();
       if(action==='history'){
         history.querySelector('button')?.remove();
         if(!result.items.length)history.append(h('p',{},'لا توجد موافقات سابقة لهاتين البطاقتين.'));
         for(const item of result.items)history.append(h('p',{},'الإصدار '+item.revision+' · '+
-          (item.decision==='grant'?'موافقة على الربط':'سحب الربط')+' · '+new Date(item.created_at).toLocaleString('ar-YE')));
+          (item.decision==='grant'?'موافقة على الربط':'سحب الربط')+' · '+new Date(item.created_at).toLocaleString('ar-YE')+
+          (item.expires_at?' · موعد الانتهاء '+new Date(item.expires_at).toLocaleString('ar-YE'):'')));
         if(result.next_before)history.append(button('قرارات أقدم',()=>send('history',result.next_before),'btn secondary'));
         return;
       }
@@ -338,9 +354,10 @@ function linkPanel(slug,guest){
         note.textContent='صدر رمز السحب للموافقة الحالية.';
         return;
       }
-      grant.hidden=result.linked;withdraw.hidden=issue.hidden=!result.linked;
-      if(action==='cancel_withdrawal_code'){note.textContent='أُبطل رمز السحب وبقي الربط مفعّلًا. الإصدار '+revision;return;}
-      note.textContent=(result.linked?'الربط مفعّل':'لا توجد موافقة نشطة')+' · الإصدار '+revision;
+      duration.node.hidden=grant.hidden=result.linked;withdraw.hidden=issue.hidden=!result.linked;
+      if(!result.expired&&action==='cancel_withdrawal_code'){note.textContent='أُبطل رمز السحب وبقي الربط مفعّلًا. الإصدار '+revision;return;}
+      note.textContent=(result.linked?'الربط مفعّل':result.expired?'انتهت مدة الموافقة':'لا توجد موافقة نشطة')+' · الإصدار '+revision+
+        (result.expires_at?' · موعد الانتهاء '+new Date(result.expires_at).toLocaleString('ar-YE'):'');
     }catch{
       if(turn!==generation)return;
       reset();note.textContent='تعذر التحقق من البطاقتين. راجع الاتصال والبطاقات ثم أعد المراجعة.';
@@ -350,7 +367,8 @@ function linkPanel(slug,guest){
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
   const panel=h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
     h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. لسحب الربط عند فقد الرقم أدخل رمز الفعالية الأخرى واترك رقم البطاقة فارغًا.'),
-    confirm.node,inspect,grant,withdraw,lost,issue,codeBox,codeNote,cancelCode,note,review,history);
+    duration.node,confirm.node,inspect,grant,withdraw,lost,issue,codeBox,codeNote,cancelCode,note,review,history,
+    h('p',{class:'small'},'إذا نسيت أسماء الفعاليات، يمكنك سحب كل روابط هذه البطاقة في نطاقها الحالي دون إدخال رقم آخر.'),sweep);
   panel.addEventListener('toggle',()=>{if(!panel.open)reset();});
   window.addEventListener('pagehide',reset,{once:true});
   return panel;

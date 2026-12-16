@@ -1,0 +1,128 @@
+"""Participants request writing access together. The outside owner never joins."""
+from app.application.audit_service import write_audit
+from app.application.ports import persistence
+from app.application.tenant_chat import _continuation_state
+from app.domain import chat_recovery as rules
+from app.domain.tenant_chat import found, same, require_unlinked
+from app.domain.tenants import require_owner
+from app.domain.values import new_id, now
+
+
+def _context(tx, tid, room):
+    owner = persistence.tenants.lock_owner(tx, tid)
+    members = persistence.tenant_chat.recovery_members(tx, tid, room['id'])
+    return owner, members, rules.scope(room, owner, members)
+
+
+def _view(row, uid, members, stamp):
+    votes = rules.active_votes(row, stamp)
+    return dict(scope=stamp, revision=row['revision'] if row else 0, agreed=uid in votes,
+                count=len(votes), total=len(members),
+                declined=bool(row and row['scope_hash'] == stamp and row['state'] == 'declined'))
+
+
+def status(tx, tid, room, uid):
+    _, members, stamp = _context(tx, tid, room)
+    record = persistence.tenant_chat.recovery(tx, tid, room=room['id'])
+    return _view(record, uid, members, stamp)
+
+
+def vote(tx, tenant, uid, rid, body):
+    tid, store = tenant['id'], persistence.tenant_chat
+    room = found(store.room(tx, tid, rid, uid))
+    found(_continuation_state(tx, tid, uid, room))
+    owner, members, stamp = _context(tx, tid, room)
+    record = store.recovery(tx, tid, room=rid)
+    state = _view(record, uid, members, stamp)
+    if not rules.change(state, body):
+        return state
+    votes = set(rules.active_votes(record, stamp))
+    if body['agree']:
+        votes.add(uid)
+    else:
+        votes.remove(uid)
+    record = dict(tenant_id=tid, room_id=rid, id=new_id(), revision=rules.next_revision(state['revision']),
+                  owner_revision=owner['revision'], archive_revision=room['archive_revision'],
+                  scope_hash=stamp, approvals=sorted(votes), changed_at=now(),
+                  state='ready' if rules.ready(members, votes, owner) else 'collecting')
+    store.save_recovery(tx, record)
+    # Participant decisions stay out of the outside owner's activity projection.
+    action = 'chat_private_recovery_vote' if body['agree'] else 'chat_private_recovery_withdrawal'
+    write_audit(tx, {'id':uid}, None, action, dict(tenant_id=tid, revision=record['revision'], request_id=record['id']))
+    return _view(record, uid, members, stamp)
+
+
+def _eligible(tx, tid, record):
+    store = persistence.tenant_chat
+    room = store.room(tx, tid, record['room_id'])
+    if not room or not room['archived'] or room['archive_revision'] != record['archive_revision']:
+        return None
+    owner, members, stamp = _context(tx, tid, room)
+    if (stamp != record['scope_hash'] or not rules.ready(members, record['approvals'], owner)
+            or not _continuation_state(tx, tid, members[0]['user_id'], room)):
+        return None
+    return room
+
+
+def queue(tx, tenant, after, limit):
+    require_owner(tenant)
+    tid = tenant['id']
+    generation = persistence.tenants.lock_owner(tx,tid)['revision']
+    records = persistence.tenant_chat.recovery_page(tx, tid, generation, after, limit+1)
+    items = []
+    for record in records[:limit]:
+        room = _eligible(tx, tid, record)
+        if room:
+            items.append(dict(id=record['id'], event_id=room['event_id'], changed_at=record['changed_at']))
+    # Advance past stale candidates even when a page has no displayable results.
+    return dict(items=items, next_after=records[limit-1]['id'] if len(records)>limit else None)
+
+
+def decide(tx, tenant, uid, ident, body):
+    require_owner(tenant)
+    action = rules.decision(body)
+    tid, store = tenant['id'], persistence.tenant_chat
+    record = found(store.recovery(tx, tid, ident=ident))
+    same(record['owner_revision'], persistence.tenants.lock_owner(tx,tid)['revision'])
+    result = dict(decision=action)
+    if record['state'] == action:
+        return result
+    same(record['state'], 'ready')
+    room = found(_eligible(tx, tid, record))
+    at = now()
+    if action == 'approved':
+        rev = room['archive_revision']
+        same(store.recover_archive(tx, tid, room['id'], rev, False, at), rules.next_revision(rev))
+        store.replace_delegate(tx, tid, room['id'], None)
+    revision = rules.next_revision(record['revision'])
+    store.save_recovery(tx, dict(record, state=action, changed_at=at, revision=revision))
+    write_audit(tx, {'id':uid}, None, 'tenant_chat_recovery_'+action, dict(tenant_id=tid, revision=revision))
+    return result
+
+
+def pause_revision(tx, tid, uid, room):
+    record = persistence.tenant_chat.recovery(tx,tid,room=room['id'])
+    if (record and record['state']=='approved' and uid in record['approvals']
+            and room['archive_revision']==record['archive_revision']+1):
+        return record['revision']
+    return None
+
+
+def pause(tx, tenant, uid, rid, body):
+    tid, store = tenant['id'], persistence.tenant_chat
+    revision = rules.pause(body)
+    room = found(store.room(tx,tid,rid,uid))
+    record = found(store.recovery(tx,tid,room=rid))
+    found(record if uid in record['approvals'] else None)
+    require_unlinked(store.successor(tx,tid,rid))
+    if record['state']=='paused':
+        same(record['revision'], revision+1)
+        same(room['archive_revision'], record['archive_revision']+2)
+        return dict(archived=True)
+    same(pause_revision(tx,tid,uid,room),revision)
+    at = now()
+    rev = room['archive_revision']
+    same(store.recover_archive(tx,tid,rid,rev,True,at),rules.next_revision(rev))
+    store.save_recovery(tx,dict(record,state='paused',revision=rules.next_revision(revision),changed_at=at))
+    write_audit(tx,{'id':uid},None,'chat_private_recovery_paused',dict(tenant_id=tid,revision=revision+1))
+    return dict(archived=True)

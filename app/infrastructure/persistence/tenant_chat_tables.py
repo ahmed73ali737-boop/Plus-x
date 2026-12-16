@@ -1,4 +1,4 @@
-from sqlalchemy import event, Table, Column, String, Integer, Text, Boolean, ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index
+from sqlalchemy import JSON, event, Table, Column, String, Integer, Text, Boolean, ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index
 from app.infrastructure.persistence.tables import metadata
 
 rooms = Table('px_tenant_chat_rooms', metadata,
@@ -119,3 +119,15 @@ continuation_requests = Table('px_chat_continuation_requests', metadata,
     CheckConstraint('owner_revision > 0'), CheckConstraint('archive_revision > 0'), CheckConstraint('revision > 0'),
     ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_event_archives.tenant_id','px_tenant_chat_event_archives.room_id']),
     Index('ix_px_continuation_page', 'tenant_id', 'owner_revision', 'id'))
+
+recovery = Table('px_chat_recovery',metadata,
+    Column('tenant_id',String(64),primary_key=True),Column('room_id',String(64),primary_key=True),
+    Column('id',String(64),nullable=False,unique=True),
+    Column('revision',Integer,nullable=False),Column('owner_revision',Integer,nullable=False),
+    Column('archive_revision',Integer,nullable=False),Column('scope_hash',String(64),nullable=False),
+    Column('approvals',JSON,nullable=False),Column('state',String(16),nullable=False),
+    Column('changed_at',String(64),nullable=False),
+    CheckConstraint('revision > 0'),CheckConstraint('owner_revision > 0'),CheckConstraint('archive_revision > 0'),
+    CheckConstraint("state IN ('collecting','ready','approved','declined','paused')"),
+    ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_event_archives.tenant_id','px_tenant_chat_event_archives.room_id']),
+    Index('px_chat_recovery_queue','tenant_id','owner_revision','state','id'))

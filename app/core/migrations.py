@@ -91,6 +91,8 @@ MIGRATION_PATHS = (
     ROOT / "ops/082_tax_credit_entries.sql",
     ROOT / "ops/083_export_retention.sql",
     ROOT / "ops/084_payment_evidence.sql",
+    ROOT / "ops/085_chat_recovery.sql",
+    ROOT / "ops/086_guest_link_control.sql",
 
 )
 
