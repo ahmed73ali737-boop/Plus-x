@@ -9,6 +9,34 @@ from uuid import uuid4
 from app.infrastructure.tenant_audit_artifacts import PrivateAuditArtifacts
 
 
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('ambiguous route')
+    return fields
+
+
+def _routes(raw):
+    """Validate the entire mapping without opening a directory or creating a receipt."""
+    rows = json.loads(raw, object_pairs_hook=_unique_fields)
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
+        raise ValueError()
+    routes = {}
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {'site_id','owner_id','directory'}
+                or not all(isinstance(v,str) and v.strip() and v == v.strip() and
+                           not any(ord(c) < 32 for c in v) for v in row.values())):
+            raise ValueError()
+        key = row['site_id'], row['owner_id']
+        path = Path(row['directory'])
+        if (key in routes or not path.is_absolute() or '..' in path.parts or path == path.parent
+                or path.anchor == '//' or any(path == other or path in other.parents or
+                                             other in path.parents for other in routes.values())):
+            raise ValueError()
+        routes[key] = path
+    return routes
+
+
 def _matches(folder, name, expected):
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder.fd)
     with os.fdopen(fd, 'rb') as stream:
@@ -28,21 +56,9 @@ class AnalyticsRelay:
         if not raw:
             return None
         try:
-            rows = json.loads(raw)
-            if not isinstance(rows, list) or not 1 <= len(rows) <= 1000 or os.name != 'posix':
+            if os.name != 'posix':
                 raise ValueError()
-            routes = {}
-            for row in rows:
-                if (not isinstance(row, dict) or set(row) != {'site_id','owner_id','directory'}
-                        or not all(isinstance(v,str) and v for v in row.values())):
-                    raise ValueError()
-                key = row['site_id'], row['owner_id']
-                path = Path(row['directory'])
-                if (key in routes or path in routes.values() or not path.is_absolute()
-                        or '..' in path.parts or '\x00' in str(path) or path == path.parent):
-                    raise ValueError()
-                routes[key] = path
-            return cls(routes)
+            return cls(_routes(raw))
         except (TypeError, ValueError):
             raise RuntimeError('INVALID_ANALYTICS_LOCAL_ROUTES') from None
 
