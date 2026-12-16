@@ -53,7 +53,8 @@ def main():
                           ('link-planner','قبول توزيع الروابط'),
                           ('analytics-timing','قبول قياس الإحالات'),
                           ('chat-objections','قبول اعتراضات الأرشيف'),
-                          ('combined-review','قبول النسخة المجمعة')]:
+                          ('combined-review','قبول النسخة المجمعة'),
+                          ('tax-draft-controls','قبول نطاق الضريبة')]:
         source = ROOT / 'qa' / folder
         if (source / 'journeys.json').exists():
             records.extend(json.loads((source / 'journeys.json').read_text()))
@@ -164,7 +165,7 @@ def main():
     checks.column_dimensions['D'].width = 48
     results.column_dimensions['B'].width = 85
     results.column_dimensions['D'].width = 48
-    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات','قبول مطابقة الفاتورة','قبول توزيع الروابط','قبول قياس الإحالات','قبول اعتراضات الأرشيف','قبول النسخة المجمعة'):
+    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات','قبول مطابقة الفاتورة','قبول توزيع الروابط','قبول قياس الإحالات','قبول اعتراضات الأرشيف','قبول النسخة المجمعة','قبول نطاق الضريبة'):
         workbook[title].column_dimensions['B'].width = 85
     latest.column_dimensions['J'].width = 60
     for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل','قبول الأدوات المحلية','قبول الضوابط الثمانية']:

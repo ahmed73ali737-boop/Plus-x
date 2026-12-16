@@ -146,3 +146,64 @@ def test_settled_credit_cannot_be_allocated_twice(system):
     reverse = owner.post(url, json=UNDO).json()['item']
     assert reverse['allocation']['offset_minor'] == -60
     assert reverse['ledger']['remaining_minor'] == 0
+
+
+def test_tax_controlled_drafts_dates_mixed_rates_and_policy_revision(system):
+    _,_,owner,other=system
+    _,base,_=setup(system)
+    url=path(base,'tax')
+    drafts=url.split('/policies')[0]+'/tax-drafts'
+    values=dict(prefix='SIM',rounding='down',jurisdiction='KW',currency='KWD',
+                starts_on='2028-02-29',ends_on='2028-03-31',treatments='500,1500,#EX')
+    assert other.put(url,json=command('policy',values)).status_code==404
+    for invalid in [dict(starts_on='2027-02-29'),dict(ends_on='2028-02-28'),dict(treatments=''),
+                    dict(treatments='500,500'),dict(treatments='#'),dict(treatments='0500'),
+                    dict(treatments='10001'),dict(currency='ZZZ'),dict(jurisdiction='kw'),
+                    dict(treatments=500),dict(treatments=','.join(map(str,range(101))))]:
+        assert owner.put(url,json=command('bad',dict(values,**invalid))).status_code==422
+    assert owner.put(url,json=command('policy',values)).is_success
+    inputs=dict(jurisdiction='KW',currency='KWD',amount_minor=1100,rate_bps=0,
+                effective_on='2028-02-29',mode='inclusive',rounding='down',exemption_ref=None,
+                line_amounts=[1050,50],treatments=[dict(rate_bps=500),dict(rate_bps=0,exemption_ref='EX')])
+    body=dict(inputs=inputs,revision=0,request_key='mixed')
+    def preview(**changes):
+        return owner.post(drafts+'/preview',json=dict(body,inputs=dict(inputs,**changes)))
+    for changes,reason in [
+        (dict(currency='USD'),'SCOPE'),(dict(jurisdiction='US'),'SCOPE'),
+        (dict(effective_on='2028-02-28'),'DATE'),(dict(effective_on='2028-04-01'),'DATE'),
+        (dict(treatments=[dict(rate_bps=0),dict(rate_bps=500)]),'TREATMENT'),
+        (dict(treatments=[dict(rate_bps=500),dict(rate_bps=0,exemption_ref='OTHER')]),'TREATMENT')]:
+        assert preview(**changes).json()['detail']=='TAX_PROFILE_'+reason
+    assert preview(effective_on='2028-03-31').is_success
+    assert owner.post(drafts,json=body).json()['detail']=='TAX_PROFILE_PREVIEW_REQUIRED'
+    initial=preview().json()
+    assert initial['item']['tax_minor']==50
+    assert owner.get(drafts).json()['items']==[]
+    assert owner.put(url,json=command('revised',dict(values,prefix='NEW'),1)).is_success
+    stale=owner.post(drafts,json=dict(body,preview_digest=initial['preview_digest']))
+    assert stale.json()['detail']=='TAX_PREVIEW_STALE'
+    request=dict(body,preview_digest=preview().json()['preview_digest'])
+    saved=owner.post(drafts,json=request).json()['item']
+    assert saved['draft_number']=='DRAFT-NEW-1' and saved['policy']['revision']==2
+    assert saved['policy']['values']['treatments']=='500,1500,#EX'
+    assert owner.put(url,json=command('off',None,2)).is_success
+    assert owner.post(drafts,json=request).json()==dict(item=saved,replayed=True)
+    assert owner.get(drafts).json()['items']==[saved]
+
+
+def test_zero_tax_rate_does_not_imply_exemption(system):
+    owner=system[2]
+    _,base,_=setup(system)
+    url=path(base,'tax')
+    drafts=url.split('/policies')[0]+'/tax-drafts'
+    policy=dict(prefix='TEST',rounding='half_up',jurisdiction='US-CA',currency='USD',
+                starts_on='2027-01-01',ends_on='2027-01-01',treatments='0')
+    assert owner.put(url,json=command('p',policy)).is_success
+    inputs=dict(jurisdiction='US-CA',currency='USD',amount_minor=101,rate_bps=0,mode='exclusive',
+                effective_on='2027-01-01',rounding='half_up',exemption_ref=None)
+    body=dict(inputs=inputs,revision=0,request_key='zero')
+    assert owner.post(drafts+'/preview',json=body).is_success
+    inputs.update(mode='exempt',exemption_ref='EX')
+    assert owner.post(drafts+'/preview',json=body).json()['detail']=='TAX_PROFILE_TREATMENT'
+    assert owner.put(url,json=command('e',dict(policy,treatments='#EX'),1)).is_success
+    assert owner.post(drafts+'/preview',json=body).is_success

@@ -145,7 +145,13 @@ def install_tenant_service_settings_routes(app, engine, identify):
 
     @router.put('/policies/{area}')
     def decide(tenant_id: str, area: Area, body: DecisionCommand, request: Request):
-        # Only retention affects live closure.
+        """Append an owner policy revision or disable it with null values.
+
+        Tax accepts prefix and rounding, optionally with jurisdiction, currency,
+        starts_on, ends_on (inclusive ISO dates) and treatments (one to 100 distinct
+        comma-separated basis points or #exemption codes). Scoped drafts require
+        a fresh preview digest. These simulations never issue legal documents.
+        """
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return tenant_decisions.save(tx, user, tenant_id, area, body.model_dump())
