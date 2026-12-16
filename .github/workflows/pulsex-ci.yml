@@ -315,6 +315,7 @@ jobs:
           python tests/browser_workbench.py
           python tests/browser_continuation_journeys.py
           python tests/browser_analytics_history.py
+          python tests/browser_analytics_receipts.py
           python tests/browser_tenant_event_channels.py
           python tests/browser_tenant_channel_costs.py
           python tests/browser_tenant_support.py

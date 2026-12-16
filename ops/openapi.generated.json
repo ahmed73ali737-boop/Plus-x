@@ -17519,7 +17519,7 @@
     },
     "/api/admin/sites/{sid}/metrics/history/events.csv": {
       "get": {
-        "description": "Filter the current private alert window by review, handoff and attempt band.",
+        "description": "Filter the current private alert window by review, handoff and attempt band. Timing requires target_seconds.",
         "operationId": "export_analytics_events_api_admin_sites__sid__metrics_history_events_csv_get",
         "parameters": [
           {
@@ -17578,6 +17578,49 @@
               ],
               "title": "Attempts",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2592000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timing",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "all",
+                    "within",
+                    "late",
+                    "waiting",
+                    "overdue",
+                    "none",
+                    "inconsistent"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timing"
             }
           }
         ],

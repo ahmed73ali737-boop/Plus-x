@@ -126,7 +126,7 @@ def _visible_events(tx, context, at):
     for row in events:
         handoff = _receipt(row, at)
         rows.append({**_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at')),
-                     'review': review.view(row, at), **handoff, **analytics_evidence.evidence(row, handoff)})
+                     'review': review.view(row, at), **handoff, **analytics_evidence.evidence(row, handoff, at)})
     return rows
 
 

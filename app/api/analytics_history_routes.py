@@ -1,6 +1,6 @@
 """Authenticated local analytics history. Mutations use the existing CSRF gate."""
 from typing import Literal
-from fastapi import Request
+from fastapi import Query, Request
 from fastapi.responses import Response
 from app.application import analytics_history_service as history
 from app.application import analytics_schedule_service as schedules
@@ -22,8 +22,10 @@ def install_analytics_history_routes(app, engine, identify):
         review: Literal['all', 'open', 'snoozed', 'acknowledged'] = 'all',
         delivery: Literal['all', 'none', 'due', 'sending', 'retry_required', 'accepted'] = 'all',
         attempts: Literal['all', 'first', 'repeated'] = 'all',
+        target_seconds: int | None = Query(None, ge=1, le=2592000),
+        timing: Literal['all', 'within', 'late', 'waiting', 'overdue', 'none', 'inconsistent'] | None = None,
     ):
-        """Filter the current private alert window by review, handoff and attempt band."""
+        """Filter the current private alert window by review, handoff and attempt band. Timing requires target_seconds."""
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             output = history.events_csv(tx, user, sid, request.query_params.multi_items())

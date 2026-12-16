@@ -4,6 +4,7 @@ from datetime import timedelta
 import hashlib
 import io
 import json
+import re
 
 from app.domain.analytics_history import EVENT_DAYS, instant
 from app.domain.errors import fail
@@ -17,8 +18,31 @@ def local_request(event_id):
     return data, hashlib.sha256(data).hexdigest()
 
 
-def evidence(row, handoff):
+def elapsed_ms(created, receipt, at):
+    # Include consent and retries. Accepted events freeze at local confirmation.
+    if not receipt:
+        return None
+    start, updated, end = map(instant, (created, receipt['updated_at'], at))
+    if not start <= updated <= end:
+        return None
+    stop = updated if receipt['status'] == 'accepted' else end
+    return ((stop - start) // timedelta(microseconds=1) + 999) // 1000
+
+
+def timing_band(receipt, elapsed, target):
+    if not receipt:
+        return 'none'
+    if elapsed is None:
+        return 'inconsistent'
+    late = elapsed > target * 1000
+    if receipt['status'] == 'accepted':
+        return 'late' if late else 'within'
+    return 'overdue' if late else 'waiting'
+
+
+def evidence(row, handoff, at):
     return {
+        'event_to_connector_ms': elapsed_ms(row['created_at'], handoff.get('handoff'), at),
         'retention_until': (instant(row['created_at']) + timedelta(days=EVENT_DAYS)).isoformat(),
         'local_request_sha256': local_request(row['id'])[1] if handoff else None,
     }
@@ -26,7 +50,7 @@ def evidence(row, handoff):
 
 def selectors(pairs):
     fields = dict(pairs)
-    if len(fields) != len(pairs) or fields.keys() - {'review', 'delivery', 'attempts'}:
+    if len(fields) != len(pairs) or fields.keys() - {'review', 'delivery', 'attempts', 'target_seconds', 'timing'}:
         fail('ANALYTICS_INPUT_INVALID')
     review = fields.get('review', 'all')
     delivery = fields.get('delivery', 'all')
@@ -35,16 +59,24 @@ def selectors(pairs):
             or delivery not in ('all', 'due', 'none', 'sending', 'accepted', 'retry_required')
             or attempts not in ('all', 'first', 'repeated')):
         fail('ANALYTICS_INPUT_INVALID')
-    return review, delivery, attempts
+    target = fields.get('target_seconds')
+    timing = fields.get('timing', 'all')
+    if (timing not in ('all', 'within', 'late', 'waiting', 'overdue', 'none', 'inconsistent')
+            or ('timing' in fields and target is None)
+            or target is not None and (not re.fullmatch('[1-9][0-9]{0,6}', target)
+                                       or int(target) > EVENT_DAYS * 86400)):
+        fail('ANALYTICS_INPUT_INVALID')
+    return review, delivery, attempts, int(target) if target else None, timing
 
 
 def export_events(rows, at, filters):
-    review, delivery, attempts = filters
+    review, delivery, attempts, target, timing = filters
+    columns = ('target_seconds', 'event_to_connector_ms', 'timing') if target else ()
     stream = io.StringIO(newline='')
     output = csv.writer(stream)
     output.writerow(('generated_at', 'event_id', 'created_at', 'retention_until', 'review_state',
                      'review_revision', 'remind_at', 'handoff_status', 'attempts', 'handoff_updated_at',
-                     'retry_at', 'retry_due', 'expected_local_request_sha256'))
+                     'retry_at', 'retry_due', 'expected_local_request_sha256', *columns))
     count = 0
     for row in rows:
         receipt = row.get('handoff', {})
@@ -59,9 +91,16 @@ def export_events(rows, at, filters):
             continue
         if (attempts == 'first' and attempt != 1) or (attempts == 'repeated' and attempt < 2):
             continue
+        extra = ()
+        if target:
+            elapsed = row['event_to_connector_ms']
+            band = timing_band(receipt, elapsed, target)
+            if timing not in ('all', band):
+                continue
+            extra = (target, elapsed, band)
         output.writerow(map(_cell, (
             at, row['id'], row['created_at'], row['retention_until'], row['review']['state'],
             row['review']['revision'], row['review']['remind_at'], status, attempt, receipt.get('updated_at'),
-            receipt.get('retry_at'), receipt.get('retry_due', False), row['local_request_sha256'])))
+            receipt.get('retry_at'), receipt.get('retry_due', False), row['local_request_sha256'], *extra)))
         count += 1
     return stream.getvalue(), count
