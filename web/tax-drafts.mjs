@@ -1,3 +1,4 @@
+import {scopeLabel} from './tenant-decisions.mjs';
 import {journalView,creditBook} from './trial-journals.mjs';
 import {api,button,download,field,h,newRequestKey,selectField} from './ui.mjs';
 
@@ -78,7 +79,7 @@ function snapshot(row,correct,url){
   }
   return h('article',{style:'overflow-wrap:anywhere'},h('h3',{},(row.revision?'مسودة رقم '+row.revision:'معاينة غير محفوظة')+' · '+v.jurisdiction),
     row.invoice?h('p',{style:'overflow-wrap:anywhere'},'الفاتورة '+row.invoice.id+' · '+row.invoice.plan_code+' · إصدار '+row.invoice.plan_version):null,
-    row.policy?h('p',{},row.draft_number+' · إصدار ضوابط المسودة '+row.policy.revision):null,
+    row.policy?h('p',{},row.draft_number+' · إصدار ضوابط المسودة '+row.policy.revision+scopeLabel(row.policy.values)):null,
     h('p',{},'سريان مقترح '+v.effective_on+' · '+modes[v.mode]+' · '+(v.treatments?'ضريبة حسب البند':v.rate_bps/100+'%')+' · '+rounding[v.rounding]),
     h('p',{},'المبلغ المدخل '+money(v.amount_minor)+(v.exemption_ref?' · مرجع الإعفاء '+v.exemption_ref:'')),
     h('strong',{},'الصافي '+money(row.net_minor)+' · الضريبة '+money(row.tax_minor)+' · الإجمالي '+money(row.gross_minor)),
@@ -191,7 +192,29 @@ export async function taxDraftPanel(main,base,data){
   }
   const preview=h('button',{type:'submit',class:'btn secondary'},'معاينة دون حفظ');
   const save=h('button',{type:'submit',class:'btn'},'حساب وحفظ مسودة');
-  const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},correctionPanel,jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
+  const profileNote=h('p',{role:'status',style:'overflow-wrap:anywhere'});
+  const applyPolicy=button('جلب ضوابط المسودة الحالية',async()=>{
+    if(busy)return;
+    lock(true);profileNote.textContent='جارٍ قراءة السياسة…';
+    invalidate();key=newRequestKey();
+    try{
+      const page=await api(base+'/service-settings/policies/tax');
+      const policy=page.items[0],v=policy?.values;
+      if(!v){profileNote.textContent='لا توجد سياسة مفعّلة. راجع المدخلات يدويًا.';return;}
+      if(v.treatments&&currency.input.disabled&&currency.input.value!==v.currency){
+        profileNote.textContent='عملة الفاتورة أو التصحيح تختلف عن عملة السياسة '+v.currency+'. لم تتغير المدخلات.';return;
+      }
+      round.input.value=v.rounding;
+      if(v.treatments){
+        jurisdiction.input.value=v.jurisdiction;
+        currency.input.value=v.currency;
+      }
+      profileNote.textContent='ضوابط الإصدار '+policy.revision+' · '+v.prefix+' · '+rounding[v.rounding]+scopeLabel(v)+
+        (v.treatments?' · اختر تاريخًا ومعاملة من النطاق ثم عاين قبل الحفظ.':'');
+    }catch{profileNote.textContent='تعذر تحميل ضوابط المسودة. أعد المحاولة.';}
+    finally{lock(false);}
+  },'btn secondary');
+  const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},correctionPanel,applyPolicy,profileNote,jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
     amount.node,parts.node,treatments.node,mode.node,rate.node,ref.node,round.node,credits.node,
     h('p',{},'لكل دفعة اكتب رقم البند ثم نقطتين ثم الإجمالي بأصغر وحدة شاملة الضريبة. افصل الدفعات بفاصلة. تتوزع ضريبة البند تراكميًا داخل المسودة فقط.'),preview,save);
   const form=h('form',{},controls);
@@ -288,7 +311,12 @@ export async function taxDraftPanel(main,base,data){
       await load();
       status.textContent='تم حفظ المسودة رقم '+result.item.revision+'. '+status.textContent;
     }catch(error){
-      if(error.message==='TAX_PREVIEW_STALE'){
+      const conflicts={TAX_PROFILE_SCOPE:'الولاية أو العملة خارج نطاق السياسة.',TAX_PROFILE_DATE:'تاريخ السريان خارج الفترة المسموحة.',
+        TAX_PROFILE_TREATMENT:'يوجد معدل أو إعفاء غير مسموح به. راجع جميع البنود.',TAX_PROFILE_PREVIEW_REQUIRED:'تتطلب هذه السياسة معاينة قبل الحفظ.'};
+      if(Object.hasOwn(conflicts,error.message)){
+        invalidate();status.textContent=conflicts[error.message]+' راجع ضوابط المسودة الحالية ثم عاين الحساب.';
+      }else if(error.message==='TAX_PREVIEW_STALE'){
+        invalidate();
         status.textContent='تغيّرت ضوابط المعاينة. أعد المعاينة قبل الحفظ.';
       }else if(error.message==='DECISION_ROUNDING'){
         status.textContent='التقريب لا يطابق ضوابط الضريبة المحفوظة. راجع طريقة التقريب ثم أعد المحاولة.';

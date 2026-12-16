@@ -10,6 +10,7 @@ from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
 from app.domain import now, tax_drafts as rules
 from app.domain.tenant_billing import check
+from app.domain.tenant_decisions import enforce_tax_policy
 from app.domain.tenant_closure import require_open
 from app.domain.tenants import require_active
 
@@ -71,7 +72,9 @@ def _calculate(tx, user, tenant_id, body, *, persist, preview_digest=None):
             tax_minor=-snapshot['correction']['delta']['tax_minor'], financial_effect='none')
     policy = active(tx, tenant_id, 'tax')
     if policy:
-        check(snapshot['inputs']['rounding'] == policy['values']['rounding'], 'DECISION_ROUNDING')
+        enforce_tax_policy(policy['values'], snapshot['inputs'])
+        if persist and 'treatments' in policy['values']:
+            check(preview_digest is not None, 'TAX_PROFILE_PREVIEW_REQUIRED')
         snapshot.update(policy=policy, draft_number=f"DRAFT-{policy['values']['prefix']}-{revision}")
     from app.domain import trial_journal
     snapshot['journal'] = trial_journal.tax(snapshot['inputs']['currency'], snapshot)

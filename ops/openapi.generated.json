@@ -12420,6 +12420,7 @@
         "summary": "Decision History"
       },
       "put": {
+        "description": "Append an owner policy revision or disable it with null values.\n\nTax accepts prefix and rounding, optionally with jurisdiction, currency,\nstarts_on, ends_on (inclusive ISO dates) and treatments (one to 100 distinct\ncomma-separated basis points or #exemption codes). Scoped drafts require\na fresh preview digest. These simulations never issue legal documents.",
         "operationId": "decide_api_account_tenants__tenant_id__service_settings_policies__area__put",
         "parameters": [
           {

@@ -13,15 +13,18 @@ const help={
   download:'يسري فورًا على مجموع البايتات المصرح بتنزيلها لمرفقات المحادثة وصادرات التدقيق في يوم UTC. تحتسب المحاولات المنقطعة. يمنع الصفر أي تنزيل جديد بحجم موجب.',
   proration:'اختر طريقة معالجة الرصيد التجريبي والعملة. أدخل سقف المقاصة بأصغر وحدة نقدية عند اختيارها.',
   payment:'تُطلب المراجعة عند تجاوز نسبة المبلغ المسترد هذا الحد. كل 100 نقطة أساس تساوي 1٪. تبقى مراجعات المطابقة الإلزامية سارية.',
-  tax:'تخص البادئة والتقريب المسودات التجريبية الجديدة فقط. لا تصدر فاتورة ضريبية فعلية.',
+  tax:'تخص الضوابط المسودات الجديدة فقط. عند التقييد أدخل حتى 100 معدل أو مرجع إعفاء مسبوق بعلامة # دون تكرار، وافصل بفواصل. كل 100 نقطة أساس تعادل 1%. يشمل النطاق يومي البداية والنهاية. يلزم إجراء معاينة قبل الحفظ ولا تُصدر فاتورة قانونية.',
   retention:'يسري الحد الأدنى فعليًا عند الإغلاق. اختر مدة إغلاق تساويه أو تتجاوزه. لا يصرّح هذا الإعداد بمحو البيانات.'
 };
+export function scopeLabel(v){
+  return v.treatments?' · '+v.jurisdiction+' · '+v.currency+' · '+v.starts_on+' — '+v.ends_on+' · '+v.treatments:'';
+}
 function describe(area,v){
   if(!v)return 'غير مفعّلة';
   if(groups[area])return Object.entries(groups[area]).map(([k,label])=>label+' '+v[k]+(area==='storage'?' بايت':' يوم')).join(' · ');
   if(area==='download')return 'السقف اليومي '+v.daily_bytes+' بايت';
   if(area==='payment')return 'حد المراجعة '+v.refund_limit_bps+' نقطة أساس';
-  if(area==='tax')return v.prefix+' · '+rounding[v.rounding];
+  if(area==='tax')return v.prefix+' · '+rounding[v.rounding]+scopeLabel(v);
   if(area==='retention')return 'الحد الأدنى بالأيام '+v.minimum_days;
   return modes[v.credit_mode]+' · '+v.currency+(v.credit_mode==='offset'?' · السقف '+v.offset_cap_minor:'');
 }
@@ -55,6 +58,21 @@ function inputs(area,currencies,v){
     fields.prefix=field('بادئة المسودة من حرف إلى ثمانية أحرف إنجليزية كبيرة','text',v.prefix,
       {required:true,maxlength:8,pattern:'[A-Z]{1,8}',dir:'ltr'});
     choice('rounding','تقريب سياسة المسودات',rounding);
+    fields.scope=selectField('نطاق مسودات الضريبة',[['open','البادئة والتقريب فقط'],['restricted','تقييد الولاية والفترة والمعاملات']],v.treatments?'restricted':'open');
+    fields.jurisdiction=field('ولاية سياسة المسودات','text',v.jurisdiction,{required:true,maxlength:11,dir:'ltr',pattern:'[A-Z]{2}(-[A-Z0-9]{1,8})?',placeholder:'US-CA'});
+    choice('currency','عملة سياسة المسودات',Object.fromEntries(currencies.map(c=>[c,c])));
+    fields.starts_on=field('بداية نطاق المسودات','date',v.starts_on,{required:true});
+    fields.ends_on=field('نهاية نطاق المسودات','date',v.ends_on,{required:true});
+    fields.treatments=field('المعدلات بنقاط الأساس ومراجع الإعفاء المسموحة','text',v.treatments,{required:true,dir:'ltr',maxlength:5000,placeholder:'500,1500,#EX1'});
+    const update=()=>{
+      for(const k of ['jurisdiction','currency','starts_on','ends_on','treatments']){
+        fields[k].node.hidden=fields[k].input.disabled=fields.scope.input.value!=='restricted';
+      }
+      fields.ends_on.input.min=fields.starts_on.input.value;
+    };
+    fields.scope.input.addEventListener('change',update);
+    fields.starts_on.input.addEventListener('input',update);
+    update();
   }else if(area==='download'){
     integer('daily_bytes','سقف التنزيل اليومي بالبايت',0,Number.MAX_SAFE_INTEGER);
   }else if(area==='payment'){
@@ -62,15 +80,21 @@ function inputs(area,currencies,v){
   }else integer('minimum_days','الحد الأدنى للاحتفاظ بالأيام',1,36500);
   return {
     nodes:Object.values(fields).map(f=>f.node),
-    read:()=>Object.fromEntries(Object.entries(fields).map(([key,{input}])=>
-      [key,input.disabled?0:input.type==='number'?input.valueAsNumber:input.value]))
+    read:()=>{
+      const values=Object.fromEntries(Object.entries(fields).filter(([key,f])=>
+        area!=='tax'||(key!=='scope'&&!f.input.disabled)).map(([key,{input}])=>
+        [key,input.disabled?0:input.type==='number'?input.valueAsNumber:input.value]));
+      if(area==='tax'&&values.treatments)values.treatments=values.treatments.split(/[,،]/)
+        .map(x=>x.trim().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)%16))).join(',');
+      return values;
+    }
   };
 }
 
 export async function decisionPanel(main,base,data){
   const title='سياسات المساحة';
   const area=selectField('مجال السياسة',Object.entries(areas),'proration');
-  const status=h('p',{role:'status'}),current=h('p'),editor=h('div'),history=h('div'),more=h('div');
+  const status=h('p',{role:'status'}),current=h('p',{style:'overflow-wrap:anywhere'}),editor=h('div'),history=h('div'),more=h('div');
   const refresh=button('تحديث السياسة',()=>load());
   const panel=h('section',{'aria-label':title},h('h2',{},title),
     h('p',{},'السياسات المالية للمحاكاة فقط. تُحفظ كل مراجعة دون تغيير السجل السابق.'),
@@ -128,7 +152,7 @@ export async function decisionPanel(main,base,data){
         else editor.replaceChildren(h('p',{},help[selected]));
       }
       for(const row of page.items){
-        const item=h('article',{},h('p',{},'الإصدار '+row.revision+' · '+describe(selected,row.values)+' · ',h('bdi',{},row.created_at)));
+        const item=h('article',{style:'overflow-wrap:anywhere'},h('p',{},'الإصدار '+row.revision+' · '+describe(selected,row.values)+' · ',h('bdi',{},row.created_at)));
         if(data.writable && row.values)item.append(button('تحميل الإصدار '+row.revision,()=>{
           edit(row.values);
           status.textContent='حُمّلت القيم للمراجعة. احفظ السياسة لإنشاء إصدار جديد.';
