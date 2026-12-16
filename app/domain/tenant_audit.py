@@ -42,6 +42,8 @@ DETAILS = {
     'tenant_decision_policy_saved': ('tenant_id','revision'),
     'metrics_local_event_reviewed': ('tenant_id','revision'),
     'tenant_tax_draft_saved': ('tenant_id','revision'),
+    'tenant_bank_candidates_viewed': ('tenant_id','rows'),
+    'tenant_continuation_declined': ('tenant_id','revision'),
     'tenant_continuation_requested': ('tenant_id','revision'),
     'tenant_continuation_withdrawn': ('tenant_id','revision'),
     'tenant_chat_event_continued': ('tenant_id','archive_revision'),

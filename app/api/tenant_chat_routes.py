@@ -39,6 +39,13 @@ def install_tenant_chat_routes(app, engine, identify):
             response.headers.update(PRIVATE)
             return chat.requested_rooms(tx,tenant,after,limit)
 
+    @app.post(BASE+'/chat/continuations/{request_id}/decline')
+    def decline_request(tenant_id:str,request_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat.decline_continuation(tx,tenant,uid,request_id,body)
+
     @app.post(BASE+'/chat/continuations/{request_id}/accept')
     def accept_request(tenant_id:str,request_id:str,body:dict,request:Request,response:Response):
         with engine.begin() as tx:

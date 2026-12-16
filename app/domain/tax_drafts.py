@@ -70,7 +70,14 @@ def credit_schedule(snapshot, parts):
         taxes[i] = tax
         items.append(dict(part, net_minor=amount-delta, tax_minor=delta,
                           line_remaining_minor=original-used[i]))
-    return dict(items=items, remaining_gross_minor=snapshot['gross_minor']-sum(used),
+    remaining = []
+    for i, line in enumerate(lines):
+        gross = line['gross_minor'] - used[i]
+        tax = line['tax_minor'] - taxes[i]
+        remaining.append(dict(line=i+1, net_minor=gross-tax, tax_minor=tax, gross_minor=gross))
+    return dict(items=items, remaining_lines=remaining,
+                credited=dict(net_minor=sum(used)-sum(taxes), tax_minor=sum(taxes), gross_minor=sum(used)),
+                remaining_gross_minor=snapshot['gross_minor']-sum(used),
                 remaining_tax_minor=snapshot['tax_minor']-sum(taxes), financial_effect='none')
 
 
@@ -110,15 +117,23 @@ def command(body):
                     inputs['mode'] = 'exempt'
             line = simulate(inputs)
             key = (inputs['mode'], inputs['rate_bps'], inputs['exemption_ref'])
-            groups[key] = groups.get(key, 0) + amount
+            group = groups.setdefault(key, dict(mode=inputs['mode'], rate_bps=inputs['rate_bps'],
+                                               exemption_ref=inputs['exemption_ref'], line_count=0,
+                                               amount_minor=0, net_minor=0, tax_minor=0, gross_minor=0))
+            group['line_count'] += 1
+            group['amount_minor'] += amount
+            for field in keys:
+                group[field] += line[field]
             lines.append({k: line[k] for k in keys})
         totals = {k: sum(row[k] for row in lines) for k in keys}
         check(totals['gross_minor'] <= MAX_SAFE_INTEGER)
-        grouped_tax = sum(simulate(dict(values, amount_minor=amount, mode=mode,
-                          rate_bps=rate, exemption_ref=ref))['tax_minor']
-                          for (mode,rate,ref),amount in groups.items())
+        for (mode, rate, ref), group in groups.items():
+            grouped_tax = simulate(dict(values, amount_minor=group['amount_minor'], mode=mode,
+                                        rate_bps=rate, exemption_ref=ref))['tax_minor']
+            group['rounding_delta_minor'] = group['tax_minor'] - grouped_tax
         result.update(**totals, lines=lines, algorithm='line-rounding-v1',
-                      rounding_delta_minor=totals['tax_minor']-grouped_tax)
+                      treatment_totals=list(groups.values()),
+                      rounding_delta_minor=sum(g['rounding_delta_minor'] for g in groups.values()))
         if treatments is not None:
             result['algorithm'] = 'mixed-lines-v1'
             result['inputs']['treatments'] = treatments

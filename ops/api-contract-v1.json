@@ -89,6 +89,9 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-candidates": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview": [
     "post"
   ],
@@ -204,6 +207,9 @@
     "get"
   ],
   "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/accept": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/decline": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/chat/events": [
@@ -499,6 +505,9 @@
   ],
   "/api/account/tenants/{tenant_id}/service-settings/tax-drafts": [
     "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/preview": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/subscription-reminders": [

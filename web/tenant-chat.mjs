@@ -7,10 +7,10 @@ export async function tenantChatPage(main,id,userId){
   const messageNodes=new Map(),archivePanel=h('div'),composer=h('div');
   let archiveRevision=-1,archived=false;
   let archiveControls='';
-  function showArchive(room,g,rid,delegated=false,people=[],saved=null,request=null,continued=false){
+  function showArchive(room,g,rid,delegated=false,people=[],saved=null,request=null,continued=false,target=null){
     if(!room.event_id||room.archive_revision<archiveRevision)return;
     const candidates=owner?data.members.filter(m=>m.user_id!==userId&&people.some(p=>p.user_id===m.user_id)):[];
-    const controls=JSON.stringify([delegated,saved,request,continued,candidates.map(m=>m.user_id)]);
+    const controls=JSON.stringify([delegated,saved,request,continued,target,candidates.map(m=>m.user_id)]);
     if(room.archive_revision===archiveRevision&&controls===archiveControls)return;
     archiveControls=controls;
     title.textContent=roomTitle(room);
@@ -22,6 +22,12 @@ export async function tenantChatPage(main,id,userId){
     if(archived)archivePanel.append(h('p',{role:'status'},'الغرفة مؤرشفة للقراءة منذ '+new Date(room.archive_changed_at).toLocaleString('ar')+'. يبقى البحث والتنزيل والإبلاغ متاحًا للمشاركين.'));
     if(continued){
       archivePanel.append(h('p',{},'أُنشئت غرفة متابعة مستقلة. يبقى هذا الأرشيف للقراءة فقط.'));
+      if(target)archivePanel.append(button('الانتقال إلى غرفة المتابعة',async()=>{
+        if(!current(g,rid))return;
+        clearRoom();selected=target;filter.input.value='';status.textContent='';
+        await Promise.all([list(),poll(),loadFiles(true)]);
+        if(selected===target)participants();
+      }));
       return;
     }
     if(request){
@@ -37,6 +43,7 @@ export async function tenantChatPage(main,id,userId){
         finally{toggle.disabled=false;}
       },'btn secondary');
       archivePanel.append(h('p',{},request.requested?'طلب المتابعة بانتظار المالك.':
+        request.revision?'لا يوجد طلب قائم. يمكنك تقديم طلب جديد بموافقة مستقلة.':
         'المالك خارج الأرشيف ولا يوجد تفويض صالح. يمكنك اقتراح غرفة مستقلة.'),toggle);
     }
     if(owner||delegated){
@@ -131,7 +138,7 @@ export async function tenantChatPage(main,id,userId){
   async function poll(){
     if(!selected||inFlight.has(generation))return;const g=generation,rid=selected;inFlight.add(g);
     try{const result=await api(path(rid)+'?after='+cursor+'&after_moderation='+moderationCursor+'&limit=100');if(!current(g,rid))return;
-      showArchive(result.room,g,rid,result.delegated_reopen,result.participants,result.reopen_delegate_id,result.continuation,result.continued);
+      showArchive(result.room,g,rid,result.delegated_reopen,result.participants,result.reopen_delegate_id,result.continuation,result.continued,result.continuation_room_id);
       if((result.room.archive_revision??-1)>=archiveRevision)title.textContent=roomTitle(result.room);
       for(const m of result.messages){const card=messageCard(m,g,rid,true),previous=messageNodes.get(m.id);if(previous)previous.replaceWith(card);else messages.append(card);messageNodes.set(m.id,card);}cursor=result.next_cursor;
       for(const m of result.moderation_changes||[]){const previous=messageNodes.get(m.id);if(previous){const card=messageCard(m,g,rid,true);previous.replaceWith(card);messageNodes.set(m.id,card);}}
@@ -194,7 +201,7 @@ export async function tenantChatPage(main,id,userId){
         for(const item of page.items){
           const accept=button('قبول طلب المتابعة',async()=>{
             if(!confirm('فتح غرفة مستقلة لك ولصاحب الطلب فقط دون الاطلاع على الأرشيف؟'))return;
-            accept.disabled=true;
+            accept.disabled=decline.disabled=true;
             try{
               const room=await api(base+'/chat/continuations/'+encodeURIComponent(item.id)+'/accept',{confirm_new_room:true});
               clearRoom();selected=room.id;filter.input.value='';
@@ -203,10 +210,23 @@ export async function tenantChatPage(main,id,userId){
             }catch(e){
               await loadRequests();
               requestNotice.textContent='تعذر قبول الطلب. راجع حالة الطلب والغرف الحالية.';
-            }finally{accept.disabled=false;}
+            }finally{accept.disabled=decline.disabled=false;}
           });
+          const decline=button('رفض طلب المتابعة',async()=>{
+            if(!confirm('رفض هذا الطلب دون فتح غرفة أو تعديل الأرشيف؟ يمكن للمشارك طلب المتابعة مجددًا.'))return;
+            accept.disabled=decline.disabled=true;
+            try{
+              await api(base+'/chat/continuations/'+encodeURIComponent(item.id)+'/decline',{confirm_decline:true});
+              await loadRequests();
+            }catch(e){
+              await loadRequests();
+              requestNotice.textContent=[404,409].includes(e.status)?
+                'انتهى الطلب أو تغيّرت حالته. راجع القائمة المحدثة.':
+                'تعذر تأكيد الرفض. حدّث الطلبات قبل إعادة المحاولة.';
+            }finally{accept.disabled=decline.disabled=false;}
+          },'btn secondary');
           requests.append(h('div',{},h('p',{},(names.get(item.user_id)||'مشارك')+' · فعالية '+item.event_id+
-            ' · '+new Date(item.changed_at).toLocaleString('ar')),accept));
+            ' · '+new Date(item.changed_at).toLocaleString('ar')),accept,decline));
         }
         if(page.has_more){
           const more=button('طلبات متابعة إضافية',()=>loadRequests(page.items.at(-1).id),'btn secondary');

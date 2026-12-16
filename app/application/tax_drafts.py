@@ -1,6 +1,9 @@
 """Append-only owner simulations with tenant-scoped replay and optimistic revisions."""
 import json
 
+from app.core.security import digest
+from app.core.serialization import canonical_json
+
 from app.application.audit_service import write_audit
 from app.application.tenant_decisions import active
 from app.application.ports import persistence
@@ -22,7 +25,15 @@ def history(tx, user, tenant_id, before):
                 next_before=rows[9]['revision'] if len(rows) > 10 else None)
 
 
-def save(tx, user, tenant_id, body):
+def preview(tx, user, tenant_id, body):
+    return _calculate(tx, user, tenant_id, body, persist=False)
+
+
+def save(tx, user, tenant_id, body, preview_digest=None):
+    return _calculate(tx, user, tenant_id, body, persist=True, preview_digest=preview_digest)
+
+
+def _calculate(tx, user, tenant_id, body, *, persist, preview_digest=None):
     tenant = require_tenant_owner(tx, user, tenant_id, lock=True)
     require_active(tenant)
     require_open(persistence.tenant_closure.get(tx, tenant_id))
@@ -33,8 +44,10 @@ def save(tx, user, tenant_id, body):
     link = body.get('correction')
     previous = store.tax_receipt(tx, tenant_id, key)
     if previous:
+        rules.require_current(persist)
         saved = json.loads(previous['snapshot'])
         rules.require_same_link(saved, link)
+        rules.require_current(saved.get('preview_digest') == preview_digest)
         rules.require_current((saved.get('invoice') or {}).get('id') == body['invoice_id'])
         rules.require_current(previous['actor_id'] == user['id'] and previous['revision'] == revision
                               and saved['inputs'] == snapshot['inputs'])
@@ -60,6 +73,14 @@ def save(tx, user, tenant_id, body):
     if policy:
         check(snapshot['inputs']['rounding'] == policy['values']['rounding'], 'DECISION_ROUNDING')
         snapshot.update(policy=policy, draft_number=f"DRAFT-{policy['values']['prefix']}-{revision}")
+    if preview_digest is not None or not persist:
+        # Reuse the locked calculation for both paths. A preview does not reserve
+        # a revision or legal document number, or append a draft or audit event.
+        fingerprint = digest(canonical_json([tenant_id, user['id'], revision, key, snapshot]))
+        if not persist:
+            return dict(item=snapshot, preview_digest=fingerprint, persisted=False)
+        check(fingerprint == preview_digest, 'TAX_PREVIEW_STALE')
+        snapshot['preview_digest'] = fingerprint
     row = dict(tenant_id=tenant_id, actor_id=user['id'], request_key=key, revision=revision,
                created_at=now(), snapshot=json.dumps(snapshot, sort_keys=True))
     rules.require_current(store.append_tax(tx, row))

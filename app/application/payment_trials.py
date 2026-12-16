@@ -122,6 +122,9 @@ def record_bank(tx, user, tid, command):
     require_open(persistence.tenant_closure.get(tx, tid))
     store = persistence.tenant_billing
     key = command['request_key']
+    # Preserve pre-profile request fingerprints across rolling upgrades.
+    if 'statement' in command and command['statement'].get('profile') is None:
+        command['statement'].pop('profile', None)
     fingerprint = bank_trial.fingerprint(tid, command)
     saved = store.bank_entry(tx, tid, key=key)
     if saved:
@@ -151,3 +154,16 @@ def record_bank(tx, user, tid, command):
     rules.require_match(store.append_bank(tx, values, keys))
     write_audit(tx, user, None, action, dict(tenant_id=tid, revision=current+1, rows=len(items)))
     return dict(item=snapshot, replayed=False)
+
+
+def suggest_bank(tx, user, tid, command):
+    from app.domain import statement_suggestions
+    persistence.billing_party.lock_users(tx, [user['id']])
+    tenant = require_tenant_owner(tx, user, tid, lock=True)
+    require_active(tenant)
+    require_open(persistence.tenant_closure.get(tx, tid))
+    revisions = [item['revision'] for item in command['items']]
+    snapshots = persistence.tenant_billing.trial_batch(tx, tid, revisions)
+    result = statement_suggestions.suggest(snapshots, command)
+    write_audit(tx, user, None, 'tenant_bank_candidates_viewed', dict(tenant_id=tid, rows=len(revisions)))
+    return result

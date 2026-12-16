@@ -158,7 +158,11 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     if row['archived'] and tenant['role'] != 'owner':
         settings['continuation'] = _continuation_state(tx, tenant['id'], uid, row)
     if row['archived']:
-        settings['continued'] = store.successor(tx, tenant['id'], rid) is not None
+        link = store.successor(tx, tenant['id'], rid)
+        settings['continued'] = link is not None
+        # Archive membership alone never discloses the successor's identifier.
+        if link and store.room(tx, tenant['id'], link['target_room_id'], uid):
+            settings['continuation_room_id'] = link['target_room_id']
     if row['archived'] and tenant['role'] == 'owner':
         grant = store.reopen_delegate(tx, tenant['id'], rid)
         current = (grant and grant['archive_revision'] == row['archive_revision']
@@ -264,7 +268,7 @@ def request_continuation(tx, tenant, uid, rid, body):
     if rules.request_change(state, body):
         state.update(requested=body['requested'], revision=state['revision']+1)
         repo.set_continuation(tx, dict(state, tenant_id=tid, room_id=rid, user_id=uid,
-            joined_at=persistence.tenants.membership_stamp(tx, tid, uid), id=new_id(), changed_at=now()))
+            joined_at=persistence.tenants.membership_stamp(tx, tid, uid), id=new_id(), changed_at=now(), accepted=False))
         action = 'tenant_continuation_requested' if state['requested'] else 'tenant_continuation_withdrawn'
         write_audit(tx, {'id':uid}, None, action, dict(tenant_id=tid, revision=state['revision']))
     return state
@@ -276,6 +280,30 @@ def requested_rooms(tx, tenant, after, limit):
     owner = persistence.tenants.lock_owner(tx, tid)
     rows = persistence.tenant_chat.continuation_page(tx, tid, owner, after, limit+1)
     return dict(items=[dict(row) for row in rows[:limit]], has_more=len(rows)>limit)
+
+
+def decline_continuation(tx, tenant, uid, ident, body):
+    # Serialized by the same tenant lock as acceptance and participant withdrawal.
+    require_owner(tenant)
+    rules.confirm_decline(body)
+    repo, tid = persistence.tenant_chat, tenant['id']
+    proposal = rules.found(repo.continuation_by_id(tx, tid, ident))
+    rid, member = proposal['room_id'], proposal['user_id']
+    rules.same(persistence.tenants.lock_owner(tx, tid)['revision'], proposal['owner_revision'])
+    source = rules.found(repo.room(tx, tid, rid, member))
+    rules.same(source['archive_revision'], proposal['archive_revision'])
+    rules.same(persistence.tenants.membership_stamp(tx, tid, member), proposal['joined_at'])
+    rules.require_unlinked(repo.successor(tx, tid, rid))
+    if proposal['requested']:
+        state = rules.found(_continuation_state(tx, tid, member, source))
+        rules.same(state['requested'], True)
+        revision = proposal['revision'] + 1
+        # Retain this opaque ID for immediate retries. Participant writes always rotate it.
+        repo.set_continuation(tx, dict(proposal, requested=False, accepted=False,
+                                       revision=revision, changed_at=now()))
+        write_audit(tx, {'id':uid}, None, 'tenant_continuation_declined',
+                    dict(tenant_id=tid, revision=revision))
+    return {'declined': True}
 
 
 def accept_continuation(tx, tenant, uid, ident, body):

@@ -338,6 +338,25 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     member.put(endpoint,json=dict(cancel,requested=True)).raise_for_status()
     fresh=next_owner.get(queue).json()['items'][0]
     assert fresh['id']!=item['id']
+    decline = queue+'/'+fresh['id']+'/decline'
+    confirm = dict(confirm_decline=True)
+    assert member.post(decline,json=confirm).status_code==403
+    assert next_owner.post(decline,json={'confirm_decline':1}).status_code==422
+    assert next_owner.post(decline,json=dict(confirm,room_id='extra')).status_code==422
+    with ThreadPoolExecutor(2) as pool:
+        decisions=list(pool.map(lambda _:next_owner.post(decline,json=confirm),range(2)))
+    assert all(reply.is_success and reply.json()=={'declined': True} for reply in decisions)
+    with app.state.engine.connect() as tx:
+        assert len(tx.execute(select(audit.c.details).where(audit.c.action=='tenant_continuation_declined')).all())==1
+    assert next_owner.get(queue).json()['items']==[]
+    assert next_owner.get(path).status_code==404
+    assert next_owner.post(approval(fresh),json=accept).status_code==409
+    declined=member.get(path).json()['continuation']
+    assert declined['revision']==cancel['revision']+2 and not declined['requested']
+    assert member.put(endpoint,json=dict(cancel,requested=True)).status_code==409
+    member.put(endpoint,json=dict(declined,requested=True)).raise_for_status()
+    assert next_owner.post(decline,json=confirm).status_code==404
+    fresh=next_owner.get(queue).json()['items'][0]
     assert member.post(approval(fresh),json=accept).status_code==403
     with ThreadPoolExecutor(2) as pool:
         replies=list(pool.map(lambda _:next_owner.post(approval(fresh),json=accept),range(2)))
@@ -348,6 +367,12 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     assert not next_owner.get(target).json()['messages']
     assert member.get(target).is_success and owner.get(target).status_code==404
     assert next_owner.get(path).status_code==404 and member.get(path).json()['continued']
+    assert member.get(path).json()['continuation_room_id']==replies[0].json()['id']
+    assert 'continuation_room_id' not in owner.get(path).json()
+    assert next_owner.post(queue+'/'+fresh['id']+'/decline',json=confirm).status_code==409
+    next_owner.delete(target+'/participants/'+mid).raise_for_status()
+    assert 'continuation_room_id' not in member.get(path).json()
+    assert member.get(target).status_code==404
     assert member.get(path).json()['messages'][0]['body']=='original only'
     assert next_owner.get(queue).json()['items']==[]
     member.put(removed+'/continuation',json=cmd).raise_for_status()
@@ -360,4 +385,5 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     transfer(next_owner,peer,pid)
     assert peer.get(queue).json()['items']==[]
     assert peer.post(approval(stale),json=accept).status_code==409
+    assert peer.post(queue+'/'+stale['id']+'/decline',json=confirm).status_code==409
     assert not member.get(expired).json()['continuation']['requested']

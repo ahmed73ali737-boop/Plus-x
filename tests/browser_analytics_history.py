@@ -320,6 +320,14 @@ def main():
                         assert len(json_ok(context.request.get(HISTORY))['events']) == 1
                         alert = json_ok(context.request.get(HISTORY))['events'][0]
                         assert alert['review']['state'] == 'open'
+                        expect(history).to_contain_text('لا يوجد مسار إحالة مهيأ')
+                        expect(history.get_by_role('button', name='طلب تسليم مرجع التنبيه')).to_have_count(0)
+                        delivery = history.get_by_label('حالة إحالة التنبيه')
+                        delivery.select_option('due')
+                        expect(history).to_contain_text('لا توجد تنبيهات بهذه الحالة.')
+                        delivery.select_option('none')
+                        expect(history).to_contain_text('دون طلب إحالة')
+                        delivery.select_option('all')
                         review_url = HISTORY + '/events/' + alert['id'] + '/review'
                         history.get_by_label('مدة التأجيل بالدقائق').fill('30')
                         delayed = ui_json(page, lambda: history.get_by_role('button', name='تأجيل التنبيه').click(), review_url, 'PUT')

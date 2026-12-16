@@ -140,8 +140,11 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     for(const row of value.unavailable_rules||[])ruleList.append(h('div',{class:'notice small'},'قاعدة قديمة غير متاحة بسبب تغير نطاق الصلاحيات. يمكنك إلغاء جدولتها أو حذفها دون عرض تعريفها السابق.',row.schedule_revision?action('إلغاء جدولة القاعدة غير المتاحة',()=>changeSchedule(row.id,{mode:'cancel',revision:row.schedule_revision})):null,action('حذف القاعدة غير المتاحة',()=>mutation('/rules/'+row.id,{revision:row.revision},'DELETE','حُذفت القاعدة القديمة.'))));
     renderEvents(value);
   }
-  let eventFilter='all';
-  function renderEvents({events:rows,limits,generated_at}){
+  let eventFilter='all',deliveryFilter='all';
+  function renderEvents({events:rows,limits,generated_at,handoff_configured}){
+    const states={none:'دون طلب',accepted:'قبله الموصل',sending:'بانتظار تأكيد الموصل',retry_required:'يحتاج إعادة محاولة'};
+    const delivery=selectField('حالة إحالة التنبيه',[['all','كل حالات الإحالة'],...Object.entries(states),['due','حان موعد إعادة المحاولة']],deliveryFilter);
+    const due=rows.filter(row=>row.handoff?.retry_due).length;
     const labels={open:'بانتظار المراجعة',snoozed:'مؤجل',acknowledged:'تمت المراجعة'};
     const filter=selectField('حالة مراجعة التنبيهات',[['all','الكل'],...Object.entries(labels)],eventFilter);
     const results=h('div'),pending=rows.filter(row=>row.review?.state==='open').length;
@@ -149,16 +152,25 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
       h('p',{class:'muted small'},'تُعرض أحدث '+limits.event_count+' نتيجة حققت الحد خلال '+limits.event_days+' يومًا. التقييمات الأخرى تظهر في حالة القاعدة.'),
       h('p',{},'بانتظار المراجعة عند آخر تحديث ('+when(generated_at)+'): '+pending),
       h('p',{class:'muted small'},'المراجعة خاصة بك. يظهر المؤجل ضمن المنتظر عند تحديث السجل بعد موعده ما دام التنبيه محفوظًا. لا يُرسل تذكير خارجي ولا تتغير فترة التهدئة.'),
-      filter.node,results);
+      h('p',{class:'muted small'},handoff_configured?
+        'مسار الإحالة مهيأ لحسابك في هذا الموقع. يلزم تأكيدك لكل محاولة. قبول الموصل لا يثبت وصول التنبيه للمستلم.':
+        'لا يوجد مسار إحالة مهيأ لحسابك في هذا الموقع. يمكنك مراجعة التنبيهات محليًا.'),
+      h('p',{},'حان موعد إعادة المحاولة عند آخر تحديث · '+due+' من '+rows.length),
+      filter.node,delivery.node,results);
     function card(row){
       const review=row.review, path='/events/'+encodeURIComponent(row.id)+'/review';
       const change=(state,extra={})=>mutation(path,{state,revision:review.revision,...extra},'PUT','حُفظت حالة التنبيه.');
       const controls=h('div',{class:'actions'});
       if(row.handoff){
-        const states={accepted:'قبله الموصل',sending:'بانتظار تأكيد الموصل',retry_required:'يحتاج إعادة محاولة'};
         controls.append(h('p',{},states[row.handoff.status]+' · المحاولة '+row.handoff.attempt+' · '+when(row.handoff.updated_at)));
-      }
-      if(row.handoff?.status!=='accepted')controls.append(action('طلب تسليم مرجع التنبيه',()=>{
+        if(row.handoff.status!=='accepted'){
+          const receipt=row.handoff;
+          controls.append(h('p',{class:'muted small'},receipt.retry_due?'حان موعد إعادة المحاولة. يتطلب الطلب موافقة جديدة.':
+            receipt.retry_at?'أقرب موعد لإعادة المحاولة '+when(receipt.retry_at)+'، حدّث السجل عند الموعد.':
+            'تنتهي صلاحية التنبيه قبل توفر محاولة أخرى.'));
+        }
+      }else controls.append(h('p',{},'دون طلب إحالة'));
+      if(handoff_configured&&(!row.handoff||row.handoff.retry_due))controls.append(action(row.handoff?'إعادة طلب تسليم المرجع':'طلب تسليم مرجع التنبيه',()=>{
         if(!confirm('هل توافق على إحالة مرجع التنبيه المحدد وحده إلى الموصل المعتمد؟ لا تُرسل قيم التقرير أو نصه.'))return;
         perform(async()=>{
           const answer=await api(base+'/events/'+encodeURIComponent(row.id)+'/handoff',{consent:true,purpose:'rule_trigger_v1'});
@@ -178,10 +190,12 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
         h('p',{class:'muted small'},'نافذة الاستلام UTC: '+utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)),controls);
     }
     function draw(){
-      const visible=rows.filter(row=>eventFilter==='all'||row.review.state===eventFilter);
+      const visible=rows.filter(row=>(eventFilter==='all'||row.review.state===eventFilter)&&
+        (deliveryFilter==='all'||(deliveryFilter==='due'?row.handoff?.retry_due:(row.handoff?.status||'none')===deliveryFilter)));
       results.replaceChildren(...visible.map(card));
       if(!visible.length)results.append(h('p',{class:'muted'},rows.length?'لا توجد تنبيهات بهذه الحالة.':'لا توجد تنبيهات مسجلة.'));
     }
+    delivery.input.addEventListener('change',()=>{deliveryFilter=delivery.input.value;draw();buttons();});
     filter.input.addEventListener('change',()=>{eventFilter=filter.input.value;draw();buttons();});
     draw();
   }

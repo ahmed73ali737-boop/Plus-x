@@ -1,4 +1,4 @@
-"""Read-only review of a frozen, expanded restore or a proposed shared-storage allocation."""
+"""Read-only review of a frozen restore or a proposed shared-storage allocation."""
 import argparse
 import hashlib
 import json
@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 
+from tools.restore_archives import ArchiveReview
 from tools.physical_inventory import CATEGORIES, reconcile, redirected
 
 
@@ -23,7 +24,7 @@ def apportion(size, weights):
     return allocation
 
 
-def digest_file(path, expected):
+def digest_file(path, expected, archives=None):
     def stamp(info):
         return (info.st_dev, info.st_ino, info.st_size, info.st_nlink, info.st_mtime_ns, info.st_ctime_ns)
     with path.open('rb') as stream:
@@ -35,12 +36,14 @@ def digest_file(path, expected):
                 or opened.st_nlink != expected.st_nlink or stamp(path.lstat()) != stamp(expected)):
             raise OSError('file changed before review')
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if archives is not None:
+            archives.inspect(stream, opened.st_size, path.suffix)
         if stamp(os.fstat(stream.fileno())) != stamp(opened) or stamp(path.lstat()) != stamp(expected):
             raise OSError('file changed during review')
     return digest
 
 
-def review(entries, *, excluded_sha256=None, shared=None):
+def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None):
     if excluded_sha256 is None and shared is None:
         raise ValueError('missing review criteria')
     if excluded_sha256 is not None and (
@@ -51,13 +54,16 @@ def review(entries, *, excluded_sha256=None, shared=None):
     excluded = set(excluded_sha256 or [])
     if shared is not None and (not isinstance(shared, dict) or not shared or set(shared) - set(CATEGORIES)):
         raise ValueError('invalid shared pool categories')
+    if archive_limits is not None and not excluded:
+        raise ValueError('archive limits require exclusions')
+    archives = ArchiveReview(excluded, archive_limits)
     pools = {}
     checked = matches = 0
 
     def inspect_file(path, item, tid, category, size):
         nonlocal checked, matches
         if excluded:
-            matches += int(digest_file(path, item) in excluded)
+            matches += int(digest_file(path, item, archives) in excluded)
             checked += 1
         if tid is None and item.st_nlink == 1:
             pools[category] = pools.get(category, 0) + size
@@ -74,7 +80,8 @@ def review(entries, *, excluded_sha256=None, shared=None):
     report = dict(inventory=scan, financial_effect='none', deleted_files=0)
     blocked = scan['incomplete_scan']
     if excluded:
-        blocked |= checked == 0 or matches > 0
+        blocked |= checked == 0 or matches > 0 or archives.matches > 0 or bool(archives.reasons)
+        report['archives'] = archives.report()
         report.update(checked_files=checked, reappeared_files=matches)
     if shared is not None:
         assigned = dict(scan['assigned_bytes'])

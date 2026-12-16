@@ -12,7 +12,7 @@ def install_analytics_history_routes(app, engine, identify):
     def analytics_history(sid: str, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx)
-            return history.history_for_actor(tx, user, sid)
+            return history.history_for_actor(tx, user, sid, getattr(app.state, 'analytics_delivery_adapter', None))
 
     @app.post(prefix + '/events/{ident}/handoff')
     def handoff_metric_alert(sid: str, ident: str, body: dict, request: Request):

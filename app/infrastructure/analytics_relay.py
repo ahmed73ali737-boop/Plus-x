@@ -80,6 +80,10 @@ class AnalyticsRelay:
         except (TypeError, ValueError):
             raise RuntimeError('INVALID_ANALYTICS_LOCAL_ROUTES') from None
 
+    def configured_for(self, site_id, owner_id):
+        """Configuration only. Do not inspect or open the inbox during a history read."""
+        return (site_id, owner_id) in self.routes
+
     def deliver(self, payload, *, idempotency_key):
         path = self.routes.get((payload['site_id'], payload['owner_id']))
         if (not path or not path.is_dir() or payload['kind'] != 'rule_trigger_v1'

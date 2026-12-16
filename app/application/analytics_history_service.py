@@ -93,7 +93,31 @@ def _retention(tx, context):
     return policy.snapshot_retention(state)
 
 
-def history_for_actor(tx, user, site_id):
+HANDOFF_LEASE = timedelta(minutes=5)
+
+
+def _configured_for(adapter, site_id, owner_id):
+    if adapter is None:
+        return False
+    scoped = getattr(adapter, 'configured_for', None)
+    return scoped is None or scoped(site_id, owner_id) is True
+
+
+def _receipt(row, at):
+    state = row.get('handoff_state')
+    if not state:
+        return {}
+    started = rules.instant(row['handoff_at'])
+    eligible = started + HANDOFF_LEASE if state == 'sending' else started
+    expires = rules.instant(row['created_at']) + timedelta(days=rules.EVENT_DAYS)
+    # This is the current claim only. Retention and permissions are rechecked on every POST.
+    retry_at = eligible if state != 'accepted' and eligible <= expires else None
+    return {'handoff': {'status': state, 'attempt': row['attempt'], 'updated_at': row['handoff_at'],
+                        'retry_at': retry_at.isoformat() if retry_at else None,
+                        'retry_due': bool(retry_at and eligible <= rules.instant(at) <= expires)}}
+
+
+def history_for_actor(tx, user, site_id, adapter=None):
     context, at = _context(tx, user, site_id), now()
     repository = persistence.analytics_history
     owner = context['owner_id']
@@ -119,8 +143,7 @@ def history_for_actor(tx, user, site_id):
                 for row in saved_rules if row['scope_hash'] != context['scope_hash']],
             'events': [{**_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at')),
                         'review': review.view(row, at),
-                        **({'handoff': {'status':row['handoff_state'], 'attempt':row['attempt'],
-                                       'updated_at':row['handoff_at']}} if row.get('handoff_state') else {})}
+                        **_receipt(row, at)}
                        for row in repository.events(tx, owner, site_id, context['scope_hash'],
                            (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat(), rules.EVENT_LIMIT)],
             'limits': {'snapshot_count': rules.SNAPSHOT_LIMIT, 'snapshot_days': rules.SNAPSHOT_DAYS,
@@ -133,6 +156,7 @@ def history_for_actor(tx, user, site_id):
             'retention': 'expire_after_30_days_and_evict_oldest_beyond_20_unless_legal_hold',
             'snapshot_retention': _retention(tx, context),
             'evaluation_mode': 'manual_or_explicit_opt_in_one_shot', 'schedule_consent_version': timing.CONSENT_VERSION,
+            'handoff_configured': _configured_for(adapter, site_id, owner),
             'schedule_execution': 'operator_one_shot_only', 'delivery': 'in_app_only', 'generated_at': at}
 
 
@@ -333,11 +357,11 @@ def review_event(tx, user, site_id, ident, body):
 
 def prepare_handoff(tx, user, site_id, ident, body, adapter):
     envelope = authorize_delivery(tx, user, site_id, ident, body)
-    if adapter is None:
+    if not _configured_for(adapter, site_id, envelope['owner_id']):
         return envelope, 'unconfigured', None
     at = rules.instant(now())
     status, attempt = persistence.analytics_history.reserve_handoff(
-        tx, ident, at.isoformat(), (at - timedelta(minutes=5)).isoformat())
+        tx, ident, at.isoformat(), (at - HANDOFF_LEASE).isoformat())
     return envelope, status, attempt
 
 

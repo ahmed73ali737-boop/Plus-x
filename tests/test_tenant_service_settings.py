@@ -240,3 +240,49 @@ def test_partial_credit_rounding_exempt_lines_and_replay(configured):
     assert owner.post(url,json=dict(body,inputs=dict(body['inputs'],credit_parts=pieces[:1]))).status_code==409
     assert owner.get(url).json()['items']==[saved]
     assert owner.get(path+'/billing').json()['invoices']==[]
+
+
+def test_tax_preview_scope_partial_credit_and_pinned_save(configured):
+    owner, _, member, _, other, _, path, _ = setup_space(configured)
+    url = path+'/service-settings/tax-drafts'
+    body = tax_case(mode='exclusive', amount_minor=120, rate_bps=0, line_amounts=[10,10,100],
+                    treatments=[dict(rate_bps=500),dict(rate_bps=500),dict(rate_bps=0,exemption_ref='EX')],
+                    credit_parts=[dict(line=1,gross_minor=6),dict(line=3,gross_minor=40)])
+    for denied in (member, other):
+        assert denied.post(url+'/preview', json=body).status_code in (403,404)
+    preview = owner.post(url+'/preview', json=body).json()
+    assert preview['persisted'] is False and owner.get(url).json()['items'] == []
+    assert preview == owner.post(url+'/preview', json=body).json()
+    item = preview['item']
+    first, exempt = item['treatment_totals']
+    assert (first['line_count'], first['gross_minor'], first['tax_minor'], first['rounding_delta_minor']) == (2,22,2,1)
+    assert exempt['exemption_ref']=='EX' and exempt['tax_minor']==0
+    schedule = item['credit_schedule']
+    assert schedule['credited'] == dict(net_minor=45,tax_minor=1,gross_minor=46)
+    assert [r['gross_minor'] for r in schedule['remaining_lines']] == [5,11,60]
+    for field in ('gross_minor','net_minor','tax_minor'):
+        assert sum(r[field] for r in schedule['remaining_lines'])+schedule['credited'][field] == item[field]
+    pinned = dict(body, preview_digest=preview['preview_digest'])
+    changed = dict(pinned, inputs=dict(body['inputs'], credit_parts=[dict(line=2,gross_minor=1)]))
+    assert owner.post(url,json=changed).status_code==409
+    assert owner.get(url).json()['items']==[]
+    saved = owner.post(url,json=pinned).json()['item']
+    assert saved['preview_digest'] == preview['preview_digest']
+    assert all(saved[k]==v for k,v in item.items())
+    assert owner.post(url,json=pinned).json()==dict(item=saved,replayed=True)
+    assert owner.post(url,json=body).status_code==409
+    assert owner.get(path+'/billing').json()['invoices']==[]
+
+
+def test_preview_stale_after_policy_revision_without_draft_write(configured):
+    owner, _, _, _, _, _, path, _ = setup_space(configured)
+    url = path+'/service-settings/tax-drafts'
+    body = tax_case()
+    before = owner.post(url+'/preview',json=body).json()
+    policy = dict(request_key='tax-p',revision=0,values=dict(prefix='TAX',rounding='half_up'))
+    assert owner.put(path+'/service-settings/policies/tax',json=policy).is_success
+    stale = owner.post(url,json=dict(body,preview_digest=before['preview_digest']))
+    assert stale.status_code==409 and owner.get(url).json()['items']==[]
+    latest = owner.post(url+'/preview',json=body).json()
+    assert latest['preview_digest']!=before['preview_digest']
+    assert owner.post(url,json=dict(body,preview_digest=latest['preview_digest'])).is_success
