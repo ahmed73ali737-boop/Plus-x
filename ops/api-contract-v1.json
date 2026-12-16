@@ -125,6 +125,9 @@
   "/api/account/tenants/{tenant_id}/billing/proration-trials/preview": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/proration-trials/review": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/reactivation/apply": [
     "post"
   ],

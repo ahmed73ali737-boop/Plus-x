@@ -112,3 +112,29 @@ def record(tx, user, tenant_id, command, *, preview_only=False):
           actor_id=user['id'])), 'PRORATION_TRIAL_ALREADY_RECORDED')
     write_audit(tx, user, None, event, dict(tenant_id=tenant_id, revision=revision))
     return {'item':snapshot, 'replayed':False}
+
+
+def review(tx, user, tenant_id, command):
+    from app.domain import proration_review
+    persistence.billing_party.lock_users(tx, [user['id']])
+    require_tenant_owner(tx,user,tenant_id,lock=True)
+    store = persistence.tenant_billing
+    receipt = 'proration-preview:' + key(command['preview_key'])
+    source = store.proration_entry(tx, tenant_id, receipt=receipt, action='simulate')
+    check(source and source['revision']==command['revision'], 'PRORATION_PREVIEW_MISSING')
+    undo = store.proration_entry(tx, tenant_id, receipt=receipt, action='reverse')
+    check((undo['revision'] if undo else None)==command['reversal_revision'],
+          'PRORATION_REVIEW_CHANGED')
+    saved = store.receipt(tx,tenant_id,receipt)
+    check(saved and saved['request'].get('action')=='proration_preview' and
+          saved['response']==source['snapshot']['preview'] and
+          source['snapshot']['revision']==source['revision'] and
+          (not undo or undo['snapshot']['revision']==undo['revision']), 'PRORATION_EVIDENCE_INCOMPLETE')
+    result=proration_review.worksheet(tenant_id, source['snapshot'], undo['snapshot'] if undo else None,
+                                      command['accounts'])
+    action='tenant_proration_review_prepared'
+    if command['content'] is not None:
+        result['comparison']=proration_review.compare(result,command['content'])
+        action='tenant_proration_review_compared'
+    write_audit(tx,user,None,action,dict(tenant_id=tenant_id, revision=source['revision']))
+    return result
