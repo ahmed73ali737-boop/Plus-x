@@ -24,6 +24,21 @@ def install_tenant_chat_routes(app, engine, identify):
             response.headers.update(PRIVATE)
             return chat.list_events(tx,tenant,after,limit)
 
+    @app.get(BASE+'/chat/orphans')
+    def orphans(tenant_id:str, request:Request, response:Response, after:str=Query('',max_length=64),
+                limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
+            tenant,_=access(tx,request,tenant_id)
+            response.headers.update(PRIVATE)
+            return chat.list_orphans(tx,tenant,after,limit)
+
+    @app.post(BASE+'/chat/rooms/{room_id}/successor')
+    def continue_event(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat.continue_event(tx,tenant,uid,room_id,body)
+
     @app.get(BASE+'/chat/rooms')
     def rooms(tenant_id:str,request:Request,response:Response,offset:int=Query(0,ge=0),
               limit:int=Query(30,ge=1,le=100), archived:bool | None=Query(None)):

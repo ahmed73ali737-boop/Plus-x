@@ -105,3 +105,21 @@ def compensate(ledger):
                             movement_minor=-entry['movement_minor'], remaining_minor=balance))
     check(balance == 0, 'PRORATION_TRIAL_INVALID')
     return dict(entries=entries, remaining_minor=0, financial_effect='none')
+
+
+def verify_receipt(simulation, published):
+    """A saved delta must still follow from its exact prices and policy before allocation."""
+    from app.domain.price_validation import validate_price
+    from app.domain.errors import DomainError
+    import json
+    try:
+        old, new = simulation['old_price'], simulation['new_price']
+        validate_price(old)
+        validate_price(new)
+        definition = published['definition']
+        expected = calculate(definition['proration_preview'], old, definition['price'],
+                             simulation['period_start'], simulation['period_end'], simulation['effective_at'])
+        valid = json.dumps(expected, sort_keys=True) == json.dumps(simulation, sort_keys=True)
+    except (KeyError, TypeError, ValueError, DomainError):
+        valid = False
+    check(valid, 'PRORATION_EVIDENCE_INCOMPLETE')

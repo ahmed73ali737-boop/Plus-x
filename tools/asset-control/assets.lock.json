@@ -89,6 +89,38 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "ucad.bank-preview",
+      "path": "app/domain/bank_preview",
+      "upstreamRepository": "ahmed73ali737-boop/UCAD-Distribution-Collection",
+      "upstreamRevision": "731f75ab25ccf9f292e43036a81695db8eec6848",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "af4dfb3494044c7b220d170b2c2e3436d9e47708f17b8feea30085483b3dd01e",
+          "gitBlob": "018076498d7388fd937d8e533ad2b439cd983ede",
+          "executable": false
+        }
+      }
+    },
+    {
+      "id": "transformer.proration-prices",
+      "path": "app/domain/price_validation",
+      "upstreamRepository": "ahmed73ali737-boop/business-transformer",
+      "upstreamRevision": "9017c51edf81cf20f6a73abb773f3cc060748a31",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "3070cce7b46ad43bd82b94bf3d7d8e48865f98b3f25ba38b2190309efd1cc718",
+          "gitBlob": "6d0eca392cf51c5fee3bc86e8fa41d939bfb79c4",
+          "executable": false
+        }
+      }
     }
   ]
 }

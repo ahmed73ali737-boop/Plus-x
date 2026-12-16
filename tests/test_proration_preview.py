@@ -147,3 +147,15 @@ def test_history_compares_only_published_versions_without_rewriting_or_charging(
     item=next(item for item in items if 'proration_comparison' in item)
     assert item['proration_comparison']['state']=='source_changed'
     assert item['snapshot']['response']==saved
+
+
+def test_recompute_receipt_before_distribution():
+    from app.domain.proration import verify_receipt
+    sim = calculate(P, price(1), price(2), '2028-02-01T00:00:00Z',
+                    '2028-03-01T00:00:00Z', '2028-02-01T00:00:00Z')
+    plan = {'definition': {'price': price(2), 'proration_preview': P}}
+    verify_receipt(sim, plan)
+    for change in [{'difference_minor': True}, {'difference_minor': 2}, {'old_price': None},
+                   {'old_price': dict(price(1), minor_unit_exponent=2)}]:
+        with pytest.raises(DomainError):
+            verify_receipt({**sim, **change}, plan)

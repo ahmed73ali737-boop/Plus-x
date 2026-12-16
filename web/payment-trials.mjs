@@ -68,6 +68,44 @@ function receipt(item,price,state,url){
       }))));
 }
 
+function bankPreview(url,denied){
+  const format=selectField('صيغة الكشف التجريبي',[['mt940','MT940'],['camt053','camt.053']],'mt940');
+  const account=field('مرجع الحساب في الكشف','text','',{maxlength:64});
+  const file=h('input',{type:'file','aria-label':'ملف كشف اصطناعي',style:'max-width:100%'});
+  const targets=h('textarea',{rows:3,dir:'ltr','aria-label':'أرقام التجارب والمراجع والرسوم',placeholder:'1,REF1,20',maxlength:5000});
+  const output=h('div',{role:'status'});
+  const reasons={exact_match:'مطابقة تامة',duplicate_reference:'مرجع مكرر',currency_mismatch:'اختلاف العملة',
+    amount_mismatch:'اختلاف المبلغ',bank_reference_not_found:'لم يوجد المرجع للحساب',noncredit_or_pending:'حركة معلقة أو مدينة',
+    reversal_or_batch:'حركة معكوسة أو مجمعة',noncredit_or_reversal:'حركة مدينة أو معكوسة'};
+  const group=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},format.node,account.node,file,
+    h('p',{},'اكتب سطرًا لكل فاتورة، بالترتيب رقم التجربة ثم المرجع البنكي ثم الرسوم بأصغر وحدة، وافصل بينها بفواصل.'),targets);
+  const run=button('معاينة المطابقة البنكية',async()=>{
+    const selected=file.files[0];
+    if(!selected||!selected.size||selected.size>262144||!account.input.value.trim()){
+      output.textContent='اختر ملفًا تجريبيًا بحجم لا يتجاوز 256 كيلوبايت وأدخل الحساب.';return;
+    }
+    group.disabled=true;output.textContent='جارٍ التحقق…';
+    try{
+      const items=targets.value.trim().split(/\r?\n/).map(line=>{
+        const parts=line.split(/[,،]/).map(s=>s.trim());
+        if(parts.length!==3||!/^\d+$/.test(parts[0])||!parts[1]||!/^\d+$/.test(parts[2]))throw Error();
+        return {revision:Number(parts[0]),reference:parts[1],fee_minor:Number(parts[2])};
+      });
+      const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
+      const result=await api(url+'/bank-preview',{format:format.input.value,account:account.input.value.trim(),items,content});
+      output.replaceChildren(h('strong',{},result.complete?'تطابقت كل التجارب المختارة دون أثر مالي':'تلزم مراجعة النتائج'),
+        ...result.items.map(item=>h('p',{},'التجربة '+item.revision+' · '+(reasons[item.reason]||'غير مطابقة')+
+          (item.review_required?' · مراجعة مطلوبة':''))));
+    }catch(e){
+      if(!denied(e))output.textContent='تعذرت المقارنة. تحقق من الصيغة وتوازن الكشف واختر تجربة واحدة لكل فاتورة بصافي موجب.';
+    }finally{group.disabled=false;}
+  });
+  group.append(run);
+  group.addEventListener('input',()=>output.replaceChildren());
+  return h('details',{},h('summary',{},'استيراد كشف تجريبي ومطابقته'),
+    h('p',{},'ملف UTF-8 اصطناعي فقط. يفحصه خادم المساحة دون حفظ الملف أو إرسال محتواه إلى مزود خارجي. الحد 50 فاتورة.'),group,output);
+}
+
 export function paymentTrials(main,base,invoices,price){
   const url=base+'/payment-trials',eligible=invoices.filter(i=>i.status==='open'&&i.amount_minor>0);
   const panel=h('details',{class:'access-form','aria-label':'مختبر الدفع'},h('summary',{},'تجربة الدفع والاسترداد'),
@@ -128,9 +166,9 @@ export function paymentTrials(main,base,invoices,price){
       if(review.input.value==='review')query.set('review_only','true');
       const page=await api(url+(query.size?'?'+query:''));
       if(!before)history.replaceChildren();
-      history.querySelector('button')?.remove();
+      history.querySelector('[data-older]')?.remove();
       history.append(...page.items.map(item=>receipt(item,price,page.invoice_states?.[item.inputs.invoice_id],url)));
-      if(page.next_before)history.append(button('تجارب أقدم',()=>load(page.next_before)));
+      if(page.next_before){const more=button('تجارب أقدم',()=>load(page.next_before));more.dataset.older='';history.append(more);}
       loaded=true;
       status.textContent=notice||(page.items.length?'أحدث التجارب أولًا.':query.size?'لا توجد نتائج مطابقة.':'لا توجد تجارب مسجلة.');
     }catch(e){
@@ -157,7 +195,7 @@ export function paymentTrials(main,base,invoices,price){
     }finally{lock(false);}
   });
   box.disabled=true;
-  panel.append(eligible.length?form:h('p',{},'تتطلب تجربة جديدة فاتورة مفتوحة بمبلغ موجب.'),filters,status,refresh,history);
+  panel.append(eligible.length?form:h('p',{},'تتطلب تجربة جديدة فاتورة مفتوحة بمبلغ موجب.'),bankPreview(url,denied),filters,status,refresh,history);
   panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)load();});
   main.append(panel);
 }

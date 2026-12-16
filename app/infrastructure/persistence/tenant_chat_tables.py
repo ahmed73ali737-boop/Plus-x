@@ -89,3 +89,17 @@ def _install_transfer_archive(target, connection, **kw):
 
 
 event.listen(metadata, 'after_create', _install_transfer_archive)
+
+successors = Table('px_tenant_chat_successors', metadata,
+    Column('tenant_id', String(64), primary_key=True),
+    Column('source_room_id', String(64), primary_key=True),
+    Column('target_room_id', String(64), nullable=False),
+    Column('archive_revision', Integer, nullable=False),
+    Column('created_at', String(64), nullable=False),
+    UniqueConstraint('tenant_id', 'target_room_id'),
+    CheckConstraint('source_room_id <> target_room_id'),
+    CheckConstraint('archive_revision > 0'),
+    ForeignKeyConstraint(['tenant_id', 'source_room_id'],
+                         ['px_tenant_chat_event_archives.tenant_id', 'px_tenant_chat_event_archives.room_id']),
+    ForeignKeyConstraint(['tenant_id', 'target_room_id'],
+                         ['px_tenant_chat_event_rooms.tenant_id', 'px_tenant_chat_event_rooms.room_id']))

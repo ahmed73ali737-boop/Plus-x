@@ -46,7 +46,7 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements/locks/qa-postgres.txt
           python -m pip check
       - name: Install Chromium and native browser libraries
-        run: python -m playwright install --with-deps chromium
+        run: python tools/ci_chromium.py
       - name: Install a pg_dump/pg_restore client matching the PostgreSQL 18 service
         # Ubuntu 24.04's own apt repo only ships postgresql-client-16; pg_dump/pg_restore
         # refuse to talk to a newer server ("server version mismatch"). postgresql-common's

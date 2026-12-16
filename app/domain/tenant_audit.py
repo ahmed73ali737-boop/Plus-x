@@ -42,6 +42,7 @@ DETAILS = {
     'tenant_decision_policy_saved': ('tenant_id','revision'),
     'metrics_local_event_reviewed': ('tenant_id','revision'),
     'tenant_tax_draft_saved': ('tenant_id','revision'),
+    'tenant_chat_event_continued': ('tenant_id','archive_revision'),
     'tenant_payment_trial_saved': ('tenant_id','revision'),
     'tenant_payment_statement_compared': ('tenant_id','revision','complete','rows'),
     'tenant_closure_close': ('tenant_id','revision'),
@@ -79,7 +80,9 @@ def safe_details(action, details):
         value = details.get(key)
         if key == 'kind':
             valid = value in ('complaint', 'suggestion', 'request')
-        elif key in ('revision', 'version', 'score'):
+        elif key == 'complete':
+            valid = type(value) is bool
+        elif key in ('revision', 'version', 'score', 'archive_revision', 'rows'):
             valid = type(value) is int and 1 <= value <= (5 if key == 'score' else 2147483647)
         else:
             # IDs are opaque bounded identifiers, never nested arbitrary payloads.

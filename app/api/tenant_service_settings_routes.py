@@ -20,6 +20,12 @@ class LineTreatment(BaseModel):
     exemption_ref: str | None = Field(default=None, max_length=48)
 
 
+class CreditPart(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    line: int = Field(ge=1, le=100)
+    gross_minor: int = Field(ge=1, le=9007199254740991)
+
+
 class TaxInputs(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     jurisdiction: str = Field(pattern='^[A-Z]{2}(-[A-Z0-9]{1,8})?$')
@@ -30,6 +36,7 @@ class TaxInputs(BaseModel):
     rate_bps: int = Field(ge=0, le=10000)
     rounding: Literal['half_up', 'down']
     exemption_ref: str | None
+    credit_parts: list[CreditPart] | None = Field(default=None, min_length=1, max_length=100)
     treatments: list[LineTreatment] | None = Field(default=None, min_length=2, max_length=100)
     line_amounts: list[int] | None = Field(default=None, min_length=2, max_length=100)
 

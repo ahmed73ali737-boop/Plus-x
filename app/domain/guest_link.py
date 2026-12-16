@@ -3,6 +3,14 @@ import hmac
 from app.domain.errors import Conflict, Forbidden, fail
 
 
+def lost_number(events, body):
+    if set(body) != {'action','purpose','other_event','first'}:
+        fail('GUEST_LINK_INVALID')
+    # Reuse the same constraints for the remaining proof and event pair.
+    proofs(events, dict(body, action='withdraw_only', second={'number':''}))
+    return body['first']
+
+
 def proofs(events, body):
     if (body.get('action') not in ('status','grant','withdraw','withdraw_only') or events[0]['id']==events[1]['id']
             or body.get('purpose')!='self_history_v1'):

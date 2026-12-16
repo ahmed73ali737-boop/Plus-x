@@ -33,6 +33,7 @@ def _source(tx, tenant_id, receipt):
     check(current and current.get('invoice_id') == preview['source_invoice_id'] and
           proration.compare_saved(preview, current, invoice, published)['state'] == 'same_inputs',
           'PRORATION_SOURCE_STALE')
+    proration.verify_receipt(preview["simulation"], published)
     return preview
 
 

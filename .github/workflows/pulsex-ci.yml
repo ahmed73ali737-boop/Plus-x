@@ -260,7 +260,7 @@ jobs:
       - name: Install dependencies
         run: |-
           python -m pip install --require-hashes --only-binary=:all: -r requirements/locks/qa.txt
-          python -m playwright install --with-deps chromium
+          python tools/ci_chromium.py
       - name: Run read-only Chromium component suite
         run: python tests/browser_components.py
       - name: Run updated legacy UI bridge

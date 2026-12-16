@@ -188,3 +188,13 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
 - توزع السياسة ما تبقى بعد تسويات التجربة فقط. اختبرنا 250 وحدة رصيد ودفعتين 100 و50 ومقاصة 80 وترحيل 20 ثم العكس. بقيت مطابقة الكشف والمراجعة الإلزامية وتفصيل الضريبة وإشعار التصحيح متاحة.
 - شُغّل PX_LAB_PGBIN لمسار PostgreSQL المؤقت عبر python -m pytest -q qa/schedule-recovery/restart_lab.py tests/test_recurring_renewal.py tests/test_billing_monitor.py tests/test_billing_report.py. نجحت 22 حالة منها إيقاف قاعدة مؤقتة قبل تثبيت المعاملة واستعادة المؤشر وفاتورة واحدة للتجديد. شُغّلت لوحة المؤشرات ببيانات اصطناعية في Chromium عبر page.set_content لتعذّر فتح file URI. نجح عرض 360 و1280 دون إثبات تسليم ملف على مضيف فعلي.
 - نتائج المجموعات المتداخلة على النسخة المجمعة محفوظة بأسماء الحالات في qa/tenant-decisions/acceptance.json. نجح 371 فحصًا محليًا مع تخطي حالتين لخصوصية PostgreSQL نجحتا ضمن 128 فحصًا أصليًا، و58 داخل Docker بلا شبكة، وسبع رحلات فعلية في Chromium. شمل اختبار الاستعادة 28 تحققًا.
+
+## تكامل #105 وقياس تخصيص الملفات
+
+ثبت اندماج #103 و#104 في main عند f804f4d7746cb4d5e8c633337451d96d55307f21 عبر #105. نتائج شجرة 9c96b98 في qa/portable-inventory/acceptance.json. نجح 422 فحصًا محليًا، وثلاث حالات تتطلب PostgreSQL اجتازت الاختبار الأصلي ضمن 131 و13 حالة في مجموعتين. نجحت 59 حالة مع Docker وسبع رحلات Chromium و32 تحققًا لاستعادة PostgreSQL. لا تجمع الأعداد كحالات فريدة.
+
+استبدلنا التخطي عند غياب st_blocks بقياس Windows عبر مقبض الملف وفحص فشل القراءة ونقاط إعادة التحليل. نجحت 44 حالة على شجرة c88b2e5 بتشغيل python -m pytest -q tests/test_physical_inventory.py tests/test_registered_storage_usage.py tests/test_storage_reconciliation.py tests/test_architecture.py tests/test_api_contract.py tests/test_readiness_report.py على Linux. راجع windows-core للرأس النهائي لإثبات المسار الأصلي. يبقى إسناد الجذور التشغيلية والتحقق من التخزين المشترك وقياس وصول التنزيل والمتابعة على المضيف. لا تغييرات على الرسوم أو نشر الخدمات أو قواعد CI.
+
+### تجهيز Chromium على Ubuntu
+
+توقف browser-components في الوظيفة 153022282665 أثناء تحديث مصدر حزم Microsoft برمز 403 قبل تثبيت المتصفح. لا يعيد هذا الإصلاح تشغيل اختبارات قديمة على أنها دليل للرأس الجديد. يثبت tools/ci_chromium.py المتصفح المحدد في Playwright المقفل، ويفحص التشغيل والعرض الفعلي دون اتصال. يطلب مكتبات النظام عند خطأ فقدان مكتبة ثم يعيد فحص العرض. يظل أي فشل في التنزيل أو التشغيل أو العرض مانعًا. لم يتغير جدول التشغيل أو اعتماد قبول أو توقيع حزم. نجحت 36 حالة محليًا في test_ci_chromium وtest_acceptance_workflow_provenance وtest_physical_inventory ونجح فحص العرض الفعلي في Chromium 156. يبقى تنزيل نسخة المشغل لدى GitHub ضمن فحوص الرأس الجديد.

@@ -83,6 +83,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/074_analytics_event_reviews.sql",
     ROOT / "ops/075_tenant_decision_policies.sql",
     ROOT / "ops/076_transfer_receipts.sql",
+    ROOT / "ops/077_event_chat_continuity.sql",
 
 )
 

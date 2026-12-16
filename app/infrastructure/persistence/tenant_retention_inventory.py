@@ -8,6 +8,7 @@ SCOPED = (
     ('download_totals', 'px_tenant_download_totals', 'review_required'),
     ('download_transfers', 'px_download_transfers', 'review_required'),
     ('chat_reopen_delegates', 'px_tenant_chat_event_reopen_delegates', 'preserve_evidence'),
+    ('chat_successors', 'px_tenant_chat_successors', 'preserve_evidence'),
     ('decision_policies', 'px_tenant_decision_policies', 'preserve_evidence'),
     ('proration_trials', 'px_tenant_proration_trials', 'preserve_evidence'),
     ('payment_trials', 'px_tenant_payment_trials', 'preserve_evidence'),

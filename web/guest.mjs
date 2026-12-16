@@ -244,7 +244,9 @@ function linkPanel(slug,guest){
   const inspect=button('مراجعة حالة الربط',()=>send('status'));
   const grant=button('تأكيد الربط',()=>send('grant'));
   const lost=button('سحب الربط عند فقد البطاقة الأخرى',()=>{
-    if(window.confirm('تأكيد سحب الربط للرقم المدخل دون عرض بيانات البطاقة الأخرى؟'))send('withdraw_only');
+    const known=Boolean(number.input.value.trim());
+    if(window.confirm(known?'تأكيد سحب الربط للرقم المدخل دون عرض بيانات البطاقة الأخرى؟':
+        'سحب موافقة الربط مع الفعالية المحددة حتى دون رقم البطاقة المفقودة؟'))send(known?'withdraw_only':'withdraw_event');
   },'btn secondary');
   const withdraw=button('سحب الموافقة',()=>send('withdraw'),'btn secondary');
   function reset(){
@@ -253,14 +255,14 @@ function linkPanel(slug,guest){
   }
   async function send(action){
     const peer=other.input.value.trim(),pass=number.input.value.trim().toUpperCase();
-    if(!peer||peer===slug||!parseGuestNumber(pass)){note.textContent='تحقق من الفعالية ورقم البطاقة.';return;}
+    if(!peer||peer===slug||(action!=='withdraw_event'&&!parseGuestNumber(pass))){note.textContent='تحقق من الفعالية ورقم البطاقة.';return;}
     if(action==='grant'&&!confirm.input.checked){note.textContent='الموافقة المستقلة مطلوبة.';return;}
     const turn=++generation;
     try{
-      if(action==='withdraw_only'){
+      if(action==='withdraw_only'||action==='withdraw_event'){
         await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
           action,other_event:peer,purpose:'self_history_v1',
-          first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass}});
+          first:{number:guest.guest_number,proof:guest.pass_token},...(action==='withdraw_only'?{second:{number:pass}}:{})});
         if(turn!==generation)return;
         reset();note.textContent='تمت معالجة الطلب. يُسحب الربط إذا كانت البطاقتان متطابقتين مع موافقة نشطة.';return;
       }
@@ -282,7 +284,7 @@ function linkPanel(slug,guest){
   reset();
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
   return h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
-    h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. للسحب عند الفقد يكفي رقم البطاقة الأخرى.'),
+    h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. لسحب الربط عند فقد الرقم أدخل رمز الفعالية الأخرى واترك رقم البطاقة فارغًا.'),
     confirm.node,inspect,grant,withdraw,lost,note);
 }
 // An optional form draft, never a guest credential, consent receipt or identity lookup.

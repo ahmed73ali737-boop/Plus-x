@@ -219,3 +219,24 @@ def test_mixed_rates_and_exemption_are_rounded_by_group(configured):
     row=owner.post(url,json=body).json()['item']
     assert (row['tax_minor'],row['gross_minor'],row['rounding_delta_minor'])==(17,237,1)
     assert owner.post(url,json=body).json()['replayed']
+
+
+def test_partial_credit_rounding_exempt_lines_and_replay(configured):
+    owner,_,_,_,_,_,path,_=setup_space(configured)
+    url=path+'/service-settings/tax-drafts'
+    def part(n, gross):
+        return dict(line=n, gross_minor=gross)
+    pieces=[part(1,5),part(2,7),part(1,1),part(1,5)]
+    body=tax_case(mode='exclusive',amount_minor=17,line_amounts=[10,7],rate_bps=0,
+                  treatments=[dict(rate_bps=500),dict(rate_bps=0,exemption_ref='X')],credit_parts=pieces)
+    for bad in [pieces+[part(1,1)],[part(3,1)],[part(1,0)],[part(True,1)]]:
+        assert owner.post(url,json=dict(body,inputs=dict(body['inputs'],credit_parts=bad))).status_code==422
+    saved=owner.post(url,json=body).json()['item']
+    schedule=saved['credit_schedule']
+    assert schedule['remaining_gross_minor']==schedule['remaining_tax_minor']==0
+    assert [item['tax_minor'] for item in schedule['items']]==[0,0,1,0]
+    assert sum(i['net_minor'] for i in schedule['items'])==saved['net_minor']==17
+    assert owner.post(url,json=body).json()['replayed']
+    assert owner.post(url,json=dict(body,inputs=dict(body['inputs'],credit_parts=pieces[:1]))).status_code==409
+    assert owner.get(url).json()['items']==[saved]
+    assert owner.get(path+'/billing').json()['invoices']==[]
