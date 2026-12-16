@@ -383,3 +383,22 @@ def test_tax_review_as_of_sequence_and_tenant_scope(configured):
     embedded = json.loads(owner.post(drafts+'/2/review',json={}).json()['document'])
     assert embedded['draft']['credit_schedule']['remaining_gross_minor']==990
     assert not embedded['credits'] and 'balance' not in embedded
+
+
+def test_unconfigured_external_intent_and_deferred_reference(configured):
+    owner,_,_,_,_,_,path,_ = setup_space(configured)
+    endpoint = path+'/service-settings'
+    first = payload()
+    first.update(provider_id=None,credential_ref=None)
+    result = owner.put(endpoint,json=first)
+    assert result.is_success, result.text
+    assert result.json()['readiness']['external_payment']=='not_verified_or_active'
+    assert owner.put(endpoint,json=first).json()['replayed']
+    assert owner.get(endpoint).json()['settings']['provider_id'] is None
+    step = payload()
+    step.update(revision=1,credential_ref=None)
+    assert owner.put(endpoint,json=step).json()['settings']['provider_id']=='merchant'
+    orphan = payload()
+    orphan.update(revision=2,provider_id=None)
+    assert not owner.put(endpoint,json=orphan).is_success
+    assert owner.get(endpoint).json()['settings']['revision']==2

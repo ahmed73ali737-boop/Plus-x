@@ -1,0 +1,15 @@
+{
+  "repository": "Plus-x",
+  "roots": [
+    "android",
+    "app",
+    "deploy",
+    "integration",
+    "tests",
+    "tools",
+    "web"
+  ],
+  "example": "إعداد الدفع",
+  "local": "المسودة والعملة وإصدار التعديل",
+  "optional": "مزوّد التحصيل عند اختياره"
+}

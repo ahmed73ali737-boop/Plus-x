@@ -21,7 +21,8 @@ def fields(body):
         ref = value[name]
         if ref is not None and (not isinstance(ref,str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}' if name == 'provider_id' else r'secret://[a-z][a-z0-9_-]{0,54}',ref)):
             fail('TENANT_SERVICE_REFERENCE_INVALID')
-    if value['payment_mode'] == 'external_draft' and not all(value[n] for n in ('provider_id','credential_ref')):
+    # Drafts record intent only. Never attach a credential reference to an unnamed provider.
+    if value['payment_mode'] == 'external_draft' and value['credential_ref'] and not value['provider_id']:
         fail('TENANT_SERVICE_REFERENCE_INVALID')
     if not isinstance(value['desired_currency'],str) or value['desired_currency'] not in CURRENCIES:
         fail('TENANT_SERVICE_CURRENCY_INVALID')

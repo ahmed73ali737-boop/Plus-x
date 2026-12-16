@@ -43,3 +43,7 @@ No provider activation or production migration is part of this change.
 Tests use the existing tenant fixture and optional isolated native PostgreSQL
 schema (`PX_TENANT_TEST_DATABASE_URL`). Their fallback route registration is only
 for independent development before composition integration lands.
+
+
+### Deferred choice
+An owner may save external_draft without a provider or reference, then choose a provider without a reference. A reference in that mode requires a provider. The editor clears the reference field when the provider changes. Changing to manual keeps dormant configuration and never triggers a transfer. Only existing reconciliation permissions apply. No external call, secret lookup or new migration occurs. A saved preference is not authorization to charge.

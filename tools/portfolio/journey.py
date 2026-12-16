@@ -43,7 +43,10 @@ def location(name):
 
 
 def validate(plan):
-    require(isinstance(plan,dict) and set(plan)=={'id','goal','files','requirements','external','tools','flow'},
+    if isinstance(plan,dict) and 'repository' in plan:
+        require(plan['repository']==profile().get('repository') and plan['repository'],
+                'plan belongs to another repository')
+    require(isinstance(plan,dict) and set(plan)-{'repository'}=={'id','goal','files','requirements','external','tools','flow'},
             'plan fields: id, goal, files, requirements, external, tools, flow')
     require(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}',clean(plan['id'])), 'invalid work ID')
     clean(plan['goal']); clean(plan['flow'],600)
@@ -167,16 +170,87 @@ def run_check(d,args):
         d['passes'].pop(key,None)
     else:
         d['passes'][key]=int(time.time())
+        d['needs_recheck']=False
         d['failures']=0
         d['failed']=[x for x in d.get('failed',[]) if x!=key]
     return dict(executed=True,exit=rc,key=key,diagnostic=([first]+list(tail) if rc else [])),int(rc!=0)
+
+
+def profile():
+    p=Path(__file__).with_name('delivery.json')
+    return json.loads(p.read_text(encoding='utf8')) if p.exists() else {}
+
+
+def gate(d,head,branch):
+    """Compare actual staged paths plus durable implementation proof, without running tests."""
+    require(d and d['closed']!='handoff','no current implementation')
+    require(d['branch']==branch and d['head']==head and d['root']==str(ROOT),
+            'wrong checkout or stale HEAD, inspect status')
+    plan=validate(d['plan'])
+    require(not pending(d,state(d)),'unresolved requirements or stale evidence')
+    staged=set(filter(None,git('diff','--cached','--no-renames','--name-only','-z','HEAD').split('\0')))
+    require(staged,'stage the complete batch first')
+    require(staged<=set(plan['files']),'staged paths outside agreed scope')
+    require(staged==changes() and not git('diff','--name-only','-z'),
+            'unstaged or unrelated changes: review before committing')
+    require(not git('ls-files','-u'),'unmerged index entries')
+    proof=set().union(*(x['proof'] for x in d['done'].values()))
+    require(staged<=proof,'each staged path needs a current evidence reference')
+    require(not d.get('failures') and not d.get('needs_recheck'),'diagnose or resolve failed checks before publication')
+    return {'journey':plan['id'],'base':head,'branch':branch,'files':len(staged),
+            'implementation':'recorded','acceptance':'not assessed','index':git('write-tree')}
+
+
+HOOK=b"""#!/bin/sh
+# portfolio-journey-v2
+exec python3 -B tools/portfolio/journey.py gate
+"""
+
+
+def hook(action):
+    custom=subprocess.run(['git','-C',str(ROOT),'config','--get','core.hooksPath'],
+                          stdout=subprocess.DEVNULL,check=False)
+    require(custom.returncode==1,'custom hooks preserved: call journey.py gate from your existing pre-commit')
+    folder=Path(git('rev-parse','--path-format=absolute','--git-common-dir'))/'hooks'
+    require(not folder.is_symlink(),'custom hooks directory preserved')
+    dest=folder/'pre-commit'
+    require(not dest.is_symlink(),'existing hook link preserved')
+    if action=='enable':
+        folder.mkdir(exist_ok=True)
+        if not dest.exists():
+            with dest.open('xb') as f:
+                f.write(HOOK)
+        require(dest.read_bytes()==HOOK,'existing hook preserved: integrate gate explicitly')
+        dest.chmod(0o755)
+    else:
+        require(dest.is_file() and dest.read_bytes()==HOOK,'no matching hook, leaving unchanged')
+        dest.unlink()
+    return {'pre_commit':action,'scope':'this Git common directory'}
+
+
+def map_sources(query):
+    p=profile()
+    words=clean(query,90).casefold().split()
+    candidates=[]
+    for name in git('ls-files','-z').split('\0'):
+        parts=name.split('/')
+        if not name or parts[0] not in p.get('roots',[]) or set(parts)&IGNORE:
+            continue
+        if not all(term in name.casefold() for term in words):
+            continue
+        if not re.search(r'\.(py|cs|[cm]?js|jsx|tsx?|dart|java|sql|go|rs|vue|html|kt|php|proto|swift)$',name,re.I):
+            continue
+        candidates.append(name)
+    return dict(profile=p,matches=len(candidates),paths=candidates[:20],
+                further='narrow keywords' if len(candidates)>20 else 'review semantics before reuse')
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest='action',required=True)
     sub.add_parser('start').add_argument('plan',type=Path)
-    for op in ('status','preflight','close'):
+    sub.add_parser('map').add_argument('keywords')
+    for op in ('status','preflight','close','gate','enable','disable'):
         sub.add_parser(op)
     for op in ('note','refresh','release'):
         sub.add_parser(op).add_argument('reason')
@@ -197,6 +271,9 @@ def main():
     check.add_argument('command',nargs=argparse.REMAINDER)
     args=parser.parse_args()
     action=args.action
+    if action in ('enable','disable','map'):
+        print(json.dumps(map_sources(args.keywords) if action=='map' else hook(action),ensure_ascii=False))
+        return 0
     folder=Path(git('rev-parse','--path-format=absolute','--git-common-dir'))/'journeys-v1'
     head=git('rev-parse','HEAD')
     branch=git('branch','--show-current')
@@ -211,6 +288,12 @@ def main():
             else:
                 d=dict(branch=branch,root=str(ROOT),head=head,plan=p,env=environment(p['tools']),
                        done={},passes={},reads={},stats={'bytes':0,'avoided':0},failures=0,closed=False)
+        if action=='gate':
+            print(json.dumps(gate(d,head,branch)))
+            return 0
+        if action=='status' and not d:
+            print(json.dumps(dict(profile=profile(),branch=branch,head=head,active=False),ensure_ascii=False))
+            return 0
         require(d,'start PLAN.json first')
         if action=='status':
             view=summary(d) if d['root']==str(ROOT) and d['branch']==branch else dict(id=d['plan']['id'],branch=d['branch'],head=d['head'],closed=d['closed'])
@@ -249,7 +332,8 @@ def main():
             require(1<=args.number<=len(d['plan']['requirements']), 'unknown requirement')
             require(set(args.proof)<=set(d['plan']['files']), 'evidence outside scope')
             snapshot=state(d)
-            require(all(snapshot[n] for n in args.proof),'missing evidence file')
+            removed=set(git('diff','--no-renames','--diff-filter=D','--name-only','-z','HEAD').split('\0'))
+            require(all(snapshot[n] or n in removed for n in args.proof),'missing evidence file')
             d['done'][str(args.number)]={'proof':{n:snapshot[n] for n in args.proof}}
         elif action=='check':
             if args.reason: clean(args.reason)
@@ -262,6 +346,7 @@ def main():
             d.setdefault('diagnoses',[]).append([clean(args.cause),clean(args.evidence),clean(args.change)])
             d['failures']=0
             d['failed']=[]
+            d['needs_recheck']=True
         elif action in ('note','release'):
             d['note']=clean(args.reason)
         if action in ('close','release'):
