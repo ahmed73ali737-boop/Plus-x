@@ -86,6 +86,9 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/evidence/reconcile": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/evidence/{revision}/withdraw": [
     "post"
   ],
@@ -966,6 +969,9 @@
   ],
   "/api/admin/tenants/{tenant_id}/billing/evidence": [
     "get"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/evidence/reconcile": [
+    "post"
   ],
   "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/compare": [
     "post"

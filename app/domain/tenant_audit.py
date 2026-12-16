@@ -2,6 +2,7 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    'tenant_invoice_statement_reviewed': ('tenant_id','invoice_id'),
     'metrics_local_receipt_matched': ('tenant_id','event_id'),
     'tenant_chat_recovery_approved': ('tenant_id','revision'),
     'tenant_chat_recovery_declined': ('tenant_id','revision'),

@@ -486,6 +486,48 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "InvoiceStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "pattern": "^[a-zA-Z0-9_./-]{1,64}$",
+            "title": "Account",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/CSVProfile"
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettlementPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "profile",
+          "content",
+          "account",
+          "invoice_id"
+        ],
+        "title": "InvoiceStatement",
+        "type": "object"
+      },
       "LineTreatment": {
         "additionalProperties": false,
         "properties": {
@@ -2823,6 +2865,53 @@
           }
         },
         "summary": "Submit Evidence"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/evidence/reconcile": {
+      "post": {
+        "operationId": "review_statement_api_account_tenants__tenant_id__billing_evidence_reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceStatement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Statement"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/evidence/{revision}/withdraw": {
@@ -19846,6 +19935,53 @@
           }
         },
         "summary": "Load"
+      }
+    },
+    "/api/admin/tenants/{tenant_id}/billing/evidence/reconcile": {
+      "post": {
+        "operationId": "review_statement_api_admin_tenants__tenant_id__billing_evidence_reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceStatement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Statement"
       }
     },
     "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/compare": {
