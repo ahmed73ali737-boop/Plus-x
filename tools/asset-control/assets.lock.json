@@ -137,6 +137,54 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "ucad.bank-candidates",
+      "path": "app/domain/bank_candidates",
+      "upstreamRepository": "ahmed73ali737-boop/UCAD-Distribution-Collection",
+      "upstreamRevision": "731f75ab25ccf9f292e43036a81695db8eec6848",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "625833291408175b12ef2d308a9e7ac95556fea8310c8649e75ced805d494941",
+          "gitBlob": "0dafe81200b3960c996c070d1d3fdaf494a5c037",
+          "executable": false
+        }
+      }
+    },
+    {
+      "id": "erp.statement-profile",
+      "path": "app/domain/statement_profile",
+      "upstreamRepository": "ahmed73ali737-boop/erp-platform",
+      "upstreamRevision": "c86770de372c656b6e23e3a71f2d371e6a93fa42",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "69611b142997f4a4272f069f86b65d476037a05f86325aaa6e571e058aa7f7ed",
+          "gitBlob": "0440024c0879b15b788a941afd7a23650e301090",
+          "executable": false
+        }
+      }
+    },
+    {
+      "id": "erp.journal-validation",
+      "path": "app/domain/journal_validation",
+      "upstreamRepository": "ahmed73ali737-boop/erp-platform",
+      "upstreamRevision": "c86770de372c656b6e23e3a71f2d371e6a93fa42",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "ba7e6cf14584cfbe75103595d0a08741a6073391ee1f75059b3f10947a9127f1",
+          "gitBlob": "dd5fe7bf72517d6d50d7de4482d95cc43a079d47",
+          "executable": false
+        }
+      }
     }
   ]
 }

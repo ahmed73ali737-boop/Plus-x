@@ -1,4 +1,6 @@
 """Offline statement preview. Neither a settlement command nor a verified provider receipt."""
+import csv
+from app.domain.statement_profile import normalize
 import hashlib
 import json
 from app.domain.bank_csv import preview_csv
@@ -40,9 +42,15 @@ def compare(snapshots, command):
         content = command['content'].lstrip('\ufeff')
         if len(content.encode('utf-8')) > 262144 or '\x00' in content:
             raise ValueError()
+        if command.get('profile'):
+            if command['format'] != 'csv':
+                raise ValueError()
+            content = normalize(content, command['profile'])
+            if len(content.encode('utf-8')) > 262144:
+                raise ValueError()
         reader = {'csv':preview_csv, 'mt940':preview_mt940, 'camt053':preview}[command['format']]
         matches = reader(content, deposits)['deposits']
-    except (ValueError, ParseError, LookupError, OverflowError):
+    except (ValueError, csv.Error, ParseError, LookupError, OverflowError):
         check(False, 'PAYMENT_STATEMENT_INVALID', InvalidInput)
     items = [dict(revision=int(m['depositId']), status=m['status'], reason=m['reason'],
                   review_required=m['status']!='matched' or int(m['depositId']) in reviews) for m in matches]

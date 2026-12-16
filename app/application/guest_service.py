@@ -184,6 +184,13 @@ def pair_choice(tx, events, body):
         return acknowledged
     pair = digest(canonical_json([body['purpose'], guest_link.basis(rows)]))
     current = repo.link_choice(tx, pair)
+    if body['action']=='history':
+        version = current['revision'] if current else 0
+        before = guest_link.history_cursor(body,version)
+        page = repo.link_history(tx, pair, before)
+        return dict(items=[dict(row) for row in page[:10]],revision=version,
+                    next_before=page[9]['revision'] if len(page)>10 else None,
+                    profile_shared=False, grants_access=False)
     if body['action']=='issue_withdrawal':
         import secrets
         guest_link.issuance(current,body)

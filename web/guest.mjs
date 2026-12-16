@@ -264,7 +264,8 @@ function linkPanel(slug,guest){
   let revision=null, generation=0;
   const inspect=button('مراجعة حالة الربط',()=>send('status'));
   const grant=button('تأكيد الربط',()=>send('grant'));
-  const codeBox=h('div',{});
+  const codeBox=h('div',{}),history=h('div',{});
+  const review=button('سجل الموافقات والسحب',()=>send('history'),'btn secondary');
   const issue=button('إصدار رمز للسحب عند الفقد',async()=>{
     if(!window.confirm('إصدار رمز لسحب هذه الموافقة فقط؟ سيُلغى الرمز السابق. احفظ الرمز الجديد في مكان خاص.'))return;
     issue.disabled=true;
@@ -279,13 +280,15 @@ function linkPanel(slug,guest){
   function reset(){
     generation++;revision=null;confirm.input.checked=false;note.textContent='';
     codeBox.replaceChildren();
-    grant.hidden=withdraw.hidden=issue.hidden=true;
+    history.replaceChildren();
+    review.hidden=grant.hidden=withdraw.hidden=issue.hidden=true;
   }
-  async function send(action){
+  async function send(action,before=null){
     const peer=other.input.value.trim(),pass=number.input.value.trim().toUpperCase();
     if(!peer||peer===slug||(action!=='withdraw_event'&&!parseGuestNumber(pass))){note.textContent='تحقق من الفعالية ورقم البطاقة.';return;}
     if(action==='grant'&&!confirm.input.checked){note.textContent='الموافقة المستقلة مطلوبة.';return;}
     const turn=++generation;
+    if(!before)history.replaceChildren();
     codeBox.replaceChildren();
     try{
       if(action==='withdraw_only'||action==='withdraw_event'){
@@ -299,10 +302,19 @@ function linkPanel(slug,guest){
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
       const result=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
-        action,revision,other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}:{consent:action==='grant'}),
+        action,revision,...(before?{before}:{}),other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}:{consent:action==='grant'}),
         first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass,proof:local.pass_token}});
       if(turn!==generation)return;
       revision=result.revision;confirm.input.checked=false;
+      if(action==='history'){
+        history.querySelector('button')?.remove();
+        if(!result.items.length)history.append(h('p',{},'لا توجد موافقات سابقة لهاتين البطاقتين.'));
+        for(const item of result.items)history.append(h('p',{},'الإصدار '+item.revision+' · '+
+          (item.decision==='grant'?'موافقة على الربط':'سحب الربط')+' · '+new Date(item.created_at).toLocaleString('ar-YE')));
+        if(result.next_before)history.append(button('قرارات أقدم',()=>send('history',result.next_before),'btn secondary'));
+        return;
+      }
+      review.hidden=false;
       if(action==='issue_withdrawal'){
         const output=h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},result.code);
         codeBox.append(h('p',{},'احفظ الرمز الآن. يستطيع حامله سحب الربط فقط.'),output,
@@ -321,9 +333,9 @@ function linkPanel(slug,guest){
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
   const panel=h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
     h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. لسحب الربط عند فقد الرقم أدخل رمز الفعالية الأخرى واترك رقم البطاقة فارغًا.'),
-    confirm.node,inspect,grant,withdraw,lost,issue,codeBox,note);
-  panel.addEventListener('toggle',()=>{if(!panel.open)codeBox.replaceChildren();});
-  window.addEventListener('pagehide',()=>codeBox.replaceChildren(),{once:true});
+    confirm.node,inspect,grant,withdraw,lost,issue,codeBox,note,review,history);
+  panel.addEventListener('toggle',()=>{if(!panel.open)reset();});
+  window.addEventListener('pagehide',reset,{once:true});
   return panel;
 }
 // An optional form draft, never a guest credential, consent receipt or identity lookup.

@@ -1,7 +1,7 @@
 from sqlalchemy import select, update, insert, func, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from app.infrastructure.persistence.tenant_audit_export_tables import jobs, quota
+from app.infrastructure.persistence.tenant_audit_export_tables import jobs, quota, retention
 
 
 def one(tx, query):
@@ -47,13 +47,24 @@ class SqlTenantAuditExports:
             jobs.c.lease_token == job['lease_token'],jobs.c.attempt == job['attempt'],
             jobs.c.lease_until > at,jobs.c.expires_at > at).values(**changes)).rowcount == 1
 
+    def retain(self,tx,values):
+        tx.execute(insert(retention).values(**values))
+
+    def retention_for(self,tx,tid,ids):
+        c=retention.c
+        return {r['job_id']:dict(r) for r in tx.execute(select(retention).where(
+            c.tenant_id==tid,c.job_id.in_(ids))).mappings()}
+
     def expired(self, tx, at):
         from app.infrastructure.persistence.tenant_closure_tables import closures
         held=select(closures.c.tenant_id).where(closures.c.tenant_id==jobs.c.tenant_id,closures.c.legal_hold==1).exists()
+        protected=select(retention.c.job_id).where(retention.c.job_id==jobs.c.id,
+            retention.c.preserve_until>at).exists()
         # Held completed/failed files must not starve unrelated cleanup batches.
         # An expired held queued/running job is still visited once to release its
         # pending reservations, then retained until the hold is explicitly lifted.
         return [dict(r) for r in tx.execute(select(jobs).where(jobs.c.expires_at <= at,jobs.c.state != 'expired',
+            or_(jobs.c.artifact.is_(None),~protected),
             or_(~held,jobs.c.state.in_(('queued','running')))).order_by(jobs.c.expires_at,jobs.c.id)
             .limit(100).with_for_update(skip_locked=True)).mappings()]
 

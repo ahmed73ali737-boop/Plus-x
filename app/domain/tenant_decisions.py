@@ -14,7 +14,13 @@ def validate(area, values):
         value = values.get(field)
         return type(value) is int and minimum <= value <= maximum
 
-    if area == 'download':
+    if area == 'storage':
+        valid = (set(values) == {'public_media','chat_files','audit_exports','analytics_snapshots'}
+                 and all(number(k,0,MAX_SAFE_INTEGER) for k in values))
+    elif area == 'retention_classes':
+        valid = (set(values) == {'chat_days','media_days','support_days','export_days'}
+                 and all(number(k,1,36500) for k in values))
+    elif area == 'download':
         valid = set(values) == {'daily_bytes'} and number('daily_bytes', 0, MAX_SAFE_INTEGER)
     elif area == 'payment':
         valid = set(values) == {'refund_limit_bps'} and number('refund_limit_bps', 0, 10000)

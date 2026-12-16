@@ -1,0 +1,9 @@
+{
+  "schema": "system.assets-result/1",
+  "status": "source-verified",
+  "assets": 8,
+  "findings": [],
+  "dependencyCoverage": "registered-assets-and-gitlinks-only",
+  "runtimeVerified": false,
+  "productionReady": false
+}

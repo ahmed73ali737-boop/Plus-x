@@ -240,3 +240,103 @@ def test_partial_credit_rounding_exempt_lines_and_replay(configured):
     assert owner.post(url,json=dict(body,inputs=dict(body['inputs'],credit_parts=pieces[:1]))).status_code==409
     assert owner.get(url).json()['items']==[saved]
     assert owner.get(path+'/billing').json()['invoices']==[]
+
+
+def test_tax_preview_scope_partial_credit_and_pinned_save(configured):
+    owner, _, member, _, other, _, path, _ = setup_space(configured)
+    url = path+'/service-settings/tax-drafts'
+    body = tax_case(mode='exclusive', amount_minor=120, rate_bps=0, line_amounts=[10,10,100],
+                    treatments=[dict(rate_bps=500),dict(rate_bps=500),dict(rate_bps=0,exemption_ref='EX')],
+                    credit_parts=[dict(line=1,gross_minor=6),dict(line=3,gross_minor=40)])
+    for denied in (member, other):
+        assert denied.post(url+'/preview', json=body).status_code in (403,404)
+    preview = owner.post(url+'/preview', json=body).json()
+    assert preview['persisted'] is False and owner.get(url).json()['items'] == []
+    assert preview == owner.post(url+'/preview', json=body).json()
+    item = preview['item']
+    first, exempt = item['treatment_totals']
+    assert (first['line_count'], first['gross_minor'], first['tax_minor'], first['rounding_delta_minor']) == (2,22,2,1)
+    assert exempt['exemption_ref']=='EX' and exempt['tax_minor']==0
+    schedule = item['credit_schedule']
+    assert schedule['credited'] == dict(net_minor=45,tax_minor=1,gross_minor=46)
+    assert [r['gross_minor'] for r in schedule['remaining_lines']] == [5,11,60]
+    for field in ('gross_minor','net_minor','tax_minor'):
+        assert sum(r[field] for r in schedule['remaining_lines'])+schedule['credited'][field] == item[field]
+    pinned = dict(body, preview_digest=preview['preview_digest'])
+    changed = dict(pinned, inputs=dict(body['inputs'], credit_parts=[dict(line=2,gross_minor=1)]))
+    assert owner.post(url,json=changed).status_code==409
+    assert owner.get(url).json()['items']==[]
+    saved = owner.post(url,json=pinned).json()['item']
+    assert saved['preview_digest'] == preview['preview_digest']
+    assert all(saved[k]==v for k,v in item.items())
+    assert owner.post(url,json=pinned).json()==dict(item=saved,replayed=True)
+    assert owner.post(url,json=body).status_code==409
+    assert owner.get(path+'/billing').json()['invoices']==[]
+
+
+def test_preview_stale_after_policy_revision_without_draft_write(configured):
+    owner, _, _, _, _, _, path, _ = setup_space(configured)
+    url = path+'/service-settings/tax-drafts'
+    body = tax_case()
+    before = owner.post(url+'/preview',json=body).json()
+    policy = dict(request_key='tax-p',revision=0,values=dict(prefix='TAX',rounding='half_up'))
+    assert owner.put(path+'/service-settings/policies/tax',json=policy).is_success
+    stale = owner.post(url,json=dict(body,preview_digest=before['preview_digest']))
+    assert stale.status_code==409 and owner.get(url).json()['items']==[]
+    latest = owner.post(url+'/preview',json=body).json()
+    assert latest['preview_digest']!=before['preview_digest']
+    assert owner.post(url,json=dict(body,preview_digest=latest['preview_digest'])).is_success
+
+
+def test_credit_book_concurrent_issue_void_and_replay(configured):
+    owner, _, member, _, other, _, path, _ = setup_space(configured)
+    drafts = path+'/service-settings/tax-drafts'
+    row = owner.post(drafts,json=tax_case()).json()['item']
+    assert row['journal']['total_minor']==1050
+    endpoint = drafts+'/1/credits'
+    first = dict(request_key='issue',action='issue',sequence=0,reason='return',line=1,gross_minor=525)
+    for client in (member,other):
+        assert client.post(endpoint,json=first).status_code in (403,404)
+        assert client.get(endpoint).status_code in (403,404)
+    def post(body):
+        return owner.post(endpoint,json=body)
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(post,[first,first]))
+    assert sorted(r.json()['replayed'] for r in replies)==[False,True]
+    original=replies[0].json()['item']
+    assert original['tax_minor']==25 and original['journal']['total_minor']==525
+    assert post(dict(first,gross_minor=4)).status_code==409
+    assert post(dict(first,request_key='old')).status_code==409
+    assert post(dict(first,request_key='over',sequence=1,gross_minor=526)).status_code==422
+    second=dict(first,request_key='two',sequence=1)
+    assert post(second).json()['item']['sequence']==2
+    state=owner.get(endpoint).json()
+    assert state['remaining_tax_minor']==state['remaining_gross_minor']==0
+    undo=dict(action='reverse',request_key='undo',reason='correction',sequence=2,source_sequence=1)
+    assert post(undo).status_code==409
+    undo['source_sequence']=2
+    item=post(undo).json()['item']
+    assert item['gross_minor']==-525 and item['tax_minor']==-25
+    assert post(undo).json()==dict(item=item,replayed=True)
+    assert owner.get(endpoint).json()['remaining_by_line']==[525]
+    assert post(first).json()==dict(item=original,replayed=True)
+    assert len(owner.get(endpoint).json()['items'])==3
+    assert owner.get(drafts+'/99999999999999999999/credits').status_code==422
+    assert owner.get(drafts).json()['items']==[row]
+    events=owner.get(path+'/audit').json()['events']
+    assert len([e for e in events if e['action']=='tenant_tax_credit_saved'])==3
+    assert 'gross_minor' not in str(events)
+
+
+def test_credit_book_mixed_treatments_and_preview_branches(configured):
+    owner, *_, path, _ = setup_space(configured)
+    drafts = path+'/service-settings/tax-drafts'
+    body=tax_case(rate_bps=0,line_amounts=[1000,50],treatments=[
+        dict(rate_bps=500,exemption_ref=None),dict(rate_bps=0,exemption_ref='REVIEW')])
+    owner.post(drafts,json=body).raise_for_status()
+    endpoint=drafts+'/1/credits'
+    issue=dict(request_key='exempt',action='issue',reason='return',line=2,gross_minor=50,sequence=0)
+    assert owner.post(endpoint,json=issue).json()['item']['tax_minor']==0
+    assert owner.get(endpoint).json()['remaining_by_line']==[1000,0]
+    owner.post(drafts,json=dict(tax_case(credit_parts=[dict(line=1,gross_minor=20)]),revision=1)).raise_for_status()
+    assert owner.get(drafts+'/2/credits').status_code==409

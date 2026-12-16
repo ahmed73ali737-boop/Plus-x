@@ -1,6 +1,9 @@
 """Append-only owner simulations with tenant-scoped replay and optimistic revisions."""
 import json
 
+from app.core.security import digest
+from app.core.serialization import canonical_json
+
 from app.application.audit_service import write_audit
 from app.application.tenant_decisions import active
 from app.application.ports import persistence
@@ -22,7 +25,15 @@ def history(tx, user, tenant_id, before):
                 next_before=rows[9]['revision'] if len(rows) > 10 else None)
 
 
-def save(tx, user, tenant_id, body):
+def preview(tx, user, tenant_id, body):
+    return _calculate(tx, user, tenant_id, body, persist=False)
+
+
+def save(tx, user, tenant_id, body, preview_digest=None):
+    return _calculate(tx, user, tenant_id, body, persist=True, preview_digest=preview_digest)
+
+
+def _calculate(tx, user, tenant_id, body, *, persist, preview_digest=None):
     tenant = require_tenant_owner(tx, user, tenant_id, lock=True)
     require_active(tenant)
     require_open(persistence.tenant_closure.get(tx, tenant_id))
@@ -33,8 +44,10 @@ def save(tx, user, tenant_id, body):
     link = body.get('correction')
     previous = store.tax_receipt(tx, tenant_id, key)
     if previous:
+        rules.require_current(persist)
         saved = json.loads(previous['snapshot'])
         rules.require_same_link(saved, link)
+        rules.require_current(saved.get('preview_digest') == preview_digest)
         rules.require_current((saved.get('invoice') or {}).get('id') == body['invoice_id'])
         rules.require_current(previous['actor_id'] == user['id'] and previous['revision'] == revision
                               and saved['inputs'] == snapshot['inputs'])
@@ -60,8 +73,61 @@ def save(tx, user, tenant_id, body):
     if policy:
         check(snapshot['inputs']['rounding'] == policy['values']['rounding'], 'DECISION_ROUNDING')
         snapshot.update(policy=policy, draft_number=f"DRAFT-{policy['values']['prefix']}-{revision}")
+    from app.domain import trial_journal
+    snapshot['journal'] = trial_journal.tax(snapshot['inputs']['currency'], snapshot)
+    if preview_digest is not None or not persist:
+        # Reuse the locked calculation for both paths. A preview does not reserve
+        # a revision or legal document number, or append a draft or audit event.
+        fingerprint = digest(canonical_json([tenant_id, user['id'], revision, key, snapshot]))
+        if not persist:
+            return dict(item=snapshot, preview_digest=fingerprint, persisted=False)
+        check(fingerprint == preview_digest, 'TAX_PREVIEW_STALE')
+        snapshot['preview_digest'] = fingerprint
     row = dict(tenant_id=tenant_id, actor_id=user['id'], request_key=key, revision=revision,
                created_at=now(), snapshot=json.dumps(snapshot, sort_keys=True))
     rules.require_current(store.append_tax(tx, row))
     write_audit(tx, user, None, 'tenant_tax_draft_saved', dict(tenant_id=tenant_id, revision=revision))
     return dict(item=view(row), replayed=False)
+
+
+def credit_context(tx, user, tid, revision, *, write=False):
+    rules.check(1 <= revision < 2147483647)
+    tenant = require_tenant_owner(tx, user, tid, lock=True)
+    if write:
+        require_active(tenant)
+        require_open(persistence.tenant_closure.get(tx, tid))
+    store = persistence.tenant_service_settings
+    rows = store.tax_history(tx, tid, revision+1)
+    rules.require_current(rows and rows[0]['revision']==revision)
+    draft = view(rows[0])
+    # Embedded plans and linked corrections are separate what-if branches.
+    check(not draft.get('credit_schedule') and not draft.get('correction'), 'TAX_CREDIT_BRANCH')
+    return draft, [json.loads(raw)['item'] for raw in store.credits(tx, tid, revision)]
+
+
+def credit_history(tx, user, tid, revision):
+    from app.domain import tax_credits
+    draft, history = credit_context(tx, user, tid, revision)
+    return dict(items=history, **tax_credits.summary(draft, history))
+
+
+def record_credit(tx, user, tid, revision, body):
+    from app.domain import tax_credits
+    persistence.billing_party.lock_users(tx, [user['id']])
+    draft, history = credit_context(tx, user, tid, revision, write=True)
+    store = persistence.tenant_service_settings
+    key = body['request_key']
+    body = {k:v for k,v in body.items() if k!='request_key'}
+    previous = store.credit_receipt(tx, tid, key)
+    if previous:
+        saved = json.loads(previous['snapshot'])
+        check(previous['actor_id']==user['id'] and previous['draft_revision']==revision
+              and saved['command']==body, 'TAX_CREDIT_STALE')
+        return dict(item=saved['item'], replayed=True)
+    item = dict(tax_credits.create(draft, history, body), created_at=now())
+    values = dict(tenant_id=tid, draft_revision=revision, actor_id=user['id'], sequence=item['sequence'],
+                  request_key=key, snapshot=json.dumps(dict(command=body, item=item), sort_keys=True))
+    check(store.append_credit(tx, values), 'TAX_CREDIT_STALE')
+    write_audit(tx, user, None, 'tenant_tax_credit_saved', dict(tenant_id=tid, revision=revision,
+                sequence=item['sequence'], action=item['action']))
+    return dict(item=item, replayed=False)

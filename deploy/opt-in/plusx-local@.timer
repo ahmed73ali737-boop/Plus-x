@@ -1,0 +1,10 @@
+[Unit]
+Description=Plus-x approved schedule every five minutes (%i)
+
+[Timer]
+OnCalendar=*-*-* *:02/5:00
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

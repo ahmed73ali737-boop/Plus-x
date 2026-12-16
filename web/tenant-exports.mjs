@@ -13,6 +13,7 @@ export async function tenantExportsPage(main,id){
       for(const job of data.jobs){
         const labels={queued:'في الانتظار',running:'قيد التجهيز',complete:'جاهز',failed:'تعذر التجهيز',cancelled:'ملغى',expired:'منتهي'};
         const row=h('article',{class:'card'},h('strong',{},labels[job.state]||job.state),h('p',{},'تنتهي: '+new Date(job.expires_at).toLocaleString('ar')));
+        if(job.preserve_until&&job.retained_artifact)row.append(h('p',{},'الاحتفاظ بالملف حتى '+new Date(job.preserve_until).toLocaleString('ar')+' على الأقل · سياسة '+job.policy_revision+' · لا يمدد صلاحية التنزيل'));
         if(job.retained_under_hold)row.append(h('p',{class:'notice'},'يوجد منع حذف فعال للمستأجر. يُحتفظ بالملف وحجمه حتى رفع المنع والتنظيف؛ تنتهي إمكانية تنزيله في موعدها المعتاد.'));
         if(job.state==='complete')row.append(h('p',{},String(job.count)+' حدث · '+String(job.size_bytes)+' بايت'),h('a',{href:base+'/'+encodeURIComponent(job.id)+'/download',class:'btn'},'تنزيل الملف الخاص'));
         if(job.state==='complete'&&job.size_bytes<=32*1024*1024&&globalThis.crypto?.subtle){

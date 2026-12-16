@@ -1,4 +1,4 @@
-"""Read-only review of a frozen, expanded restore or a proposed shared-storage allocation."""
+"""Read-only review of a frozen restore or a proposed shared-storage allocation."""
 import argparse
 import hashlib
 import json
@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 
+from tools.restore_archives import ArchiveReview
 from tools.physical_inventory import CATEGORIES, reconcile, redirected
 
 
@@ -23,7 +24,7 @@ def apportion(size, weights):
     return allocation
 
 
-def digest_file(path, expected):
+def digest_file(path, expected, archives=None):
     def stamp(info):
         return (info.st_dev, info.st_ino, info.st_size, info.st_nlink, info.st_mtime_ns, info.st_ctime_ns)
     with path.open('rb') as stream:
@@ -35,13 +36,15 @@ def digest_file(path, expected):
                 or opened.st_nlink != expected.st_nlink or stamp(path.lstat()) != stamp(expected)):
             raise OSError('file changed before review')
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if archives is not None:
+            archives.inspect(stream, opened.st_size, path.suffix)
         if stamp(os.fstat(stream.fileno())) != stamp(opened) or stamp(path.lstat()) != stamp(expected):
             raise OSError('file changed during review')
     return digest
 
 
-def review(entries, *, excluded_sha256=None, shared=None):
-    if excluded_sha256 is None and shared is None:
+def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, backup_budgets=None):
+    if excluded_sha256 is None and shared is None and backup_budgets is None:
         raise ValueError('missing review criteria')
     if excluded_sha256 is not None and (
             not isinstance(excluded_sha256, list) or not 1 <= len(excluded_sha256) <= 100000
@@ -51,13 +54,16 @@ def review(entries, *, excluded_sha256=None, shared=None):
     excluded = set(excluded_sha256 or [])
     if shared is not None and (not isinstance(shared, dict) or not shared or set(shared) - set(CATEGORIES)):
         raise ValueError('invalid shared pool categories')
+    if archive_limits is not None and not excluded:
+        raise ValueError('archive limits require exclusions')
+    archives = ArchiveReview(excluded, archive_limits)
     pools = {}
     checked = matches = 0
 
     def inspect_file(path, item, tid, category, size):
         nonlocal checked, matches
         if excluded:
-            matches += int(digest_file(path, item) in excluded)
+            matches += int(digest_file(path, item, archives) in excluded)
             checked += 1
         if tid is None and item.st_nlink == 1:
             pools[category] = pools.get(category, 0) + size
@@ -74,7 +80,8 @@ def review(entries, *, excluded_sha256=None, shared=None):
     report = dict(inventory=scan, financial_effect='none', deleted_files=0)
     blocked = scan['incomplete_scan']
     if excluded:
-        blocked |= checked == 0 or matches > 0
+        blocked |= checked == 0 or matches > 0 or archives.matches > 0 or bool(archives.reasons)
+        report['archives'] = archives.report()
         report.update(checked_files=checked, reappeared_files=matches)
     if shared is not None:
         assigned = dict(scan['assigned_bytes'])
@@ -92,6 +99,30 @@ def review(entries, *, excluded_sha256=None, shared=None):
         if not blocked:
             report.update(proposed_bytes=assigned)
         report.update(unallocated_bytes=residual)
+    if backup_budgets is not None:
+        if not isinstance(backup_budgets,dict) or not backup_budgets or any(
+                row['category']!='backups' for row in entries):
+            raise ValueError('dedicated backup manifest required')
+        owners = {row['tenant_id'] for row in entries if row['tenant_id'] is not None}
+        if any(row['tenant_id'] is None for row in entries):
+            if not shared or set(shared) != {'backups'}:
+                raise ValueError('missing allocation of shared backup storage')
+            owners.update(shared['backups']['weights'])
+        if owners != set(backup_budgets):
+            raise ValueError('incomplete backup scope')
+        plans = {}
+        for tid, budget in backup_budgets.items():
+            if (not isinstance(budget,dict) or set(budget)!={'limit','additional'}
+                    or not all(type(n) is int and 0 <= n < 2**63 for n in budget.values())):
+                raise ValueError('invalid backup capacity')
+            used = report.get('proposed_bytes',scan['assigned_bytes']).get(tid,0)
+            plans[tid] = dict(allocated=used,remaining=max(0,budget['limit']-used),
+                              excess=max(0,used+budget['additional']-budget['limit']),**budget)
+        blocked |= scan['unassigned_bytes'] != 0 and 'proposed_bytes' not in report
+        if not blocked:
+            report['backup_capacity'] = plans
+            blocked = any(row['excess'] for row in plans.values())
+        report['within_backup_limits'] = not blocked
     report['requires_review'] = blocked
     return report
 

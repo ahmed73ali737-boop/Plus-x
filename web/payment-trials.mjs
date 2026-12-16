@@ -1,3 +1,4 @@
+import {journalView} from './trial-journals.mjs';
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const scenarios={statement_short:'نقص مبلغ التسوية',statement_duplicate:'تكرار حركة الكشف',refund_retry:'فشل الاسترداد ثم نجاح الإعادة',paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ',
@@ -79,6 +80,22 @@ function bankPreview(url,denied){
     reversal_or_batch:'حركة معكوسة أو مجمعة',noncredit_or_reversal:'حركة مدينة أو معكوسة'};
   const group=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},format.node,account.node,file,
     h('p',{},'اكتب سطرًا لكل فاتورة، بالترتيب رقم التجربة ثم المرجع البنكي ثم الرسوم بأصغر وحدة، وافصل بينها بفواصل.'),targets);
+  const delimiter=selectField('فاصل أعمدة الكشف',[[',','فاصلة'],[';','فاصلة منقوطة'],['،','فاصلة عربية'],['\t','جدولة']],',');
+  const decimal=selectField('الفاصل العشري للكشف',[['.','نقطة'],[',','فاصلة'],['٫','فاصل عربي'] ],'.');
+  const headers=selectField('عناوين أعمدة الكشف',[['en','إنجليزية'],['ar','عربية']],'en');
+  const dates=selectField('ترتيب تاريخ الكشف',[['iso','2026-12-31'],['dmy','31/12/2026'],['mdy','12/31/2026']],'iso');
+  const settings=h('details',{},h('summary',{},'إعداد قراءة CSV'),headers.node,delimiter.node,decimal.node,dates.node,
+    h('p',{},'التاريخ، الحساب، العملة، المرجع، المبلغ، الرصيد، الحالة. اختر فاصلًا عشريًا مختلفًا عن فاصل الأعمدة. لا تستخدم فواصل الآلاف.'));
+  group.append(settings);
+  settings.hidden=true;
+  format.input.addEventListener('change',()=>{settings.hidden=format.input.value!=='csv';});
+  function profile(){
+    if(format.input.value!=='csv')return undefined;
+    const options={headers:headers.input.value,delimiter:delimiter.input.value,decimal:decimal.input.value,date_format:dates.input.value};
+    if(options.delimiter===options.decimal)throw Error();
+    if(options.headers==='en'&&options.delimiter===','&&options.decimal==='.'&&options.date_format==='iso')return undefined;
+    return options;
+  }
   const register=url+'/bank-register',log=h('div'),notice=h('p',{role:'status'});
   const reasonLabels={wrong_statement:'كشف غير صحيح',fee_correction:'تصحيح الرسوم',duplicate_review:'مراجعة التكرار'};
   const reload=button('عرض سجل المطابقة وتحديثه',()=>readLog());
@@ -101,6 +118,7 @@ function bankPreview(url,denied){
         const card=h('section',{},h('h4',{},'القيد '+item.revision+' · '+title),
           h('p',{},item.created_at),...item.items.map(row=>h('p',{},'تجربة '+row.trial_revision+
             ' · صافي '+row.payout_minor+' · رسوم '+row.fee_minor+' · '+row.currency+' بأصغر وحدة')));
+        for(const journal of item.journals||[])card.append(journalView(journal));
         if(item.active){
           const reason=selectField('سبب عكس المطابقة '+item.revision,Object.entries(reasonLabels),'wrong_statement');
           let key=newRequestKey();
@@ -134,6 +152,55 @@ function bankPreview(url,denied){
     }finally{group.disabled=controls.disabled=busy=false;}
     await readLog();
   }
+  const expected=h('textarea',{rows:3,dir:'ltr','aria-label':'التجارب وتواريخ القيد والرسوم',placeholder:'1,2026-12-02,20',maxlength:500});
+  const days=field('أقصى فرق بالأيام','number',0,{min:0,max:31,step:1,required:true});
+  const size=selectField('تجميع الحركات',[['1','حركة واحدة لكل تجربة'],['2','السماح بالتجزئة أو التجميع حتى حركتين']],'1');
+  const propose=button('اقتراح مراجع من الكشف',async()=>{
+    if(busy)return;
+    const selected=file.files[0];
+    if(format.input.value!=='csv'||!account.input.value.trim()||!selected?.size||selected.size>262144){
+      output.textContent='اختر صيغة CSV وملفًا اصطناعيًا حتى 256 كيلوبايت وأدخل الحساب.';return;
+    }
+    if(!days.input.reportValidity())return;
+    group.disabled=true;
+    output.textContent='جارٍ حساب البدائل…';
+    try{
+      const items=expected.value.trim().split(/\r?\n/).map(line=>{
+        const parts=line.split(/[,،]/).map(x=>x.trim());
+        if(parts.length!==3||!/^\d+$/.test(parts[0])||!/^\d+$/.test(parts[2]))throw Error();
+        return {revision:Number(parts[0]),booked_on:parts[1],fee_minor:Number(parts[2])};
+      });
+      const body={items,profile:profile(),days:Number(days.input.value),max_group:Number(size.input.value),account:account.input.value.trim(),
+        content:new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer())};
+      const answer=await api(url+'/bank-candidates',body);
+      output.replaceChildren(h('strong',{},'بدائل للمراجعة فقط · '+answer.total+' · حركات مستبعدة '+answer.excluded_rows));
+      if(answer.truncated)output.append(h('p',{},'عُرض أول 50 بديلًا. ضيّق نطاق الأيام أو قلّل التجارب.'));
+      if(answer.unmatched.length)output.append(h('p',{},'بلا بديل للتجارب '+answer.unmatched.join('، ')));
+      for(const option of answer.items){
+        const card=h('article',{style:'overflow-wrap:anywhere'},
+          h('p',{},'تجارب '+option.revisions.join('، ')+' · '+option.total+' '+option.currency),
+          h('p',{},'مراجع مقترحة '+option.entries.map(e=>e.reference).join('، ')));
+        if(option.ambiguous)card.append(h('p',{},'بدائل متداخلة. لا تختَر تلقائيًا.'));
+        if(option.flagged)card.append(h('p',{},'تجربة تتطلب مراجعة سابقة.'));
+        if(!option.flagged&&!option.ambiguous&&option.entries.length===1&&option.revisions.length===1){
+          const rev=option.revisions[0],fee=items.find(i=>i.revision===rev).fee_minor;
+          card.append(button('نقل المرجع إلى المعاينة',()=>{
+            if(targets.value.trim()&&!confirm('استبدال أسطر المعاينة بهذا المرجع فقط؟'))return;
+            targets.value=[rev,option.entries[0].reference,fee].join(',');
+            output.textContent='راجع السطر ثم اضغط معاينة المطابقة البنكية. لم تُحفظ أي مطابقة.';
+            targets.focus();
+          }));
+        }
+        output.append(card);
+      }
+    }catch(e){
+      if(!denied(e))output.textContent='تعذّر اقتراح المراجع. راجع توازن الكشف والحساب وتواريخ القيد وحدود التجارب.';
+    }finally{group.disabled=false;}
+  });
+  group.append(h('details',{},h('summary',{},'اقتراح المراجع من CSV'),
+    h('p',{},'حتى 8 تجارب و200 حركة منها 20 دائنة مؤهلة. اكتب رقم التجربة وتاريخ القيد المتوقع والرسوم بأصغر وحدة لكل سطر.'),
+    h('p',{},'تُستبعد المراجع المكررة والحركات غير المقيدة. التجميع للمراجعة فقط ولا يحجز مرجعًا.'),
+    expected,days.node,size.node,propose));
   const run=button('معاينة المطابقة البنكية',async()=>{
     if(busy)return;
     notice.textContent='';
@@ -149,7 +216,7 @@ function bankPreview(url,denied){
         return {revision:Number(parts[0]),reference:parts[1],fee_minor:Number(parts[2])};
       });
       const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
-      const statement={format:format.input.value,account:account.input.value.trim(),items,content};
+      const statement={profile:profile(),format:format.input.value,account:account.input.value.trim(),items,content};
       const result=await api(url+'/bank-preview',statement);
       output.replaceChildren(h('strong',{},result.complete?'تطابقت كل التجارب المختارة دون أثر مالي':'تلزم مراجعة النتائج'),
         ...result.items.map(item=>h('p',{},'التجربة '+item.revision+' · '+(reasons[item.reason]||'غير مطابقة')+

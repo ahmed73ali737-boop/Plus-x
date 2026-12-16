@@ -49,12 +49,38 @@ class BankTarget(BaseModel):
     fee_minor: int = Field(ge=0, le=9007199254740991)
 
 
+class CSVProfile(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    delimiter: Literal[',',';','\t','،']
+    decimal: Literal['.',',','٫']
+    date_format: Literal['iso','dmy','mdy']
+    headers: Literal['en','ar']
+
+
 class BankTrial(BaseModel):
+    profile: CSVProfile | None = None
     model_config = ConfigDict(extra='forbid', strict=True)
     account: str = Field(pattern='^[a-zA-Z0-9_./-]{1,64}$')
     format: Literal['camt053','mt940','csv']
     content: str = Field(min_length=1, max_length=262144)
     items: list[BankTarget] = Field(min_length=1, max_length=50)
+
+
+class CandidateTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    revision: int = Field(ge=1, le=2147483647)
+    booked_on: str = Field(pattern=r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+    fee_minor: int = Field(ge=0, le=9007199254740991)
+
+
+class CandidateRequest(BaseModel):
+    profile: CSVProfile | None = None
+    model_config = ConfigDict(extra='forbid', strict=True)
+    account: str = Field(pattern='^[a-zA-Z0-9_./-]{1,64}$')
+    content: str = Field(min_length=1, max_length=262144)
+    items: list[CandidateTarget] = Field(min_length=1, max_length=8)
+    days: int = Field(ge=0, le=31)
+    max_group: int = Field(ge=1, le=2)
 
 
 class BankRegisterCommand(BaseModel):
@@ -156,6 +182,13 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return payment_trials.record_bank(tx, user, tenant_id, body.model_dump())
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-candidates')
+    def bank_candidates(tenant_id: str, body: CandidateRequest, request: Request):
+        # Suggestions never change the register.
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return payment_trials.suggest_bank(tx, user, tenant_id, body.model_dump())
 
     @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview')
     def bank_preview(tenant_id: str, body: BankTrial, request: Request):

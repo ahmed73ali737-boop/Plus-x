@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.application import tenant_service_settings, tax_drafts, tenant_decisions
 
 
-Area = Literal['payment', 'proration', 'tax', 'retention', 'download']
+Area = Literal['payment', 'proration', 'tax', 'retention', 'download', 'storage', 'retention_classes']
 
 
 class DecisionCommand(BaseModel):
@@ -56,6 +56,21 @@ class TaxDraftCommand(BaseModel):
     invoice_id: str | None = Field(default=None, pattern='^[a-zA-Z0-9_-]{1,64}$')
 
 
+class TaxSaveCommand(TaxDraftCommand):
+    preview_digest: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+
+
+class TaxCreditCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
+    action: Literal['issue','reverse']
+    sequence: int = Field(ge=0, le=200)
+    reason: Literal['return','price_adjustment','correction']
+    line: int | None = Field(default=None, ge=1, le=100)
+    gross_minor: int | None = Field(default=None, ge=1, le=9007199254740991)
+    source_sequence: int | None = Field(default=None, ge=1, le=200)
+
+
 def install_tenant_service_settings_routes(app, engine, identify):
     router = APIRouter(prefix='/api/account/tenants/{tenant_id}/service-settings')
     @router.get('')
@@ -75,8 +90,15 @@ def install_tenant_service_settings_routes(app, engine, identify):
             user, _ = identify(request, tx)
             return tax_drafts.history(tx, user, tenant_id, before)
 
+    @router.post('/tax-drafts/preview')
+    def preview_tax(tenant_id: str, body: TaxDraftCommand, request: Request):
+        """Calculate without saving. Reuse the same command and digest to pin the preview."""
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return tax_drafts.preview(tx, user, tenant_id, body.model_dump())
+
     @router.post('/tax-drafts')
-    def simulate_tax(tenant_id: str, body: TaxDraftCommand, request: Request):
+    def simulate_tax(tenant_id: str, body: TaxSaveCommand, request: Request):
         """Save a simulation or a linked correction to an earlier tenant revision.
 
         Corrections preserve the currency and invoice reference. The response
@@ -84,7 +106,20 @@ def install_tenant_service_settings_routes(app, engine, identify):
         """
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
-            return tax_drafts.save(tx, user, tenant_id, body.model_dump())
+            return tax_drafts.save(tx, user, tenant_id, body.model_dump(exclude={'preview_digest'}),
+                                   preview_digest=body.preview_digest)
+
+    @router.get('/tax-drafts/{revision}/credits')
+    def credit_history(tenant_id: str, revision: int, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            return tax_drafts.credit_history(tx, user, tenant_id, revision)
+
+    @router.post('/tax-drafts/{revision}/credits')
+    def credit_entry(tenant_id: str, revision: int, body: TaxCreditCommand, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return tax_drafts.record_credit(tx, user, tenant_id, revision, body.model_dump())
 
     @router.get('/policies/{area}')
     def decision_history(tenant_id: str, area: Area, request: Request,

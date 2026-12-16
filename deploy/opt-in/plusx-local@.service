@@ -1,0 +1,14 @@
+[Unit]
+Description=Plus-x approved local schedule (%i)
+ConditionPathExists=/etc/plusx/%i-execute.env
+
+[Service]
+Type=oneshot
+User=plusx
+WorkingDirectory=/opt/plusx
+EnvironmentFile=/etc/plusx/%i-execute.env
+ExecStart=/usr/bin/python3 tools/local_schedule.py --execute %i
+TimeoutStartSec=240
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes

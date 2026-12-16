@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.application.analytics_schedule_worker import run_batch
+from app.application.analytics_schedule_worker import run_batch, run_window
 from app.infrastructure.persistence.tables import make_engine
 
 
@@ -20,7 +20,10 @@ def main():
     parser.add_argument('--limit', type=int, default=25, help='Technical bound: 1..100 selected rules; default 25')
     parser.add_argument('--execute', action='store_true', help='Explicit operator action: reauthorize opted-in owners and evaluate due rules')
     parser.add_argument("--summary", action="store_true", help="Omit identifiers from host logs")
+    parser.add_argument('--pages', type=int, default=1, help='1..100 pages per invocation, multiple pages require --summary')
     args = parser.parse_args()
+    if not 1 <= args.pages <= 100 or (args.pages > 1 and not args.summary):
+        parser.error('Supply 1..100 pages and --summary for multiple pages')
     if not 1 <= args.limit <= 100:
         parser.error('--limit must be 1..100')
     if not os.environ.get('DATABASE_URL'):
@@ -28,7 +31,10 @@ def main():
     try:
         engine = make_engine(os.environ['DATABASE_URL'])
         try:
-            result = run_batch(engine, limit=args.limit, dry_run=not args.execute)
+            if args.pages == 1:
+                result = run_batch(engine, limit=args.limit, dry_run=not args.execute)
+            else:
+                result = run_window(engine, limit=args.limit, pages=args.pages, dry_run=not args.execute)
         finally:
             engine.dispose()
     except Exception:

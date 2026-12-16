@@ -61,6 +61,16 @@
             "minItems": 1,
             "title": "Items",
             "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CSVProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -70,6 +80,140 @@
           "items"
         ],
         "title": "BankTrial",
+        "type": "object"
+      },
+      "CSVProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "date_format": {
+            "enum": [
+              "iso",
+              "dmy",
+              "mdy"
+            ],
+            "title": "Date Format",
+            "type": "string"
+          },
+          "decimal": {
+            "enum": [
+              ".",
+              ",",
+              "٫"
+            ],
+            "title": "Decimal",
+            "type": "string"
+          },
+          "delimiter": {
+            "enum": [
+              ",",
+              ";",
+              "\t",
+              "،"
+            ],
+            "title": "Delimiter",
+            "type": "string"
+          },
+          "headers": {
+            "enum": [
+              "en",
+              "ar"
+            ],
+            "title": "Headers",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delimiter",
+          "decimal",
+          "date_format",
+          "headers"
+        ],
+        "title": "CSVProfile",
+        "type": "object"
+      },
+      "CandidateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "pattern": "^[a-zA-Z0-9_./-]{1,64}$",
+            "title": "Account",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "days": {
+            "maximum": 31.0,
+            "minimum": 0.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateTarget"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "max_group": {
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Max Group",
+            "type": "integer"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CSVProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "account",
+          "content",
+          "items",
+          "days",
+          "max_group"
+        ],
+        "title": "CandidateRequest",
+        "type": "object"
+      },
+      "CandidateTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "booked_on": {
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Booked On",
+            "type": "string"
+          },
+          "fee_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Fee Minor",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "booked_on",
+          "fee_minor"
+        ],
+        "title": "CandidateTarget",
         "type": "object"
       },
       "CreditPart": {
@@ -446,6 +590,86 @@
         "title": "TaxCorrection",
         "type": "object"
       },
+      "TaxCreditCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "issue",
+              "reverse"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "gross_minor": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Minor"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "reason": {
+            "enum": [
+              "return",
+              "price_adjustment",
+              "correction"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "sequence": {
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "source_sequence": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sequence"
+          }
+        },
+        "required": [
+          "request_key",
+          "action",
+          "sequence",
+          "reason"
+        ],
+        "title": "TaxCreditCommand",
+        "type": "object"
+      },
       "TaxDraftCommand": {
         "additionalProperties": false,
         "properties": {
@@ -611,6 +835,66 @@
           "exemption_ref"
         ],
         "title": "TaxInputs",
+        "type": "object"
+      },
+      "TaxSaveCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxCorrection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/TaxInputs"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "preview_digest": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Digest"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_key",
+          "revision",
+          "inputs"
+        ],
+        "title": "TaxSaveCommand",
         "type": "object"
       },
       "TrialRow": {
@@ -2187,6 +2471,53 @@
           }
         },
         "summary": "Payment Trial"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-candidates": {
+      "post": {
+        "operationId": "bank_candidates_api_account_tenants__tenant_id__billing_payment_trials_bank_candidates_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bank Candidates"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview": {
@@ -4373,6 +4704,64 @@
           }
         },
         "summary": "Accept Request"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/decline": {
+      "post": {
+        "operationId": "decline_request_api_account_tenants__tenant_id__chat_continuations__request_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline Request"
       }
     },
     "/api/account/tenants/{tenant_id}/chat/events": {
@@ -10251,7 +10640,9 @@
                 "proration",
                 "tax",
                 "retention",
-                "download"
+                "download",
+                "storage",
+                "retention_classes"
               ],
               "title": "Area",
               "type": "string"
@@ -10320,7 +10711,9 @@
                 "proration",
                 "tax",
                 "retention",
-                "download"
+                "download",
+                "storage",
+                "retention_classes"
               ],
               "title": "Area",
               "type": "string"
@@ -10432,7 +10825,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaxDraftCommand"
+                "$ref": "#/components/schemas/TaxSaveCommand"
               }
             }
           },
@@ -10459,6 +10852,154 @@
           }
         },
         "summary": "Simulate Tax"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/preview": {
+      "post": {
+        "description": "Calculate without saving. Reuse the same command and digest to pin the preview.",
+        "operationId": "preview_tax_api_account_tenants__tenant_id__service_settings_tax_drafts_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxDraftCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Tax"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/{revision}/credits": {
+      "get": {
+        "operationId": "credit_history_api_account_tenants__tenant_id__service_settings_tax_drafts__revision__credits_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit History"
+      },
+      "post": {
+        "operationId": "credit_entry_api_account_tenants__tenant_id__service_settings_tax_drafts__revision__credits_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxCreditCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit Entry"
       }
     },
     "/api/account/tenants/{tenant_id}/subscription-reminders": {

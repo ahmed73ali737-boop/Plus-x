@@ -77,6 +77,8 @@ def record(tx, user, tenant_id, command):
     snapshot = dict(revision=revision, inputs=inputs, created_at=now(), preview=preview,
                     delta_minor=delta, ledger=ledger, resulting_minor=ledger['remaining_minor'],
                     financial_effect='none')
+    from app.domain import trial_journal
+    snapshot['journals'] = trial_journal.proration(snapshot)
     if action == 'simulate':
         policy = active(tx, tenant_id, 'proration')
         if policy and delta < 0:

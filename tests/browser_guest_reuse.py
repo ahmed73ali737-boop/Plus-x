@@ -123,6 +123,8 @@ def exercise(base, staff, temp, browser):
     permission.check()
     page.get_by_text('تأكيد الربط').click()
     expect(page.get_by_text('الربط مفعّل · الإصدار 1')).to_be_visible()
+    page.get_by_role('button', name='سجل الموافقات والسحب').click()
+    expect(page.get_by_text('الإصدار 1 · موافقة على الربط',exact=False)).to_be_visible()
     page.get_by_role('button', name='سحب الموافقة', exact=True).click()
     expect(page.get_by_text('لا توجد موافقة نشطة · الإصدار 2')).to_be_visible()
     permission.check()

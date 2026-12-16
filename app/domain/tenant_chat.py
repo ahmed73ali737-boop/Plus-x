@@ -119,3 +119,8 @@ def request_change(state, body):
 def confirm_continuation(body):
     if body != {'confirm_new_room':True} or body['confirm_new_room'] is not True:
         raise InvalidInput('CHAT_CONTINUATION_INVALID')
+
+
+def confirm_decline(body):
+    if set(body) != {'confirm_decline'} or body['confirm_decline'] is not True:
+        raise InvalidInput('CHAT_CONTINUATION_INVALID')

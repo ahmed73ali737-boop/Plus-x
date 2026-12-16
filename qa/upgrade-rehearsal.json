@@ -35,6 +35,8 @@
     "restored_withdrawal_code_scope",
     "restored_download_receipt_scope",
     "restored_event_review",
+    "restored_export_retention",
+    "restored_credit_draft_scope",
     "restored_tax_draft_revision_scope",
     "restored_tax_draft_replay_scope",
     "restored_tax_draft_tenant_reference",
@@ -43,5 +45,5 @@
     "restored_migrations_idempotent",
     "post_snapshot_ledger_divergence_detected"
   ],
-  "restore_seconds": 0.897
+  "restore_seconds": 1.34
 }

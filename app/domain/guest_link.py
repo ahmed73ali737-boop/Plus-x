@@ -12,7 +12,7 @@ def lost_number(events, body):
 
 
 def proofs(events, body):
-    if (body.get('action') not in ('status','grant','withdraw','withdraw_only','issue_withdrawal') or events[0]['id']==events[1]['id']
+    if (body.get('action') not in ('status','history','grant','withdraw','withdraw_only','issue_withdrawal') or events[0]['id']==events[1]['id']
             or body.get('purpose')!='self_history_v1'):
         fail('GUEST_LINK_INVALID')
     pairs = [(events[0]['id'], body.get('first')), (events[1]['id'], body.get('second'))]
@@ -69,3 +69,12 @@ def withdrawal_code(body):
             or not isinstance(code,str) or not re.fullmatch('PXW1-[0-9a-f]{64}',code)):
         fail('GUEST_LINK_INVALID')
     return code
+
+
+def history_cursor(body, revision):
+    before = body.get('before')
+    if before is not None and (type(before) is not int or not 1 <= before <= 2147483647):
+        fail('GUEST_LINK_INVALID')
+    if type(body.get('revision')) is not int or body['revision'] != revision:
+        fail('GUEST_LINK_CONFLICT', Conflict)
+    return before

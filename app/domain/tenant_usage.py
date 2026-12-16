@@ -70,3 +70,22 @@ def verify_download(row, ident, uid, joined_at, challenge, at):
 
 def require_download_capacity(quota, size):
     check(size <= quota['remaining'], 'DOWNLOAD_DAILY_LIMIT')
+
+
+def category_limits(inventory, policy):
+    if not policy:
+        return None
+    rows = {}
+    for category, limit in policy['values'].items():
+        used = inventory[category]
+        if category == 'audit_exports':
+            used += inventory['export_reservations']
+        rows[category] = dict(used=used, limit=limit, remaining=max(0,limit-used), over_limit=used>limit)
+    return dict(revision=policy['revision'], categories=rows)
+
+
+def require_category_capacity(inventory, policy, category, growth):
+    summary = category_limits(inventory, policy)
+    if summary:
+        row = summary['categories'][category]
+        check(row['used'] + growth <= row['limit'], 'STORAGE_CATEGORY_LIMIT')

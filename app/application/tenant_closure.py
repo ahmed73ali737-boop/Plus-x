@@ -34,6 +34,9 @@ def retention_preview(tx, user, tenant_id):
     policy = active(tx, tenant_id, 'retention')
     if policy:
         basis['retention_policy'] = policy
+    classes = active(tx, tenant_id, 'retention_classes')
+    if classes:
+        basis['retention_classes'] = classes
     return {**basis, 'as_of': at, 'review': rules.review(row, inventory, at), 'preview_hash': digest(canonical_json(basis)),
             'destruction_authorized': False, 'deletion_performed': False,
             'scope': 'registered_records_only_no_file_or_backup_scan'}
@@ -55,6 +58,10 @@ def change(tx,user,tenant_id,body,operation):
         policy = active(tx, tenant_id, 'retention')
         check(not policy or days >= policy['values']['minimum_days'], 'DECISION_RETENTION')
         check(not row or not row['closed_at'] or days >= row['retention_days'], 'DECISION_RETENTION')
+        classes = active(tx, tenant_id, 'retention_classes')
+        if classes:
+            check(days >= max(classes['values'][k] for k in ('chat_days','media_days','support_days')),
+                  'DECISION_RETENTION')
         values.update(closed_at=at,retention_days=days,retain_until=(datetime.fromisoformat(at)+timedelta(days=days)).isoformat())
         if tenant['state']!='suspended':
             persistence.tenants.set_lifecycle(tx,tenant_id,'suspended')
