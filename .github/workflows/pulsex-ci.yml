@@ -303,6 +303,7 @@ jobs:
           python tests/browser_subscription_access.py
           python tests/browser_proration_preview.py
           python tests/browser_payment_evidence.py
+          python tests/browser_backup_planner.py
           python tests/browser_subscription_cancellation.py
           python tests/browser_subscription_reactivation.py
           python tests/browser_billing_party.py
