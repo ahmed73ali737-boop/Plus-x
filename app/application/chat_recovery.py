@@ -16,7 +16,12 @@ def _context(tx, tid, room):
 
 def _view(row, uid, members, stamp):
     votes = rules.active_votes(row, stamp)
-    return dict(scope=stamp, revision=row['revision'] if row else 0, agreed=uid in votes,
+    objections = rules.active_objections(row, stamp)
+    available = all(m['active'] for m in members)
+    pending = bool(row and row['scope_hash'] == stamp and row['state'] == 'ready'
+                   and available and not objections and len(votes) == len(members))
+    return dict(objected=uid in objections, blocked=bool(objections), available=available,
+                waiting_owner=pending, scope=stamp, revision=row['revision'] if row else 0, agreed=uid in votes,
                 count=len(votes), total=len(members),
                 declined=bool(row and row['scope_hash'] == stamp and row['state'] == 'declined'))
 
@@ -27,27 +32,43 @@ def status(tx, tid, room, uid):
     return _view(record, uid, members, stamp)
 
 
-def vote(tx, tenant, uid, rid, body):
+def vote(tx, tenant, uid, rid, body, *, objection=False):
     tid, store = tenant['id'], persistence.tenant_chat
     room = found(store.room(tx, tid, rid, uid))
     found(_continuation_state(tx, tid, uid, room))
     owner, members, stamp = _context(tx, tid, room)
     record = store.recovery(tx, tid, room=rid)
     state = _view(record, uid, members, stamp)
-    if not rules.change(state, body):
-        return state
     votes = set(rules.active_votes(record, stamp))
-    if body['agree']:
-        votes.add(uid)
+    objections = set(rules.active_objections(record, stamp))
+    if objection:
+        if not rules.object_change(state, body):
+            return state
+        if body['objected']:
+            votes.discard(uid)
+            objections.add(uid)
+            action = 'chat_private_recovery_objection'
+        else:
+            objections.remove(uid)
+            action = 'chat_private_recovery_objection_withdrawn'
     else:
-        votes.remove(uid)
+        if body.get('agree') is True:
+            same(state['blocked'], False)
+            same(state['available'], True)
+        if not rules.change(state, body):
+            return state
+        if body['agree']:
+            votes.add(uid)
+            action = 'chat_private_recovery_vote'
+        else:
+            votes.remove(uid)
+            action = 'chat_private_recovery_withdrawal'
     record = dict(tenant_id=tid, room_id=rid, id=new_id(), revision=rules.next_revision(state['revision']),
                   owner_revision=owner['revision'], archive_revision=room['archive_revision'],
-                  scope_hash=stamp, approvals=sorted(votes), changed_at=now(),
-                  state='ready' if rules.ready(members, votes, owner) else 'collecting')
+                  scope_hash=stamp, approvals=sorted(votes), objections=sorted(objections), changed_at=now(),
+                  state='ready' if not objections and rules.ready(members, votes, owner) else 'collecting')
     store.save_recovery(tx, record)
     # Participant decisions stay out of the outside owner's activity projection.
-    action = 'chat_private_recovery_vote' if body['agree'] else 'chat_private_recovery_withdrawal'
     write_audit(tx, {'id':uid}, None, action, dict(tenant_id=tid, revision=record['revision'], request_id=record['id']))
     return _view(record, uid, members, stamp)
 
@@ -58,7 +79,7 @@ def _eligible(tx, tid, record):
     if not room or not room['archived'] or room['archive_revision'] != record['archive_revision']:
         return None
     owner, members, stamp = _context(tx, tid, room)
-    if (stamp != record['scope_hash'] or not rules.ready(members, record['approvals'], owner)
+    if (stamp != record['scope_hash'] or record.get('objections') or not rules.ready(members, record['approvals'], owner)
             or not _continuation_state(tx, tid, members[0]['user_id'], room)):
         return None
     return room

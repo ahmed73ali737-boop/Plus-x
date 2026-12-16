@@ -119,6 +119,16 @@ def run(temp):
         button(reader,'مؤرشفة · Second archive · فعالية event-demo · داخل المنصة فقط').click()
         button(reader,'الموافقة على استعادة الكتابة').click()
         expect(reader.get_by_text('الموافقات 1 من 2',exact=True)).to_be_visible()
+        button(reader,'الاعتراض على استعادة الكتابة').click()
+        expect(button(reader,'سحب اعتراضي')).to_be_visible()
+        expect(button(reader,'الموافقة على استعادة الكتابة')).to_have_count(0)
+        assert context.request.get(old).json()['recovery']['blocked']
+        button(recovery,'عرض طلبات الاستعادة').click()
+        expect(recovery.get_by_text('لا توجد طلبات مكتملة الموافقات.',exact=True)).to_be_visible()
+        button(reader,'سحب اعتراضي').click()
+        expect(reader.get_by_text('الموافقات 0 من 2',exact=True)).to_be_visible()
+        button(reader,'الموافقة على استعادة الكتابة').click()
+        expect(reader.get_by_text('الموافقات 1 من 2',exact=True)).to_be_visible()
         old_state=context.request.get(old).json()['recovery']
         assert context.request.put(old+'/recovery',data=dict(revision=old_state['revision'],
             scope=old_state['scope'],agree=True)).ok

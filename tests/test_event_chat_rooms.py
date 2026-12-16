@@ -519,3 +519,100 @@ def test_recovery_decline_membership_change_and_successor_exclusion(actors,app):
     assert owner.post(target,json=dict(reject,decision='approved')).status_code==404
     assert member.get(room).json()['room']['archived']
     assert not owner.get(queue).json()['items']
+
+
+def test_objection_private_replay_multiple_participants_and_new_consent(actors,app):
+    from concurrent.futures import ThreadPoolExecutor
+    (owner,_),(author,aid),(member,mid),(peer,_)=actors
+    room,queue=recovery_room(actors,app)
+    vote=room+'/recovery'
+    path=vote+'/objection'
+    def change(client,flag):
+        state=client.get(room).json()['recovery']
+        return dict(revision=state['revision'],scope=state['scope'],objected=flag)
+    for client in (author,member):
+        client.put(vote,json=consent(client,room)).raise_for_status()
+    item,=owner.get(queue).json()['items']
+    assert member.get(room).json()['recovery']['waiting_owner']
+    body=change(member,True)
+    assert owner.put(path,json=body).status_code==peer.put(path,json=body).status_code==404
+    assert member.put(path,json=body,headers={'X-CSRF':'bad'}).status_code==403
+    for invalid in (dict(body,objected=1),dict(body,user_id=aid),dict(body,revision=True)):
+        assert member.put(path,json=invalid).status_code==422
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda _:member.put(path,json=body),range(2)))
+    assert all(r.is_success for r in results) and results[0].json()==results[1].json()
+    state=results[0].json()
+    assert state['objected'] and state['blocked'] and not state['waiting_owner']
+    assert not state['agreed'] and state['count']==1
+    app.state.engine.dispose()
+    other=author.get(room).json()['recovery']
+    assert not other['objected'] and other['blocked'] and mid not in str(other)
+    assert not owner.get(queue).json()['items']
+    assert owner.post(queue+'/'+item['id']+'/decision',json=dict(decision='approved',confirm=True)).status_code==404
+    assert member.put(vote,json=consent(member,room)).status_code==409
+    author.put(path,json=change(author,True)).raise_for_status()
+    assert member.put(path,json=body).status_code==409
+    withdrawal=change(member,False)
+    for _ in range(2):
+        current=member.put(path,json=withdrawal).json()
+        assert current['blocked'] and not current['objected'] and current['count']==0
+    author.put(path,json=change(author,False)).raise_for_status()
+    state=member.get(room).json()['recovery']
+    assert not state['blocked'] and not state['agreed'] and not state['waiting_owner']
+    for client in (member,author):
+        client.put(vote,json=consent(client,room)).raise_for_status()
+    assert owner.get(queue).json()['items'][0]['id']!=item['id']
+    assert owner.get(room).status_code==404
+    with app.state.engine.connect() as tx:
+        assert len(tx.execute(select(audit.c.id).where(audit.c.action=='chat_private_recovery_objection')).all())==2
+
+
+def test_disabled_participant_blocks_owner_wait_and_allows_private_withdrawal(actors,app):
+    from app.infrastructure.persistence.tables import users
+    (owner,_),(author,aid),(member,_),_=actors
+    room,queue=recovery_room(actors,app)
+    vote=room+'/recovery'
+    for client in (author,member):
+        client.put(vote,json=consent(client,room)).raise_for_status()
+    with app.state.engine.begin() as tx:
+        tx.execute(update(users).where(users.c.id==aid).values(active=False))
+    state=member.get(room).json()['recovery']
+    assert state['count']==state['total']==2
+    assert not state['available'] and not state['waiting_owner']
+    assert owner.get(queue).json()['items']==[]
+    member.put(vote,json=consent(member,room,False)).raise_for_status()
+    assert member.put(vote,json=consent(member,room)).status_code==409
+
+
+def test_recovery_upgrade_preserves_existing_vote(tmp_path):
+    import os
+    from pathlib import Path
+    from sqlalchemy import create_engine
+    from tools.migrate_postgres import execute_script
+    from app.infrastructure.persistence.tenant_chat_tables import ensure_sqlite_recovery_objections
+    native=os.getenv('PX_SUPPORT_TEST_DATABASE_URL')
+    engine=create_engine(native or 'sqlite:///'+str(tmp_path/'old.sqlite'))
+    schema='px_recovery_qa_'+uuid4().hex
+    try:
+        with engine.begin() as tx:
+            if native:
+                tx.exec_driver_sql('CREATE SCHEMA '+schema)
+                tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
+            tx.exec_driver_sql('CREATE TABLE px_chat_recovery (revision INTEGER, approvals JSON)')
+            tx.exec_driver_sql("""INSERT INTO px_chat_recovery VALUES (2, '["a"]')""")
+            if native:
+                for _ in range(2):
+                    execute_script(tx,(Path(__file__).resolve().parents[1]/'ops/087_chat_recovery_objections.sql').read_text())
+        if not native:
+            for _ in range(2):
+                ensure_sqlite_recovery_objections(engine)
+        with engine.begin() as tx:
+            if native:
+                tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
+            assert tx.exec_driver_sql('SELECT revision,CAST(approvals AS TEXT),objections FROM px_chat_recovery').one()==(2,'["a"]',None)
+    finally:
+        if native:
+            with engine.begin() as tx:
+                tx.exec_driver_sql('DROP SCHEMA IF EXISTS '+schema+' CASCADE')
+        engine.dispose()

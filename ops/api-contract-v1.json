@@ -321,6 +321,9 @@
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery": [
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery/objection": [
+    "put"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery/pause": [
     "post"
   ],

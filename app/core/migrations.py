@@ -93,6 +93,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/084_payment_evidence.sql",
     ROOT / "ops/085_chat_recovery.sql",
     ROOT / "ops/086_guest_link_control.sql",
+    ROOT / "ops/087_chat_recovery_objections.sql",
 
 )
 

@@ -329,6 +329,7 @@ jobs:
           python tests/browser_public_discovery.py
           python tests/browser_gap_closure_admin.py
           python tests/browser_chat_moderation.py
+          python tests/browser_event_chat_rooms.py
       - name: Run full question control roundtrip
         run: python tests/browser_question_roundtrip.py
       - name: Audit all rendered admin controls across roles

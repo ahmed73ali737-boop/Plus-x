@@ -21,10 +21,18 @@ export function recoveryControl({state,pause,path,current,poll,status}){
       info('تتطلب الاستعادة موافقة جميع المشاركين ثم المالك. يرى المالك الفعالية ووقت الطلب فقط ولا ينضم للمحادثة.'),
       info('الموافقات '+state.count+' من '+state.total));
     if(state.declined)box.append(info('رفض المالك الطلب السابق. يمكنك بدء طلب جديد.'));
-    if(state.count===state.total)box.append(info('بانتظار قرار المالك. يمكنك سحب موافقتك قبل القرار.'));
-    box.append(button(state.agreed?'سحب موافقتي على الاستعادة':'الموافقة على استعادة الكتابة',
-      ()=>send('/recovery',{scope:state.scope,revision:state.revision,agree:!state.agreed},'PUT',
-        state.agreed?'سحب الموافقة وإيقاف الطلب الحالي؟':'الموافقة على استئناف الكتابة للمشاركين في الغرفة نفسها دون إضافة المالك؟')));
+    if(state.blocked)box.append(info('توقفت الاستعادة لوجود اعتراض. تبقى الغرفة للقراءة، ويمكن طلب غرفة متابعة فارغة دون نقل الأرشيف.'));
+    if(!state.available)box.append(info('لا يمكن استكمال الإجماع حاليًا. لا يُستبعد أي مشارك بسبب تعطّل حسابه.'));
+    if(state.waiting_owner)box.append(info('بانتظار قرار المالك. يمكنك سحب موافقتك قبل القرار.'));
+    if(state.agreed||(!state.blocked&&state.available)){
+      box.append(button(state.agreed?'سحب موافقتي على الاستعادة':'الموافقة على استعادة الكتابة',
+        ()=>send('/recovery',{scope:state.scope,revision:state.revision,agree:!state.agreed},'PUT',
+          state.agreed?'سحب الموافقة وإيقاف الطلب الحالي؟':'الموافقة على استئناف الكتابة للمشاركين في الغرفة نفسها دون إضافة المالك؟')));
+    }
+    box.append(info('يوقف الاعتراض الطلب ويلغي موافقتك السابقة. سحبه لا يُعد موافقة. يطّلع المشاركون على وجود اعتراض دون عرض اسم صاحبه.'),
+      button(state.objected?'سحب اعتراضي':'الاعتراض على استعادة الكتابة',
+        ()=>send('/recovery/objection',{scope:state.scope,revision:state.revision,objected:!state.objected},'PUT',
+          state.objected?'سحب اعتراضك مع بقاء موافقتك مطلوبة؟':'إيقاف الاستعادة مع بقاء الأرشيف محفوظًا؟'),'btn secondary'));
   }
   return box;
 }
