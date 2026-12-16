@@ -1,4 +1,4 @@
-import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
+import {api,apiFile,confirmReceivedBlob,msg,button,field,h,newRequestKey,selectField} from './ui.mjs';
 import {tenantAuditActions} from './tenant-audit-catalog.mjs';
 import {usageError} from './tenant-usage.mjs';
 export async function tenantExportsPage(main,id){
@@ -15,6 +15,23 @@ export async function tenantExportsPage(main,id){
         const row=h('article',{class:'card'},h('strong',{},labels[job.state]||job.state),h('p',{},'تنتهي: '+new Date(job.expires_at).toLocaleString('ar')));
         if(job.retained_under_hold)row.append(h('p',{class:'notice'},'يوجد منع حذف فعال للمستأجر. يُحتفظ بالملف وحجمه حتى رفع المنع والتنظيف؛ تنتهي إمكانية تنزيله في موعدها المعتاد.'));
         if(job.state==='complete')row.append(h('p',{},String(job.count)+' حدث · '+String(job.size_bytes)+' بايت'),h('a',{href:base+'/'+encodeURIComponent(job.id)+'/download',class:'btn'},'تنزيل الملف الخاص'));
+        if(job.state==='complete'&&job.size_bytes<=32*1024*1024&&globalThis.crypto?.subtle){
+          const verified=button('تنزيل مع تأكيد استلام المتصفح',async()=>{
+            verified.disabled=true;
+            try{
+              const response=await apiFile(base+'/'+encodeURIComponent(job.id)+'/download',undefined,false,'GET',{receipt:true});
+              const blob=await response.blob();
+              if(!row.isConnected)return;
+              const objectURL=URL.createObjectURL(blob);
+              h('a',{href:objectURL,download:'tenant-audit.json'}).click();
+              setTimeout(()=>URL.revokeObjectURL(objectURL),1000);
+              const confirmed=await confirmReceivedBlob('/api/account/tenants/'+encodeURIComponent(id),response,blob);
+              status.textContent=confirmed?'تأكد وصول الملف كاملًا إلى المتصفح.':'بدأ التنزيل دون تأكيد استلام مستقل.';
+            }catch(e){status.textContent=msg(e);}
+            finally{verified.disabled=false;}
+          });
+          row.append(verified);
+        }
         if(job.byte_reservation){
           const reservation=job.byte_reservation,receipt=reservation.receipt;
           row.append(h('p',{},'الحجم الذي جرى فحصه: '+reservation.size_bytes+' بايت · '+({reserved:'محجوز قبل الإتاحة',published:'اكتمل تحويله إلى ملف محتفظ به',released:'حُرر الحجز أو انتهى احتفاظ الملف'}[reservation.state])),

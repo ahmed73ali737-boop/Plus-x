@@ -155,6 +155,10 @@ def detail(tx, tenant, uid, rid, after, limit, after_moderation=0):
     may_reopen = bool(row['archived'] and tenant['role'] != 'owner'
                       and _may_reopen(tx, tenant['id'], uid, row))
     settings = {}
+    if row['archived'] and tenant['role'] != 'owner':
+        settings['continuation'] = _continuation_state(tx, tenant['id'], uid, row)
+    if row['archived']:
+        settings['continued'] = store.successor(tx, tenant['id'], rid) is not None
     if row['archived'] and tenant['role'] == 'owner':
         grant = store.reopen_delegate(tx, tenant['id'], rid)
         current = (grant and grant['archive_revision'] == row['archive_revision']
@@ -230,3 +234,76 @@ def configure(tx, tenant, name, body):
     enabled,ref=rules.channel(name,body)
     persistence.tenant_chat.configure(tx,tenant['id'],name,enabled,ref)
     return list_channels(tx,tenant)
+
+
+def _continuation_state(tx, tid, uid, room):
+    """Current participant consent never survives turnover or a new archive."""
+    repo = persistence.tenant_chat
+    rid = room['id']
+    if not room['archived'] or repo.successor(tx, tid, rid):
+        return None
+    owner = persistence.tenants.lock_owner(tx, tid)
+    if repo.room(tx, tid, rid, owner['user_id']):
+        return None
+    grant = repo.reopen_delegate(tx, tid, rid)
+    if (grant and repo.room(tx, tid, rid, grant['user_id'])
+            and _may_reopen(tx, tid, grant['user_id'], room)):
+        return None
+    prior = repo.continuation_request(tx, tid, rid, uid)
+    valid = (prior and prior['owner_revision'] == owner['revision']
+             and prior['archive_revision'] == room['archive_revision']
+             and prior['joined_at'] == persistence.tenants.membership_stamp(tx, tid, uid))
+    return dict(owner_revision=owner['revision'], archive_revision=room['archive_revision'],
+                revision=prior['revision'] if prior else 0, requested=bool(valid and prior['requested']))
+
+
+def request_continuation(tx, tenant, uid, rid, body):
+    repo, tid = persistence.tenant_chat, tenant['id']
+    room = rules.found(repo.room(tx, tid, rid, uid))
+    state = rules.found(_continuation_state(tx, tid, uid, room))
+    if rules.request_change(state, body):
+        state.update(requested=body['requested'], revision=state['revision']+1)
+        repo.set_continuation(tx, dict(state, tenant_id=tid, room_id=rid, user_id=uid,
+            joined_at=persistence.tenants.membership_stamp(tx, tid, uid), id=new_id(), changed_at=now()))
+        action = 'tenant_continuation_requested' if state['requested'] else 'tenant_continuation_withdrawn'
+        write_audit(tx, {'id':uid}, None, action, dict(tenant_id=tid, revision=state['revision']))
+    return state
+
+
+def requested_rooms(tx, tenant, after, limit):
+    require_owner(tenant)
+    tid = tenant['id']
+    owner = persistence.tenants.lock_owner(tx, tid)
+    rows = persistence.tenant_chat.continuation_page(tx, tid, owner, after, limit+1)
+    return dict(items=[dict(row) for row in rows[:limit]], has_more=len(rows)>limit)
+
+
+def accept_continuation(tx, tenant, uid, ident, body):
+    require_owner(tenant)
+    rules.confirm_continuation(body)
+    repo, tid = persistence.tenant_chat, tenant['id']
+    proposal = rules.found(repo.continuation_by_id(tx, tid, ident))
+    rid, member = proposal['room_id'], proposal['user_id']
+    rules.same(persistence.tenants.lock_owner(tx, tid)['revision'], proposal['owner_revision'])
+    rules.same(proposal['requested'], True)
+    source = rules.found(repo.room(tx, tid, rid, member))
+    rules.same(source['archive_revision'], proposal['archive_revision'])
+    link = repo.successor(tx, tid, rid)
+    if link:
+        rules.same(proposal['accepted'], True)
+        rules.same(link['archive_revision'], proposal['archive_revision'])
+        target = rules.found(repo.room(tx, tid, link['target_room_id'], uid))
+        rules.found(repo.room(tx, tid, target['id'], member))
+        return {'id':target['id']}
+    state = rules.found(_continuation_state(tx, tid, member, source))
+    rules.same(state['requested'], True)
+    target = create(tx, tenant, uid, dict(name='فريق متابعة الفعالية', event_id=source['event_id'],
+                                        participant_ids=[uid, member], request_key=new_id()))
+    current = rules.found(repo.room(tx, tid, rid, member))
+    rules.same(_continuation_state(tx, tid, member, current), state)
+    evidence = dict(tenant_id=tid, source_room_id=rid, target_room_id=target['id'],
+                    archive_revision=source['archive_revision'])
+    repo.record_successor(tx, dict(**evidence, created_at=now()))
+    repo.set_continuation(tx, dict(proposal, accepted=True))
+    write_audit(tx, {'id':uid}, None, 'tenant_chat_event_continued', dict(evidence, request_id=ident))
+    return target

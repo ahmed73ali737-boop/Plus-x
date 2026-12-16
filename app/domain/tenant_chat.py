@@ -99,3 +99,23 @@ def continuation_revision(body):
 def require_unlinked(link):
     if link is not None:
         raise Conflict('CHAT_ARCHIVE_CONTINUED')
+
+
+def request_change(state, body):
+    if (set(body) != {'revision','archive_revision','owner_revision','requested'}
+            or type(body['requested']) is not bool
+            or any(type(body[k]) is not int or not 0 <= body[k] < 2147483647
+                   for k in ('revision','archive_revision','owner_revision'))):
+        raise InvalidInput('CHAT_CONTINUATION_INVALID')
+    for key in ('archive_revision','owner_revision'):
+        same(state[key], body[key])
+    if state['revision'] == body['revision'] + 1 and body['requested'] == state['requested']:
+        return False
+    if state['revision'] != body['revision'] or state['requested'] == body['requested']:
+        raise Conflict('CHAT_CONTINUATION_STALE')
+    return True
+
+
+def confirm_continuation(body):
+    if body != {'confirm_new_room':True} or body['confirm_new_room'] is not True:
+        raise InvalidInput('CHAT_CONTINUATION_INVALID')

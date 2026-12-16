@@ -1,7 +1,7 @@
 from __future__ import annotations
 import os
 from pathlib import Path
-from sqlalchemy import create_engine, MetaData, Table, Column, String, Integer, Text, JSON, ForeignKey, UniqueConstraint, Index, event
+from sqlalchemy import create_engine, MetaData, Table, Column, String, Integer, Text, JSON, ForeignKey, ForeignKeyConstraint, UniqueConstraint, Index, event
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.engine import make_url
 from app.core.paths import resolve_database_url
@@ -360,3 +360,10 @@ guest_link_choices = Table('px_guest_link_choices', metadata,
     Column('revision', Integer, primary_key=True),
     Column('decision', String(12), nullable=False),
     Column('created_at', String(64), nullable=False))
+
+link_withdrawal_codes = Table('px_link_withdrawal_codes', metadata,
+    Column('pair_key', String(64), primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('code_hash', String(64), nullable=False, unique=True),
+    Column('issued_at', String(64), nullable=False),
+    ForeignKeyConstraint(['pair_key','revision'], ['px_guest_link_choices.pair_key','px_guest_link_choices.revision']))

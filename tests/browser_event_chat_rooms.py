@@ -87,6 +87,10 @@ def run(temp):
         source=api_base+'/chat/rooms/'+archived_id
         assert context.request.put(source+'/archive',data=dict(archived=True,revision=0)).ok
         assert context.request.delete(source+'/participants/'+original['id']).ok
+        proposal=context.request.post(api_base+'/chat/rooms',data=dict(name='Second archive',
+            event_id='event-demo',participant_ids=[original['id'],user['id']],request_key=uuid4().hex)).json()['id']
+        old=api_base+'/chat/rooms/'+proposal
+        assert context.request.put(old+'/archive',data=dict(archived=True,revision=0)).ok
         transfers=api_base+'/ownership-transfers'
         offer=context.request.post(transfers,data={'target_user_id':new_owner['id'],'request_key':uuid4().hex})
         assert offer.ok and successor.request.post(transfers+'/'+offer.json()['transfer']['id']+'/accept').ok
@@ -112,6 +116,19 @@ def run(temp):
         recovery.reload()
         button(recovery,'متابعة الفعالية · فعالية event-demo · داخل المنصة فقط').click()
         expect(button(recovery,'إرسال الرسالة')).to_be_visible()
+        button(reader,'مؤرشفة · Second archive · فعالية event-demo · داخل المنصة فقط').click()
+        button(reader,'طلب غرفة جديدة مع المالك').click()
+        button(reader,'سحب طلب غرفة المتابعة').click()
+        button(recovery,'عرض طلبات المتابعة').click()
+        expect(recovery.get_by_text('لا توجد طلبات متابعة متاحة.',exact=True)).to_be_visible()
+        button(reader,'طلب غرفة جديدة مع المالك').click()
+        expect(button(reader,'سحب طلب غرفة المتابعة')).to_be_visible()
+        button(recovery,'عرض طلبات المتابعة').click()
+        button(recovery,'قبول طلب المتابعة').click()
+        expect(button(recovery,'فريق متابعة الفعالية · فعالية event-demo · داخل المنصة فقط')).to_be_visible()
+        expect(reader.get_by_text('أُنشئت غرفة متابعة مستقلة.',exact=False)).to_be_visible(timeout=10000)
+        assert successor.request.get(old).status==404
+        assert 'Second archive' not in recovery.locator('body').inner_text()
         recovery.close()
         reader.close()
         page.reload()

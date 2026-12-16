@@ -74,3 +74,39 @@ def test_routes_are_unambiguous_on_every_platform(tmp_path):
         with pytest.raises(ValueError):
             _routes(raw)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(os.name!='posix', reason='Local POSIX transport')
+def test_manual_inbox_pagination_acceptance_and_conflicts(tmp_path,monkeypatch):
+    from tools.analytics_inbox import inbox
+    route=dict(site_id='site-1',owner_id='owner-1',directory=str(tmp_path))
+    monkeypatch.setenv(ENV,json.dumps([route]))
+    relay=AnalyticsRelay.configured()
+    args=('site-1','owner-1')
+    with pytest.raises(ValueError):
+        inbox('site-1','other')
+    for n in range(3):
+        assert handoff(dict(EVENT,event_id=str(n)),relay)['status']=='retry_required'
+    first=inbox(*args,limit=2)
+    second=inbox(*args,after=first['next_after'],limit=2)
+    rows=first['items']+second['items']
+    assert len(set(r['digest'] for r in rows))==3 and all(r['state']=='pending' for r in rows)
+    assert not list(tmp_path.glob('*.ack')) and not second['next_after']
+    digest=rows[0]['digest']
+    request=tmp_path/(digest+'.request')
+    ident=json.loads(request.read_bytes())['key'].split(':')[1]
+    with ThreadPoolExecutor(2) as pool:
+        assert all(item['state']=='accepted' for item in pool.map(lambda _:inbox(*args,accept=digest),range(2)))
+    assert handoff(dict(EVENT,event_id=ident),relay)['status']=='accepted'
+    assert inbox(*args,accept=digest)['already_present']
+    assert len(list(tmp_path.glob('*.ack')))==1
+    request.write_bytes(b'changed')
+    with pytest.raises(ValueError):
+        inbox(*args,accept=digest)
+    assert inbox(*args)['items'][0]['state']=='review_required'
+    other=rows[1]['digest']
+    invalid=tmp_path/(other+'.ack')
+    invalid.write_bytes(b'conflict')
+    with pytest.raises(ValueError):
+        inbox(*args,accept=other)
+    assert invalid.read_bytes()==b'conflict'

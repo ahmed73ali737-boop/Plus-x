@@ -12,7 +12,7 @@ def lost_number(events, body):
 
 
 def proofs(events, body):
-    if (body.get('action') not in ('status','grant','withdraw','withdraw_only') or events[0]['id']==events[1]['id']
+    if (body.get('action') not in ('status','grant','withdraw','withdraw_only','issue_withdrawal') or events[0]['id']==events[1]['id']
             or body.get('purpose')!='self_history_v1'):
         fail('GUEST_LINK_INVALID')
     pairs = [(events[0]['id'], body.get('first')), (events[1]['id'], body.get('second'))]
@@ -52,3 +52,20 @@ def transition(current, body):
     if not current or current['decision'] != action or expected not in (revision, revision-1):
         fail('GUEST_LINK_CONFLICT', Conflict)
     return None
+
+
+def issuance(current, body):
+    if (set(body) != {'first','second','purpose','action','other_event','revision','confirm_replace'}
+            or body['confirm_replace'] is not True or type(body['revision']) is not int):
+        fail('GUEST_LINK_INVALID')
+    if not current or current['decision']!='grant' or current['revision']!=body['revision']:
+        fail('GUEST_LINK_CONFLICT',Conflict)
+
+
+def withdrawal_code(body):
+    import re
+    code=body.get('code')
+    if (set(body)!={'code','confirm_withdraw'} or body['confirm_withdraw'] is not True
+            or not isinstance(code,str) or not re.fullmatch('PXW1-[0-9a-f]{64}',code)):
+        fail('GUEST_LINK_INVALID')
+    return code

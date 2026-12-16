@@ -196,3 +196,52 @@ def test_archived_event_keeps_private_file_without_allowing_new_upload(actors,ap
     assert member.get(path+'/files/'+original.json()['id']).content==b'private text'
     assert member.post(upload,params={**params,'request_key':uuid4().hex},content=b'another').status_code==409
     assert len(member.get(path+'/files').json()['files'])==1
+
+
+def test_daily_download_limit_race_and_private_browser_confirmation(actors,app,monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from hashlib import sha256
+    from datetime import timedelta
+    from app.application import tenant_billing
+    from app.domain.tenant_billing import instant
+    (_, _),(owner,_),(member,mid),(peer,_)=actors
+    base=space(owner)
+    join(owner,member,base)
+    join(owner,peer,base)
+    path=room(owner,base,[mid])
+    sent=member.post(path+'/messages',json=dict(body='download',request_key=uuid4().hex)).json()
+    content=b'private text'
+    upload=path+'/messages/'+sent['id']+'/files'
+    params=dict(filename='file.txt',media_type='text/plain',request_key=uuid4().hex)
+    file_id=member.post(upload,params=params,content=content).json()['id']
+    url=path+'/files/'+file_id
+    policy=base+'/service-settings/policies/download'
+    cmd=dict(request_key='limit',revision=0,values={'daily_bytes':len(content)})
+    assert member.put(policy,json=cmd).status_code==403
+    owner.put(policy,json=cmd).raise_for_status()
+    with ThreadPoolExecutor(2) as pool:
+        responses=list(pool.map(lambda _:member.get(url,headers={'X-PX-Receipt':'v1'}),range(2)))
+    assert sorted(r.status_code for r in responses)==[200,409]
+    ok=next(r for r in responses if r.status_code==200)
+    assert ok.content==content
+    ident=ok.headers['X-PX-Receipt']
+    confirm=base+'/usage/downloads/'+ident+'/confirm'
+    digest=dict(digest=sha256(ident.encode()+content).hexdigest())
+    assert peer.post(confirm,json=digest).status_code==409
+    assert member.post(confirm,json=digest,headers={'X-CSRF':'wrong'}).status_code==403
+    assert member.post(confirm,json=dict(digest=sha256(content).hexdigest())).status_code==409
+    with ThreadPoolExecutor(2) as pool:
+        result=list(pool.map(lambda _:member.post(confirm,json=digest).json(),range(2)))
+    assert sorted(x['replayed'] for x in result)==[False,True]
+    status=owner.get(base+'/usage').json()
+    assert status['download_limit']['remaining']==0
+    summary=status['downloads_today'][0]
+    assert summary['confirmed_bytes']==len(content) and summary['confirmed']==summary['requests']==1
+    current=instant(tenant_billing.now())
+    monkeypatch.setattr(tenant_billing,'now',lambda:(current+timedelta(days=1)).isoformat())
+    assert member.post(confirm,json=digest).status_code==409
+    again=member.get(url)
+    assert again.content==content and 'X-PX-Receipt' not in again.headers
+    assert owner.get(base+'/usage').json()['downloads_today'][0]['confirmed']==0
+    owner.put(policy,json=dict(request_key='reset',revision=1,values=None)).raise_for_status()
+    assert member.get(url).content==content

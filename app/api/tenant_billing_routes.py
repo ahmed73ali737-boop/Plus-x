@@ -52,9 +52,24 @@ class BankTarget(BaseModel):
 class BankTrial(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     account: str = Field(pattern='^[a-zA-Z0-9_./-]{1,64}$')
-    format: Literal['camt053','mt940']
+    format: Literal['camt053','mt940','csv']
     content: str = Field(min_length=1, max_length=262144)
     items: list[BankTarget] = Field(min_length=1, max_length=50)
+
+
+class BankRegisterCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
+    revision: int = Field(ge=0, lt=2147483647)
+
+
+class RegisterMatch(BankRegisterCommand):
+    statement: BankTrial
+
+
+class ReverseMatch(BankRegisterCommand):
+    reversed_revision: int = Field(ge=1, lt=2147483647)
+    reason: Literal['wrong_statement', 'fee_correction', 'duplicate_review']
 
 
 class ProrationTrial(BaseModel):
@@ -123,6 +138,24 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return payment_trials.run(tx, user, tenant_id, body.model_dump())
+
+    @app.get('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register')
+    def bank_register(tenant_id: str, request: Request, before: int | None = Query(None, ge=1, le=2147483647)):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            return payment_trials.bank_history(tx, user, tenant_id, before)
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register')
+    def register_match(tenant_id: str, body: RegisterMatch, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return payment_trials.record_bank(tx, user, tenant_id, body.model_dump())
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register/reverse')
+    def reverse_match(tenant_id: str, body: ReverseMatch, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return payment_trials.record_bank(tx, user, tenant_id, body.model_dump())
 
     @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview')
     def bank_preview(tenant_id: str, body: BankTrial, request: Request):

@@ -14,7 +14,9 @@ def validate(area, values):
         value = values.get(field)
         return type(value) is int and minimum <= value <= maximum
 
-    if area == 'payment':
+    if area == 'download':
+        valid = set(values) == {'daily_bytes'} and number('daily_bytes', 0, MAX_SAFE_INTEGER)
+    elif area == 'payment':
         valid = set(values) == {'refund_limit_bps'} and number('refund_limit_bps', 0, 10000)
     elif area == 'tax':
         valid = (set(values) == {'prefix', 'rounding'} and isinstance(values['prefix'], str)

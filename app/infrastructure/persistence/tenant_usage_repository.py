@@ -182,12 +182,31 @@ class SqlTenantUsage:
         tx.execute(stmt.on_conflict_do_update(index_elements=['tenant_id', 'source', 'day_utc'],
             set_={'bytes_admitted': table.c.bytes_admitted + size, 'requests': table.c.requests + 1}))
 
+    def save_download_receipt(self, tx, values):
+        from app.infrastructure.persistence.registered_storage_tables import download_receipts
+        tx.execute(insert(download_receipts).values(**values))
+
+    def download_receipt(self, tx, tid, ident):
+        from app.infrastructure.persistence.registered_storage_tables import download_receipts as r
+        return _one(tx,select(r).where(r.c.tenant_id==tid,r.c.id==ident).with_for_update())
+
+    def confirm_download(self, tx, tid, ident, at):
+        from app.infrastructure.persistence.registered_storage_tables import download_receipts as r
+        tx.execute(update(r).where(r.c.tenant_id==tid,r.c.id==ident,r.c.acknowledged_at.is_(None))
+                   .values(acknowledged_at=at))
+
     def download_summary(self, tx, tid, day):
         from app.infrastructure.persistence.registered_storage_tables import download_totals as t
         from app.infrastructure.persistence.registered_storage_tables import transfers as f
+        from app.infrastructure.persistence.registered_storage_tables import download_receipts as r
+        receipts = select(r.c.source, func.count().label('confirmed'), func.sum(r.c.size_bytes).label('received')).where(
+            r.c.tenant_id==tid, r.c.day_utc==day, r.c.acknowledged_at.is_not(None)).group_by(r.c.source).subquery()
         source = t.outerjoin(f, (f.c.tenant_id == t.c.tenant_id) & (f.c.source == t.c.source)
                              & (f.c.day_utc == t.c.day_utc))
+        source = source.outerjoin(receipts, receipts.c.source==t.c.source)
         query = select(t.c.source, t.c.bytes_admitted, t.c.requests, f.c.sent_bytes,
+                       func.coalesce(receipts.c.confirmed,0).label('confirmed'),
+                       func.coalesce(receipts.c.received,0).label('confirmed_bytes'),
                        f.c.completed, f.c.interrupted).select_from(source).where(
                        t.c.tenant_id == tid, t.c.day_utc == day).order_by(t.c.source)
         return [dict(row) for row in tx.execute(query).mappings()]

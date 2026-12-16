@@ -51,7 +51,8 @@ def install_tenant_audit_export_routes(app, engine, identify, artifacts_factory)
             with engine.begin() as tx:
                 user,_ = identify(request,tx)
                 job,stream = exports.download(tx,user,tenant_id,job_id,artifacts)
-                ticket=admit_download(tx,tenant_id,'audit_export',job['size_bytes'])
+                ticket=admit_download(tx,tenant_id,'audit_export',job['size_bytes'],
+                    receiver=user['id'] if request.headers.get('X-PX-Receipt')=='v1' else None)
         except Exception:
             if stream is not None:
                 stream.close()

@@ -47,7 +47,8 @@
           "format": {
             "enum": [
               "camt053",
-              "mt940"
+              "mt940",
+              "csv"
             ],
             "title": "Format",
             "type": "string"
@@ -136,6 +137,21 @@
           "values"
         ],
         "title": "DecisionCommand",
+        "type": "object"
+      },
+      "DownloadProof": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest"
+        ],
+        "title": "DownloadProof",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -307,6 +323,71 @@
           "action"
         ],
         "title": "ProrationTrial",
+        "type": "object"
+      },
+      "RegisterMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/BankTrial"
+          }
+        },
+        "required": [
+          "request_key",
+          "revision",
+          "statement"
+        ],
+        "title": "RegisterMatch",
+        "type": "object"
+      },
+      "ReverseMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "wrong_statement",
+              "fee_correction",
+              "duplicate_review"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "reversed_revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Reversed Revision",
+            "type": "integer"
+          },
+          "revision": {
+            "exclusiveMaximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_key",
+          "revision",
+          "reversed_revision",
+          "reason"
+        ],
+        "title": "ReverseMatch",
         "type": "object"
       },
       "SettlementPreview": {
@@ -2153,6 +2234,153 @@
           }
         },
         "summary": "Bank Preview"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register": {
+      "get": {
+        "operationId": "bank_register_api_account_tenants__tenant_id__billing_payment_trials_bank_register_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bank Register"
+      },
+      "post": {
+        "operationId": "register_match_api_account_tenants__tenant_id__billing_payment_trials_bank_register_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterMatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Match"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register/reverse": {
+      "post": {
+        "operationId": "reverse_match_api_account_tenants__tenant_id__billing_payment_trials_bank_register_reverse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseMatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reverse Match"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/payment-trials/compare": {
@@ -4029,6 +4257,124 @@
         "summary": "Configure"
       }
     },
+    "/api/account/tenants/{tenant_id}/chat/continuations": {
+      "get": {
+        "operationId": "requested_rooms_api_account_tenants__tenant_id__chat_continuations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Requested Rooms"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/accept": {
+      "post": {
+        "operationId": "accept_request_api_account_tenants__tenant_id__chat_continuations__request_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Request"
+      }
+    },
     "/api/account/tenants/{tenant_id}/chat/events": {
       "get": {
         "operationId": "events_api_account_tenants__tenant_id__chat_events_get",
@@ -4926,6 +5272,64 @@
           }
         },
         "summary": "Archive"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/continuation": {
+      "put": {
+        "operationId": "request_continuation_api_account_tenants__tenant_id__chat_rooms__room_id__continuation_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Continuation"
       }
     },
     "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/files": {
@@ -9846,7 +10250,8 @@
                 "payment",
                 "proration",
                 "tax",
-                "retention"
+                "retention",
+                "download"
               ],
               "title": "Area",
               "type": "string"
@@ -9914,7 +10319,8 @@
                 "payment",
                 "proration",
                 "tax",
-                "retention"
+                "retention",
+                "download"
               ],
               "title": "Area",
               "type": "string"
@@ -11045,6 +11451,62 @@
           }
         },
         "summary": "Status"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/usage/downloads/{receipt_id}/confirm": {
+      "post": {
+        "operationId": "confirm_api_account_tenants__tenant_id__usage_downloads__receipt_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm"
       }
     },
     "/api/account/tenants/{tenant_id}/usage/reconciliation": {
@@ -19169,6 +19631,44 @@
           }
         },
         "summary": "Public"
+      }
+    },
+    "/api/public/guests/link-withdrawal": {
+      "post": {
+        "operationId": "withdraw_link_api_public_guests_link_withdrawal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Link"
       }
     },
     "/api/public/invitations/{token}": {

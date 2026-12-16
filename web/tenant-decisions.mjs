@@ -1,9 +1,10 @@
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
-const areas={proration:'رصيد فرق السعر',payment:'مراجعة رد المدفوعات',tax:'ترقيم وتقريب المسودات الضريبية',retention:'حد الاحتفاظ عند الإغلاق'};
+const areas={download:'سقف التنزيل اليومي',proration:'رصيد فرق السعر',payment:'مراجعة رد المدفوعات',tax:'ترقيم وتقريب المسودات الضريبية',retention:'حد الاحتفاظ عند الإغلاق'};
 const modes={carry:'ترحيل الرصيد',refund_review:'مراجعة الاسترداد',offset:'مقاصة بسقف محدد'};
 const rounding={down:'حذف الكسر',half_up:'إلى الأقرب مع رفع النصف'};
 const help={
+  download:'يسري فورًا على مجموع البايتات المصرح بتنزيلها لمرفقات المحادثة وصادرات التدقيق في يوم UTC. تحتسب المحاولات المنقطعة. يمنع الصفر أي تنزيل جديد بحجم موجب.',
   proration:'اختر طريقة معالجة الرصيد التجريبي والعملة. أدخل سقف المقاصة بأصغر وحدة نقدية عند اختيارها.',
   payment:'تُطلب المراجعة عند تجاوز نسبة المبلغ المسترد هذا الحد. كل 100 نقطة أساس تساوي 1٪. تبقى مراجعات المطابقة الإلزامية سارية.',
   tax:'تخص البادئة والتقريب المسودات التجريبية الجديدة فقط. لا تصدر فاتورة ضريبية فعلية.',
@@ -11,6 +12,7 @@ const help={
 };
 function describe(area,v){
   if(!v)return 'غير مفعّلة';
+  if(area==='download')return 'السقف اليومي '+v.daily_bytes+' بايت';
   if(area==='payment')return 'حد المراجعة '+v.refund_limit_bps+' نقطة أساس';
   if(area==='tax')return v.prefix+' · '+rounding[v.rounding];
   if(area==='retention')return 'الحد الأدنى بالأيام '+v.minimum_days;
@@ -42,6 +44,8 @@ function inputs(area,currencies,v){
     fields.prefix=field('بادئة المسودة من حرف إلى ثمانية أحرف إنجليزية كبيرة','text',v.prefix,
       {required:true,maxlength:8,pattern:'[A-Z]{1,8}',dir:'ltr'});
     choice('rounding','تقريب سياسة المسودات',rounding);
+  }else if(area==='download'){
+    integer('daily_bytes','سقف التنزيل اليومي بالبايت',0,Number.MAX_SAFE_INTEGER);
   }else if(area==='payment'){
     integer('refund_limit_bps','حد الرد بنقاط الأساس من 0 إلى 10000',0,10000);
   }else integer('minimum_days','الحد الأدنى للاحتفاظ بالأيام',1,36500);

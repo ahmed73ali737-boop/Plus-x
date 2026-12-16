@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.application import tenant_service_settings, tax_drafts, tenant_decisions
 
 
-Area = Literal['payment', 'proration', 'tax', 'retention']
+Area = Literal['payment', 'proration', 'tax', 'retention', 'download']
 
 
 class DecisionCommand(BaseModel):

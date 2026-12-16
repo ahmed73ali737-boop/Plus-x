@@ -1,4 +1,4 @@
-import {api,apiFile,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
+import {api,apiFile,confirmReceivedBlob,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 import {messageModerationActions,renderChatModeration,showOwnChatReports} from './chat-moderation.mjs';
 export async function tenantChatPage(main,id,userId){
   const base='/api/account/tenants/'+encodeURIComponent(id),data=await api(base),owner=data.tenant.role==='owner';
@@ -7,10 +7,10 @@ export async function tenantChatPage(main,id,userId){
   const messageNodes=new Map(),archivePanel=h('div'),composer=h('div');
   let archiveRevision=-1,archived=false;
   let archiveControls='';
-  function showArchive(room,g,rid,delegated=false,people=[],saved=null){
+  function showArchive(room,g,rid,delegated=false,people=[],saved=null,request=null,continued=false){
     if(!room.event_id||room.archive_revision<archiveRevision)return;
     const candidates=owner?data.members.filter(m=>m.user_id!==userId&&people.some(p=>p.user_id===m.user_id)):[];
-    const controls=JSON.stringify([delegated,saved,candidates.map(m=>m.user_id)]);
+    const controls=JSON.stringify([delegated,saved,request,continued,candidates.map(m=>m.user_id)]);
     if(room.archive_revision===archiveRevision&&controls===archiveControls)return;
     archiveControls=controls;
     title.textContent=roomTitle(room);
@@ -20,6 +20,25 @@ export async function tenantChatPage(main,id,userId){
     for(const box of messages.querySelectorAll('[data-chat-upload]'))box.hidden=archived;
     archivePanel.replaceChildren();
     if(archived)archivePanel.append(h('p',{role:'status'},'الغرفة مؤرشفة للقراءة منذ '+new Date(room.archive_changed_at).toLocaleString('ar')+'. يبقى البحث والتنزيل والإبلاغ متاحًا للمشاركين.'));
+    if(continued){
+      archivePanel.append(h('p',{},'أُنشئت غرفة متابعة مستقلة. يبقى هذا الأرشيف للقراءة فقط.'));
+      return;
+    }
+    if(request){
+      const toggle=button(request.requested?'سحب طلب غرفة المتابعة':'طلب غرفة جديدة مع المالك',async()=>{
+        if(!current(g,rid)||room.archive_revision!==archiveRevision)return;
+        if(!confirm(request.requested?'سحب طلبك قبل قبول المالك؟':
+          'سيظهر للمالك اسمك والفعالية لفتح غرفة فارغة لكما. لن تظهر له محادثتك القديمة. هل توافق؟'))return;
+        toggle.disabled=true;
+        try{
+          const next=await api(path(rid)+'/continuation',{...request,requested:!request.requested},'PUT');
+          if(current(g,rid))showArchive(room,g,rid,false,people,null,next);
+        }catch(e){if(current(g,rid)){status.textContent=msg(e);await poll();}}
+        finally{toggle.disabled=false;}
+      },'btn secondary');
+      archivePanel.append(h('p',{},request.requested?'طلب المتابعة بانتظار المالك.':
+        'المالك خارج الأرشيف ولا يوجد تفويض صالح. يمكنك اقتراح غرفة مستقلة.'),toggle);
+    }
     if(owner||delegated){
       const delegate=selectField('تفويض إعادة الفتح بعد نقل الملكية',[['','دون تفويض'],...candidates.map(m=>[m.user_id,m.name])],candidates.some(m=>m.user_id===saved)?saved:'');
       if(candidates.length||saved)archivePanel.append(delegate.node,h('p',{},'اختياري لمرة واحدة إذا انتقلت الملكية التالية إلى غير مشارك. لا يمنح المالك الجديد حق القراءة.'));
@@ -73,9 +92,11 @@ export async function tenantChatPage(main,id,userId){
     if(e.status===404)list().catch(err=>{status.textContent=msg(err);});
   }}
   async function download(file,g,rid){
-    try{const response=await apiFile(path(rid)+'/files/'+encodeURIComponent(file.id),undefined,false,'GET');
+    try{const response=await apiFile(path(rid)+'/files/'+encodeURIComponent(file.id),undefined,false,'GET',{receipt:Boolean(globalThis.crypto?.subtle)});
       const blob=await response.blob();if(!current(g,rid))return;
       const url=URL.createObjectURL(blob),a=h('a',{href:url,download:file.filename});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      const confirmed=await confirmReceivedBlob(base,response,blob);
+      if(current(g,rid))status.textContent=confirmed?'تأكد وصول الملف كاملًا إلى المتصفح.':'بدأ التنزيل دون تأكيد استلام مستقل.';
     }catch(e){error(e,g,rid);}
   }
   async function loadFiles(reset=false){
@@ -110,7 +131,7 @@ export async function tenantChatPage(main,id,userId){
   async function poll(){
     if(!selected||inFlight.has(generation))return;const g=generation,rid=selected;inFlight.add(g);
     try{const result=await api(path(rid)+'?after='+cursor+'&after_moderation='+moderationCursor+'&limit=100');if(!current(g,rid))return;
-      showArchive(result.room,g,rid,result.delegated_reopen,result.participants,result.reopen_delegate_id);
+      showArchive(result.room,g,rid,result.delegated_reopen,result.participants,result.reopen_delegate_id,result.continuation,result.continued);
       if((result.room.archive_revision??-1)>=archiveRevision)title.textContent=roomTitle(result.room);
       for(const m of result.messages){const card=messageCard(m,g,rid,true),previous=messageNodes.get(m.id);if(previous)previous.replaceWith(card);else messages.append(card);messageNodes.set(m.id,card);}cursor=result.next_cursor;
       for(const m of result.moderation_changes||[]){const previous=messageNodes.get(m.id);if(previous){const card=messageCard(m,g,rid,true);previous.replaceWith(card);messageNodes.set(m.id,card);}}
@@ -159,6 +180,42 @@ export async function tenantChatPage(main,id,userId){
   feed.append(title,archivePanel,button('حالة بلاغاتي',()=>selected?showOwnChatReports({tenantId:id,roomId:selected,isCurrent:(()=>{const g=generation,rid=selected;return()=>current(g,rid);})()}):undefined,'btn secondary'),messages,composer,h('h3',{},'المرفقات الخاصة'),h('p',{},'أرفق الملفات برسائلك بعد إرسالها. TXT وPNG وJPG فقط، حتى 2 ميغابايت وخمسة ملفات لكل رسالة.'),button('تحديث المرفقات',()=>loadFiles(true),'btn secondary'),files,fileMore,query.node,button('بحث',()=>search(true),'btn secondary'),results,searchMore);
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'محادثات المساحة'),h('p',{},'تتحدث الرسائل تلقائيًا عند الاتصال. لا تصل رسائل الغرفة إلا إلى المشاركين المخولين.'),status,filter.node,button('تحديث المحادثات',()=>list(),'btn secondary'),rooms,feed,manage);
   if(owner){
+    const requests=h('div'),requestNotice=h('p',{role:'status'});
+    let inboxVersion=0;
+    async function loadRequests(after=''){
+      const version=++inboxVersion;
+      requestNotice.textContent='جارٍ التحقق من الطلبات…';
+      try{
+        const page=await api(base+'/chat/continuations?after='+encodeURIComponent(after));
+        if(version!==inboxVersion)return;
+        if(!after)requests.replaceChildren();
+        requests.querySelector('[data-more]')?.remove();
+        requestNotice.textContent=page.items.length||after?'':'لا توجد طلبات متابعة متاحة.';
+        for(const item of page.items){
+          const accept=button('قبول طلب المتابعة',async()=>{
+            if(!confirm('فتح غرفة مستقلة لك ولصاحب الطلب فقط دون الاطلاع على الأرشيف؟'))return;
+            accept.disabled=true;
+            try{
+              const room=await api(base+'/chat/continuations/'+encodeURIComponent(item.id)+'/accept',{confirm_new_room:true});
+              clearRoom();selected=room.id;filter.input.value='';
+              await Promise.all([loadRequests(),list(),poll(),loadFiles(true)]);
+              if(selected===room.id)participants();
+            }catch(e){
+              await loadRequests();
+              requestNotice.textContent='تعذر قبول الطلب. راجع حالة الطلب والغرف الحالية.';
+            }finally{accept.disabled=false;}
+          });
+          requests.append(h('div',{},h('p',{},(names.get(item.user_id)||'مشارك')+' · فعالية '+item.event_id+
+            ' · '+new Date(item.changed_at).toLocaleString('ar')),accept));
+        }
+        if(page.has_more){
+          const more=button('طلبات متابعة إضافية',()=>loadRequests(page.items.at(-1).id),'btn secondary');
+          more.dataset.more='true';requests.append(more);
+        }
+      }catch(e){if(version===inboxVersion){requests.replaceChildren();requestNotice.textContent=msg(e);}}
+    }
+    main.append(h('section',{class:'access-form'},h('h2',{},'طلبات متابعة المشاركين'),
+      button('عرض طلبات المتابعة',()=>loadRequests(),'btn secondary'),requestNotice,requests));
     const orphanList=h('div'),notice=h('p',{role:'status'});
     let orphanRequest=0;
     async function listOrphans(after=''){

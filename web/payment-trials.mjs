@@ -69,7 +69,7 @@ function receipt(item,price,state,url){
 }
 
 function bankPreview(url,denied){
-  const format=selectField('صيغة الكشف التجريبي',[['mt940','MT940'],['camt053','camt.053']],'mt940');
+  const format=selectField('صيغة الكشف التجريبي',[['mt940','MT940'],['camt053','camt.053'],['csv','CSV']],'mt940');
   const account=field('مرجع الحساب في الكشف','text','',{maxlength:64});
   const file=h('input',{type:'file','aria-label':'ملف كشف اصطناعي',style:'max-width:100%'});
   const targets=h('textarea',{rows:3,dir:'ltr','aria-label':'أرقام التجارب والمراجع والرسوم',placeholder:'1,REF1,20',maxlength:5000});
@@ -79,7 +79,64 @@ function bankPreview(url,denied){
     reversal_or_batch:'حركة معكوسة أو مجمعة',noncredit_or_reversal:'حركة مدينة أو معكوسة'};
   const group=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},format.node,account.node,file,
     h('p',{},'اكتب سطرًا لكل فاتورة، بالترتيب رقم التجربة ثم المرجع البنكي ثم الرسوم بأصغر وحدة، وافصل بينها بفواصل.'),targets);
+  const register=url+'/bank-register',log=h('div'),notice=h('p',{role:'status'});
+  const reasonLabels={wrong_statement:'كشف غير صحيح',fee_correction:'تصحيح الرسوم',duplicate_review:'مراجعة التكرار'};
+  const reload=button('عرض سجل المطابقة وتحديثه',()=>readLog());
+  const controls=h('fieldset',{style:'min-width:0'},reload,log);
+  let busy=false,version=null;
+  async function readLog(before=null){
+    if(busy)return;
+    controls.disabled=busy=true;
+    try{
+      const page=await api(register+(before?'?before='+before:''));
+      if(!before){
+        version=page.items[0]?.revision||0;
+        log.replaceChildren();
+        if(!page.items.length)log.append(h('p',{},'لا توجد مطابقة محفوظة.'));
+      }
+      log.querySelector('[data-older]')?.remove();
+      for(const item of page.items){
+        const title=item.reversed_revision?'عكس المطابقة '+item.reversed_revision+' · '+reasonLabels[item.reason]:
+          (item.active?'مطابقة نشطة':'مطابقة معكوسة');
+        const card=h('section',{},h('h4',{},'القيد '+item.revision+' · '+title),
+          h('p',{},item.created_at),...item.items.map(row=>h('p',{},'تجربة '+row.trial_revision+
+            ' · صافي '+row.payout_minor+' · رسوم '+row.fee_minor+' · '+row.currency+' بأصغر وحدة')));
+        if(item.active){
+          const reason=selectField('سبب عكس المطابقة '+item.revision,Object.entries(reasonLabels),'wrong_statement');
+          let key=newRequestKey();
+          reason.input.addEventListener('change',()=>{key=newRequestKey();});
+          card.append(reason.node,button('عكس المطابقة رقم '+item.revision,async()=>{
+            if(!confirm('تسجيل عكس تجريبي وتحرير المراجع والفواتير المحجوزة في هذه المطابقة؟'))return;
+            await postEntry('/reverse',{request_key:key,revision:version,reversed_revision:item.revision,reason:reason.input.value});
+          },'btn secondary'));
+        }
+        log.append(card);
+      }
+      if(page.next_before){
+        const older=button('قيود أقدم',()=>readLog(page.next_before));
+        older.dataset.older='';log.append(older);
+      }
+    }catch(e){version=null;if(!denied(e))notice.textContent='تعذر تحديث سجل المطابقة.';}
+    finally{controls.disabled=busy=false;}
+  }
+  async function postEntry(action,body){
+    if(busy||body.revision===null)return;
+    group.disabled=controls.disabled=busy=true;
+    try{
+      const result=await api(register+action,body);
+      output.replaceChildren();
+      notice.textContent=(result.replayed?'سبق تسجيل القيد ':'تم تسجيل القيد ')+result.item.revision+' دون أثر مالي.';
+    }catch(e){
+      if(denied(e))return;
+      if(e.status!==409){notice.textContent='تعذر تأكيد الحفظ. أعد المحاولة بالمدخلات نفسها.';return;}
+      output.replaceChildren();
+      notice.textContent='تغير السجل أو سبق حجز الفاتورة أو المرجع. راجع القيود قبل إعادة المعاينة.';
+    }finally{group.disabled=controls.disabled=busy=false;}
+    await readLog();
+  }
   const run=button('معاينة المطابقة البنكية',async()=>{
+    if(busy)return;
+    notice.textContent='';
     const selected=file.files[0];
     if(!selected||!selected.size||selected.size>262144||!account.input.value.trim()){
       output.textContent='اختر ملفًا تجريبيًا بحجم لا يتجاوز 256 كيلوبايت وأدخل الحساب.';return;
@@ -92,10 +149,18 @@ function bankPreview(url,denied){
         return {revision:Number(parts[0]),reference:parts[1],fee_minor:Number(parts[2])};
       });
       const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
-      const result=await api(url+'/bank-preview',{format:format.input.value,account:account.input.value.trim(),items,content});
+      const statement={format:format.input.value,account:account.input.value.trim(),items,content};
+      const result=await api(url+'/bank-preview',statement);
       output.replaceChildren(h('strong',{},result.complete?'تطابقت كل التجارب المختارة دون أثر مالي':'تلزم مراجعة النتائج'),
         ...result.items.map(item=>h('p',{},'التجربة '+item.revision+' · '+(reasons[item.reason]||'غير مطابقة')+
           (item.review_required?' · مراجعة مطلوبة':''))));
+      if(result.complete){
+        await readLog();
+        const request={revision:version,request_key:newRequestKey(),statement};
+        if(version!==null)output.append(button('حفظ المطابقة التجريبية',async()=>{
+          if(confirm('حجز المراجع والفواتير في مختبر الدفع فقط؟'))await postEntry('',request);
+        }));
+      }
     }catch(e){
       if(!denied(e))output.textContent='تعذرت المقارنة. تحقق من الصيغة وتوازن الكشف واختر تجربة واحدة لكل فاتورة بصافي موجب.';
     }finally{group.disabled=false;}
@@ -103,7 +168,11 @@ function bankPreview(url,denied){
   group.append(run);
   group.addEventListener('input',()=>output.replaceChildren());
   return h('details',{},h('summary',{},'استيراد كشف تجريبي ومطابقته'),
-    h('p',{},'ملف UTF-8 اصطناعي فقط. يفحصه خادم المساحة دون حفظ الملف أو إرسال محتواه إلى مزود خارجي. الحد 50 فاتورة.'),group,output);
+    h('p',{},'ملف UTF-8 اصطناعي فقط. يفحصه خادم المساحة دون حفظ الملف أو إرسال محتواه إلى مزود خارجي. الحد 50 فاتورة.'),
+    h('p',{},'أعمدة CSV بالترتيب أو بأسماء مطابقة مع فاصلة بين الحقول'),
+    h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},'date,account,currency,reference,amount,balance,status'),
+    h('p',{},'التاريخ مثل 2026-12-01 والمبلغ عشري والرصيد بعد الحركة. الحالات BOOK للمقيدة وPDNG للمعلقة وRVSL للمعكوسة.'),
+    group,output,notice,controls);
 }
 
 export function paymentTrials(main,base,invoices,price){

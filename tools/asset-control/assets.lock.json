@@ -121,6 +121,22 @@
           "executable": false
         }
       }
+    },
+    {
+      "id": "erp.bank-csv",
+      "path": "app/domain/bank_csv",
+      "upstreamRepository": "ahmed73ali737-boop/erp-platform",
+      "upstreamRevision": "c86770de372c656b6e23e3a71f2d371e6a93fa42",
+      "localVersion": "1.0.0",
+      "ownership": "system-local",
+      "updatePolicy": "explicit-reviewed-upgrade",
+      "files": {
+        "__init__.py": {
+          "sha256": "d77c94032f7d7b964ed79db96f2d23453ae8509fda31305424264d5b16828d92",
+          "gitBlob": "6ff878f8839d5c5605b66eaef96f480dd7e6f450",
+          "executable": false
+        }
+      }
     }
   ]
 }

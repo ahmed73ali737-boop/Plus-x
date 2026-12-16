@@ -80,6 +80,9 @@ def chat(owner, member, excluded, url, member_name):
         member.get_by_role('button', name='تنزيل local-proof.txt').click()
     assert received.value.suggested_filename == 'local-proof.txt'
     assert Path(received.value.path()).read_bytes() == content
+    expect(member.get_by_text('تأكد وصول الملف كاملًا إلى المتصفح.',exact=True)).to_be_visible()
+    receipt=owner.request.get('/api'+url+'/usage').json()['downloads_today'][0]
+    assert receipt['confirmed']==1 and receipt['confirmed_bytes']==len(content)
 
     excluded.goto(url + '/chat')
     expect(excluded.get_by_text('لا توجد محادثات تشارك فيها.', exact=True)).to_be_visible()

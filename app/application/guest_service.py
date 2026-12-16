@@ -184,6 +184,13 @@ def pair_choice(tx, events, body):
         return acknowledged
     pair = digest(canonical_json([body['purpose'], guest_link.basis(rows)]))
     current = repo.link_choice(tx, pair)
+    if body['action']=='issue_withdrawal':
+        import secrets
+        guest_link.issuance(current,body)
+        code='PXW1-'+secrets.token_hex(32)
+        repo.replace_withdrawal_code(tx,dict(pair_key=pair,revision=current['revision'],
+            code_hash=digest(code),issued_at=now()))
+        return dict(code=code,revision=current['revision'],grants_access=False)
     if unilateral:
         if current and current['decision'] == 'grant':
             repo.append_choice(tx, dict(pair_key=pair, revision=current['revision']+1,
@@ -197,3 +204,9 @@ def pair_choice(tx, events, body):
                 revision=current['revision'] if current else 0,
                 changed_at=current['created_at'] if current else None,
                 purpose='self_history_v1', profile_shared=False, grants_access=False)
+
+
+def withdraw_pair(tx, body):
+    from app.domain.guest_link import withdrawal_code
+    persistence.guests.withdraw_by_code(tx,digest(withdrawal_code(body)),now())
+    return dict(request_processed=True,grants_access=False,profile_shared=False)

@@ -151,6 +151,25 @@ def main():
                 } <= {(tuple(key['constrained_columns']),key['referred_table'])
                       for key in schema.get_foreign_keys(links)
                       if key['referred_columns']==['tenant_id','room_id']})
+                register='px_trial_bank_register'
+                mark('restored_bank_replay_and_reversal_keys',{
+                    ('tenant_id','request_key'),('tenant_id','reversed_revision')
+                } <= {tuple(key['column_names']) for key in schema.get_unique_constraints(register)})
+                mark('restored_match_scope',
+                    schema.get_pk_constraint('px_trial_bank_claims')['constrained_columns']==['tenant_id','digest']
+                    and any(key['constrained_columns']==['tenant_id','revision']
+                            and key['referred_table']==register
+                            for key in schema.get_foreign_keys('px_trial_bank_claims')))
+                mark('restored_participant_continuation',any(
+                    key['constrained_columns']==['tenant_id','room_id']
+                    and key['referred_table']=='px_tenant_chat_event_archives'
+                    for key in schema.get_foreign_keys('px_chat_continuation_requests')))
+                mark('restored_withdrawal_code_scope',any(
+                    key['constrained_columns']==['pair_key','revision']
+                    and key['referred_table']=='px_guest_link_choices'
+                    for key in schema.get_foreign_keys('px_link_withdrawal_codes')))
+                mark('restored_download_receipt_scope',
+                    schema.get_pk_constraint('px_download_receipts')['constrained_columns']==['tenant_id','id'])
                 mark('restored_event_review',{'review_revision','review_state','reviewed_at','remind_at'} <=
                     {column['name'] for column in schema.get_columns('px_analytics_events')})
                 tax_table='px_tenant_tax_drafts'
