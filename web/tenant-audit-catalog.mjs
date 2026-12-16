@@ -7,6 +7,7 @@ const metadataDefinitionActions={created:'إنشاء تعريف أعمال',save
 export const tenantAuditActions=Object.freeze({
  metrics_local_receipt_matched:'مطابقة إيصال إحالة تنبيه محلي',
  tenant_chat_recovery_approved:'قبول استعادة الكتابة بإجماع المشاركين',tenant_chat_recovery_declined:'رفض استعادة الكتابة',
+ tenant_invoice_statement_reviewed:'مراجعة حركات فاتورة مسوّاة',
  tenant_evidence_compared:'مقارنة إثبات بكشف مستقل',tenant_evidence_submitted:'تقديم إثبات مالي',tenant_evidence_approved:'قبول إثبات مالي',tenant_evidence_declined:'رفض إثبات مالي',tenant_evidence_withdrawn:'سحب إثبات مالي',tenant_evidence_void:'إلغاء إثبات لإلغاء الفاتورة',
  metrics_local_events_export:'تصدير حالات التنبيهات والإحالات المحلية',
  tenant_suspended:'تعليق المساحة',tenant_resumed:'إعادة تفعيل المساحة',tenant_created:'إنشاء المساحة',

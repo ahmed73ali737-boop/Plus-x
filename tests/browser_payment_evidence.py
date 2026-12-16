@@ -68,6 +68,27 @@ def main():
             with owner.expect_download() as saved:
                 click(owner,'تنزيل ملخص التسويات CSV')
             assert 'KWD,1,1050,350,700' in Path(saved.value.path()).read_text()
+            owner.get_by_text('مراجعة حركات فاتورة مسوّاة',exact=True).click()
+            owner.get_by_label('رمز حساب الفاتورة',exact=True).fill('local')
+            text=('date,account,currency,reference,amount,balance,status\n'
+                  '2026-12-16,local,KWD,external/entry-0,1.050,4.050,BOOK\n'
+                  '2026-12-16,local,KWD,external/entry-1,-0.350,3.700,BOOK')
+            owner.get_by_label('كشف الفاتورة CSV',exact=True).set_input_files(
+                dict(name='invoice.csv',mimeType='text/csv',buffer=text.encode()))
+            owner.get_by_label('رسوم الفاتورة',exact=True).fill('٥٠')
+            payout=owner.get_by_label('التحويل الصافي الفعلي',exact=True)
+            payout.fill('651')
+            click(owner,'مطابقة حركات الفاتورة')
+            expect(owner.get_by_text('المطابقة غير مكتملة',exact=True)).to_be_visible()
+            payout.fill('650')
+            expect(owner.get_by_text('المطابقة غير مكتملة',exact=True)).to_have_count(0)
+            click(owner,'مطابقة حركات الفاتورة')
+            expect(owner.get_by_text('تطابقت الحركات المطلوبة',exact=True)).to_be_visible()
+            with owner.expect_download() as report:
+                click(owner,'تنزيل مراجعة الحركات CSV')
+            review=Path(report.value.path()).read_text()
+            assert 'refund,2,-350,KWD,1,-350,KWD' in review and 'external/' not in review
+            assert '700,50,650,650,0,true' in review
             for page in [owner,admin]:
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors,errors

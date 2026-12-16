@@ -4,6 +4,8 @@ const states={pending:'بانتظار المراجعة',approved:'مقبول',de
 const reasons={not_found:'المرجع غير موجود',wrong_amount:'اختلاف المبلغ أو العملة',wrong_invoice:'الفاتورة غير مطابقة',duplicate:'مرجع مكرر',unverified:'تعذر التأكد من الحركة'};
 const outcomes={...reasons,owner:'سحبه المالك',invoice_void:'أُلغيت الفاتورة',matched:'طابقته الإدارة مع الكشف'};
 const errors={
+  MANUAL_SETTLEMENT_REQUIRED:'اختر فاتورة مسوّاة يدويًا بعد تحديث الفواتير.',
+  STATEMENT_CAPACITY_EXCEEDED:'تجاوزت حركات الفاتورة حد 200 حركة. تلزم مراجعة مستقلة.',
   EVIDENCE_PREVIEW_CHANGED:'تغيرت بيانات المطابقة. أعد مقارنة الكشف.',
   EVIDENCE_STATEMENT_INVALID:'راجع عناوين الكشف والحساب والتواريخ والأرصدة ودقة العملة.',
   EVIDENCE_PENDING:'يوجد إثبات معلّق لهذه الفاتورة. راجعه أو اسحبه قبل تقديم بديل.',
@@ -91,22 +93,97 @@ export function evidencePanel(base,invoices,refresh,platform=false){
     form.replaceChildren(target.node,details);
     show();
   }
-  function compareFile(box,path){
-    const file=h('input',{type:'file',accept:'.csv,text/csv','aria-label':'كشف الإثبات CSV',style:'max-width:100%'});
-    const account=field('رمز الحساب البديل','text','',{dir:'ltr',maxlength:64,required:true});
-    const output=h('p',{role:'status'});
-    let pin=null;
+  function invoiceReport(){
+    const settled=invoices.filter(i=>i.status==='settled'&&i.settlement==='manual_platform_attestation');
+    if(!settled.length)return;
+    const target=selectField('فاتورة مراجعة الحركات',settled.map(i=>[i.id,i.id+' · '+i.amount_minor+' '+i.currency]),settled[0].id);
+    const {section,file,account,source}=statementControls(true);
+    const fee=field('رسوم الفاتورة','text','',{dir:'ltr',inputmode:'numeric',maxlength:16});
+    const paid=field('التحويل الصافي الفعلي','text','',{dir:'ltr',maxlength:17});
+    const result=h('div',{role:'status'});
+    section.append(target.node,line('اختياريًا أدخل الرسوم والتحويل معًا بأصغر وحدة من عملة الفاتورة. استخدم صفرًا عند غياب الرسوم.'),fee.node,paid.node);
+    function minor(input){
+      const text=input.value.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+      return /^-?\d+$/.test(text)&&Number.isSafeInteger(Number(text))?Number(text):NaN;
+    }
+    function reset(){result.replaceChildren();}
+    section.addEventListener('input',reset);
+    section.addEventListener('change',reset);
+    section.append(button('مطابقة حركات الفاتورة',async()=>{
+      if(busy)return;
+      reset();
+      const selected=file.files[0];
+      if(!selected||!selected.size||selected.size>262144||!account.input.reportValidity()){
+        result.textContent='اختر ملفًا مناسبًا وأدخل رمز الحساب البديل.';return;
+      }
+      const item=settled.find(i=>i.id===target.input.value);
+      const body={invoice_id:item.id};
+      if(fee.input.value||paid.input.value){
+        const fee_minor=minor(fee.input),payout_minor=minor(paid.input);
+        if(!(fee_minor>=0)||!Number.isSafeInteger(payout_minor)){
+          result.textContent='أدخل عددين صحيحين ضمن النطاق المسموح. لا يمكن أن تكون الرسوم سالبة.';return;
+        }
+        body.settlement={currency:item.currency,fee_minor,payout_minor};
+      }
+      lock(true);
+      try{
+        result.textContent='جارٍ فحص الحركات…';
+        const report=await api(endpoint+'/reconcile',{...body,...await source(selected)});
+        renderReview(result,report);
+      }catch(e){result.textContent=e instanceof TypeError?'تحقق من ترميز UTF-8 والاتصال.':evidenceError(e);}
+      finally{lock(false);}
+    },'btn secondary'),button('مسح بيانات المراجعة',()=>{
+      for(const input of [file,account.input,fee.input,paid.input])input.value='';
+      reset();
+    },'btn secondary'),result);
+    panel.insertBefore(section,form);
+  }
+  function renderReview(box,r){
+    const labels={...reasons,wrong_currency:'اختلاف العملة',wrong_amount:'اختلاف المبلغ أو الاتجاه',matched:'مطابق',pending:'معلّق',reversed:'معكوس'};
+    box.replaceChildren(h('h3',{},r.complete?'تطابقت الحركات المطلوبة':'المطابقة غير مكتملة'),
+      line('التحصيل '+r.gross_minor+' · الاستردادات '+r.refunded_minor+' · الصافي '+r.net_minor+' '+r.currency));
+    if(r.extra_rows)box.append(line('حركات خارج الفاتورة '+r.extra_rows+' · راجع نطاق الكشف.'));
+    if(r.pending_evidence)box.append(line('يوجد إثبات معلّق لم يدخل في الصافي. أعد المراجعة بعد البت فيه.'));
+    for(const row of r.lines){
+      box.append(line((row.revision?'استرداد رقم '+row.revision:'تحصيل')+' · '+labels[row.outcome]+' · المتوقع '+row.expected_minor+
+        (row.booking?' · بالكشف '+row.observed_minor+' '+row.currency+' · '+row.booking:' · مرات الظهور '+row.occurrences)));
+    }
+    const s=r.settlement;
+    box.append(line(s?'التحويل المتوقع '+s.expected_minor+' · الفرق (الفعلي ناقص المتوقع) '+s.variance_minor:'لم تتم مقارنة الرسوم والتحويل.'),
+      line('بصمة المراجعة '+r.digest),button('تنزيل مراجعة الحركات CSV',()=>{
+        const rows=['kind,revision,expected_minor,currency,occurrences,observed_minor,observed_currency,booking,outcome,extra_rows,pending_evidence,net_minor,fee_minor,payout_minor,due_minor,variance_minor,complete,digest'];
+        for(const m of r.lines)rows.push([m.kind,m.revision,m.expected_minor,r.currency,m.occurrences,m.observed_minor,m.currency,m.booking,m.outcome,r.extra_rows,r.pending_evidence,r.net_minor,s?.fee_minor,s?.payout_minor,s?.expected_minor,s?.variance_minor,r.complete,r.digest].join(','));
+        const url=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+        h('a',{href:url,download:'invoice-review.csv'}).click();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+      },'btn secondary'));
+  }
+  invoiceReport();
+  function statementControls(review){
+    const file=h('input',{type:'file',accept:'.csv,text/csv','aria-label':review?'كشف الفاتورة CSV':'كشف الإثبات CSV',style:'max-width:100%'});
+    const account=field(review?'رمز حساب الفاتورة':'رمز الحساب البديل','text','',{dir:'ltr',maxlength:64,required:true});
     const delimiter=selectField('فاصل أعمدة الكشف',[[',','فاصلة'],[';','فاصلة منقوطة'],['،','فاصلة عربية'],['\t','جدولة']],',');
     const decimal=selectField('الفاصل العشري للكشف',[['.','نقطة'],[',','فاصلة'],['٫','فاصل عربي'] ],'.');
     const headers=selectField('عناوين أعمدة الكشف',[['en','إنجليزية'],['ar','عربية']],'en');
     const dates=selectField('ترتيب تاريخ الكشف',[['iso','2026-12-31'],['dmy','31/12/2026'],['mdy','12/31/2026']],'iso');
     const section=h('details',{style:'min-width:0;overflow-wrap:anywhere'},
-      h('summary',{},'مقارنة اختيارية بكشف CSV'),
-      line('استخدم كشفًا منقحًا لحساب واحد برمز بديل، بحد أقصى 200 حركة و256 كيلوبايت. يُرسل إلى خادم المنصة للمقارنة، ويُعاد إرساله عند الاعتماد. يُحفظ تاريخ الحركة وبصمة المطابقة دون الملف.'),
+      h('summary',{},review?'مراجعة حركات فاتورة مسوّاة':'مقارنة اختيارية بكشف CSV'),
+      line(review?'اختر كشفًا منقحًا متصل الأرصدة يخص فاتورة واحدة برمز حساب بديل، حتى 200 حركة و256 كيلوبايت. تُرسل البيانات للمقارنة دون حفظ الملف أو تعديل الفاتورة. لا تثبت المراجعة التحويل لدى المزوّد.':'استخدم كشفًا منقحًا لحساب واحد برمز بديل، بحد أقصى 200 حركة و256 كيلوبايت. يُرسل إلى خادم المنصة للمقارنة، ويُعاد إرساله عند الاعتماد. يُحفظ تاريخ الحركة وبصمة المطابقة دون الملف.'),
       line('التاريخ، الحساب، العملة، المرجع، المبلغ، الرصيد، الحالة. اكتب الاسترداد بالسالب والسداد بالموجب بوحدات العملة الرئيسية.'),
       h('bdi',{dir:'ltr'},'date,account,currency,reference,amount,balance,status'),
       line('BOOK مقيدة، PDNG معلقة، RVSL معكوسة. يجب ترتيب الحركات زمنيًا ومطابقة الأرصدة.'),
       headers.node,delimiter.node,decimal.node,dates.node,account.node,file);
+    async function source(selected){
+        const profile={headers:headers.input.value,delimiter:delimiter.input.value,decimal:decimal.input.value,date_format:dates.input.value};
+        const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
+        return {account:account.input.value.trim(),profile,content};
+    }
+    return {file,account,section,source};
+  }
+  function compareFile(box,path){
+    const {file,account,section,source:read}=statementControls(false);
+    const output=h('p',{role:'status'});
+    let pin=null;
     function reset(){
       pin=null;
       output.textContent=file.files.length?'تحتاج إلى مقارنة الكشف قبل الاعتماد.':'';
@@ -123,9 +200,7 @@ export function evidencePanel(base,invoices,refresh,platform=false){
       lock(true);
       try{
         output.textContent='جارٍ التحقق من الحركات…';
-        const profile={headers:headers.input.value,delimiter:delimiter.input.value,decimal:decimal.input.value,date_format:dates.input.value};
-        const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
-        const source={account:account.input.value.trim(),profile,content};
+        const source=await read(selected);
         const result=await api(path+'/compare',source);
         if(result.outcome==='matched'){
           pin={source,digest:result.digest};

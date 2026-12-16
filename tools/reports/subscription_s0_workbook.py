@@ -48,7 +48,8 @@ def main():
     records.extend(json.loads((ROOT / 'qa/decision-controls/journeys.json').read_text()))
     for folder, title in [('backup-planner','قبول مخطط النسخ'),
                           ('legacy-media','قبول الوسائط القديمة'),
-                          ('proration-review','قبول مطابقة الفروقات')]:
+                          ('proration-review','قبول مطابقة الفروقات'),
+                          ('invoice-review','قبول مطابقة الفاتورة')]:
         source = ROOT / 'qa' / folder
         if (source / 'journeys.json').exists():
             records.extend(json.loads((source / 'journeys.json').read_text()))
@@ -59,6 +60,8 @@ def main():
         coverage = json.loads((source / 'acceptance.json').read_text())
         for group, tests in coverage['passed'].items():
             alternate = {'final_local':'final_tree', 'Chromium':'browser_tree'}.get(group)
+            if group.endswith('_retry'):
+                alternate = 'final_tree'
             tree = coverage.get(alternate,coverage['tree'])
             for case in tests:
                 page.append([group,case,'نجح',tree])
@@ -157,7 +160,7 @@ def main():
     checks.column_dimensions['D'].width = 48
     results.column_dimensions['B'].width = 85
     results.column_dimensions['D'].width = 48
-    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات'):
+    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات','قبول مطابقة الفاتورة'):
         workbook[title].column_dimensions['B'].width = 85
     latest.column_dimensions['J'].width = 60
     for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل','قبول الأدوات المحلية','قبول الضوابط الثمانية']:

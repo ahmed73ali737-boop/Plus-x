@@ -165,6 +165,12 @@ class SqlTenantBilling:
                 for key in tx.execute(query).scalars():
                     self.reserve(tx,tenant_id,resource,key)
 
+    def approved_refunds(self, tx, tid, invoice_id):
+        c = evidence.c
+        query = select(evidence).where(c.tenant_id == tid, c.invoice_id == invoice_id,
+            c.kind == "refund", c.state == "approved").order_by(c.revision).limit(200)
+        return tx.execute(query).mappings().all()
+
     def evidence_page(self, tx, tid, before=None, pending=False, invoice=None):
         c = evidence.c
         query = select(evidence).where(c.tenant_id == tid)

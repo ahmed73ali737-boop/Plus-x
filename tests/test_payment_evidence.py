@@ -220,3 +220,72 @@ def test_independent_statement_compare_pin_and_replay(system):
     assert 'alias' not in owner.get(path).text
     audit=owner.get(path.removesuffix('/billing/evidence')+'/audit?action=tenant_evidence_compared')
     assert audit.is_success and 'tenant_evidence_compared' in audit.text and 'alias' not in audit.text
+
+
+def invoice_extract(proof):
+    return dict(invoice_id=proof['invoice_id'], account='alias',
+                profile=dict(headers='en', delimiter=',', decimal='.', date_format='iso'),
+                content='date,account,currency,reference,amount,balance,status\n'
+                        '2026-12-16,alias,KWD,manual-pay.01,1.050,3,BOOK\n')
+
+
+def test_invoice_review_is_scoped_read_only_and_resumable(system):
+    app,admin,owner,other=system
+    path,platform,proof=case(system)
+    data=invoice_extract(proof)
+    url=path+'/reconcile'
+    assert owner.post(url,json=data).status_code==409
+    assert owner.post(path,json=proof).is_success
+    assert admin.post(platform+'/1/review',json=approval(proof)).is_success
+    assert owner.post(url,json=data,headers={'X-CSRF':'bad'}).status_code==403
+    assert other.post(url,json=data).status_code==404
+    assert owner.post(platform+'/reconcile',json=data).status_code==403
+    assert owner.post(url,json=dict(data,invoice_id='missing')).status_code==404
+    for n in (2,3):
+        refund=dict(proof,kind='refund',amount_minor=150,request_key=str(n),reference='refund-'+str(n))
+        assert owner.post(path,json=refund).is_success
+        result=owner.post(url,json=data).json()
+        assert result['pending_evidence'] and not result['complete'] and len(result['lines'])==n-1
+        assert admin.post(platform+f'/{n}/review',json=approval(refund)).is_success
+        data['content']+=f'2026-12-16,alias,KWD,refund-{n},-0.150,2.{850-150*(n-2)},BOOK\n'
+    before=owner.get(path).json()
+    settlement=dict(currency='KWD',fee_minor=50,payout_minor=700)
+    data.update(settlement=settlement)
+    response=owner.post(url,json=data)
+    assert response.is_success,response.text
+    result=response.json()
+    assert result['complete'] and result['net_minor']==750 and result['refunded_minor']==300
+    assert result['settlement']['variance_minor']=='0'
+    assert not result['provider_verified'] and result['financial_effect']=='none'
+    assert 'refund-' not in response.text and proof['reference'] not in response.text
+    app.state.engine.dispose()
+    assert admin.post(platform+'/reconcile',json=data).json()==result
+    for bad in [dict(fee_minor=-1),dict(payout_minor=True)]:
+        assert owner.post(url,json=dict(data,settlement=dict(settlement,**bad))).status_code==422
+    assert owner.post(url,json=dict(data,settlement=dict(settlement,currency='USD'))).status_code==422
+    mismatch=owner.post(url,json=dict(data,settlement=dict(settlement,payout_minor=690))).json()
+    assert mismatch['settlement']['variance_minor']=='-10' and not mismatch['complete']
+    assert mismatch['digest']!=result['digest']
+    assert owner.get(path).json()==before
+    activity=owner.get(path.removesuffix('/billing/evidence')+'/audit?action=tenant_invoice_statement_reviewed')
+    assert 'tenant_invoice_statement_reviewed' in activity.text and proof['reference'] not in activity.text
+
+
+def test_invoice_review_distinguishes_exceptions(system):
+    _,admin,owner,_=system
+    path,platform,proof=case(system)
+    assert owner.post(path,json=proof).is_success
+    assert admin.post(platform+'/1/review',json=approval(proof)).is_success
+    data=invoice_extract(proof)
+    url=path+'/reconcile'
+    for old,new,expected in [('BOOK','PDNG','pending'),('BOOK','RVSL','reversed'),
+                             ('1.050','-1.050','wrong_amount'),('manual-pay.01','other','not_found'),
+                             ('KWD,manual-pay.01,1.050','USD,manual-pay.01,1.05','wrong_currency')]:
+        result=owner.post(url,json=dict(data,content=data['content'].replace(old,new))).json()
+        assert not result['complete'] and result['lines'][0]['outcome']==expected
+    for ref in ['manual-pay.01','other']:
+        text=data['content']+f'2026-12-16,alias,KWD,{ref},-1.050,1.950,BOOK\n'
+        result=owner.post(url,json=dict(data,content=text)).json()
+        assert not result['complete'] and result['extra_rows']==int(ref=='other')
+        assert result['lines'][0]['outcome']==('matched' if ref=='other' else 'duplicate')
+        assert owner.post(url,json=dict(data,content=text.replace('1.950','1.951'))).status_code==422

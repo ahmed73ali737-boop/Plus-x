@@ -149,3 +149,20 @@ def decide(tx, user, tid, revision, body, *, platform):
         check(store.refund_totals(tx, tid).get(invoice_id) == refunded + row['amount_minor'],
               'REFUND_TOTAL_CONFLICT')
     return result
+
+
+def reconcile(tx, user, tid, body, *, platform):
+    scope(tx, user, tid, platform=platform, write=False)
+    store = persistence.tenant_billing
+    key = body['invoice_id']
+    invoice = store.invoice(tx, tid, key)
+    check(invoice, 'INVOICE_NOT_FOUND', NotFound)
+    check(invoice['status'] == 'settled' and invoice.get('settlement') == 'manual_platform_attestation',
+          'MANUAL_SETTLEMENT_REQUIRED')
+    refunds = store.approved_refunds(tx, tid, key)
+    check(len(refunds) < 200, 'STATEMENT_CAPACITY_EXCEEDED')
+    pending = bool(store.evidence_page(tx, tid, pending=True, invoice=key))
+    result = evidence_statement.review_invoice(tid, invoice, refunds, pending, body)
+    write_audit(tx, user, None, 'tenant_invoice_statement_reviewed',
+                {'tenant_id': tid, 'invoice_id': key})
+    return result

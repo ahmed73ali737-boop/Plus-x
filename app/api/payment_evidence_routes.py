@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import Query, Request, Path
 from pydantic import BaseModel, ConfigDict, Field
 from app.application import payment_evidence as service
-from app.api.tenant_billing_routes import CSVProfile
+from app.api.tenant_billing_routes import CSVProfile, SettlementPreview
 
 
 class EvidenceFields(BaseModel):
@@ -25,6 +25,11 @@ class EvidenceStatement(BaseModel):
     profile: CSVProfile
     content: str = Field(min_length=1, max_length=262144)
     account: str = Field(pattern='^[a-zA-Z0-9_./-]{1,64}$')
+
+
+class InvoiceStatement(EvidenceStatement):
+    invoice_id: str = Field(pattern="^[A-Za-z0-9_-]{1,64}$")
+    settlement: SettlementPreview | None = None
 
 
 class PinnedStatement(BaseModel):
@@ -91,3 +96,13 @@ def install_evidence_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return service.decide(tx, user, tenant_id, revision, body.model_dump(), platform=True)
+
+    def reconciliation(platform):
+        def review_statement(tenant_id: str, request: Request, body: InvoiceStatement):
+            with engine.begin() as tx:
+                user, _ = identify(request, tx, True)
+                return service.reconcile(tx, user, tenant_id, body.model_dump(), platform=platform)
+        return review_statement
+
+    app.post(owner + '/reconcile')(reconciliation(False))
+    app.post(admin + '/reconcile')(reconciliation(True))
