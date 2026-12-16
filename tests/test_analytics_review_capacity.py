@@ -65,7 +65,16 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert 'Rule ' not in response.text and 'never opened' not in response.text
         return list(csv.DictReader(io.StringIO(response.content.decode('utf-8-sig'))))
     assert len(exported({'delivery':'none'})) == 100
-    for params in ['review=open&review=open', 'owner=unsafe', 'attempts=0', 'delivery=invalid',
+    goal=dict(target_seconds=60, minimum_bps=9999)
+    baseline, = exported(goal)
+    assert baseline['result']=='insufficient_data' and baseline['none']=='100'
+    assert baseline['observed_bps']=='' and 'event_id' not in baseline
+    for params in ['minimum_bps=1', 'minimum_bps=0&target_seconds=1',
+                   'target_seconds=1&minimum_bps=10001','target_seconds=1&minimum_bps=1.2',
+                   'minimum_bps=10&target_seconds=2&minimum_bps=12',
+                   'minimum_bps=1&target_seconds=1&delivery=accepted',
+                   'minimum_bps=1&target_seconds=1&timing=within',
+                   'review=open&review=open', 'owner=unsafe', 'attempts=0', 'delivery=invalid',
                    'target_seconds=0', 'target_seconds=2592001', 'target_seconds=1&target_seconds=2',
                    'timing=late', 'timing=unknown&target_seconds=1', 'target_seconds=1.0']:
         assert admin.get(api+'/events.csv?'+params).status_code == 422
@@ -103,9 +112,13 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert 'timing' not in waiting
         clock += timedelta(seconds=60)
         pending, = exported(dict(target_seconds=60, timing='waiting'))
+        snapshot, = exported(goal)
+        assert snapshot['waiting']=='1' and snapshot['result']=='insufficient_data'
         assert pending['event_to_connector_ms']=='60000'
         clock += timedelta(microseconds=1)
         overdue, = exported(dict(target_seconds=60, timing='overdue'))
+        snapshot, = exported(goal)
+        assert snapshot['overdue']=='1' and snapshot['result']=='missed'
         assert overdue['event_to_connector_ms']=='60001'
         assert len(exported(dict(target_seconds=60,timing='none')))==99
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -125,6 +138,10 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert measured['event_to_connector_ms']=='60001' and measured['target_seconds']=='60'
         assert len(exported(dict(target_seconds=61,timing='within')))==1
         assert not exported(dict(target_seconds=60,timing='within'))
+        late, = exported(goal)
+        assert late['late']=='1' and late['overdue']=='0' and late['result']=='missed'
+        met, = exported(dict(target_seconds=61, minimum_bps=10000))
+        assert met['within']=='1' and met['result']=='met' and met['observed_bps']=='10000'
         assert len(keys)==2
         assert accepted['attempt']==2 and not accepted['retry_due'] and accepted['retry_at'] is None
     finally:
@@ -157,3 +174,15 @@ def test_connector_clock_offsets_and_inconsistency():
     assert timing_band(receipt,1000,1)=='within'
     assert timing_band(receipt,1001,1)=='late'
     assert timing_band({},None,1)=='none'
+
+
+def test_connector_window_uses_exact_fraction_and_fails_closed_on_inconsistent_time():
+    from app.domain.analytics_evidence import window_summary
+    def event(ms):
+        return dict(handoff={'status':'accepted'},event_to_connector_ms=ms)
+    rows=[event(0),event(1000),event(1001)]
+    assert window_summary(rows,'now',1,6666)['result']=='met'
+    summary=window_summary(rows,'now',1,6667)
+    assert summary['result']=='missed' and summary['observed_bps']==6666
+    assert window_summary(rows+[event(None)],'now',1,1)['result']=='inconsistent'
+    assert window_summary([],'now',1,1)['result']=='insufficient_data'

@@ -140,7 +140,7 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     for(const row of value.unavailable_rules||[])ruleList.append(h('div',{class:'notice small'},'قاعدة قديمة غير متاحة بسبب تغير نطاق الصلاحيات. يمكنك إلغاء جدولتها أو حذفها دون عرض تعريفها السابق.',row.schedule_revision?action('إلغاء جدولة القاعدة غير المتاحة',()=>changeSchedule(row.id,{mode:'cancel',revision:row.schedule_revision})):null,action('حذف القاعدة غير المتاحة',()=>mutation('/rules/'+row.id,{revision:row.revision},'DELETE','حُذفت القاعدة القديمة.'))));
     renderEvents(value);
   }
-  let eventFilter='all',deliveryFilter='all',attemptFilter='all',targetText='',timingFilter='all';
+  let eventFilter='all',deliveryFilter='all',attemptFilter='all',targetText='',percentText='',timingFilter='all';
   function renderEvents({events:rows,limits,generated_at,handoff_configured,receipt_sync}){
     const states={none:'دون طلب',accepted:'قبله الموصل',sending:'بانتظار تأكيد الموصل',retry_required:'يحتاج إعادة محاولة'};
     const delivery=selectField('حالة إحالة التنبيه',[['all','كل حالات الإحالة'],...Object.entries(states),['due','حان موعد إعادة المحاولة']],deliveryFilter);
@@ -148,22 +148,56 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     const target=field('حد قبول الموصل بالثواني','text',targetText,{inputmode:'numeric',maxlength:7,dir:'ltr'});
     const bands={all:'كل الأزمنة',within:'قُبل ضمن الحد',late:'قُبل بعد الحد',waiting:'ينتظر ضمن الحد',overdue:'انتظار تجاوز الحد',none:'دون طلب إحالة',inconsistent:'توقيت غير متسق'};
     const timing=selectField('زمن قبول الموصل',Object.entries(bands),timingFilter);
+    const percent=field('نسبة القبول المطلوبة ضمن الحد (%)','text',percentText,{inputmode:'decimal',dir:'ltr'});
+    const objective=h('div',{'aria-live':'polite'});
     const analysis=h('div',{'aria-live':'polite'});
     const timingPanel=h('details',{class:'card mini'},h('summary',{},'قياس زمن قبول الموصل'),
       h('p',{},'يبدأ القياس من إنشاء التنبيه ويشمل انتظار الموافقة والمحاولات. ينتهي عند تسجيل قبول الموصل أو آخر تحديث للعرض إذا بقي الطلب معلقًا. لا يقيس وصول الرسالة للمستلم.'),
       h('p',{},'أدخل حدًا للمقارنة من 1 إلى '+limits.event_days*86400+' ثانية. لا يغير الحد مواعيد الإرسال أو السياسة. إفراغ الحقل يلغي المقارنة.'),
-      target.node,timing.node,analysis);
+      target.node,percent.node,objective,
+      h('p',{class:'muted small'},'يُحسب الهدف على كامل نافذة التنبيهات الخاصة قبل الترشيح. يُحتسب القبول المتأخر والانتظار المتجاوز ضمن الإخفاقات. المقارنة مؤقتة وتُعاد عند التنزيل.'),
+      timing.node,analysis);
     function band(row,seconds){
       if(!row.handoff)return 'none';
       if(!Number.isSafeInteger(row.event_to_connector_ms))return 'inconsistent';
       const late=row.event_to_connector_ms>seconds*1000;
       return row.handoff.status==='accepted'?(late?'late':'within'):(late?'overdue':'waiting');
     }
+    function assess(seconds){
+      objective.replaceChildren();
+      percent.input.removeAttribute('aria-invalid');
+      const raw=percentText.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16)).replace('٫','.');
+      if(!raw)return;
+      const parts=/^([0-9]{1,3})(?:[.]([0-9]{1,2}))?$/.exec(raw);
+      const minimum=parts?Number(parts[1])*100+Number((parts[2]||'').padEnd(2,'0')):0;
+      if(!minimum||minimum>10000){
+        percent.input.setAttribute('aria-invalid','true');
+        objective.append(h('p',{role:'alert'},'أدخل نسبة من 0.01 إلى 100 بمنزلتين عشريتين كحد أقصى.'));
+        return;
+      }
+      if(!seconds){
+        objective.append(h('p',{},'أدخل حدًا زمنيًا صالحًا لحساب النسبة.'));
+        return;
+      }
+      const totals={within:0,late:0,waiting:0,overdue:0,none:0,inconsistent:0};
+      for(const row of rows)totals[band(row,seconds)]++;
+      const decided=totals.within+totals.late+totals.overdue;
+      const scaled=totals.within*10000;
+      const verdict=totals.inconsistent?'يتعذر الحكم لوجود توقيت غير متسق':
+        !decided?'لا توجد حالات محسومة':scaled>=decided*minimum?'تحقق الهدف':'لم يتحقق الهدف';
+      const label=decided?' · '+(Math.floor(scaled/decided)/100).toFixed(2)+'%':'';
+      const params=new URLSearchParams({target_seconds:String(seconds),minimum_bps:String(minimum)});
+      objective.append(h('strong',{},verdict+label),
+        h('p',{},'ضمن الحد '+totals.within+' من '+decided+' حالة محسومة · قبول متأخر '+totals.late+' · انتظار متجاوز '+totals.overdue),
+        h('p',{},'خارج الحساب · انتظار ضمن الحد '+totals.waiting+' · دون إحالة '+totals.none+' · توقيت غير متسق '+totals.inconsistent),
+        h('a',{class:'btn secondary',href:base+'/events.csv?'+params},'تنزيل ملخص الهدف CSV'));
+    }
     function measure(visible,query){
       analysis.replaceChildren();
       const raw=targetText.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
       const seconds=Number(raw);
       const valid=/^[1-9][0-9]{0,6}$/.test(raw)&&seconds<=limits.event_days*86400;
+      assess(valid?seconds:null);
       timing.input.disabled=!valid;
       target.input.setAttribute('aria-invalid',String(!!raw&&!valid));
       if(!valid){
@@ -254,6 +288,7 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
       results.replaceChildren(...visible.map(card));
       if(!visible.length)results.append(h('p',{class:'muted'},rows.length?'لا توجد تنبيهات بهذه الحالة.':'لا توجد تنبيهات مسجلة.'));
     }
+    percent.input.addEventListener('input',()=>{percentText=percent.input.value;draw();});
     target.input.addEventListener('input',()=>{targetText=target.input.value;draw();buttons();});
     timing.input.addEventListener('change',()=>{timingFilter=timing.input.value;draw();buttons();});
     attempts.input.addEventListener('change',()=>{attemptFilter=attempts.input.value;draw();buttons();});

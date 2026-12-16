@@ -23,14 +23,16 @@ def install_analytics_history_routes(app, engine, identify):
         delivery: Literal['all', 'none', 'due', 'sending', 'retry_required', 'accepted'] = 'all',
         attempts: Literal['all', 'first', 'repeated'] = 'all',
         target_seconds: int | None = Query(None, ge=1, le=2592000),
+        minimum_bps: int | None = Query(None, ge=1, le=10000),
         timing: Literal['all', 'within', 'late', 'waiting', 'overdue', 'none', 'inconsistent'] | None = None,
     ):
-        """Filter the current private alert window by review, handoff and attempt band. Timing requires target_seconds."""
+        """Filter the current private alert window by review, handoff and attempt band. Timing requires target_seconds. Send only minimum_bps and target_seconds for a one-row unfiltered window summary."""
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             output = history.events_csv(tx, user, sid, request.query_params.multi_items())
+        name = 'pulsex-alert-window.csv' if 'minimum_bps' in request.query_params else 'pulsex-alert-receipts.csv'
         return Response('\ufeff' + output, media_type='text/csv; charset=utf-8',
-                        headers={'Content-Disposition': 'attachment; filename="pulsex-alert-receipts.csv"',
+                        headers={'Content-Disposition': f'attachment; filename="{name}"',
                                  'Cache-Control': 'private, no-store'})
 
     @app.post(prefix + '/events/{ident}/handoff')
@@ -60,6 +62,7 @@ def install_analytics_history_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             output = history.snapshot_csv(tx, user, sid, ident)
+        name = 'pulsex-alert-window.csv' if 'minimum_bps' in request.query_params else 'pulsex-alert-receipts.csv'
         return Response('\ufeff' + output, media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': 'attachment; filename="pulsex-metrics-snapshot.csv"'})
 
