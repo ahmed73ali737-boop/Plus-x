@@ -937,7 +937,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 4,
+            "maxProperties": 7,
             "title": "Accounts",
             "type": "object"
           },
@@ -953,6 +953,11 @@
               }
             ],
             "title": "Content"
+          },
+          "include_allocation": {
+            "default": false,
+            "title": "Include Allocation",
+            "type": "boolean"
           },
           "preview_key": {
             "maxLength": 122,

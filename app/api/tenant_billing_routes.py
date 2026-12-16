@@ -113,7 +113,8 @@ class ProrationReview(BaseModel):
     preview_key: str = Field(min_length=1, max_length=122)
     revision: int = Field(ge=1, le=2147483647)
     reversal_revision: int | None = Field(default=None, ge=1, le=2147483647)
-    accounts: dict[str,str] = Field(default_factory=dict, max_length=4)
+    include_allocation: bool = False
+    accounts: dict[str,str] = Field(default_factory=dict, max_length=7)
     content: str | None = Field(default=None, min_length=1, max_length=65536)
 
 

@@ -264,6 +264,48 @@ def main():
    policies.get_by_label('الحد الأدنى للاحتفاظ بالأيام').fill('90')
    save_policy('1 · الحد الأدنى بالأيام 90')
    assert owner.request.get(api).json()==before
-   browser.close();print('PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile')
+   print('PASS proration policy publication, owner preview, saved replay, unchanged billing, mobile')
+   # A separate paid subscription provides a negative delta without changing the first fixture.
+   lower={**definition,'proration_preview':{'enabled':True,'basis':'days','rounding':'half_up'}}
+   catalog='/api/admin/commercial/plans/lower'
+   assert admin.request.put(catalog,headers=auth,data=dict(revision=0,definition=lower)).ok
+   assert admin.request.post(catalog+'/publish',headers=auth,data=dict(revision=1)).ok
+   tid=owner.request.post('/api/account/tenants',headers=oa,data=dict(name='Credit',request_key=uuid4().hex)).json()['id']
+   root='/api/account/tenants/'+tid
+   billing=root+'/billing'
+   first='2026-11-01T00:00:00Z'
+   enrolled=owner.request.post(billing+'/enroll',headers=oa,data=dict(plan_code='simulation',version=2,revision=0,
+       request_key='start',period_start=first,period_end='2026-12-01T00:00:00Z'))
+   assert enrolled.ok,enrolled.text()
+   invoice=enrolled.json()['invoice']
+   assert admin.request.post('/api/admin/tenants/'+tid+'/billing/invoices/'+invoice['id']+'/reconcile',
+       headers=auth,data=dict(request_key='paid',reference='local-allocation',amount_minor=1500,currency='SAR')).ok
+   original=owner.request.get(billing).json()
+   assert owner.request.put(root+'/service-settings/policies/proration',headers=oa,data=dict(request_key='policy',
+       revision=0,values=dict(credit_mode='offset',offset_cap_minor=300,currency='SAR'))).ok
+   assert owner.request.post(billing+'/preview/proration',headers=oa,data=dict(request_key='quote',
+       revision=original['subscription']['revision'],plan_code='lower',version=1,effective_at=first)).ok
+   assert owner.request.post(billing+'/proration-trials',headers=oa,data=dict(request_key='credit',
+       preview_key='quote',action='simulate',settlements=[200])).ok
+   work.goto(billing.removeprefix('/api'))
+   ledger.get_by_text('مراجعة كشف التجربة 1 ومطابقته',exact=True).click()
+   fmt=ledger.get_by_label('نطاق كشف التجربة 1',exact=True)
+   fmt.select_option('allocation')
+   ledger.get_by_label('رمز حساب الرصيد المرحّل',exact=True).fill('CARRY01')
+   ledger.get_by_role('button',name='تجهيز كشف التجربة',exact=True).click()
+   expect(ledger.get_by_text('صافي الذمم بعد التوزيع صفر',exact=False)).to_be_visible()
+   with work.expect_download() as saved_sheet:
+    ledger.get_by_role('button',name='تنزيل كشف التجربة CSV',exact=True).click()
+   sheet=Path(saved_sheet.value.path()).read_bytes()
+   assert b',allocation,SAR,CARRY01,0,1000' in sheet and b',offset,0,300' in sheet
+   upload.set_input_files(dict(name='credit.csv',mimeType='text/csv',buffer=sheet))
+   ledger.get_by_role('button',name='مطابقة أسطر الكشف',exact=True).click()
+   expect(ledger.get_by_text('تطابقت جميع الأسطر.',exact=True)).to_be_visible()
+   fmt.select_option('basic')
+   expect(ledger.get_by_role('button',name='تنزيل كشف التجربة CSV',exact=True)).to_have_count(0)
+   assert owner.request.get(billing).json()==original
+   assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
+   print('PASS credit allocation projection and comparison')
+   browser.close()
 
 if __name__=='__main__':main()
