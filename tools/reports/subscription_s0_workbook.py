@@ -49,7 +49,8 @@ def main():
     for folder, title in [('backup-planner','قبول مخطط النسخ'),
                           ('legacy-media','قبول الوسائط القديمة'),
                           ('proration-review','قبول مطابقة الفروقات'),
-                          ('invoice-review','قبول مطابقة الفاتورة')]:
+                          ('invoice-review','قبول مطابقة الفاتورة'),
+                          ('link-planner','قبول توزيع الروابط')]:
         source = ROOT / 'qa' / folder
         if (source / 'journeys.json').exists():
             records.extend(json.loads((source / 'journeys.json').read_text()))
@@ -160,7 +161,7 @@ def main():
     checks.column_dimensions['D'].width = 48
     results.column_dimensions['B'].width = 85
     results.column_dimensions['D'].width = 48
-    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات','قبول مطابقة الفاتورة'):
+    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات','قبول مطابقة الفاتورة','قبول توزيع الروابط'):
         workbook[title].column_dimensions['B'].width = 85
     latest.column_dimensions['J'].width = 60
     for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل','قبول الأدوات المحلية','قبول الضوابط الثمانية']:
