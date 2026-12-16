@@ -1,11 +1,11 @@
 """Optional offline exchange of opaque references and exact acceptance receipts."""
-import hashlib
 import json
 import os
 from pathlib import Path
 import stat
 from uuid import uuid4
 
+from app.domain.analytics_evidence import local_request
 from app.infrastructure.tenant_audit_artifacts import PrivateAuditArtifacts
 
 
@@ -89,8 +89,7 @@ class AnalyticsRelay:
         if (not path or not path.is_dir() or payload['kind'] != 'rule_trigger_v1'
                 or idempotency_key != 'metrics:' + payload['event_id']):
             return False
-        request = json.dumps(dict(kind=payload['kind'],key=idempotency_key)).encode() + b'\n'
-        digest = hashlib.sha256(request).hexdigest()
+        request, digest = local_request(payload['event_id'])
         name = digest + '.request'
         folder = PrivateAuditArtifacts(path)
         try:

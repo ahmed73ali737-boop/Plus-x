@@ -122,6 +122,9 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/proration-trials/preview": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/reactivation/apply": [
     "post"
   ],
@@ -211,6 +214,9 @@
     "put"
   ],
   "/api/account/tenants/{tenant_id}/chat/continuations": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/continuations/mine": [
     "get"
   ],
   "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/accept": [
@@ -521,6 +527,9 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/{revision}/review": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/subscription-reminders": [
     "get",
     "put"
@@ -810,6 +819,9 @@
   "/api/admin/sites/{sid}/metrics/history": [
     "get"
   ],
+  "/api/admin/sites/{sid}/metrics/history/events.csv": [
+    "get"
+  ],
   "/api/admin/sites/{sid}/metrics/history/events/{ident}/handoff": [
     "post"
   ],
@@ -930,6 +942,9 @@
   ],
   "/api/admin/tenants/{tenant_id}/billing/evidence": [
     "get"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/compare": [
+    "post"
   ],
   "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/review": [
     "post"

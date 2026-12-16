@@ -98,3 +98,28 @@ def test_cli_caps_member_count_even_for_empty_content(tmp_path):
                             capture_output=True, text=True, timeout=20)
     assert result.returncode == 1
     assert json.loads(result.stdout)['archives']['unresolved'] == {'members_limit':1}
+
+
+@pytest.mark.parametrize('name,content,reason', [
+    ('private.sqlite-wal', b'broken', 'sqlite_sidecar_or_format'),
+    ('renamed', b'\x37\x7f\x06\x82' + b'x'*30, 'sqlite_sidecar_or_format'),
+    ('renamed', b'\xd9\xd5\x05\xf9\x20\xa1\x63\xd7', 'sqlite_sidecar_or_format'),
+    ('private.DB', b'broken', 'unrecognized_database'),
+])
+def test_restored_sidecars_and_broken_images_require_review(tmp_path, name, content, reason):
+    (tmp_path/name).write_bytes(content)
+    with zipfile.ZipFile(tmp_path/'second.zip', 'w') as archive:
+        archive.writestr('nested/' + name, content)
+    result = review(**spec(tmp_path))
+    assert result['requires_review']
+    assert result['databases']['unresolved'] == {reason: 2}
+    assert name not in json.dumps(result)
+
+
+def test_nested_opaque_member_blocks_review_without_extraction(tmp_path):
+    with zipfile.ZipFile(tmp_path/'one.zip', 'w') as archive:
+        archive.writestr('private/path/archive.ZIP', b'broken')
+    result = review(**spec(tmp_path))
+    assert result['requires_review']
+    assert result['archives']['unresolved'] == {'nested_archive': 1}
+    assert 'private' not in json.dumps(result)

@@ -46,6 +46,16 @@
             "const": "approved",
             "title": "State",
             "type": "string"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PinnedStatement"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -385,6 +395,32 @@
         "title": "DownloadProof",
         "type": "object"
       },
+      "EvidenceStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "pattern": "^[a-zA-Z0-9_./-]{1,64}$",
+            "title": "Account",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/CSVProfile"
+          }
+        },
+        "required": [
+          "profile",
+          "content",
+          "account"
+        ],
+        "title": "EvidenceStatement",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -488,7 +524,106 @@
         "title": "PaymentTrial",
         "type": "object"
       },
+      "PinnedStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EvidenceStatement"
+          }
+        },
+        "required": [
+          "source",
+          "digest"
+        ],
+        "title": "PinnedStatement",
+        "type": "object"
+      },
       "ProrationTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "simulate",
+              "reverse"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "original_revision": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Revision"
+          },
+          "preview_digest": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Digest"
+          },
+          "preview_key": {
+            "maxLength": 122,
+            "minLength": 1,
+            "title": "Preview Key",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wrong_choice",
+                  "new_terms",
+                  "test_complete"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "settlements": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 24,
+            "title": "Settlements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "request_key",
+          "preview_key",
+          "action"
+        ],
+        "title": "ProrationTrial",
+        "type": "object"
+      },
+      "ProrationTrialPreview": {
         "additionalProperties": false,
         "properties": {
           "action": {
@@ -553,7 +688,7 @@
           "preview_key",
           "action"
         ],
-        "title": "ProrationTrial",
+        "title": "ProrationTrialPreview",
         "type": "object"
       },
       "RegisterMatch": {
@@ -976,6 +1111,26 @@
           "exemption_ref"
         ],
         "title": "TaxInputs",
+        "type": "object"
+      },
+      "TaxReviewCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "through_sequence": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through Sequence"
+          }
+        },
+        "title": "TaxReviewCommand",
         "type": "object"
       },
       "TaxSaveCommand": {
@@ -3292,6 +3447,54 @@
         "summary": "Proration Trial"
       }
     },
+    "/api/account/tenants/{tenant_id}/billing/proration-trials/preview": {
+      "post": {
+        "description": "Quote settlement or compensation. Pass digest as preview_digest when recording.",
+        "operationId": "preview_trial_api_account_tenants__tenant_id__billing_proration_trials_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProrationTrialPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Trial"
+      }
+    },
     "/api/account/tenants/{tenant_id}/billing/reactivation/apply": {
       "post": {
         "operationId": "apply_api_account_tenants__tenant_id__billing_reactivation_apply_post",
@@ -4955,6 +5158,42 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requester",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requester"
+            }
           }
         ],
         "responses": {
@@ -4978,6 +5217,84 @@
           }
         },
         "summary": "Requested Rooms"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/continuations/mine": {
+      "get": {
+        "operationId": "own_requested_rooms_api_account_tenants__tenant_id__chat_continuations_mine_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Own Requested Rooms"
       }
     },
     "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/accept": {
@@ -11334,6 +11651,63 @@
         "summary": "Credit Entry"
       }
     },
+    "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/{revision}/review": {
+      "post": {
+        "description": "Prepare an owner-only simulation snapshot and its UTF-8 SHA-256.\nOmit through_sequence for latest, use zero for the original before credits.\nEmbedded schedules and corrections preserve their independent draft branch.",
+        "operationId": "review_tax_api_account_tenants__tenant_id__service_settings_tax_drafts__revision__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxReviewCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Tax"
+      }
+    },
     "/api/account/tenants/{tenant_id}/subscription-reminders": {
       "get": {
         "operationId": "detail_api_account_tenants__tenant_id__subscription_reminders_get",
@@ -16628,6 +17002,95 @@
         "summary": "Analytics History"
       }
     },
+    "/api/admin/sites/{sid}/metrics/history/events.csv": {
+      "get": {
+        "description": "Filter the current private alert window by review, handoff and attempt band.",
+        "operationId": "export_analytics_events_api_admin_sites__sid__metrics_history_events_csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "open",
+                "snoozed",
+                "acknowledged"
+              ],
+              "title": "Review",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delivery",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "none",
+                "due",
+                "sending",
+                "retry_required",
+                "accepted"
+              ],
+              "title": "Delivery",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attempts",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "first",
+                "repeated"
+              ],
+              "title": "Attempts",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Analytics Events"
+      }
+    },
     "/api/admin/sites/{sid}/metrics/history/events/{ident}/handoff": {
       "post": {
         "operationId": "handoff_metric_alert_api_admin_sites__sid__metrics_history_events__ident__handoff_post",
@@ -18846,6 +19309,64 @@
           }
         },
         "summary": "Load"
+      }
+    },
+    "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/compare": {
+      "post": {
+        "operationId": "compare_evidence_api_admin_tenants__tenant_id__billing_evidence__revision__compare_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceStatement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Evidence"
       }
     },
     "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/review": {

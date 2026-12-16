@@ -340,3 +340,46 @@ def test_credit_book_mixed_treatments_and_preview_branches(configured):
     assert owner.get(endpoint).json()['remaining_by_line']==[1000,0]
     owner.post(drafts,json=dict(tax_case(credit_parts=[dict(line=1,gross_minor=20)]),revision=1)).raise_for_status()
     assert owner.get(drafts+'/2/credits').status_code==409
+
+
+def test_tax_review_as_of_sequence_and_tenant_scope(configured):
+    import hashlib
+    import json
+
+    owner, _, member, _, other, _, path, _ = setup_space(configured)
+    drafts = path+'/service-settings/tax-drafts'
+    first = owner.post(drafts,json=tax_case()).json()['item']
+    review = drafts+'/1/review'
+    for client in (member, other):
+        assert client.post(review,json={}).status_code in (403,404)
+    assert owner.post(review,json={},headers={'X-CSRF':'wrong'}).status_code == 403
+    for invalid in (True, -1, 201, '0'):
+        assert owner.post(review,json={'through_sequence':invalid}).status_code == 422
+    assert owner.post(drafts+'/2/review',json={}).status_code == 409
+    assert owner.post(review,json={'through_sequence':1}).status_code == 409
+    original = owner.post(review,json={}).json()
+    assert json.loads(original['document'])['draft']==first
+    post = drafts+'/1/credits'
+    issue = dict(request_key='issue',action='issue',sequence=0,reason='return',line=1,gross_minor=525)
+    owner.post(post,json=issue).raise_for_status()
+    one = owner.post(review,json={}).json()
+    assert hashlib.sha256(one['document'].encode()).hexdigest()==one['sha256']
+    report = json.loads(one['document'])
+    assert report['balance']['remaining_tax_minor']==25
+    assert report['balance']['remaining_net_minor']==500
+    assert report['credits'][0]['number']=='SIM-CN-00000001-001'
+    undo = dict(action='reverse',request_key='undo',reason='correction',sequence=1,source_sequence=1)
+    owner.post(post,json=undo).raise_for_status()
+    latest = owner.post(review,json={}).json()
+    assert json.loads(latest['document'])['balance']['remaining_gross_minor']==1050
+    for cut, saved in enumerate([original,one]):
+        assert owner.post(review,json={'through_sequence':cut}).json()==dict(saved,latest_sequence=2)
+    assert len({s['sha256'] for s in (original,one,latest)})==3
+    events=owner.get(path+'/audit').json()['events']
+    assert len([e for e in events if e['action']=='tenant_tax_review_prepared'])==5
+    assert one['sha256'] not in str(events) and 'gross_minor' not in str(events)
+    planned = dict(tax_case(credit_parts=[dict(line=1,gross_minor=60)]),revision=1)
+    owner.post(drafts,json=planned).raise_for_status()
+    embedded = json.loads(owner.post(drafts+'/2/review',json={}).json()['document'])
+    assert embedded['draft']['credit_schedule']['remaining_gross_minor']==990
+    assert not embedded['credits'] and 'balance' not in embedded

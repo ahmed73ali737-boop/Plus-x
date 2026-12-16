@@ -1,4 +1,8 @@
 """One owner's bounded alert history, SQLite or a disposable PostgreSQL schema."""
+import csv
+import hashlib
+import io
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Barrier
@@ -54,6 +58,15 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
 
     # Retried handoff uses the original event key. Never send a second time
     # after durable acceptance, even when the application reconnects.
+    def exported(params):
+        response = admin.get(api+'/events.csv', params=params)
+        assert response.is_success and 'no-store' in response.headers['cache-control']
+        assert response.headers['content-type'].startswith('text/csv')
+        assert 'Rule ' not in response.text and 'never opened' not in response.text
+        return list(csv.DictReader(io.StringIO(response.content.decode('utf-8-sig'))))
+    assert len(exported({'delivery':'none'})) == 100
+    for params in ['review=open&review=open', 'owner=unsafe', 'attempts=0', 'delivery=invalid']:
+        assert admin.get(api+'/events.csv?'+params).status_code == 422
     send = path.removesuffix('/review')+'/handoff'
     consent = dict(consent=True, purpose='rule_trigger_v1')
     assert admin.post(send,json=consent).json()['status']=='unconfigured'
@@ -80,6 +93,11 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert first['handoff_configured']
         receipt = first['events'][0]['handoff']
         assert receipt['retry_due'] and receipt['retry_at'] == receipt['updated_at']
+        waiting, = exported(dict(review='open', delivery='due', attempts='first'))
+        assert waiting['event_id']==events[0]['id'] and waiting['retry_due']=='true'
+        assert waiting['attempts']=='1' and waiting['handoff_status']=='retry_required'
+        request = json.dumps(dict(kind='rule_trigger_v1', key=keys[0])).encode()+b'\n'
+        assert waiting['expected_local_request_sha256']==hashlib.sha256(request).hexdigest()
         with ThreadPoolExecutor(max_workers=2) as pool:
             results=list(pool.map(lambda _:admin.post(send,json=consent).json()['status'], range(2)))
         assert 'accepted' in results and set(results) <= {'sending','accepted'}
@@ -88,6 +106,10 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert admin.post(send,json=dict(consent,consent=False)).status_code==422
         assert keys==['metrics:'+events[0]['id']]*2
         accepted = admin.get(api).json()['events'][0]['handoff']
+        final, = exported(dict(delivery='accepted', attempts='repeated'))
+        assert final['attempts']=='2' and final['retry_due']=='false' and not final['retry_at']
+        assert final['expected_local_request_sha256']==waiting['expected_local_request_sha256']
+        assert not exported(dict(delivery='due')) and len(keys)==2
         assert accepted['attempt']==2 and not accepted['retry_due'] and accepted['retry_at'] is None
     finally:
         app.state.analytics_delivery_adapter = original

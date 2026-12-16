@@ -12,6 +12,17 @@ from tools.restore_database import DatabaseReview, MAX_IMAGE, SQLITE
 MAXIMUM = {'archives': 512, 'members': 10_000, 'packed_bytes': 256 << 20,
            'expanded_bytes': 512 << 20, 'archive_bytes': 8 << 20}
 CHUNK = 64 << 10
+ARCHIVE_SUFFIXES = ('.zip', '.gz', '.gzip', '.tgz', '.tar', '.7z', '.rar', '.bz2', '.xz', '.zst')
+DB_SUFFIXES = ('.db', '.sqlite', '.sqlite3', '.dump')
+DB_SIDECARS = ('-wal', '-shm', '-journal')
+
+
+def _sidecar(name, prefix):
+    # WAL magic is retained when renamed. Sidecars cannot be validated
+    # independently of their original database image.
+    return (name.lower().endswith(DB_SIDECARS)
+            or bytes(prefix[:4]) in (b'7\x7f\x06\x82', b'7\x7f\x06\x83')
+            or prefix.startswith(b'\xd9\xd5\x05\xf9 \xa1c\xd7'))
 
 
 def _kind(prefix):
@@ -61,11 +72,12 @@ class ArchiveReview:
             stream.seek(0)
             self.databases.inspect(stream.read(size) if size <= MAX_IMAGE else prefix, size)
             return
-        if suffix.lower() in ('.db', '.sqlite', '.sqlite3', '.dump', '.sqlite-wal', '.sqlite3-wal', '.db-wal'):
+        if _sidecar(suffix, prefix):
+            self.databases.reasons['sqlite_sidecar_or_format'] += 1
+        elif suffix.lower().endswith(DB_SUFFIXES):
             self.databases.reasons['unrecognized_database'] += 1
         kind = _kind(prefix)
-        if not kind and suffix.lower() not in ('.zip', '.gz', '.gzip', '.tgz', '.tar', '.7z',
-                                               '.rar', '.bz2', '.xz', '.zst'):
+        if not kind and not suffix.lower().endswith(ARCHIVE_SUFFIXES):
             return
         self.detected += 1
         try:
@@ -86,7 +98,7 @@ class ArchiveReview:
                 zipfile.BadZipFile, zlib.error, struct.error):
             self.reasons['unreadable_archive'] += 1
 
-    def _member(self, blocks):
+    def _member(self, blocks, name=''):
         digest = hashlib.sha256()
         prefix = bytearray()
         image = bytearray()
@@ -102,7 +114,11 @@ class ArchiveReview:
                 prefix.extend(block[:512-len(prefix)])
         if prefix.startswith((SQLITE, b'PGDMP')):
             self.databases.inspect(image if length <= MAX_IMAGE else prefix, length)
-        if _kind(prefix):
+        elif _sidecar(name, prefix):
+            self.databases.reasons['sqlite_sidecar_or_format'] += 1
+        elif name.lower().endswith(DB_SUFFIXES):
+            self.databases.reasons['unrecognized_database'] += 1
+        if _kind(prefix) or name.lower().endswith(ARCHIVE_SUFFIXES):
             self.reasons['nested_archive'] += 1
         self.checked += 1
         self.matches += int(digest.hexdigest() in self.excluded)
@@ -124,7 +140,7 @@ class ArchiveReview:
                 if member.file_size > self.limits['expanded_bytes'] - self.used['expanded_bytes']:
                     raise Pending('expanded_bytes_limit')
                 with archive.open(member) as source:
-                    length = self._member(iter(lambda: source.read(CHUNK), b''))
+                    length = self._member(iter(lambda: source.read(CHUNK), b''), member.filename)
                     if length != member.file_size:
                         raise Pending('invalid_member_size')
 

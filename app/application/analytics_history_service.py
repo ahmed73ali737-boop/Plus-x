@@ -13,6 +13,7 @@ from app.domain import analytics_policy as policy, now
 from app.domain import analytics_history as rules
 from app.domain import analytics_schedule as timing
 from app.domain import analytics_review as review
+from app.domain import analytics_evidence
 from app.domain.metrics_export import metrics_csv
 from app.domain.values import CODE, new_id
 
@@ -117,6 +118,31 @@ def _receipt(row, at):
                         'retry_due': bool(retry_at and eligible <= rules.instant(at) <= expires)}}
 
 
+def _visible_events(tx, context, at):
+    cutoff = (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat()
+    events = persistence.analytics_history.events(tx, context['owner_id'], context['site_id'],
+                                                 context['scope_hash'], cutoff, rules.EVENT_LIMIT)
+    rows = []
+    for row in events:
+        handoff = _receipt(row, at)
+        rows.append({**_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at')),
+                     'review': review.view(row, at), **handoff, **analytics_evidence.evidence(row, handoff)})
+    return rows
+
+
+def events_csv(tx, user, site_id, query):
+    filters = analytics_evidence.selectors(query)
+    context = _context(tx, user, site_id)
+    _require_new(tx, context, ['reports'])
+    persistence.analytics_history.lock(tx, context['owner_id'], site_id)
+    at = now()
+    output, count = analytics_evidence.export_events(_visible_events(tx, context, at), at, filters)
+    _unchanged(tx, user, context)
+    write_audit(tx, user, site_id, 'metrics_local_events_export',
+                {**_audit_tenant(context), 'rows': count})
+    return output
+
+
 def history_for_actor(tx, user, site_id, adapter=None):
     context, at = _context(tx, user, site_id), now()
     repository = persistence.analytics_history
@@ -141,11 +167,7 @@ def history_for_actor(tx, user, site_id, adapter=None):
             'unavailable_rules': [{**_view(row, ('id', 'revision')),
                 'schedule_revision': schedules[row['id']]['revision'] if row['id'] in schedules else None}
                 for row in saved_rules if row['scope_hash'] != context['scope_hash']],
-            'events': [{**_view(row, ('id', 'rule_id', 'title', 'definition', 'evaluation', 'created_at')),
-                        'review': review.view(row, at),
-                        **_receipt(row, at)}
-                       for row in repository.events(tx, owner, site_id, context['scope_hash'],
-                           (rules.instant(at) - timedelta(days=rules.EVENT_DAYS)).isoformat(), rules.EVENT_LIMIT)],
+            'events': _visible_events(tx, context, at),
             'limits': {'snapshot_count': rules.SNAPSHOT_LIMIT, 'snapshot_days': rules.SNAPSHOT_DAYS,
                        'snapshot_max_bytes': rules.SNAPSHOT_MAX_BYTES, 'rule_count': rules.RULE_LIMIT,
                        'snooze_min': review.MIN_MINUTES, 'snooze_max': review.MAX_MINUTES,

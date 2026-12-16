@@ -1,5 +1,5 @@
 import {journalView,creditBook} from './trial-journals.mjs';
-import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
+import {api,button,download,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={input_error:'تصحيح إدخال',rate_review:'مراجعة النسبة',exemption_review:'مراجعة الإعفاء',rounding_review:'مراجعة التقريب'};
 const names={credit_parts:'دفعات الإشعار الدائن',treatments:"ضرائب البنود",line_amounts:"توزيع البنود",jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
@@ -15,6 +15,54 @@ function choice(label,options){
 function numbers(text){
   return text.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632))
     .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776));
+}
+
+function reviewCopy(url,row,money){
+  const revision=row.revision;
+  const sequence=field('حتى الحركة في المسودة '+revision,'text','',{inputmode:'numeric',maxlength:3,placeholder:'الأحدث'});
+  const standalone=!row.correction&&!row.credit_schedule;
+  const source=field('ملف المقارنة للمسودة '+revision,'file','',{accept:'.json',style:'max-width:100%;min-width:0'});
+  const result=h('div',{'aria-live':'polite'});
+  const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},
+    h('legend',{},'نسخة محاكاة دون أثر مالي'),
+    standalone?[sequence.node,h('p',{},'اترك الرقم فارغًا لأحدث حركة، أو أدخل صفرًا للمسودة قبل الإشعارات.')]:null,
+    button('تنزيل نسخة المسودة '+revision,()=>prepare(false)),
+    h('p',{},'للمقارنة اختر نفس رقم الحركة وملف JSON السابق. يبقى الملف على جهازك.'),
+    source.node,button('مقارنة ملف المسودة '+revision,()=>prepare(true)));
+  controls.addEventListener('input',()=>result.replaceChildren());
+  async function prepare(compare){
+    const value=numbers(sequence.input.value.trim());
+    if(value&&(!/^\d{1,3}$/.test(value)||Number(value)>200)){
+      result.textContent='أدخل رقمًا من صفر إلى ٢٠٠.';return;
+    }
+    const file=source.input.files[0];
+    if(compare&&!file){result.textContent='اختر ملف المراجعة أولًا.';return;}
+    controls.disabled=true;
+    result.textContent='جارٍ تجهيز نسخة المراجعة…';
+    try{
+      const response=await api(url+'/'+revision+'/review',{through_sequence:value?Number(value):null});
+      const {document:content,through_sequence:cut,latest_sequence:latest,sha256}=response;
+      const balance=JSON.parse(content).balance;
+      const bytes=new TextEncoder().encode(content);
+      let note='طُلب تنزيل النسخة.';
+      if(compare){
+        let match=false;
+        if(file.size===bytes.length){
+          const original=new Uint8Array(await file.arrayBuffer());
+          match=bytes.every((b,i)=>original[i]===b);
+        }
+        note=match?'الملف مطابق تمامًا للنسخة المحددة.':'الملف مختلف. راجع المسودة ورقم الحركة.';
+      }
+      if(!controls.isConnected)return;
+      if(!compare)download('tax-draft-'+revision+'-'+cut+'.json',bytes);
+      result.replaceChildren(h('p',{},note),
+        balance?h('p',{},'حتى الحركة '+cut+' من '+latest+' · المتبقي '+money(balance.remaining_gross_minor)+' · الضريبة المتبقية '+money(balance.remaining_tax_minor)):null,
+        h('p',{},'SHA-256 ',h('bdi',{dir:'ltr'},sha256)));
+    }catch(e){
+      result.textContent=e.status===409?'تعذّر مطابقة السجل. راجع رقم الحركة وحالة المساحة.':'تعذّر تجهيز النسخة أو قراءة الملف.';
+    }finally{controls.disabled=false;}
+  }
+  return h('details',{},h('summary',{},'مراجعة ملف المسودة '+revision),controls,result);
 }
 
 function snapshot(row,correct,url){
@@ -56,6 +104,7 @@ function snapshot(row,correct,url){
       h('p',{},'قبل التصحيح · ',summary(comparison.original)),
       h('p',{},'الفرق التقديري · ',summary(comparison.delta))):null,
     row.created_at?h('p',{},'حُفظت في '+row.created_at):h('p',{},'المراجع المعروضة مقترحة ولا تُحجز قبل الحفظ.'),
+    url&&correct?reviewCopy(url,row,money):null,
     correct?button('تصحيح المسودة رقم '+row.revision,()=>correct(row)):null);
 }
 

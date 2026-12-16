@@ -45,6 +45,7 @@ def main():
         record['الفجوة'] = item['remaining']
     records.extend(decisions)
     records.extend(json.loads((ROOT / 'qa/local-controls/journeys.json').read_text()))
+    records.extend(json.loads((ROOT / 'qa/decision-controls/journeys.json').read_text()))
     latest = workbook.create_sheet('المسارات الثمانية', 0)
     latest.append(list(decisions[0]))
     for record in decisions:
@@ -60,7 +61,7 @@ def main():
         results.append(['Chromium 156', test, 'نجح', snapshot['initial_tree']])
     for test in json.loads((ROOT / 'qa/tenant-decisions/restore.json').read_text())['checks']:
         results.append(['PostgreSQL restore', test, 'نجح', snapshot['initial_tree']])
-    for folder, title in [('portable-inventory','قبول التخزين والتوافق'), ('relay-platform','قبول الإيصالات والتكامل'), ('local-controls','قبول الأدوات المحلية')]:
+    for folder, title in [('portable-inventory','قبول التخزين والتوافق'), ('relay-platform','قبول الإيصالات والتكامل'), ('local-controls','قبول الأدوات المحلية'), ('decision-controls','قبول الضوابط الثمانية')]:
         page = workbook.create_sheet(title)
         page.append(['البيئة', 'اسم الاختبار', 'الحالة', 'شجرة الاختبار'])
         bundle = json.loads((ROOT / 'qa' / folder / 'acceptance.json').read_text())
@@ -69,7 +70,7 @@ def main():
                 for test in tests:
                     page.append([environment,test,state,group['tree']])
         for test in bundle['chromium_156_sqlite']:
-            page.append(['Chromium',test,'نجح',bundle['tested_tree' if folder == 'local-controls' else 'initial_tree']])
+            page.append(['Chromium',test,'نجح',bundle['tested_tree' if folder == 'local-controls' or (folder == 'decision-controls' and test.endswith('guest_reuse.py')) else 'initial_tree']])
         restore_data = json.loads((ROOT / 'qa' / folder / 'restore.json').read_text())
         for test in restore_data['checks']:
             page.append(['PostgreSQL restore',test,restore_data['status'],bundle['initial_tree']])
@@ -141,7 +142,7 @@ def main():
     results.column_dimensions['B'].width = 85
     results.column_dimensions['D'].width = 48
     latest.column_dimensions['J'].width = 60
-    for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل','قبول الأدوات المحلية']:
+    for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل','قبول الأدوات المحلية','قبول الضوابط الثمانية']:
         workbook[title].column_dimensions['B'].width = 92
         workbook[title].column_dimensions['D'].width = 50
     latest.column_dimensions['D'].width = 58

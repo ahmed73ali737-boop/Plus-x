@@ -279,3 +279,48 @@ def test_withdrawal_code_lost_passes_rotation_and_no_regrant(environment):
     assert client.post(path,json=dict(grant,revision=2)).json()['linked']
     assert withdraw(fresh)==ack
     assert client.post(path,json=dict(body,action='status')).json()['linked']
+
+
+def test_cancel_only_current_withdrawal_code_preserves_grant_and_audit(environment):
+    from app.infrastructure.persistence.tables import audit, link_withdrawal_codes
+    app,_,client,_=environment
+    def proof(card):
+        return dict(number=card['guest_number'],proof=card['pass_token'])
+    path='/api/public/events/demo/guests/link-choice'
+    body=dict(first=proof(register(client)),second=proof(register(client,'isolation-b')),
+              other_event='isolation-b',purpose='self_history_v1')
+    assert client.post(path,json=dict(body,action='grant',consent=True,revision=0)).is_success
+    issue=dict(body,action='issue_withdrawal',revision=1,confirm_replace=True)
+    status=dict(body,action='status')
+    assert client.post(path,json=status).json()['withdrawal_code'] is None
+    first=client.post(path,json=issue).json()
+    cancel=dict(body,action='cancel_withdrawal_code',revision=1,confirm_cancel=True,
+                code_version=first['withdrawal_code']['version'])
+    assert client.post(path,json=dict(cancel,confirm_cancel=False)).status_code==422
+    assert client.post(path,json=dict(cancel,second=body['first'])).status_code==403
+    assert client.post(path,json=dict(cancel,revision=2)).status_code==409
+    latest=client.post(path,json=issue).json()
+    assert client.post(path,json=cancel).status_code==409
+    state=client.post(path,json=status)
+    assert 'no-store' in state.headers['cache-control']
+    assert state.json()['withdrawal_code']==latest['withdrawal_code']
+    assert set(latest['withdrawal_code'])=={'version','issued_at'}
+    with app.state.engine.connect() as tx:
+        fingerprint=tx.execute(select(link_withdrawal_codes.c.code_hash)).scalar_one()
+        assert fingerprint not in state.text and latest['code'] not in state.text
+    cancel['code_version']=latest['withdrawal_code']['version']
+    result=client.post(path,json=cancel)
+    assert result.is_success and result.json()['withdrawal_code'] is None
+    assert result.json()==client.post(path,json=cancel).json()
+    assert result.json()['linked'] and not result.json()['profile_shared']
+    assert not result.json()['grants_access']
+    response=client.post('/api/public/guests/link-withdrawal',
+                         json=dict(code=latest['code'],confirm_withdraw=True))
+    assert response.json()['request_processed']
+    assert client.post(path,json=status).json()==result.json()
+    assert client.post(path,json=dict(body,action='history',revision=1)).json()['items'][0]['decision']=='grant'
+    with app.state.engine.connect() as tx:
+        assert tx.execute(select(link_withdrawal_codes)).first() is None
+        entries=tx.execute(select(audit.c.details).where(
+            audit.c.action=='guest_withdrawal_code_cancelled')).scalars().all()
+        assert entries==[{'revision':1}]

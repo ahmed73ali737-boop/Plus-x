@@ -12,7 +12,7 @@ def lost_number(events, body):
 
 
 def proofs(events, body):
-    if (body.get('action') not in ('status','history','grant','withdraw','withdraw_only','issue_withdrawal') or events[0]['id']==events[1]['id']
+    if (body.get('action') not in ('status','history','grant','withdraw','withdraw_only','issue_withdrawal','cancel_withdrawal_code') or events[0]['id']==events[1]['id']
             or body.get('purpose')!='self_history_v1'):
         fail('GUEST_LINK_INVALID')
     pairs = [(events[0]['id'], body.get('first')), (events[1]['id'], body.get('second'))]
@@ -78,3 +78,31 @@ def history_cursor(body, revision):
     if type(body.get('revision')) is not int or body['revision'] != revision:
         fail('GUEST_LINK_CONFLICT', Conflict)
     return before
+
+
+def code_receipt(pair, record):
+    # This version identifies a specific issue, never the bearer code or its hash.
+    import hashlib
+    if not record:
+        return None
+    version = hashlib.sha256(('withdrawal-v1:' + pair + ':' + record['code_hash']).encode()).hexdigest()
+    return dict(version=version, issued_at=record['issued_at'])
+
+
+def cancellation(current, body, receipt):
+    import re
+    if (set(body) != {'first','second','purpose','action','other_event','revision','confirm_cancel','code_version'}
+            or body['confirm_cancel'] is not True or type(body['revision']) is not int
+            or not isinstance(body['code_version'], str)
+            or not re.fullmatch('[0-9a-f]{64}', body['code_version'])):
+        fail('GUEST_LINK_INVALID')
+    if not current or current['decision'] != 'grant' or current['revision'] != body['revision']:
+        fail('GUEST_LINK_CONFLICT', Conflict)
+    if receipt and not hmac.compare_digest(receipt['version'],body['code_version']):
+        fail('GUEST_LINK_CONFLICT', Conflict)
+    return receipt is not None
+
+
+def require_cancelled(changed):
+    if not changed:
+        fail('GUEST_LINK_CONFLICT', Conflict)

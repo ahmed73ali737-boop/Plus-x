@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import Query, Request, Path
 from pydantic import BaseModel, ConfigDict, Field
 from app.application import payment_evidence as service
+from app.api.tenant_billing_routes import CSVProfile
 
 
 class EvidenceFields(BaseModel):
@@ -19,7 +20,21 @@ class SubmitEvidence(EvidenceFields):
     request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
 
 
+class EvidenceStatement(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    profile: CSVProfile
+    content: str = Field(min_length=1, max_length=262144)
+    account: str = Field(pattern='^[a-zA-Z0-9_./-]{1,64}$')
+
+
+class PinnedStatement(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    source: EvidenceStatement
+    digest: str = Field(pattern='^[a-f0-9]{64}$')
+
+
 class AcceptEvidence(EvidenceFields):
+    statement: PinnedStatement | None = None
     state: Literal['approved']
     reason: Literal['matched']
 
@@ -62,6 +77,13 @@ def install_evidence_routes(app, engine, identify):
             user, _ = identify(request, tx, True)
             return service.decide(tx, user, tenant_id, revision,
                                   dict(state='withdrawn', reason='owner'), platform=False)
+
+    @app.post(admin + '/{revision}/compare')
+    def compare_evidence(tenant_id: str, request: Request, body: EvidenceStatement,
+                         revision: int = Path(ge=1, le=2147483647)):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return service.compare_evidence(tx, user, tenant_id, revision, body.model_dump())
 
     @app.post(admin + '/{revision}/review')
     def review_evidence(tenant_id: str, request: Request, body: AcceptEvidence | DeclineEvidence,

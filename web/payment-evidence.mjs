@@ -4,6 +4,8 @@ const states={pending:'بانتظار المراجعة',approved:'مقبول',de
 const reasons={not_found:'المرجع غير موجود',wrong_amount:'اختلاف المبلغ أو العملة',wrong_invoice:'الفاتورة غير مطابقة',duplicate:'مرجع مكرر',unverified:'تعذر التأكد من الحركة'};
 const outcomes={...reasons,owner:'سحبه المالك',invoice_void:'أُلغيت الفاتورة',matched:'طابقته الإدارة مع الكشف'};
 const errors={
+  EVIDENCE_PREVIEW_CHANGED:'تغيرت بيانات المطابقة. أعد مقارنة الكشف.',
+  EVIDENCE_STATEMENT_INVALID:'راجع عناوين الكشف والحساب والتواريخ والأرصدة ودقة العملة.',
   EVIDENCE_PENDING:'يوجد إثبات معلّق لهذه الفاتورة. راجعه أو اسحبه قبل تقديم بديل.',
   EVIDENCE_MISMATCH:'لا يطابق الإدخال المستقل الإثبات. راجع الكشف والمرجع والمبلغ.',
   EVIDENCE_OWNER_CHANGED:'انتقلت الملكية. يلزم سحب الإثبات أو رفضه وتقديم إثبات جديد.',
@@ -89,12 +91,71 @@ export function evidencePanel(base,invoices,refresh,platform=false){
     form.replaceChildren(target.node,details);
     show();
   }
+  function compareFile(box,path){
+    const file=h('input',{type:'file',accept:'.csv,text/csv','aria-label':'كشف الإثبات CSV',style:'max-width:100%'});
+    const account=field('رمز الحساب البديل','text','',{dir:'ltr',maxlength:64,required:true});
+    const output=h('p',{role:'status'});
+    let pin=null;
+    const delimiter=selectField('فاصل أعمدة الكشف',[[',','فاصلة'],[';','فاصلة منقوطة'],['،','فاصلة عربية'],['\t','جدولة']],',');
+    const decimal=selectField('الفاصل العشري للكشف',[['.','نقطة'],[',','فاصلة'],['٫','فاصل عربي'] ],'.');
+    const headers=selectField('عناوين أعمدة الكشف',[['en','إنجليزية'],['ar','عربية']],'en');
+    const dates=selectField('ترتيب تاريخ الكشف',[['iso','2026-12-31'],['dmy','31/12/2026'],['mdy','12/31/2026']],'iso');
+    const section=h('details',{style:'min-width:0;overflow-wrap:anywhere'},
+      h('summary',{},'مقارنة اختيارية بكشف CSV'),
+      line('استخدم كشفًا منقحًا لحساب واحد برمز بديل، بحد أقصى 200 حركة و256 كيلوبايت. يُرسل إلى خادم المنصة للمقارنة، ويُعاد إرساله عند الاعتماد. يُحفظ تاريخ الحركة وبصمة المطابقة دون الملف.'),
+      line('التاريخ، الحساب، العملة، المرجع، المبلغ، الرصيد، الحالة. اكتب الاسترداد بالسالب والسداد بالموجب بوحدات العملة الرئيسية.'),
+      h('bdi',{dir:'ltr'},'date,account,currency,reference,amount,balance,status'),
+      line('BOOK مقيدة، PDNG معلقة، RVSL معكوسة. يجب ترتيب الحركات زمنيًا ومطابقة الأرصدة.'),
+      headers.node,delimiter.node,decimal.node,dates.node,account.node,file);
+    function reset(){
+      pin=null;
+      output.textContent=file.files.length?'تحتاج إلى مقارنة الكشف قبل الاعتماد.':'';
+    }
+    section.addEventListener('input',reset);
+    section.addEventListener('change',reset);
+    section.append(button('مقارنة الكشف دون اعتماد',async()=>{
+      if(busy)return;
+      reset();
+      const selected=file.files[0];
+      if(!selected||!selected.size||selected.size>262144||!account.input.reportValidity()){
+        output.textContent='اختر ملفًا مناسبًا وأدخل رمز الحساب البديل.';return;
+      }
+      lock(true);
+      try{
+        output.textContent='جارٍ التحقق من الحركات…';
+        const profile={headers:headers.input.value,delimiter:delimiter.input.value,decimal:decimal.input.value,date_format:dates.input.value};
+        const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
+        const source={account:account.input.value.trim(),profile,content};
+        const result=await api(path+'/compare',source);
+        if(result.outcome==='matched'){
+          pin={source,digest:result.digest};
+          output.textContent='حركة مطابقة بتاريخ '+result.booking+' ضمن '+result.rows+' حركة. راجعها وأدخل القيم بشكل مستقل للاعتماد.';
+        }else{
+          output.textContent=({pending:'الحركة معلّقة',reversed:'الحركة معكوسة',...reasons})[result.outcome]+' · مرات ظهور المرجع '+result.occurrences;
+        }
+      }catch(e){output.textContent=e instanceof TypeError?'تحقق من ترميز UTF-8 والاتصال.':evidenceError(e);}
+      finally{lock(false);}
+    },'btn secondary'),button('إزالة الكشف والعودة للمراجعة اليدوية',()=>{
+      file.value='';account.input.value='';reset();
+    },'btn secondary'),output);
+    box.append(section);
+    return ()=>{
+      if(file.files.length&&!pin){
+        section.open=true;
+        output.textContent='يلزم تطابق الكشف المحدد قبل اعتماد الإثبات.';
+        return false;
+      }
+      return pin;
+    };
+  }
   function card(row){
     const path=endpoint+'/'+row.revision,decision=row.decision;
     const box=h('article',{class:'card mini'},h('strong',{},(row.kind==='payment'?'سداد':'استرداد')+' #'+row.revision+' · '+states[row.state]),
       line('الفاتورة '+row.invoice_id),line(row.amount_minor+' '+row.currency+' · '+row.submitted_at),
       h('bdi',{dir:'ltr'},row.reference));
     if(decision.reason)box.append(line(outcomes[decision.reason]+' · '+decision.decided_at));
+    if(decision.booking)box.append(line('تاريخ القيد المطابق '+decision.booking),
+      h('bdi',{dir:'ltr',style:'overflow-wrap:anywhere'},decision.statement_digest));
     if(row.state!=='pending')return box;
     if(!platform){
       box.append(button('سحب الإثبات',async()=>{
@@ -104,11 +165,14 @@ export function evidencePanel(base,invoices,refresh,platform=false){
     }
     const ref=referenceField('المرجع من الكشف'),amount=amountField('المبلغ من الكشف','',Number.MAX_SAFE_INTEGER);
     const reason=selectField('سبب رفض الإثبات',[['','اختر السبب'],...Object.entries(reasons)],'');
+    const comparison=compareFile(box,path);
     reason.input.required=true;
     box.append(ref.node,amount.node,button('اعتماد المطابقة',async()=>{
+      const statement=comparison();
+      if(statement===false)return;
       if(!ref.input.reportValidity()||!amount.input.reportValidity())return;
       if(!confirm('هل راجعت حركة '+(row.kind==='payment'?'التحصيل':'الاسترداد')+' وعملتها '+row.currency+' والفاتورة في كشف مستقل؟'))return;
-      await submit(path+'/review',{state:'approved',reason:'matched',confirmed:true,kind:row.kind,invoice_id:row.invoice_id,
+      await submit(path+'/review',{state:'approved',reason:'matched',statement,confirmed:true,kind:row.kind,invoice_id:row.invoice_id,
         reference:ref.input.value,amount_minor:Number(amount.input.value),currency:row.currency});
     }),reason.node,button('رفض الإثبات',async()=>{
       if(reason.input.reportValidity()&&confirm('تأكيد الرفض وإبلاغ المالك بالسبب؟'))

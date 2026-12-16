@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import os
 
-from app.application.audit_service import new_id
+from app.application.audit_service import new_id, write_audit
 from app.application.ports import persistence
 from app.application.event_visibility import require_active_event
 from app.core.security import digest, new_session_token
@@ -195,9 +195,23 @@ def pair_choice(tx, events, body):
         import secrets
         guest_link.issuance(current,body)
         code='PXW1-'+secrets.token_hex(32)
-        repo.replace_withdrawal_code(tx,dict(pair_key=pair,revision=current['revision'],
-            code_hash=digest(code),issued_at=now()))
-        return dict(code=code,revision=current['revision'],grants_access=False)
+        record = dict(pair_key=pair, revision=current['revision'], code_hash=digest(code), issued_at=now())
+        repo.replace_withdrawal_code(tx, record)
+        write_audit(tx, None, None, 'guest_withdrawal_code_issued', {'revision':current['revision']})
+        return dict(code=code,revision=current['revision'],grants_access=False,
+                    withdrawal_code=guest_link.code_receipt(pair, record))
+    if body['action'] in ('status', 'cancel_withdrawal_code'):
+        linked = bool(current and current['decision'] == 'grant')
+        record = repo.withdrawal_record(tx, pair, current['revision']) if linked else None
+        receipt = guest_link.code_receipt(pair, record)
+        if body['action'] == 'cancel_withdrawal_code' and guest_link.cancellation(current, body, receipt):
+            guest_link.require_cancelled(repo.cancel_withdrawal_code(
+                tx, pair, current['revision'], record['code_hash']))
+            write_audit(tx, None, None, 'guest_withdrawal_code_cancelled', {'revision':current['revision']})
+            receipt = None
+        return dict(linked=linked, revision=current['revision'] if current else 0,
+                    changed_at=current['created_at'] if current else None, withdrawal_code=receipt,
+                    purpose='self_history_v1', profile_shared=False, grants_access=False)
     if unilateral:
         if current and current['decision'] == 'grant':
             repo.append_choice(tx, dict(pair_key=pair, revision=current['revision']+1,

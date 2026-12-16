@@ -60,7 +60,7 @@ class SqlTenantChat(ChatModerationStorage):
         tx.execute(stmt.on_conflict_do_update(index_elements=keys,
                    set_={k:v for k,v in values.items() if k not in keys}))
 
-    def continuation_page(self, tx, tid, owner, after, limit):
+    def continuation_page(self, tx, tid, owner, after, limit, *, event_id=None, requester=None, mine=False):
         c = requests.c
         linked = select(successors.c.source_room_id).where(successors.c.tenant_id == tid,
             successors.c.source_room_id == rooms.c.id).exists()
@@ -68,8 +68,20 @@ class SqlTenantChat(ChatModerationStorage):
             c.archive_revision==event_archives.c.revision)).where(
             c.owner_revision==owner['revision'], c.requested.is_(True), c.id > after,
             event_archives.c.archived.is_(True), ~linked, ~self._participant(tid,owner['user_id']),
-            self._participant(tid,c.user_id, c.joined_at)).with_only_columns(
-            c.id, c.user_id, c.changed_at, event_rooms.c.event_id, maintain_column_froms=True)
+            self._participant(tid,c.user_id, c.joined_at))
+        if event_id is not None:
+            query = query.where(event_rooms.c.event_id == event_id)
+        if requester is not None:
+            query = query.where(c.user_id == requester)
+        # Only a requester with current participation may see archive metadata.
+        if mine:
+            if not requester:
+                raise ValueError('requester required')
+            fields = (c.room_id, rooms.c.name, c.owner_revision, c.archive_revision, c.revision)
+        else:
+            fields = (c.user_id,)
+        query = query.with_only_columns(c.id, c.changed_at, event_rooms.c.event_id,
+                                        *fields, maintain_column_froms=True)
         return tx.execute(query.order_by(c.id).limit(limit)).mappings().all()
 
     def _events(self, tid):

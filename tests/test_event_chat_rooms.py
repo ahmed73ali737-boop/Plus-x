@@ -311,7 +311,7 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
         offers=base+'/ownership-transfers'
         offer=before.post(offers,json=dict(target_user_id=target,request_key=uuid4().hex))
         after.post(offers+'/'+offer.json()['transfer']['id']+'/accept').raise_for_status()
-    path,delegated,expired,removed=create(),create(True),create(),create()
+    path,delegated,expired,removed,additional=create(),create(True),create(),create(),create()
     assert member.get(path).json()['continuation'] is None
     transfer(owner,next_owner,nid)
     assert member.get(delegated).json()['continuation'] is None
@@ -325,17 +325,42 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     assert next_owner.get(queue).json()['items']==[]
     requested=member.put(endpoint,json=cmd).json()
     assert requested['requested'] and member.put(endpoint,json=cmd).json()==requested
-    item=next_owner.get(queue).json()['items'][0]
+    mine=queue+'/mine'
+    assert member.get(mine+'?limit=0').status_code==422
+    assert member.get(mine+'?event_id=other').json()['items']==[]
+    for outsider in (next_owner,peer,owner):
+        assert outsider.get(mine+'?requester='+mid).json()==dict(items=[],next_after=None)
+    assert next_owner.get(queue+'?requester='+pid).json()['items']==[]
+    assert next_owner.get(queue+'?event_id=other').json()['items']==[]
+    filtered=next_owner.get(queue+'?requester='+mid+'&event_id=event-demo').json()
+    assert filtered==next_owner.get(queue).json()
+    item=filtered['items'][0]
     assert set(item)=={'id','user_id','changed_at','event_id'} and item['user_id']==mid
     def approval(item):
         return queue+'/'+item['id']+'/accept'
     accept=dict(confirm_new_room=True)
     assert next_owner.post(approval(item),json={}).status_code==422
-    cancel=member.put(endpoint,json=dict(requested,requested=False)).json()
+    extra=member.put(additional+'/continuation',json=cmd).json()
+    first=member.get(mine+'?limit=1&event_id=event-demo')
+    assert 'no-store' in first.headers['cache-control'] and 'original only' not in first.text
+    cursor=first.json()['next_after']
+    assert cursor
+    second=member.get(mine+'?limit=1&after='+cursor).json()
+    assert second['next_after'] is None
+    entries=first.json()['items']+second['items']
+    assert {rooms+'/'+row['room_id'] for row in entries}=={additional,path}
+    assert all(set(row)=={'event_id','room_id','name','withdrawal','changed_at'} for row in entries)
+    withdrawal={rooms+'/'+row['room_id']:row['withdrawal'] for row in entries}
+    assert withdrawal[path]==dict(requested,requested=False)
+    assert withdrawal[additional]==dict(extra,requested=False)
+    member.put(additional+'/continuation',json=withdrawal[additional]).raise_for_status()
+    cancel=member.put(endpoint,json=withdrawal[path]).json()
+    assert member.get(mine).json()['items']==[]
     assert not cancel['requested'] and next_owner.get(queue).json()['items']==[]
     assert member.put(endpoint,json=cmd).status_code==409
     assert next_owner.post(approval(item),json=accept).status_code==404
     member.put(endpoint,json=dict(cancel,requested=True)).raise_for_status()
+    assert member.put(endpoint,json=withdrawal[path]).status_code==409
     fresh=next_owner.get(queue).json()['items'][0]
     assert fresh['id']!=item['id']
     decline = queue+'/'+fresh['id']+'/decline'
@@ -351,6 +376,7 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     assert next_owner.get(queue).json()['items']==[]
     assert next_owner.get(path).status_code==404
     assert next_owner.post(approval(fresh),json=accept).status_code==409
+    assert member.get(mine).json()['items']==[]
     declined=member.get(path).json()['continuation']
     assert declined['revision']==cancel['revision']+2 and not declined['requested']
     assert member.put(endpoint,json=dict(cancel,requested=True)).status_code==409
@@ -367,6 +393,7 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     assert not next_owner.get(target).json()['messages']
     assert member.get(target).is_success and owner.get(target).status_code==404
     assert next_owner.get(path).status_code==404 and member.get(path).json()['continued']
+    assert member.get(mine).json()['items']==[]
     assert member.get(path).json()['continuation_room_id']==replies[0].json()['id']
     assert 'continuation_room_id' not in owner.get(path).json()
     assert next_owner.post(queue+'/'+fresh['id']+'/decline',json=confirm).status_code==409
@@ -379,10 +406,12 @@ def test_participant_requests_private_successor_withdrawal_turnover_and_replay(a
     gone=next_owner.get(queue).json()['items'][0]
     next_owner.delete(removed+'/participants/'+mid).raise_for_status()
     assert next_owner.get(queue).json()['items']==[]
+    assert member.get(mine).json()['items']==[]
     assert next_owner.post(approval(gone),json=accept).status_code==404
     member.put(expired+'/continuation',json=cmd).raise_for_status()
     stale=next_owner.get(queue).json()['items'][0]
     transfer(next_owner,peer,pid)
+    assert member.get(mine).json()['items']==[]
     assert peer.get(queue).json()['items']==[]
     assert peer.post(approval(stale),json=accept).status_code==409
     assert peer.post(queue+'/'+stale['id']+'/decline',json=confirm).status_code==409

@@ -147,6 +147,18 @@ def exercise(base, staff, temp, browser):
     assert len(code)==69 and code not in str(stored())
     page.get_by_text('إخفاء الرمز').click()
     expect(output).to_have_count(0)
+    page.get_by_text('مراجعة حالة الربط').click()
+    expect(page.get_by_text('يتوفر رمز سحب منذ',exact=False)).to_be_visible()
+    page.once('dialog',lambda dialog:dialog.accept())
+    page.get_by_text('إبطال رمز السحب فقط').click()
+    expect(page.get_by_text('أُبطل رمز السحب وبقي الربط',exact=False)).to_be_visible()
+    expect(page.get_by_text('إبطال رمز السحب فقط')).to_be_hidden()
+    page.once('dialog',lambda dialog:dialog.accept())
+    page.get_by_text('إصدار رمز للسحب عند الفقد').click()
+    replacement=output.inner_text()
+    assert replacement!=code and len(replacement)==69
+    code=replacement
+    page.get_by_text('إخفاء الرمز').click()
     clean=browser.new_context(viewport={'width':360,'height':800})
     isolated=clean.new_page()
     isolated.goto(source)

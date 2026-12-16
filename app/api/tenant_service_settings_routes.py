@@ -60,6 +60,11 @@ class TaxSaveCommand(TaxDraftCommand):
     preview_digest: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
 
 
+class TaxReviewCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    through_sequence: int | None = Field(default=None, ge=0, le=200)
+
+
 class TaxCreditCommand(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
@@ -108,6 +113,16 @@ def install_tenant_service_settings_routes(app, engine, identify):
             user, _ = identify(request, tx, True)
             return tax_drafts.save(tx, user, tenant_id, body.model_dump(exclude={'preview_digest'}),
                                    preview_digest=body.preview_digest)
+
+    @router.post('/tax-drafts/{revision}/review')
+    def review_tax(tenant_id: str, revision: int, body: TaxReviewCommand, request: Request):
+        """Prepare an owner-only simulation snapshot and its UTF-8 SHA-256.
+        Omit through_sequence for latest, use zero for the original before credits.
+        Embedded schedules and corrections preserve their independent draft branch.
+        """
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return tax_drafts.review(tx, user, tenant_id, revision, body.through_sequence)
 
     @router.get('/tax-drafts/{revision}/credits')
     def credit_history(tenant_id: str, revision: int, request: Request):

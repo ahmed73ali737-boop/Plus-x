@@ -1,4 +1,5 @@
 """Authenticated local analytics history. Mutations use the existing CSRF gate."""
+from typing import Literal
 from fastapi import Request
 from fastapi.responses import Response
 from app.application import analytics_history_service as history
@@ -13,6 +14,22 @@ def install_analytics_history_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             return history.history_for_actor(tx, user, sid, getattr(app.state, 'analytics_delivery_adapter', None))
+
+    @app.get(prefix + '/events.csv', response_class=Response,
+             responses={200: {'content': {'text/csv': {'schema': {'type': 'string'}}}}})
+    def export_analytics_events(
+        sid: str, request: Request,
+        review: Literal['all', 'open', 'snoozed', 'acknowledged'] = 'all',
+        delivery: Literal['all', 'none', 'due', 'sending', 'retry_required', 'accepted'] = 'all',
+        attempts: Literal['all', 'first', 'repeated'] = 'all',
+    ):
+        """Filter the current private alert window by review, handoff and attempt band."""
+        with engine.begin() as tx:
+            user, _ = identify(request, tx)
+            output = history.events_csv(tx, user, sid, request.query_params.multi_items())
+        return Response('\ufeff' + output, media_type='text/csv; charset=utf-8',
+                        headers={'Content-Disposition': 'attachment; filename="pulsex-alert-receipts.csv"',
+                                 'Cache-Control': 'private, no-store'})
 
     @app.post(prefix + '/events/{ident}/handoff')
     def handoff_metric_alert(sid: str, ident: str, body: dict, request: Request):

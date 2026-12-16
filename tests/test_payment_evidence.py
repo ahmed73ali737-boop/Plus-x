@@ -180,3 +180,43 @@ def test_suspended_tenant_rejects_both_payment_paths(system):
     direct=platform.removesuffix('/evidence')+'/invoices/'+proof['invoice_id']+'/reconcile'
     assert admin.post(direct,json=proof).status_code==403
     assert admin.get(platform).json()['items'][0]['state']=='pending'
+
+
+def test_independent_statement_compare_pin_and_replay(system):
+    _,admin,owner,other=system
+    path,platform,proof=case(system)
+    url=platform+'/1/compare'
+    review=platform+'/1/review'
+    owner.post(path,json=proof).raise_for_status()
+    profile=dict(delimiter=';',decimal='٫',headers='ar',date_format='dmy')
+    header='التاريخ;الحساب;العملة;المرجع;المبلغ;الرصيد;الحالة\n'
+    credit='١٦/١٢/٢٠٢٦;alias;KWD;manual-pay.01;١٫٠٥٠;٤;BOOK\n'
+    source=dict(profile=profile,account='alias',content=header+credit)
+    for actor in (owner,other):
+        assert actor.post(url,json=source).status_code==403
+    assert admin.post(url,json=source,headers={'X-CSRF':'bad'}).status_code==403
+    for broken in [header,header+credit*2,header+credit.replace('alias','wrong'),
+                   header+credit.replace('١٫٠٥٠','١٫٠٥٠٠'),header+credit.replace('BOOK','bad'),
+                   header+credit.replace(';١٫٠٥٠;', ';٠;')*201]:
+        assert admin.post(url,json=dict(source,content=broken)).json()['detail']=='EVIDENCE_STATEMENT_INVALID'
+    for text,reason in [(credit.replace('BOOK','PDNG'),'pending'),(credit.replace('BOOK','RVSL'),'reversed'),
+                        (credit.replace('١٫٠٥٠','-١٫٠٥٠'),'wrong_amount'),
+                        (credit.replace('manual-pay','other'),'not_found'),
+                        (credit+credit.replace('BOOK','PDNG'),'duplicate')]:
+        data=admin.post(url,json=dict(source,content=header+text)).json()
+        assert data['outcome']==reason and 'digest' not in data
+    result=admin.post(url,json=source).json()
+    assert result['outcome']=='matched' and 'alias' not in str(result)
+    assert owner.get(path).json()['items'][0]['state']=='pending'
+    pin=dict(source=source,digest=result['digest'])
+    request=dict(approval(proof),statement=pin)
+    changed=dict(source,content=source['content'].replace('٤','٥'))
+    assert admin.post(review,json=dict(request,statement=dict(pin,source=changed))).status_code==409
+    first=admin.post(review,json=request)
+    assert first.is_success and first.json()['decision']['booking']=='2026-12-16'
+    assert first.json()==admin.post(review,json=request).json()
+    assert admin.post(review,json=approval(proof)).status_code==409
+    assert admin.post(url,json=source).status_code==409
+    assert 'alias' not in owner.get(path).text
+    audit=owner.get(path.removesuffix('/billing/evidence')+'/audit?action=tenant_evidence_compared')
+    assert audit.is_success and 'tenant_evidence_compared' in audit.text and 'alias' not in audit.text

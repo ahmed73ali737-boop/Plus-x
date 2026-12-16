@@ -271,6 +271,19 @@ function linkPanel(slug,guest){
     issue.disabled=true;
     try{await send('issue_withdrawal');}finally{issue.disabled=false;}
   },'btn secondary');
+  let codeVersion=null;
+  const codeNote=h('p',{class:'small'});
+  const cancelCode=button('إبطال رمز السحب فقط',async()=>{
+    if(!codeVersion||!window.confirm('إبطال الرمز الحالي مع الإبقاء على الربط؟ ستحتاج إلى البطاقتين لإصدار رمز جديد.'))return;
+    cancelCode.disabled=true;
+    try{await send('cancel_withdrawal_code');}finally{cancelCode.disabled=false;}
+  },'btn secondary');
+  function showCodeState(receipt){
+    codeVersion=receipt?.version||null;
+    cancelCode.hidden=!codeVersion;
+    codeNote.textContent=codeVersion?'يتوفر رمز سحب منذ '+new Date(receipt.issued_at).toLocaleString('ar-YE')
+      :receipt===null?'لا يوجد رمز سحب فعّال لهذه الموافقة.':'';
+  }
   const lost=button('سحب الربط عند فقد البطاقة الأخرى',()=>{
     const known=Boolean(number.input.value.trim());
     if(window.confirm(known?'تأكيد سحب الربط للرقم المدخل دون عرض بيانات البطاقة الأخرى؟':
@@ -281,6 +294,7 @@ function linkPanel(slug,guest){
     generation++;revision=null;confirm.input.checked=false;note.textContent='';
     codeBox.replaceChildren();
     history.replaceChildren();
+    showCodeState();
     review.hidden=grant.hidden=withdraw.hidden=issue.hidden=true;
   }
   async function send(action,before=null){
@@ -302,7 +316,8 @@ function linkPanel(slug,guest){
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
       const result=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
-        action,revision,...(before?{before}:{}),other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}:{consent:action==='grant'}),
+        action,revision,...(before?{before}:{}),other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}
+          :action==='cancel_withdrawal_code'?{confirm_cancel:true,code_version:codeVersion}:{consent:action==='grant'}),
         first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass,proof:local.pass_token}});
       if(turn!==generation)return;
       revision=result.revision;confirm.input.checked=false;
@@ -315,6 +330,7 @@ function linkPanel(slug,guest){
         return;
       }
       review.hidden=false;
+      showCodeState(result.linked===false?undefined:result.withdrawal_code);
       if(action==='issue_withdrawal'){
         const output=h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},result.code);
         codeBox.append(h('p',{},'احفظ الرمز الآن. يستطيع حامله سحب الربط فقط.'),output,
@@ -323,6 +339,7 @@ function linkPanel(slug,guest){
         return;
       }
       grant.hidden=result.linked;withdraw.hidden=issue.hidden=!result.linked;
+      if(action==='cancel_withdrawal_code'){note.textContent='أُبطل رمز السحب وبقي الربط مفعّلًا. الإصدار '+revision;return;}
       note.textContent=(result.linked?'الربط مفعّل':'لا توجد موافقة نشطة')+' · الإصدار '+revision;
     }catch{
       if(turn!==generation)return;
@@ -333,7 +350,7 @@ function linkPanel(slug,guest){
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
   const panel=h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
     h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. لسحب الربط عند فقد الرقم أدخل رمز الفعالية الأخرى واترك رقم البطاقة فارغًا.'),
-    confirm.node,inspect,grant,withdraw,lost,issue,codeBox,note,review,history);
+    confirm.node,inspect,grant,withdraw,lost,issue,codeBox,codeNote,cancelCode,note,review,history);
   panel.addEventListener('toggle',()=>{if(!panel.open)reset();});
   window.addEventListener('pagehide',reset,{once:true});
   return panel;

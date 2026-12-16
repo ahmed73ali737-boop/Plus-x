@@ -128,3 +128,47 @@ def test_trial_balance_partial_settlement_and_exact_compensation(system,price,ex
     assert undone['resulting_minor']==0
     assert sum(e['movement_minor'] for e in item['ledger']['entries']+undone['ledger']['entries'])==0
     assert owner.get(base).json()==before
+
+
+def test_pinned_trial_preview_requires_same_inputs_and_credit_policy(system):
+    from test_tenant_decisions import command, path
+    _, _, owner, other = system
+    base, *_ = prepare(system, 350)
+    url = base+'/proration-trials'
+    quote = url+'/preview'
+    policy = path(base, 'proration')
+    rules = dict(credit_mode='offset', currency='KWD', offset_cap_minor=75)
+    body = dict(COMMAND, settlements=[100, 50])
+    before = owner.get(base).json()
+    assert other.post(quote, json=body).status_code == 404
+    assert owner.put(policy, json=command('first', rules)).is_success
+    assert owner.post(quote, json=dict(body, settlements=[251])).status_code == 409
+    assert owner.post(quote, json=dict(body, settlements=[True])).status_code == 422
+    first = owner.post(quote, json=body).json()
+    assert first['preview_only'] and first['item']['financial_effect'] == 'none'
+    assert first['item']['allocation'] == dict(offset_minor=75, carry_minor=25, refund_review_minor=0)
+    assert 'revision' not in first['item'] and owner.post(quote, json=body).json() == first
+    stale = dict(body, preview_digest=first['digest'])
+    for changed in [dict(settlements=[50,100]),dict(request_key='different')]:
+        assert owner.post(url,json={**stale,**changed}).json()['detail'] == 'PRORATION_TRIAL_PREVIEW_STALE'
+    assert owner.put(policy, json=command('second', dict(rules,offset_cap_minor=60), 1)).is_success
+    assert owner.post(url,json=stale).json()['detail'] == 'PRORATION_TRIAL_PREVIEW_STALE'
+    assert owner.get(url).json()['items'] == []
+    refreshed = owner.post(quote, json=body).json()
+    save = dict(body, preview_digest=refreshed['digest'])
+    assert refreshed['digest'] != first['digest']
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _:owner.post(url,json=save).json(),range(2)))
+    assert sorted(r['replayed'] for r in results) == [False, True]
+    item = results[0]['item']
+    assert item['allocation']['offset_minor'] == 60
+    assert item['journals'] == refreshed['item']['journals']
+    assert item['inputs']['preview_digest'] == save['preview_digest']
+    assert owner.post(quote,json=body).status_code == 409
+    assert owner.post(url,json=body).status_code == 409
+    undo = owner.post(quote,json=UNDO).json()
+    assert undo['item']['resulting_minor'] == 0
+    assert owner.put(policy,json=command('off', None, 2)).is_success
+    assert owner.post(url,json=dict(UNDO,preview_digest=undo['digest'])).json()['item']['revision'] == 2
+    assert owner.post(url,json=save).json()['item'] == item
+    assert owner.get(base).json() == before
