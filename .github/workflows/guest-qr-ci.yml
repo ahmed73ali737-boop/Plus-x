@@ -78,7 +78,7 @@ jobs:
         run: python tools/generate_openapi.py --output qa/openapi.generated.json
       - name: Install Chromium guest-journey dependencies
         run: |
-          python -m playwright install --with-deps chromium
+          python tools/ci_chromium.py
       - name: Run certificate issuance and download browser journey
         run: python tests/browser_certificates.py
       - name: Run account settings and admin inbox journey

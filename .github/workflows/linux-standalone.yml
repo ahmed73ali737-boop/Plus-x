@@ -90,7 +90,7 @@ jobs:
           pulsex_assert_sigterm_shutdown "$pid" http://127.0.0.1:43257/api/health/live
           trap - EXIT
       - name: Chromium on Ubuntu 24.04
-        run: .venv/bin/python -m playwright install --with-deps chromium
+        run: .venv/bin/python tools/ci_chromium.py
       - name: Real browser and offline journeys
         run: |
           .venv/bin/python tests/browser_smoke.py
