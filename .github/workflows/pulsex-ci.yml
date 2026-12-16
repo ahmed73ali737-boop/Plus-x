@@ -116,8 +116,8 @@ jobs:
 
   windows-core:
     runs-on: windows-latest
-    # Full Windows suite plus browser and evidence upload exceeded 30m on PR 99.
-    timeout-minutes: 40
+    # PR 121 twice reached 40m after 35m of successful pytest, before browser evidence.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
