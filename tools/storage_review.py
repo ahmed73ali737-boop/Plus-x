@@ -27,10 +27,15 @@ def digest_file(path, expected):
     def stamp(info):
         return (info.st_dev, info.st_ino, info.st_size, info.st_nlink, info.st_mtime_ns, info.st_ctime_ns)
     with path.open('rb') as stream:
-        if stamp(os.fstat(stream.fileno())) != stamp(expected):
+        # On Windows path and descriptor stat calls can expose different
+        # timestamp precision. Compare times within each source, never across
+        # APIs, and bind the open file to the scanned identity and link count.
+        opened = os.fstat(stream.fileno())
+        if (not os.path.samestat(opened, expected) or opened.st_size != expected.st_size
+                or opened.st_nlink != expected.st_nlink or stamp(path.lstat()) != stamp(expected)):
             raise OSError('file changed before review')
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        if stamp(os.fstat(stream.fileno())) != stamp(expected) or stamp(path.lstat()) != stamp(expected):
+        if stamp(os.fstat(stream.fileno())) != stamp(opened) or stamp(path.lstat()) != stamp(expected):
             raise OSError('file changed during review')
     return digest
 

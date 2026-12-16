@@ -36,6 +36,13 @@ def main():
     records.extend(json.loads((ROOT / 'qa/schedule-recovery/journeys.json').read_text()))
     records.extend(json.loads((ROOT / 'qa/proration-rehearsal/journeys.json').read_text()))
     decisions = json.loads((ROOT / 'qa/tenant-decisions/journeys.json').read_text())
+    current = {r['id']:r for r in inventory['criteria']}
+    identifiers = ['tenant_identity_context','proration','consumption_quotas','provider_payment',
+                   'final_erasure','historical_analytics','chat_moderation','tax_invoice_policy']
+    for record, ident in zip(decisions, identifiers, strict=True):
+        item = current[ident]
+        record['البيانات'] = item['source_update']
+        record['الفجوة'] = item['remaining']
     records.extend(decisions)
     latest = workbook.create_sheet('المسارات الثمانية', 0)
     latest.append(list(decisions[0]))
@@ -52,6 +59,19 @@ def main():
         results.append(['Chromium 156', test, 'نجح', snapshot['initial_tree']])
     for test in json.loads((ROOT / 'qa/tenant-decisions/restore.json').read_text())['checks']:
         results.append(['PostgreSQL restore', test, 'نجح', snapshot['initial_tree']])
+    for folder, title in [('portable-inventory','قبول التخزين والتوافق'), ('relay-platform','قبول الإيصالات والتكامل')]:
+        page = workbook.create_sheet(title)
+        page.append(['البيئة', 'اسم الاختبار', 'الحالة', 'شجرة الاختبار'])
+        bundle = json.loads((ROOT / 'qa' / folder / 'acceptance.json').read_text())
+        for environment, group in bundle['groups'].items():
+            for state, tests in [('نجح',group['tests']), ('متخطى في هذه البيئة',group['skipped'])]:
+                for test in tests:
+                    page.append([environment,test,state,group['tree']])
+        for test in bundle['chromium_156_sqlite']:
+            page.append(['Chromium',test,'نجح',bundle['initial_tree']])
+        restore_data = json.loads((ROOT / 'qa' / folder / 'restore.json').read_text())
+        for test in restore_data['checks']:
+            page.append(['PostgreSQL restore',test,restore_data['status'],bundle['initial_tree']])
     batch.append(list(records[0]))
     for record in records:
         batch.append([record[key] for key in records[0]])
@@ -109,6 +129,12 @@ def main():
     results.column_dimensions['B'].width = 85
     results.column_dimensions['D'].width = 48
     latest.column_dimensions['J'].width = 60
+    for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل']:
+        workbook[title].column_dimensions['B'].width = 92
+        workbook[title].column_dimensions['D'].width = 50
+    latest.column_dimensions['D'].width = 58
+    for row in range(2, latest.max_row + 1):
+        latest.row_dimensions[row].height = 136
     output = ROOT / 'docs/s0/PLUSX_SUBSCRIPTIONS_S0_20261210.xlsx'
     workbook.save(output)
     assert load_workbook(output)["الرحلات والأدلة"].max_row == len(rows) + 1
