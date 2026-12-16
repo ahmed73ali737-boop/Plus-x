@@ -89,6 +89,16 @@
   "/api/account/tenants/{tenant_id}/billing/evidence/reconcile": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/evidence/settlements": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/evidence/settlements/inbox": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/evidence/settlements/preview": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/evidence/{revision}/withdraw": [
     "post"
   ],
@@ -975,6 +985,13 @@
   ],
   "/api/admin/tenants/{tenant_id}/billing/evidence/reconcile": [
     "post"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/evidence/settlements": [
+    "get",
+    "post"
+  ],
+  "/api/admin/tenants/{tenant_id}/billing/evidence/settlements/inbox": [
+    "get"
   ],
   "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/compare": [
     "post"

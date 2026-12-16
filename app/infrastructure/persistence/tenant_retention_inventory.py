@@ -6,6 +6,7 @@ from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 
 SCOPED = (
     ('chat_recovery', 'px_chat_recovery', 'preserve_evidence'),
+    ('settlement_events', 'px_settlement_events', 'preserve_financial'),
     ('payment_evidence', 'px_payment_evidence', 'preserve_financial'),
     ('manual_references', 'px_manual_references', 'preserve_financial'),
     ('export_retention', 'px_export_retention', 'preserve_evidence'),

@@ -1,0 +1,124 @@
+{
+  "base": "8a1cdf059799d51a1a40f53838259995c73e2bb6",
+  "source_tree_before_report": "d7e0fd3d03dacef2b56055e5fcb7f1788b97b219",
+  "notes": "Local synthetic fixtures. Overlapping selections. Evidence for individual journeys, not full-suite or production acceptance.",
+  "groups": {
+    "local": {
+      "command": "python -m pytest -q --tb=short -rfEs tests/test_{settlement_book,billing_monitor,restore_postgres_review,api_contract,architecture,billing_checkpoint,billing_report,billing_timer,schedule_recovery,tenant_billing,payment_evidence,tenant_service_settings,tenant_audit,tenant_closure,event_chat_rooms,tenant_chat,restore_archives,storage_review,recurring_renewal,subscription_cancellation,pwa_install_contract}.py",
+      "summary": "1 failed, 186 passed, 2 warnings in 235.27s (0:03:55)",
+      "selected": 187,
+      "exceptions": [
+        "FAILED tests/test_settlement_book.py::test_separate_review_concurrent_replay_reversal_and_history"
+      ]
+    },
+    "pg": {
+      "command": "python -m pytest -q --tb=short -rfEs tests/test_{settlement_book,billing_monitor,payment_evidence,tenant_closure,event_chat_rooms,tenant_service_settings,billing_checkpoint,schedule_recovery}.py",
+      "summary": "1 failed, 86 passed, 2 warnings in 264.36s (0:04:24)",
+      "selected": 87,
+      "exceptions": [
+        "FAILED tests/test_settlement_book.py::test_separate_review_concurrent_replay_reversal_and_history"
+      ]
+    },
+    "guest": {
+      "command": "python -m pytest -q --tb=short -rfEs tests/test_{guest_pass_isolation,resource_ownership,resource_lock_order,guest_frontend_security,guest_identity,guest_profile_http,architecture,pwa_install_contract,api_contract,settlement_book,restore_postgres_review}.py",
+      "summary": "59 passed, 1 skipped, 2 warnings in 62.74s (0:01:02)",
+      "selected": 60,
+      "exceptions": [
+        "SKIPPED [1] tests/test_resource_ownership.py:123: requires disposable PostgreSQL test database"
+      ]
+    },
+    "lastpg": {
+      "command": "python -m pytest -q --tb=short -rfEs tests/test_settlement_book.py tests/test_guest_pass_isolation.py tests/test_resource_ownership.py tests/test_resource_lock_order.py",
+      "summary": "32 passed, 2 warnings in 96.08s (0:01:36)",
+      "selected": 32,
+      "exceptions": []
+    }
+  },
+  "resolution": [
+    "The application response layer enforces no-store. Corrected the new test to assert that directive instead of requiring an exact private, no-store string. Re-ran both settlement tests successfully on SQLite and PostgreSQL. No server header change.",
+    "The single SQLite skip requires PostgreSQL and passed in lastpg. The lastpg and guest groups cover guest ownership changes and the final migration.",
+    "Fixed a conflicting size_bytes column alias in the isolated scan. The final native upgrade / restore run passed all 51 checks. Report qa/upgrade-rehearsal.json.",
+    "Removed duplicate test confirmation handlers and repeated the complete payment browser journey without dialog errors. No hosted workflow dispatched."
+  ],
+  "additional": {
+    "tests/test_readiness_report.py": 8,
+    "tests/test_settlement_book.py": 2
+  },
+  "distinct_pytest_passed_including_retries": 234,
+  "postgres_configured_distinct_including_retries": 117,
+  "pytest_nodeid_set_sha256_excluding_readiness": "5090638732a533c18e5d1c9defa94eccecbed1062002982d0c6ad2968b4c6e06",
+  "postgres": "16.2 disposable loopback cluster. PX_TENANT_TEST_DATABASE_URL, PX_SUPPORT_TEST_DATABASE_URL, PX_BILLING_TEST_DATABASE_URL and PX_POSTGRES_TEST_URL point to this instance only.",
+  "chromium_sqlite": {
+    "payment_evidence": [
+      "PASS independent approval, balanced local book export and compensating reversal",
+      "PASS Chromium mobile: payment evidence, admin decision, partial refund, net CSV"
+    ],
+    "event_chat_rooms": [
+      "PASS unanimous writing recovery and pause without new owner access",
+      "PASS 158.0.8127.0 event chat on mobile viewport, reload and revocation"
+    ],
+    "guest_reuse": [
+      "PASS per-field opt-in, independent tab, destination review, fresh consent and two distinct passes",
+      "PASS selected expiry and pass-wide withdrawal without a peer identifier",
+      "PASS no implicit linking after reuse, separate verified grant and withdrawal",
+      "PASS saved draft revocation across reload and five-minute expiry",
+      "PASS disallowed fields discarded and registration with unavailable tab storage"
+    ]
+  },
+  "restore_checks": 51,
+  "additional_checks": [
+    "python tools/generate_openapi.py --check",
+    "node --check (changed web modules)",
+    "git diff --cached --check",
+    "systemd-analyze verify deploy/opt-in/plusx-billing-monitor.timer deploy/opt-in/plusx-billing-monitor.service",
+    "python tools/asset-control/asset_control.py verify",
+    "python tools/verify_consolidation_assets.py"
+  ],
+  "exclusions": [
+    "Provider events, bank and tax acceptance",
+    "External messaging",
+    "Live erasure",
+    "VPS and production configuration",
+    "Real devices, sustained capacity and signed mobile release"
+  ],
+  "sha256": {
+    "app/api/payment_evidence_routes.py": "b50931aebe1691037e0fe43d35ef2ec2cd79b1bde8848e96092b31e666650adb",
+    "app/application/guest_service.py": "7bef14a9aec598671aa375f4f14ee673b3bb9d67dd10ab53d03ee0464cc03bbd",
+    "app/application/settlement_book.py": "f23b981787cdb5e4f75e556ee11520ba6b6cbdd859f9a8a4cfe88e53140c9ac7",
+    "app/application/tenant_billing_ports.py": "d7e3611d6691afe4c16f0a02305d142527711204c62072eeaff8dac15357039e",
+    "app/core/migrations.py": "211c6fa5f01bc850b0fd7fa7d7c5bcc9fdce287ba269805e4d64adc9e58c535c",
+    "app/domain/guest_link.py": "1f9f21d4002ff8043e9c36febac46d6d35319f1c65aa7ba3674111b0cebe062c",
+    "app/domain/settlement_book.py": "9caf7f209d5e92153d05eeabee84b47b76034023071e27af6b0cc2ba54ff32a7",
+    "app/domain/tenant_audit.py": "93f4d7f5721e24404cd53d4acd64d46d12182a396acb91336b45e006d9b4f82d",
+    "app/infrastructure/persistence/guest_repository.py": "daeaf78ae47fa18a65f63887672c564d9bbc31e7d1ede658f3b3f599e3cb3902",
+    "app/infrastructure/persistence/resource_ownership_tables.py": "4c2bd0134ff4b26b3941ae24abe1fbc6cf20ff0637c8eed47dee682870122f22",
+    "app/infrastructure/persistence/tenant_billing_repository.py": "29f1100963b013189891cc2de5efcfa716c79b5a9a909941da0eb1f0df26a39a",
+    "app/infrastructure/persistence/tenant_billing_tables.py": "305ee708dddd11e1d66257afc07af636a0c697e4314a97def3f5a50ba0e96418",
+    "app/infrastructure/persistence/tenant_retention_inventory.py": "24ffd7a6842072c53f59fcc646b27684dca2e53d6cb605b56f0c2505cc03eebb",
+    "deploy/billing/health.sh": "5734576bd3e87bd12f83b54e754811f0fa28c61cf397cf45569bc3d5ca8daaa3",
+    "deploy/opt-in/plusx-billing-monitor.service": "9589feab5065c9b9d02700d2e5368c8f2931704e360c4bbbcaa5b57acb217d37",
+    "deploy/opt-in/plusx-billing-monitor.timer": "17a3ed76e21f703f4e257af8b744b231c4c2f42a714911ecaa50a155888e94e9",
+    "docs/operations/local-reuse-ar.md": "3329b0aaed2101969ccd24300c03f412ef3b3b879c6075a1d946889c9641fb4c",
+    "docs/operations/manual-book-and-restore-ar.md": "e529e2e0f4c7758340099eed1ead7f714a8057413024577431cb9fe7aacf093c",
+    "ops/088_settlement_events.sql": "72eb0d5b80559c7bae3f382cf491b6a0c8b52b97121115aa9eb1e4fa849a737a",
+    "ops/089_guest_link_scope.sql": "401499ae9c2ed1ea60c3b8e62cee4ea9bd3c8bc17f3b761e19a08fbda25615ff",
+    "ops/api-contract-v1.json": "85f391aa137f781b51a074d19c37919de6b33cccef37386a65dda9976900cd77",
+    "ops/openapi.generated.json": "06b02bc68f474672ae576f6b4bf7344f79216a8174ceb2ff14b06d35bcd294ea",
+    "ops/plusx-readiness.json": "9315d4878663321a5298236fdfa656d207274c4ea2aa3427625193035a1b1330",
+    "qa/upgrade-rehearsal.json": "b9ea96815f212a7862087645ba04e9891f50e08e73801484b84e1b1d2747632e",
+    "tests/browser_payment_evidence.py": "b4ad1eb5f2358870711ecff43017834261e175119824d6bf59740d83a7672d00",
+    "tests/postgres_upgrade_rehearsal.py": "8399a51e6ee462d693fff2ab5e9b2f4f223d796d9ce66b415d6e16dbfc05ea3f",
+    "tests/test_billing_monitor.py": "74e85a88a6ebe911b11c78d557ea55bc69d9df753cbb2a8e0e593c4002d9d35b",
+    "tests/test_guest_pass_isolation.py": "c2ebec53000a435af19cfca6d427964ab1a44f4a1326eb3709d6e6c23d047aa0",
+    "tests/test_restore_postgres_review.py": "f0d6e6600e93ad1b1ea08324d0dce33f135b28f9b5b9a90923e2d1d195079625",
+    "tests/test_settlement_book.py": "11f26df3f2626f4d6f9d567820779bc483764bc2b7517cfa7d0ef20367a2c9e2",
+    "tools/billing_checkpoint.py": "ad93949050aad1e66625726647ec2f4707365c500d2e4d36b35f54dbd11b5f82",
+    "tools/restore_postgres_review.py": "7aa0701218d61e7a603b3ce45f17c59e4d424d40d124d6b606d8779f7d104103",
+    "tools/tenant_renewal_worker.py": "155ab1ef0fcbb4168c1747a0b5237fd4a6f2a88b896328fa6561e491d2fbefef",
+    "web/guest.mjs": "5ea8dcc9cf5ea25e8a2d8de0807c71039c0ad9e7a59a673983ba33d23bd1c545",
+    "web/payment-evidence.mjs": "aad4d9bd0226a16f634c41f66dff6daacefcd9e322347b8b4e8023dcb59386dc",
+    "web/settlement-book.mjs": "2c1fa6ed20852959c4ad4e369f6fbbfe8e547d6fed7383f181c2dd14d8a604d1",
+    "web/sw.js": "d9d2da238e858f1d67b517327b4098be3694252bcd75f4507be888ab7fa111a1",
+    "web/tenant-audit-catalog.mjs": "37dff4217e8169f3e4db9d4dc12d9b8ff789e9c256c687b825c394f275d265b5"
+  }
+}

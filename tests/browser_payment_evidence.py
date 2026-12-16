@@ -1,6 +1,7 @@
 """Two real Chromium sessions on a disposable local server. No provider."""
 from datetime import datetime,timezone
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -12,7 +13,7 @@ from test_admission_http_ack import running_server
 def main():
     with TemporaryDirectory(prefix='px-evidence-') as folder:
         with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=os.getenv("PX_CHROMIUM_EXECUTABLE"),args=['--no-sandbox'])
             sessions=[]
             errors=[]
             for account in json.loads((Path(folder)/'accounts.json').read_text())[:2]:
@@ -89,6 +90,35 @@ def main():
             review=Path(report.value.path()).read_text()
             assert 'refund,2,-350,KWD,1,-350,KWD' in review and 'external/' not in review
             assert '700,50,650,650,0,true' in review
+            click(owner,'معاينة قيد التسوية')
+            click(owner,'إرسال التسوية للمراجعة')
+            expect(owner.get_by_text('طلب تسوية بانتظار القرار · 1',exact=True)).to_be_visible()
+            admin.get_by_text('طلبات التسوية حسب الفاتورة',exact=True).click()
+            click(admin,'عرض طلبات التسوية')
+            admin.get_by_role('button',name='طلب تسوية · فاتورة').click()
+            expect(admin.get_by_text('طلب تسوية بانتظار القرار · 1',exact=True)).to_be_visible()
+            expect(admin.get_by_role('button',name='اعتماد قيد التسوية')).to_have_count(0)
+            admin.get_by_text('مراجعة حركات فاتورة مسوّاة',exact=True).click()
+            admin.get_by_label('رمز حساب الفاتورة',exact=True).fill('local')
+            admin.get_by_label('كشف الفاتورة CSV',exact=True).set_input_files(
+                dict(name='other-copy.csv',mimeType='text/csv',buffer=text.encode()))
+            admin.get_by_label('رسوم الفاتورة',exact=True).fill('50')
+            admin.get_by_label('التحويل الصافي الفعلي',exact=True).fill('650')
+            click(admin,'مطابقة حركات الفاتورة')
+            click(admin,'اعتماد قيد التسوية')
+            expect(admin.get_by_text('التسوية النشطة رقم 2',exact=True)).to_be_visible()
+            click(owner,'تحديث سجل التسوية')
+            owner.locator('summary').filter(has_text='2 · اعتماد · تسوية').click()
+            with owner.expect_download() as export:
+                click(owner,'تنزيل القيد المعتمد CSV')
+            ledger=Path(export.value.path()).read_text()
+            assert 'KWD,bank,650,0' in ledger and 'KWD,fees,50,0' in ledger and 'external/' not in ledger
+            click(owner,'طلب عكس التسوية')
+            expect(owner.get_by_text('طلب عكس بانتظار القرار · 3',exact=True)).to_be_visible()
+            click(admin,'تحديث سجل التسوية')
+            click(admin,'اعتماد عكس التسوية')
+            expect(admin.get_by_text('لا توجد تسوية نشطة.',exact=True)).to_be_visible()
+            print('PASS independent approval, balanced local book export and compensating reversal')
             for page in [owner,admin]:
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors,errors

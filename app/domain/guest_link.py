@@ -34,7 +34,9 @@ def verify(row, supplied):
 def basis(rows):
     if rows[0]['guest_id'] != rows[1]['guest_id']:
         fail('GUEST_LINK_UNAVAILABLE', Forbidden)
-    return [[r['tenant_id'], r['event_id'], r['id']] for r in rows]
+    # Keep old pair keys until the first assignment change following migration.
+    return [[r['tenant_id'], r['event_id'], r['id']] + ([r['generation']] if r.get('generation') else [])
+            for r in rows]
 
 
 def transition(current, body):

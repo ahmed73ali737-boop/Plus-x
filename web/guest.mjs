@@ -263,7 +263,7 @@ function linkPanel(slug,guest){
   const note=h('p',{role:'status'});
   const duration=selectField('مدة موافقة الربط',[['','حتى السحب'],['1','يوم واحد'],['7','7 أيام'],['30','30 يومًا'],['90','90 يومًا']],'');
   duration.input.addEventListener('change',()=>{confirm.input.checked=false;});
-  let revision=null, generation=0, sweepKey=newRequestKey();
+  let revision=null, consentScope=null, generation=0, sweepKey=newRequestKey();
   const sweep=button('سحب جميع روابط هذه البطاقة',async()=>{
     if(!window.confirm('سحب موافقات الربط الحالية لهذه البطاقة مع الفعاليات الأخرى؟ لن تتغير صلاحية الدخول أو الروابط بين البطاقات الأخرى.'))return;
     reset();
@@ -304,7 +304,7 @@ function linkPanel(slug,guest){
   },'btn secondary');
   const withdraw=button('سحب الموافقة',()=>send('withdraw'),'btn secondary');
   function reset(){
-    generation++;revision=null;confirm.input.checked=false;note.textContent='';
+    generation++;revision=null;consentScope=null;confirm.input.checked=false;note.textContent='';
     codeBox.replaceChildren();
     history.replaceChildren();
     showCodeState();
@@ -329,12 +329,14 @@ function linkPanel(slug,guest){
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
       const result=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
+        ...(action==='grant'&&consentScope?{consent_scope:consentScope}:{}),
         ...(action==='grant'&&duration.input.value?{valid_days:Number(duration.input.value)}:{}),
         action,revision,...(before?{before}:{}),other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}
           :action==='cancel_withdrawal_code'?{confirm_cancel:true,code_version:codeVersion}:{consent:action==='grant'}),
         first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass,proof:local.pass_token}});
       if(turn!==generation)return;
       revision=result.revision;confirm.input.checked=false;
+      if('linked' in result)consentScope=result.consent_scope||null;
       if(action==='grant'&&result.linked)sweepKey=newRequestKey();
       if(action==='history'){
         history.querySelector('button')?.remove();
@@ -360,7 +362,7 @@ function linkPanel(slug,guest){
         (result.expires_at?' · موعد الانتهاء '+new Date(result.expires_at).toLocaleString('ar-YE'):'');
     }catch{
       if(turn!==generation)return;
-      reset();note.textContent='تعذر التحقق من البطاقتين. راجع الاتصال والبطاقات ثم أعد المراجعة.';
+      reset();note.textContent='تعذر التحقق من البطاقتين أو تغيّر إسناد الفعالية. راجع حالة الربط من جديد.';
     }
   }
   reset();

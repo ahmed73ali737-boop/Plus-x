@@ -1,0 +1,10 @@
+[Unit]
+Description=Review Plus-x billing execution two minutes after the planned start
+
+[Timer]
+OnCalendar=*-*-* *:04/5:00
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

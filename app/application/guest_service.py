@@ -183,6 +183,13 @@ def pair_choice(tx, events, body):
     if unilateral and (not all(rows) or rows[0]['guest_id'] != rows[1]['guest_id']):
         return acknowledged
     pair = digest(canonical_json([body['purpose'], guest_link.basis(rows)]))
+    scope = {}
+    if any(row.get('generation') for row in rows) and not unilateral:
+        # Return an opaque review stamp only to a caller holding both current proofs.
+        scope['consent_scope'] = digest('guest-consent-v1:'+pair)
+        if body['action']=='grant' and body.get('consent_scope') != scope['consent_scope']:
+            from app.domain.errors import Conflict
+            raise Conflict('GUEST_LINK_CONFLICT')
     current = repo.link_choice(tx, pair)
     days = guest_link.duration(body)
     term = repo.link_term(tx,pair,current['revision']) if current else None
@@ -214,7 +221,7 @@ def pair_choice(tx, events, body):
                 tx, pair, current['revision'], record['code_hash']))
             write_audit(tx, None, None, 'guest_withdrawal_code_cancelled', {'revision':current['revision']})
             receipt = None
-        return dict(linked=linked, revision=current['revision'] if current else 0,
+        return dict(**scope, linked=linked, revision=current['revision'] if current else 0,
                     **(dict(expires_at=term['expires_at'],expired=expired) if term else {}),
                     changed_at=current['created_at'] if current else None, withdrawal_code=receipt,
                     purpose='self_history_v1', profile_shared=False, grants_access=False)
@@ -237,7 +244,7 @@ def pair_choice(tx, events, body):
         if days:
             term = dict(pair_key=pair,revision=revision,valid_days=days,expires_at=guest_link.term_end(at,days))
             repo.add_link_term(tx,term)
-    return dict(linked=bool(current and current['decision'] == 'grant' and not expired),
+    return dict(**scope, linked=bool(current and current['decision'] == 'grant' and not expired),
                 **(dict(expires_at=term['expires_at'],expired=expired) if term else {}),
                 revision=current['revision'] if current else 0,
                 changed_at=current['created_at'] if current else None,

@@ -140,7 +140,10 @@ class SqlGuestRepository:
             event_guests.c.status.in_(('registered', 'active')),
             event_guests.c.guest_id.in_(select(guests.c.id).where(guests.c.status == 'active'))
         ).with_for_update()).mappings().first()
-        return dict(registration, tenant_id=owner) if registration else None
+        from app.infrastructure.persistence.resource_ownership_tables import link_generations
+        generation = tx.execute(select(link_generations.c.generation).where(
+            link_generations.c.event_id == event_id)).scalar()
+        return dict(registration, tenant_id=owner, generation=generation) if registration else None
 
     def link_choice(self, tx, pair_key):
         from app.infrastructure.persistence.tables import guest_link_choices as choices
@@ -219,7 +222,9 @@ class SqlGuestRepository:
         # Never select a peer's name, pass, phone, profile, or bearer credential.
         from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owners
         c = event_guests.c
-        statement = select(c.id,c.guest_id,c.event_id,owners.c.tenant_id).outerjoin(owners,
+        from app.infrastructure.persistence.resource_ownership_tables import link_generations as generations
+        statement = select(c.id,c.guest_id,c.event_id,owners.c.tenant_id,generations.c.generation).select_from(
+            event_guests).outerjoin(generations,generations.c.event_id==c.event_id).outerjoin(owners,
             (owners.c.kind=='event') & (owners.c.resource_id==c.event_id)).where(
             c.guest_id==guest_id, c.event_id!=source_id, c.id>after).order_by(c.id).limit(100)
         return tx.execute(statement).mappings().all()

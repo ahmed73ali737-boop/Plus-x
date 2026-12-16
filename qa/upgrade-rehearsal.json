@@ -14,6 +14,8 @@
     "failed_migration_rolls_back_ddl",
     "failed_migration_not_recorded",
     "retry_after_failure_idempotent",
+    "isolated_value_scan_completed",
+    "restored_excluded_value_blocked",
     "restored_all_table_fingerprints_match",
     "restored_scoped_consent_revisions",
     "restored_meter_scope",
@@ -35,6 +37,8 @@
     "restored_withdrawal_code_scope",
     "restored_download_receipt_scope",
     "restored_event_review",
+    "restored_guest_scope_rotation",
+    "restored_settlement_scope",
     "restored_chat_recovery_scope",
     "restored_link_term_scope",
     "restored_guest_withdrawal_receipts",
@@ -51,5 +55,5 @@
     "restored_migrations_idempotent",
     "post_snapshot_ledger_divergence_detected"
   ],
-  "restore_seconds": 0.988
+  "restore_seconds": 2.26
 }
