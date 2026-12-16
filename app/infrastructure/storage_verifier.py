@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 import re
 import stat
-from app.domain.media import MEDIA_MAX_BYTES
+from app.domain.media import MEDIA_MAX_BYTES, media_extension
+from app.domain.errors import DomainError
 from app.infrastructure.registered_public_media import RegisteredPublicMedia
 
 
@@ -13,9 +14,17 @@ class StorageVerifier:
         self.roots = {'public_media': Path(media).absolute(), 'chat_files': Path(chat).absolute(),
                       'audit_exports': Path(exports).absolute()}
 
+    def public_candidate(self, name):
+        """Bounded signature/size/digest check for an already-public draft reference."""
+        return self._check('public_media', dict(key=name, sha256=name.partition('.')[0],
+                                              size_bytes=None, reference=''), candidate=True)
+
     def check(self, category, row):
+        return self._check(category, row, candidate=False)
+
+    def _check(self, category, row, *, candidate):
         key, size, digest = row['key'], row['size_bytes'], row['sha256']
-        if not isinstance(size, int) or size <= 0 or not re.fullmatch('[a-f0-9]{64}', digest or ''):
+        if (not candidate and (not isinstance(size, int) or size <= 0)) or not re.fullmatch('[a-f0-9]{64}', digest or ''):
             return 'invalid_record', None
         patterns = {'public_media': digest + r'\.(?:png|jpg|webp|mp4)',
                     'chat_files': r'[a-f0-9]{32}\.blob',
@@ -38,7 +47,7 @@ class StorageVerifier:
                 with (root / key).open('rb') as stream:
                     if not os.path.samestat(info, os.fstat(stream.fileno())):
                         return 'unavailable', None
-                    return self._compare(stream, size, digest, private)
+                    return self._compare(stream, size, digest, private, key if candidate else None)
             directory = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
             try:
                 for part in root.parts[1:]:
@@ -52,7 +61,7 @@ class StorageVerifier:
                     return 'unavailable', None
                 fd = os.open(key, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
                 with os.fdopen(fd, 'rb') as stream:
-                    return self._compare(stream, size, digest, private)
+                    return self._compare(stream, size, digest, private, key if candidate else None)
             finally:
                 os.close(directory)
         except FileNotFoundError:
@@ -61,10 +70,14 @@ class StorageVerifier:
             return 'unavailable', None
 
     @staticmethod
-    def _compare(stream, expected, digest, private):
+    def _compare(stream, expected, digest, private, candidate=None):
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or (private and info.st_nlink != 1):
             return 'unavailable', None
+        if candidate:
+            if info.st_nlink != 1 or not 0 < info.st_size <= MEDIA_MAX_BYTES:
+                return 'unavailable', None
+            expected = info.st_size
         if info.st_size != expected:
             return 'size_mismatch', info.st_size
         # Bound I/O while the tenant lock protects against competing cleanup.
@@ -73,4 +86,10 @@ class StorageVerifier:
         data = stream.read(expected + 1)
         if len(data) != expected:
             return 'unavailable', None
+        if candidate:
+            try:
+                if candidate != digest+'.'+media_extension(data):
+                    return 'invalid_record', None
+            except DomainError:
+                return 'invalid_record', None
         return ('verified' if hashlib.sha256(data).hexdigest() == digest else 'digest_mismatch'), expected

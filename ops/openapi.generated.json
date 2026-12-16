@@ -71,6 +71,58 @@
         "title": "AcceptEvidence",
         "type": "object"
       },
+      "Adoption": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "maximum": 4194304.0,
+            "minimum": 1.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "name": {
+            "pattern": "^[a-f0-9]{64}\\.(png|jpg|mp4|webp)$",
+            "title": "Name",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,96}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "site_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Tenant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "site_id",
+          "request_key",
+          "name",
+          "revision",
+          "bytes",
+          "confirmed"
+        ],
+        "title": "Adoption",
+        "type": "object"
+      },
       "BankTarget": {
         "additionalProperties": false,
         "properties": {
@@ -15400,6 +15452,42 @@
         "summary": "Upload"
       }
     },
+    "/api/admin/media/adopt": {
+      "post": {
+        "operationId": "adopt_media_api_admin_media_adopt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Adoption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Adopt Media"
+      }
+    },
     "/api/admin/notifications": {
       "post": {
         "operationId": "send_notification_api_admin_notifications_post",
@@ -18709,6 +18797,80 @@
           }
         },
         "summary": "Snapshot"
+      }
+    },
+    "/api/admin/sites/{site_id}/media-candidates": {
+      "get": {
+        "operationId": "media_candidates_api_admin_sites__site_id__media_candidates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Media Candidates"
       }
     },
     "/api/admin/sites/{site_id}/media-scope": {

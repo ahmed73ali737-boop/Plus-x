@@ -210,7 +210,8 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
         if export_root.resolve().is_relative_to(public_root):
             raise ValueError('TENANT_EXPORT_ROOT_MUST_BE_PRIVATE')
     from app.infrastructure.storage_verifier import StorageVerifier
-    install_tenant_usage_routes(app,engine,identify,StorageVerifier(media_dir,chat_root,export_root))
+    storage_verifier=StorageVerifier(media_dir,chat_root,export_root)
+    install_tenant_usage_routes(app,engine,identify,storage_verifier)
     install_tenant_audit_export_routes(app,engine,identify,lambda:PrivateAuditArtifacts(export_root))
     install_tenant_support_routes(app, engine, identify)
     from app.api.tenant_notification_routes import install_tenant_notification_routes
@@ -236,7 +237,7 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_ad_campaign_routes(app, engine, identify)
     install_analytics_history_routes(app, engine, identify)
     install_tenant_owner_recovery_routes(app, engine, identify, SqlTenantOwnerRecovery())
-    install_registered_media_routes(app, engine, identify, RegisteredPublicMedia(media_dir))
+    install_registered_media_routes(app, engine, identify, RegisteredPublicMedia(media_dir), storage_verifier)
     install_site_admin_routes(app, engine, public_origin, identify, shared_mode=shared_mode,
                               shared_authorizer=shared_authorizer, canon=canon)
 

@@ -25,7 +25,7 @@ export const tenantAuditActions=Object.freeze({
  tenant_proration_preview_saved:'حفظ معاينة تغيير الباقة',tenant_plan_change_scheduled:'جدولة تغيير الباقة',tenant_billing_party_saved:'تحديث الطرف المشترك',
  tenant_billing_view_granted:'منح تفويض قراءة الفوترة',tenant_billing_view_revoked:'سحب تفويض قراءة الفوترة',tenant_billing_delegated_read:'قراءة الفوترة بتفويض',
  tenant_subscription_reminders_updated:'تحديث تذكيرات الاشتراك',tenant_subscription_cancellation_scheduled:'جدولة إلغاء الاشتراك',tenant_subscription_cancellation_withdrawn:'سحب جدولة الإلغاء',tenant_subscription_cancel_effective:'سريان إلغاء الاشتراك',
- unsubscribed_access_transitioned:'اعتماد انتقال سياسة الإتاحة',tenant_media_registered:'تسجيل وسائط للمساحة',tenant_media_linked:'ربط وسائط بصفحة',
+ unsubscribed_access_transitioned:'اعتماد انتقال سياسة الإتاحة',tenant_media_adopted:'إقرار تسجيل وسيط من المسودة',tenant_media_registered:'تسجيل وسائط للمساحة',tenant_media_linked:'ربط وسائط بصفحة',
  tenant_export_cleanup_completed:'اكتمال تنظيف تصدير منتهي الصلاحية',
  metrics_alert_delivery_requested:'طلب تسليم مرجع تنبيه',
  metrics_snapshot_created:'حفظ لقطة تقرير مجمّع',metrics_snapshot_export:'تصدير لقطة تقرير محفوظة',metrics_snapshot_deleted:'حذف لقطة تقرير محفوظة',

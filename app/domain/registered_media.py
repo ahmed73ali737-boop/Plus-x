@@ -35,3 +35,26 @@ def same_receipt(previous,fingerprint):
 def same_asset(previous,value):
     if previous and any(previous[key]!=value[key] for key in ('asset_name','size_bytes','media_type')):
         raise Conflict('MEDIA_REGISTRATION_CONFLICT')
+
+
+def draft_names(draft):
+    """Limit discovery to actual media fields of the selected saved draft."""
+    names=set()
+    def visit(node):
+        if isinstance(node,list):
+            for child in node:
+                visit(child)
+        elif isinstance(node,dict):
+            for key,value in node.items():
+                if key in ('media','logo','logo_dark','favicon','cover') and isinstance(value,str):
+                    if re.fullmatch(r'/media/[0-9a-f]{64}\.(png|jpg|webp|mp4)',value):
+                        names.add(value[7:])
+                elif isinstance(value,(list,dict)):
+                    visit(value)
+    visit(draft)
+    return sorted(names)
+
+
+def adoption_fingerprint(body):
+    encoded=json.dumps(['adopt-v1',body],sort_keys=True,separators=(',',':')).encode()
+    return hashlib.sha256(encoded).hexdigest()

@@ -29,6 +29,7 @@ DETAILS = {
     **{'ad_campaign_'+action: ('tenant_id','campaign_id','revision') for action in
        ('create','save','submit','approve','reject','schedule','pause','resume','revise','revoke','end','archive')},
     'tenant_media_registered': ('tenant_id','site_id','media_id'),
+    'tenant_media_adopted': ('tenant_id','site_id','media_id'),
     'tenant_media_linked': ('tenant_id','site_id','media_id'),
     'unsubscribed_access_transitioned': ('tenant_id', 'revision', 'version'),
     'tenant_plan_change_scheduled': ('tenant_id','renewal_id','plan_code','revision'),
