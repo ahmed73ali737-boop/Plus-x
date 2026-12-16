@@ -29,18 +29,41 @@ def main():
                 page.goto('/account/tenants/'+tid)
                 page.get_by_role('link', name='إعدادات الخدمات والاحتفاظ', exact=True).click()
                 expect(page.get_by_role('heading', name='إعدادات خدمات المساحة', exact=True)).to_be_visible()
-                page.get_by_label('طريقة الدفع المطلوبة', exact=True).select_option('external_draft')
-                page.get_by_label('معرف مزود الدفع', exact=True).fill('merchant')
-                page.get_by_label('مرجع الاعتماد فقط (secret://reference)', exact=True).fill('secret://merchant-production')
+                mode=page.get_by_label('طريقة الدفع المطلوبة', exact=True)
+                provider=page.get_by_label('معرف مزود الدفع (اختياري)', exact=True)
+                reference=page.get_by_label('مرجع الاعتماد الاختياري (secret://reference)', exact=True)
+                save=page.get_by_role('button', name='حفظ إعدادات الخدمات', exact=True)
+                status=page.locator('main > [role="status"]')
+                expect(provider).to_be_hidden()
+                mode.select_option('external_draft')
+                expect(provider).to_be_enabled()
+                expect(reference).to_be_disabled()
                 page.get_by_label('العملة المطلوبة', exact=True).select_option('KWD')
                 page.get_by_label('مدة الاحتفاظ الافتراضية بعد الإغلاق بالأيام', exact=True).fill('45')
+                save.click()
+                expect(status).to_contain_text('الدفع الخارجي غير مفعل')
+                page.reload()
+                expect(mode).to_have_value('external_draft')
+                expect(provider).to_have_value('')
+                expect(reference).to_be_disabled()
+                persisted=owner.request.get(path+'/service-settings').json()['settings']
+                assert persisted['provider_id'] is None and persisted['credential_ref'] is None
+                provider.fill('first')
+                reference.fill('secret://first')
+                provider.fill('merchant')
+                expect(reference).to_have_value('')
+                reference.fill('secret://merchant-test')
+                mode.select_option('manual')
+                expect(reference).to_be_hidden()
+                mode.select_option('external_draft')
+                expect(reference).to_have_value('secret://merchant-test')
                 attempts=[]
                 def lost_ack(route):
                     if route.request.method!='PUT' or attempts:
                         route.continue_(); return
                     attempts.append(True)
                     saved=route.fetch(); assert saved.ok, saved.text()
-                    newer={**route.request.post_data_json,'revision':1,'request_key':uuid4().hex,
+                    newer={**route.request.post_data_json,'revision':saved.json()['settings']['revision'],'request_key':uuid4().hex,
                            'desired_currency':'USD','default_retention_days':90}
                     assert owner.request.put(path+'/service-settings',data=newer).ok
                     route.abort()
@@ -59,6 +82,8 @@ def main():
                 page.reload()
                 expect(page.get_by_label('العملة المطلوبة', exact=True)).to_have_value('KWD')
                 expect(page.get_by_label('مدة الاحتفاظ الافتراضية بعد الإغلاق بالأيام', exact=True)).to_have_value('45')
+                expect(provider).to_have_value('merchant')
+                expect(reference).to_have_value('secret://merchant-test')
                 page.get_by_label('رمز الولاية الضريبية').fill('KW')
                 page.get_by_label('تاريخ السريان المقترح').fill('2028-02-29')
                 page.get_by_label('عملة المحاكاة').select_option('KWD')

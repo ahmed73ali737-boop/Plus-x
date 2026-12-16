@@ -143,7 +143,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        image: public.ecr.aws/docker/library/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
         env:
           POSTGRES_DB: pulsex_test
           POSTGRES_USER: pulsex
@@ -213,7 +213,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        image: public.ecr.aws/docker/library/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
         env:
           POSTGRES_DB: pulsex_test
           POSTGRES_USER: pulsex
@@ -263,7 +263,7 @@ jobs:
           .venv/bin/python tests/postgres_capacity_smoke.py
       - name: Build and inspect native Linux ARM64 container
         run: |
-          docker build --platform linux/arm64 --build-arg "PULSEX_SOURCE_SHA=$SOURCE_HEAD" -f ops/Dockerfile -t pulsex-arm64-ci .
+          docker build --build-arg PYTHON_IMAGE=public.ecr.aws/docker/library/python --platform linux/arm64 --build-arg "PULSEX_SOURCE_SHA=$SOURCE_HEAD" -f ops/Dockerfile -t pulsex-arm64-ci .
           docker run --rm --platform linux/arm64 -e PULSEX_EXPECTED_SOURCE_SHA="$SOURCE_HEAD" --entrypoint python pulsex-arm64-ci -c "import os, platform; from app.core.build_info import runtime_identity; from tools.migrate_postgres import MIGRATIONS; assert platform.machine() in ('aarch64','arm64'); assert runtime_identity()['version']=='1.0.1'; assert runtime_identity()['build']=='git-'+os.environ['PULSEX_EXPECTED_SOURCE_SHA']; assert all(p.is_file() for p in MIGRATIONS); print('arm64-runtime-ok')"
       - name: Seal exact-source evidence even when a required check fails
         if: always()
