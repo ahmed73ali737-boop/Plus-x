@@ -172,3 +172,67 @@ def test_pinned_trial_preview_requires_same_inputs_and_credit_policy(system):
     assert owner.post(url,json=dict(UNDO,preview_digest=undo['digest'])).json()['item']['revision'] == 2
     assert owner.post(url,json=save).json()['item'] == item
     assert owner.get(base).json() == before
+
+
+@pytest.mark.parametrize('price,payments,remaining', [(0,[25,50],25),(100,[],0),(300,[120],-80)])
+def test_trial_review_pins_history_and_matches_individual_lines(system,price,payments,remaining):
+    _,admin,owner,other=system
+    base,tid,plan,draft,quote=prepare(system,price)
+    url=base+'/proration-trials'
+    endpoint=url+'/review'
+    original=owner.get(base).json()
+    owner.post(url,json=dict(COMMAND,settlements=payments)).raise_for_status()
+    body=dict(revision=1,preview_key='price',accounts=dict(receivable='AR-1'))
+    assert other.post(endpoint,json=body).status_code==404
+    assert owner.post(endpoint,json=body,headers={'X-CSRF':'bad'}).status_code==403
+    reply=owner.post(endpoint,json=body)
+    assert reply.is_success,reply.text
+    data=reply.json()
+    assert data['remaining_minor']==remaining and data['financial_effect']=='none'
+    assert 'actor_id' not in reply.text and 'request_key' not in reply.text
+    assert data['rows']==(2*len(payments)+2 if price!=100 else 1)
+    assert sum(int(r['net_minor']) for r in data['balances'])==0
+    if remaining:
+        assert next(r['net_minor'] for r in data['balances'] if r['account']=='AR-1')==str(remaining)
+    for invalid in [dict(receivable='CASH'),dict(other='A'),dict(receivable='=1+1'),dict(receivable='')]:
+        assert owner.post(endpoint,json=dict(body,accounts=invalid)).status_code==422
+    assert owner.post(endpoint,json=dict(body,revision=2)).status_code==409
+    assert owner.post(endpoint,json=dict(body,content='bad')).status_code==422
+    lines=data['csv'].splitlines()
+    def compare(text):
+        result=owner.post(endpoint,json=dict(body,content=text))
+        assert result.is_success,result.text
+        return result.json()['comparison']
+    assert compare('\ufeff'+'\n'.join([lines[0],*reversed(lines[1:])]))['matched']
+    assert compare(data['csv']+lines[-1])['errors']==dict(duplicate=1)
+    assert compare('\n'.join(lines[:-1]))['errors']==dict(missing=1)
+    assert compare(data['csv'].replace(',KWD,',',SAR,',1))['errors']==dict(currency=1)
+    assert compare(data['csv']+lines[-1].replace(',1,',',999,',1))['extra_rows']==1
+    draft['price']['amount_minor']=800
+    admin.put(plan,json=dict(revision=1,definition=draft)).raise_for_status()
+    admin.post(plan+'/publish',json=dict(revision=2)).raise_for_status()
+    assert owner.post(endpoint,json=body).json()==data
+    owner.post(url,json=UNDO).raise_for_status()
+    assert owner.post(endpoint,json=body).json()['detail']=='PRORATION_REVIEW_CHANGED'
+    body.update(reversal_revision=2)
+    current=owner.post(endpoint,json=body).json()
+    assert current['rows']==2*data['rows'] and current['remaining_minor']==0
+    assert all(r['net_minor']=='0' for r in current['balances'])
+    assert not compare(data['csv'])['matched']
+    assert compare(current['csv'])['matched']
+    assert owner.get(base).json()==original
+    audit=owner.get(base.removesuffix('/billing')+'/audit?action=tenant_proration_review_compared')
+    assert audit.is_success and 'tenant_proration_review_compared' in audit.text and 'AR-1' not in audit.text
+    uid=member(owner,other,tid)
+    assert grant(owner,base+'-party',uid).is_success
+    assert other.post(endpoint,json=body).status_code==403
+
+
+def test_review_rejects_unbalanced_historical_entries(system):
+    from app.domain.proration_review import worksheet
+    from app.domain.errors import Conflict
+    base,tid,*_=prepare(system)
+    item=system[2].post(base+'/proration-trials',json=COMMAND).json()['item']
+    item['journals'][0]['lines'][0]['debit_minor']+=1
+    with pytest.raises(Conflict,match='PRORATION_EVIDENCE_INCOMPLETE'):
+        worksheet(tid,item,None,{})

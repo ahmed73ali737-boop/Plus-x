@@ -40,6 +40,8 @@ DETAILS = {
     **{'tenant_subscription_'+action: ('tenant_id','revision') for action in ('cancellation_scheduled','cancellation_withdrawn','cancel_effective')},
     'tenant_proration_preview_saved': ('tenant_id','plan_code','revision'),
     'tenant_proration_trial_saved': ('tenant_id','revision'),
+    'tenant_proration_review_prepared': ('tenant_id','revision'),
+    'tenant_proration_review_compared': ('tenant_id','revision'),
     'tenant_proration_trial_reversed': ('tenant_id','revision'),
     **{'tenant_channel_cost_'+action: ('tenant_id','record_id') for action in ('rate','usage','correction','invoice','mapping')},
     'tenant_event_channel_policy_saved': ('tenant_id','revision','category','channel'),

@@ -108,6 +108,15 @@ class ProrationTrialPreview(BaseModel):
     reason: Literal['wrong_choice', 'new_terms', 'test_complete'] | None = None
 
 
+class ProrationReview(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    preview_key: str = Field(min_length=1, max_length=122)
+    revision: int = Field(ge=1, le=2147483647)
+    reversal_revision: int | None = Field(default=None, ge=1, le=2147483647)
+    accounts: dict[str,str] = Field(default_factory=dict, max_length=4)
+    content: str | None = Field(default=None, min_length=1, max_length=65536)
+
+
 class ProrationTrial(ProrationTrialPreview):
     preview_digest: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
 
@@ -140,6 +149,13 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             return proration_trials.history(tx, user, tenant_id, before)
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/proration-trials/review')
+    def proration_review(tenant_id: str, request: Request, body: ProrationReview):
+        from app.application import proration_trials
+        with engine.begin() as tx:
+            user,_=identify(request,tx,True)
+            return proration_trials.review(tx,user,tenant_id,body.model_dump())
 
     @app.post('/api/account/tenants/{tenant_id}/billing/proration-trials/preview')
     def preview_trial(tenant_id: str, body: ProrationTrialPreview, request: Request):

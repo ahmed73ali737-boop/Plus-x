@@ -67,6 +67,20 @@ def main():
    work.reload()
    expect(ledger.get_by_text('عكس للقيد 1 · انتهاء التجربة · صافي 0.00 SAR',exact=True)).to_be_visible()
    expect(ledger.get_by_role('button',name='عكس القيد التجريبي 1')).to_have_count(0)
+   ledger.get_by_text('مراجعة كشف التجربة 1 ومطابقته',exact=True).click()
+   ledger.get_by_label('رمز حساب التسوية',exact=True).fill('A102')
+   ledger.get_by_role('button',name='تجهيز كشف التجربة',exact=True).click()
+   with work.expect_download() as downloaded:
+    ledger.get_by_role('button',name='تنزيل كشف التجربة CSV',exact=True).click()
+   content=Path(downloaded.value.path()).read_bytes()
+   assert b',A102,' in content and len(content.splitlines())==13
+   upload=ledger.get_by_label('كشف التجربة للمطابقة',exact=True)
+   upload.set_input_files(dict(name='copy.csv',mimeType='text/csv',buffer=content))
+   ledger.get_by_role('button',name='مطابقة أسطر الكشف',exact=True).click()
+   expect(ledger.get_by_text('تطابقت جميع الأسطر.',exact=True)).to_be_visible()
+   upload.set_input_files(dict(name='changed.csv',mimeType='text/csv',buffer=content.replace(b',A102,',b',A103,',1)))
+   ledger.get_by_role('button',name='مطابقة أسطر الكشف',exact=True).click()
+   expect(ledger.get_by_text('تطابق 11 من 12',exact=False)).to_be_visible()
    assert owner.request.get(api).json()==before
    assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
    draft=next(row['draft'] for row in admin.request.get('/api/admin/commercial/plans').json()['plans'] if row['code']=='simulation')

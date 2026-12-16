@@ -46,21 +46,22 @@ def main():
     records.extend(decisions)
     records.extend(json.loads((ROOT / 'qa/local-controls/journeys.json').read_text()))
     records.extend(json.loads((ROOT / 'qa/decision-controls/journeys.json').read_text()))
-    records.append(json.loads((ROOT / 'qa/backup-planner/journey.json').read_text()))
-    planning = workbook.create_sheet('قبول مخطط النسخ')
-    planning.append(['البيئة','الحالة المختبرة','النتيجة','شجرة الاختبار'])
-    planner = json.loads((ROOT / 'qa/backup-planner/acceptance.json').read_text())
-    for group, tests in planner['passed'].items():
-        for case in tests:
-            planning.append([group,case,'نجح',planner['browser_tree' if group=='Chromium' else 'tree']])
-    records.extend(json.loads((ROOT / 'qa/legacy-media/journeys.json').read_text()))
-    legacy = workbook.create_sheet('قبول الوسائط القديمة')
-    legacy.append(['البيئة','الحالة المختبرة','النتيجة','شجرة الاختبار'])
-    coverage = json.loads((ROOT / 'qa/legacy-media/acceptance.json').read_text())
-    for group, tests in coverage['passed'].items():
-        tree = coverage['final_tree' if group=='final_local' else 'tree']
-        for case in tests:
-            legacy.append([group,case,'نجح',tree])
+    for folder, title in [('backup-planner','قبول مخطط النسخ'),
+                          ('legacy-media','قبول الوسائط القديمة'),
+                          ('proration-review','قبول مطابقة الفروقات')]:
+        source = ROOT / 'qa' / folder
+        if (source / 'journeys.json').exists():
+            records.extend(json.loads((source / 'journeys.json').read_text()))
+        else:
+            records.append(json.loads((source / 'journey.json').read_text()))
+        page = workbook.create_sheet(title)
+        page.append(['البيئة','الحالة المختبرة','النتيجة','شجرة الاختبار'])
+        coverage = json.loads((source / 'acceptance.json').read_text())
+        for group, tests in coverage['passed'].items():
+            alternate = {'final_local':'final_tree', 'Chromium':'browser_tree'}.get(group)
+            tree = coverage.get(alternate,coverage['tree'])
+            for case in tests:
+                page.append([group,case,'نجح',tree])
     latest = workbook.create_sheet('المسارات الثمانية', 0)
     latest.append(list(decisions[0]))
     for record in decisions:
@@ -156,8 +157,8 @@ def main():
     checks.column_dimensions['D'].width = 48
     results.column_dimensions['B'].width = 85
     results.column_dimensions['D'].width = 48
-    legacy.column_dimensions['B'].width = 85
-    planning.column_dimensions['B'].width = 85
+    for title in ('قبول مخطط النسخ','قبول الوسائط القديمة','قبول مطابقة الفروقات'):
+        workbook[title].column_dimensions['B'].width = 85
     latest.column_dimensions['J'].width = 60
     for title in ['قبول التخزين والتوافق','قبول الإيصالات والتكامل','قبول الأدوات المحلية','قبول الضوابط الثمانية']:
         workbook[title].column_dimensions['B'].width = 92

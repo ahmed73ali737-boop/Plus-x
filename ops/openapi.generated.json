@@ -595,6 +595,63 @@
         "title": "PinnedStatement",
         "type": "object"
       },
+      "ProrationReview": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 4,
+            "title": "Accounts",
+            "type": "object"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "preview_key": {
+            "maxLength": 122,
+            "minLength": 1,
+            "title": "Preview Key",
+            "type": "string"
+          },
+          "reversal_revision": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversal Revision"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preview_key",
+          "revision"
+        ],
+        "title": "ProrationReview",
+        "type": "object"
+      },
       "ProrationTrial": {
         "additionalProperties": false,
         "properties": {
@@ -3545,6 +3602,53 @@
           }
         },
         "summary": "Preview Trial"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/proration-trials/review": {
+      "post": {
+        "operationId": "proration_review_api_account_tenants__tenant_id__billing_proration_trials_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProrationReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Proration Review"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/reactivation/apply": {

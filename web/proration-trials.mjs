@@ -1,8 +1,12 @@
 import {journalView} from './trial-journals.mjs';
-import {api,button,h,msg,newRequestKey,selectField} from './ui.mjs';
+import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={wrong_choice:'اختيار غير صحيح',new_terms:'تغير شروط الباقة',test_complete:'انتهاء التجربة'};
 const errors={
+  PRORATION_CSV_INVALID:'تعذر قراءة الكشف. تحقق من الأعمدة وترميز UTF-8 وعدد الأسطر.',
+  PRORATION_ACCOUNTS_INVALID:'اختر رموز حسابات مختلفة وصحيحة.',
+  PRORATION_REVIEW_CHANGED:'تغيّر ارتباط القيد بالعكس. حدّث القيود وأعد تجهيز الكشف.',
+  PRORATION_EVIDENCE_INCOMPLETE:'تعذر توثيق القيود من البيانات المحفوظة. راجع سجل التجربة.',
   PRORATION_TRIAL_ALREADY_RECORDED:'سُجل هذا الإجراء مسبقًا. حدّث السجل لمراجعة النتيجة.',
   PRORATION_SOURCE_STALE:'تغيّر الاشتراك أو الفاتورة. أعد تحميل الصفحة واحفظ معاينة جديدة.',
   PRORATION_TARGET_STALE:'تغيّر الإصدار المنشور. أعد تحميل الصفحة واحفظ معاينة جديدة.',
@@ -24,6 +28,64 @@ function movement(entry,s){
   const signed=(n<0?'−':n>0?'+':'')+String(Math.abs(n))+' '+s.currency;
   return h('p',{},names[entry.kind]+' بأصغر وحدة ',h('bdi',{dir:'ltr'},signed),' · المتبقي '+amount(entry.remaining_minor,s));
 }
+function trialReview(url,row){
+  const labels={receivable:'ذمم العملاء',subscription:'فرق الاشتراك',cash:'التسوية',applied_credit:'الرصيد المستخدم'};
+  const fields={trial_digest:'بصمة التجربة',kind:'نوع الحركة',currency:'العملة',account:'رمز الحساب',
+    debit_minor:'المدين',credit_minor:'الدائن',missing:'سطر مفقود',duplicate:'سطر مكرر'};
+  const box=h('details',{},h('summary',{},'مراجعة كشف التجربة '+row.revision+' ومطابقته'));
+  const status=h('p',{role:'status'}),output=h('div');
+  const codes=Object.entries(labels).map(([key,label])=>[key,field('رمز حساب '+label,'text',key,{dir:'ltr',maxlength:32,required:true})]);
+  const file=field('كشف التجربة للمطابقة','file','',{accept:'.csv,text/csv',style:'max-width:100%'});
+  const prepare=button('تجهيز كشف التجربة',()=>run(false),'btn secondary');
+  const compare=button('مطابقة أسطر الكشف',()=>run(true),'btn secondary');
+  let busy=false;
+  function clear(){output.replaceChildren();status.textContent='';}
+  for(const [,control] of codes)control.input.oninput=clear;
+  file.input.onchange=clear;
+  async function run(check){
+    if(busy)return;
+    clear();
+    const accounts=Object.fromEntries(codes.map(([key,c])=>[key,c.input.value.trim()]));
+    const body={accounts,preview_key:row.inputs.preview_key,revision:row.revision,reversal_revision:row.reversed_by||null};
+    const selected=file.input.files?.[0];
+    if(check&&(!selected||!selected.size||selected.size>65536)){
+      status.textContent='اختر كشف CSV غير فارغ حتى 64 كيلوبايت.';return;
+    }
+    busy=true;
+    const controls=[...box.querySelectorAll('input,button')];
+    controls.forEach(c=>c.disabled=true);
+    status.textContent='جارٍ التحقق من الأصل والتسويات…';
+    try{
+      if(check)body.content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
+      const data=await api(url+'/review',body);
+      if(!box.isConnected)return;
+      const report=data.comparison;
+      status.textContent=!report?'جُهّز الكشف دون ترحيل.':report.matched?'تطابقت جميع الأسطر.':
+        'تطابق '+report.matched_rows+' من '+data.rows+' · أسطر إضافية '+report.extra_rows;
+      output.append(h('p',{},'الأصل '+data.original_revision+(data.reversal_revision?' · العكس '+data.reversal_revision:' · دون عكس')+
+        ' · المتبقي '+amount(data.remaining_minor,row.preview.simulation)),
+        h('p',{},'العملة '+data.currency+' · المبالغ بأصغر وحدة · عدد الأسطر '+data.rows),
+        h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},data.digest));
+      for(const r of data.balances)output.append(h('p',{},h('bdi',{dir:'ltr'},r.account),
+        ' · مدين '+r.debit_minor+' · دائن '+r.credit_minor+' · الصافي '+r.net_minor));
+      if(!data.balances.length)output.append(h('p',{},'الفرق صفر. أُدرج سطر تعريف لكل حركة دون قيد مالي.'));
+      if(report?.issues.length)output.append(h('ol',{},...report.issues.map(i=>h('li',{},
+        'القيد '+i.revision+' · الحركة '+i.entry+' · السطر '+i.line+' · '+i.fields.map(k=>fields[k]).join('، ')))));
+      output.append(button('تنزيل كشف التجربة CSV',()=>{
+        const link=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}));
+        h('a',{href:link,download:'trial-'+row.revision+'.csv'}).click();
+        setTimeout(()=>URL.revokeObjectURL(link),30000);
+      },'btn secondary'));
+    }catch(e){status.textContent=errors[e.message]||msg(e);}
+    finally{busy=false;controls.forEach(c=>c.disabled=false);}
+  }
+  box.append(h('p',{},'يقتصر الكشف على التجربة المختارة وعكسها. أدخل رموزًا مختلفة تبدأ بحرف لاتيني أو رقم، ويمكن إضافة النقطة والشرطة والشرطة السفلية. تسري على هذه المراجعة فقط.'),
+    ...codes.map(([,c])=>c.node),prepare,
+    h('p',{},'للمطابقة اختر نسخة تجريبية بنفس الأعمدة والرموز. يُرسل الملف إلى خادم المنصة للمقارنة فقط. لا ترفع بيانات مصرفية.'),
+    file.node,compare,status,output);
+  return box;
+}
+
 export function prorationTrials(base){
   const url=base+'/proration-trials';
   const panel=h('section',{class:'access-form','aria-label':'قيود فروقات الأسعار التجريبية'});
@@ -118,6 +180,7 @@ export function prorationTrials(base){
     if(reversed)card.append(h('p',{},'عكس للقيد '+row.inputs.original_revision+' · '+reasons[row.inputs.reason]+' · '+amount(row.resulting_minor,s)));
     else if(row.reversed_by)card.append(h('p',{},'عُكس بالقيد '+row.reversed_by));
     else card.append(action(p,row.revision));
+    if(!reversed)card.append(trialReview(url,row));
     return card;
   }
   async function load(reset){
