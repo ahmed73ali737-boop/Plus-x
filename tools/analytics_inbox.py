@@ -79,8 +79,11 @@ def main():
     group=parser.add_mutually_exclusive_group()
     group.add_argument('--after',default='')
     group.add_argument('--accept',help='SHA-256 of a single request after local review')
+    args=parser.parse_args()
+    if os.name != 'posix':
+        parser.error('The private inbox requires a POSIX host. No receipt was written.')
     try:
-        print(json.dumps(inbox(**vars(parser.parse_args()))))
+        print(json.dumps(inbox(**vars(args))))
     except (DomainError, ValueError, RuntimeError, OSError):
         parser.error('Route, request or receipt unavailable. Review the private inbox locally.')
 
