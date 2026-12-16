@@ -735,6 +735,9 @@
   "/api/admin/media": [
     "post"
   ],
+  "/api/admin/media/adopt": [
+    "post"
+  ],
   "/api/admin/notifications": [
     "post"
   ],
@@ -902,6 +905,9 @@
     "get"
   ],
   "/api/admin/sites/{site_id}/ad-campaigns/{campaign_id}/snapshots/{revision}": [
+    "get"
+  ],
+  "/api/admin/sites/{site_id}/media-candidates": [
     "get"
   ],
   "/api/admin/sites/{site_id}/media-scope": [
