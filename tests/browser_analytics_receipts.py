@@ -55,11 +55,27 @@ def main():
             timing=panel.get_by_label('زمن قبول الموصل',exact=True)
             timing.select_option('overdue')
             expect(panel).to_contain_text('لا توجد تنبيهات بهذه الحالة')
+            percent=panel.get_by_label('نسبة القبول المطلوبة ضمن الحد (%)',exact=True)
+            percent.fill('١٠٠٫٠١')
+            expect(panel).to_contain_text('أدخل نسبة من')
+            link=panel.get_by_role('link',name='تنزيل ملخص الهدف CSV')
+            expect(link).to_have_count(0)
+            percent.fill('٩٩٫٥')
+            expect(panel).to_contain_text('تحقق الهدف · 100.00%')
+            with page.expect_download() as report:
+                link.click()
+            import csv
+            with open(report.value.path(),encoding='utf-8-sig') as stream:
+                outcome,=csv.DictReader(stream)
+            assert outcome['minimum_bps']=='9950' and outcome['result']=='met'
+            assert outcome['events']==outcome['within']=='1' and 'event_id' not in outcome
+            target.fill('')
+            expect(link).to_have_count(0)
+            target.fill('٣٦٠٠')
             timing.select_option('within')
             expect(panel).to_contain_text('القبول المؤكد في النتائج 1')
             with page.expect_download() as saved:
                 panel.get_by_role('link',name='تنزيل قياس زمن القبول CSV').click()
-            import csv
             with open(saved.value.path(),encoding='utf-8-sig') as stream:
                 row,=csv.DictReader(stream)
             assert row['timing']=='within' and row['target_seconds']=='3600'

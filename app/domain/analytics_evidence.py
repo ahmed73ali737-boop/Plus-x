@@ -50,7 +50,7 @@ def evidence(row, handoff, at):
 
 def selectors(pairs):
     fields = dict(pairs)
-    if len(fields) != len(pairs) or fields.keys() - {'review', 'delivery', 'attempts', 'target_seconds', 'timing'}:
+    if len(fields) != len(pairs) or fields.keys() - {'review', 'delivery', 'attempts', 'target_seconds', 'timing', 'minimum_bps'}:
         fail('ANALYTICS_INPUT_INVALID')
     review = fields.get('review', 'all')
     delivery = fields.get('delivery', 'all')
@@ -66,11 +66,42 @@ def selectors(pairs):
             or target is not None and (not re.fullmatch('[1-9][0-9]{0,6}', target)
                                        or int(target) > EVENT_DAYS * 86400)):
         fail('ANALYTICS_INPUT_INVALID')
-    return review, delivery, attempts, int(target) if target else None, timing
+    minimum = fields.get('minimum_bps')
+    if minimum is not None and (
+            set(fields) != {'target_seconds', 'minimum_bps'}
+            or not re.fullmatch(r'[1-9][0-9]{0,4}', minimum) or int(minimum) > 10000):
+        fail('ANALYTICS_INPUT_INVALID')
+    return review, delivery, attempts, int(target) if target else None, timing, int(minimum) if minimum else None
+
+
+def window_summary(rows, at, target, minimum):
+    """Measure the entire private window, never a subset selected by outcome."""
+    counts = dict(within=0, late=0, overdue=0, waiting=0, inconsistent=0, none=0)
+    for row in rows:
+        key = timing_band(row.get('handoff'), row['event_to_connector_ms'], target)
+        counts[key] += 1
+    decided = counts['within'] + counts['late'] + counts['overdue']
+    numerator = counts['within'] * 10000
+    if counts['inconsistent']:
+        result = 'inconsistent'
+    elif not decided:
+        result = 'insufficient_data'
+    else:
+        result = 'met' if numerator >= decided * minimum else 'missed'
+    return dict(generated_at=at, target_seconds=target, minimum_bps=minimum,
+                events=sum(counts.values()), **counts, decided=decided,
+                observed_bps=numerator // decided if decided else None, result=result)
 
 
 def export_events(rows, at, filters):
-    review, delivery, attempts, target, timing = filters
+    review, delivery, attempts, target, timing, minimum = filters
+    if minimum is not None:
+        summary = window_summary(rows, at, target, minimum)
+        stream = io.StringIO(newline='')
+        output = csv.writer(stream)
+        output.writerow(summary)
+        output.writerow(map(_cell, summary.values()))
+        return stream.getvalue(), 1
     columns = ('target_seconds', 'event_to_connector_ms', 'timing') if target else ()
     stream = io.StringIO(newline='')
     output = csv.writer(stream)

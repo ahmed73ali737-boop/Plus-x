@@ -18127,7 +18127,7 @@
     },
     "/api/admin/sites/{sid}/metrics/history/events.csv": {
       "get": {
-        "description": "Filter the current private alert window by review, handoff and attempt band. Timing requires target_seconds.",
+        "description": "Filter the current private alert window by review, handoff and attempt band. Timing requires target_seconds. Send only minimum_bps and target_seconds for a one-row unfiltered window summary.",
         "operationId": "export_analytics_events_api_admin_sites__sid__metrics_history_events_csv_get",
         "parameters": [
           {
@@ -18204,6 +18204,24 @@
                 }
               ],
               "title": "Target Seconds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minimum_bps",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Minimum Bps"
             }
           },
           {
