@@ -9,10 +9,11 @@ import re
 from app.domain import proration, trial_journal
 from app.domain.errors import DomainError, InvalidInput
 from app.domain.tenant_billing import check
-from app.domain.tenant_decisions import allocation
+from app.domain.tenant_decisions import allocation, validate
 
 
 ACCOUNTS = ('receivable', 'subscription', 'cash', 'applied_credit')
+DESTINATIONS = ('carry', 'offset', 'refund_review')
 FIELDS = ('trial_digest','revision','entry','line','kind','currency','account','debit_minor','credit_minor')
 INVALID = 'PRORATION_EVIDENCE_INCOMPLETE'
 
@@ -35,6 +36,7 @@ def _movements(original, reversal):
     policy = original.get('policy')
     distribution = None
     if policy is not None:
+        validate('proration', policy['values'])
         check(delta < 0 and policy['values']['currency'] == sim['currency'], INVALID)
         distribution = allocation(first['remaining_minor'], policy['values'])
     sequence = [(original, first, 'simulate', delta)]
@@ -58,9 +60,26 @@ def _movements(original, reversal):
     return sequence
 
 
-def worksheet(tenant_id, original, reversal, mapping):
-    codes = {key:mapping.get(key, key) for key in ACCOUNTS}
-    check(not set(mapping)-set(ACCOUNTS) and all(
+def _entries(item, ledger, action, include_allocation):
+    # The optional projection reclassifies credit, never posts a refund or applies an offset.
+    rows = [(movement['kind'], item['journals'][i] if movement['movement_minor'] else None)
+            for i, movement in enumerate(ledger['entries'])]
+    if include_allocation:
+        portions = item['allocation']
+        amounts = [(name, -portions[name+'_minor']) for name in DESTINATIONS]
+        journal = trial_journal.entry(item['preview']['simulation']['currency'],
+                                      ('receivable', -sum(n for _, n in amounts)), *amounts)
+        if action == 'reverse':
+            rows.insert(0, ('reverse_allocation', journal))
+        else:
+            rows.append(('allocation', journal))
+    return rows
+
+
+def worksheet(tenant_id, original, reversal, mapping, *, include_allocation=False):
+    accounts = ACCOUNTS + DESTINATIONS if include_allocation else ACCOUNTS
+    codes = {key:mapping.get(key, key) for key in accounts}
+    check(not set(mapping)-set(accounts) and all(
         isinstance(v,str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.-]{0,31}',v) for v in codes.values())
         and len({v.upper() for v in codes.values()})==len(codes), 'PRORATION_ACCOUNTS_INVALID', InvalidInput)
     try:
@@ -68,32 +87,39 @@ def worksheet(tenant_id, original, reversal, mapping):
     except (DomainError, KeyError, ValueError, TypeError, AttributeError, OverflowError):
         check(False, INVALID)
     currency = original['preview']['simulation']['currency']
-    digest = hashlib.sha256(_encode(['plusx.trial.v1',tenant_id,original,reversal,codes]).encode()).hexdigest()
+    if include_allocation:
+        check(original.get('allocation') and original['resulting_minor'] < 0,
+              'PRORATION_ALLOCATION_UNAVAILABLE')
+    version = 'plusx.trial.allocation.v1' if include_allocation else 'plusx.trial.v1'
+    digest = hashlib.sha256(_encode([version,tenant_id,original,reversal,codes]).encode()).hexdigest()
     output = io.StringIO(newline='')
     writer = csv.writer(output)
     writer.writerow(FIELDS)
     totals = {code:[0,0] for code in codes.values()}
     count = 0
-    for item, ledger, _, _ in sequence:
-        for index, movement in enumerate(ledger['entries'],1):
+    for item, ledger, action, _ in sequence:
+        entries = _entries(item, ledger, action, include_allocation)
+        for index, (kind, journal) in enumerate(entries, 1):
             key = ['trial-'+digest,item['revision'],index]
-            if not movement['movement_minor']:
+            if journal is None:
                 # Preserve provenance for a zero difference without inventing ledger lines.
                 writer.writerow(key+[0,'zero',currency,'none',0,0])
                 count += 1
                 continue
-            journal = item['journals'][index-1]
             for number, line in enumerate(journal['lines'],1):
                 code = codes[line['account']]
                 debit, credit = line['debit_minor'], line['credit_minor']
                 totals[code][0] += debit
                 totals[code][1] += credit
-                writer.writerow(key+[number,movement['kind'],currency,code,debit,credit])
+                writer.writerow(key+[number,kind,currency,code,debit,credit])
                 count += 1
     balances = [dict(account=code,debit_minor=str(d),credit_minor=str(c),net_minor=str(d-c))
                 for code,(d,c) in totals.items() if d or c]
     check(not reversal or all(r['net_minor']=='0' for r in balances), INVALID)
-    return dict(csv=output.getvalue(),digest=digest,balances=balances,rows=count,
+    if include_allocation:
+        debit, credit = totals[codes['receivable']]
+        check(debit == credit, INVALID)
+    return dict(include_allocation=include_allocation, csv=output.getvalue(),digest=digest,balances=balances,rows=count,
                 original_revision=original['revision'],reversal_revision=reversal['revision'] if reversal else None,
                 currency=currency,remaining_minor=sequence[-1][1]['remaining_minor'],financial_effect='none')
 

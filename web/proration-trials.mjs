@@ -3,6 +3,7 @@ import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={wrong_choice:'اختيار غير صحيح',new_terms:'تغير شروط الباقة',test_complete:'انتهاء التجربة'};
 const errors={
+  PRORATION_ALLOCATION_UNAVAILABLE:'لا يوجد رصيد متبقٍ بتوزيع مثبت لهذه التجربة.',
   PRORATION_CSV_INVALID:'تعذر قراءة الكشف. تحقق من الأعمدة وترميز UTF-8 وعدد الأسطر.',
   PRORATION_ACCOUNTS_INVALID:'اختر رموز حسابات مختلفة وصحيحة.',
   PRORATION_REVIEW_CHANGED:'تغيّر ارتباط القيد بالعكس. حدّث القيود وأعد تجهيز الكشف.',
@@ -30,6 +31,10 @@ function movement(entry,s){
 }
 function trialReview(url,row){
   const labels={receivable:'ذمم العملاء',subscription:'فرق الاشتراك',cash:'التسوية',applied_credit:'الرصيد المستخدم'};
+  const destinations={carry:'الرصيد المرحّل',offset:'المقاصة المقترحة',refund_review:'مراجعة الاسترداد'};
+  const canAllocate=Boolean(row.allocation&&row.resulting_minor<0);
+  const format=selectField('نطاق كشف التجربة '+row.revision,[['basic','الفرق والتسويات'],['allocation','مع توزيع الرصيد وعكسه']],'basic');
+  if(canAllocate)Object.assign(labels,destinations);
   const fields={trial_digest:'بصمة التجربة',kind:'نوع الحركة',currency:'العملة',account:'رمز الحساب',
     debit_minor:'المدين',credit_minor:'الدائن',missing:'سطر مفقود',duplicate:'سطر مكرر'};
   const box=h('details',{},h('summary',{},'مراجعة كشف التجربة '+row.revision+' ومطابقته'));
@@ -40,18 +45,26 @@ function trialReview(url,row){
   const compare=button('مطابقة أسطر الكشف',()=>run(true),'btn secondary');
   let busy=false;
   function clear(){output.replaceChildren();status.textContent='';}
+  const extended=()=>canAllocate&&format.input.value==='allocation';
+  function update(){
+    clear();
+    for(const [key,control] of codes){
+      control.node.hidden=control.input.disabled=Object.hasOwn(destinations,key)&&!extended();
+    }
+  }
+  format.input.onchange=update;update();
   for(const [,control] of codes)control.input.oninput=clear;
   file.input.onchange=clear;
   async function run(check){
     if(busy)return;
     clear();
-    const accounts=Object.fromEntries(codes.map(([key,c])=>[key,c.input.value.trim()]));
-    const body={accounts,preview_key:row.inputs.preview_key,revision:row.revision,reversal_revision:row.reversed_by||null};
+    const accounts=Object.fromEntries(codes.filter(([,c])=>!c.node.hidden).map(([key,c])=>[key,c.input.value.trim()]));
+    const body={accounts,include_allocation:extended(),preview_key:row.inputs.preview_key,revision:row.revision,reversal_revision:row.reversed_by||null};
     const selected=file.input.files?.[0];
     if(check&&(!selected||!selected.size||selected.size>65536)){
       status.textContent='اختر كشف CSV غير فارغ حتى 64 كيلوبايت.';return;
     }
-    busy=true;
+    busy=true;format.input.disabled=true;
     const controls=[...box.querySelectorAll('input,button')];
     controls.forEach(c=>c.disabled=true);
     status.textContent='جارٍ التحقق من الأصل والتسويات…';
@@ -66,6 +79,7 @@ function trialReview(url,row){
         ' · المتبقي '+amount(data.remaining_minor,row.preview.simulation)),
         h('p',{},'العملة '+data.currency+' · المبالغ بأصغر وحدة · عدد الأسطر '+data.rows),
         h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},data.digest));
+      if(data.include_allocation)output.append(h('p',{},'صافي الذمم بعد التوزيع صفر. لا يُنفّذ الكشف مقاصة أو ردًا فعليًا.'));
       for(const r of data.balances)output.append(h('p',{},h('bdi',{dir:'ltr'},r.account),
         ' · مدين '+r.debit_minor+' · دائن '+r.credit_minor+' · الصافي '+r.net_minor));
       if(!data.balances.length)output.append(h('p',{},'الفرق صفر. أُدرج سطر تعريف لكل حركة دون قيد مالي.'));
@@ -77,9 +91,11 @@ function trialReview(url,row){
         setTimeout(()=>URL.revokeObjectURL(link),30000);
       },'btn secondary'));
     }catch(e){status.textContent=errors[e.message]||msg(e);}
-    finally{busy=false;controls.forEach(c=>c.disabled=false);}
+    finally{busy=false;controls.forEach(c=>c.disabled=false);format.input.disabled=false;
+      for(const [,c] of codes)c.input.disabled=c.node.hidden;}
   }
   box.append(h('p',{},'يقتصر الكشف على التجربة المختارة وعكسها. أدخل رموزًا مختلفة تبدأ بحرف لاتيني أو رقم، ويمكن إضافة النقطة والشرطة والشرطة السفلية. تسري على هذه المراجعة فقط.'),
+    ...(canAllocate?[format.node,h('p',{},'التوزيع اختياري ويستخدم سياسة الإصدار '+row.policy.revision+' المثبتة. يتطلب الملف القديم اختيار الفرق والتسويات فقط.')]:[]),
     ...codes.map(([,c])=>c.node),prepare,
     h('p',{},'للمطابقة اختر نسخة تجريبية بنفس الأعمدة والرموز. يُرسل الملف إلى خادم المنصة للمقارنة فقط. لا ترفع بيانات مصرفية.'),
     file.node,compare,status,output);
@@ -99,9 +115,10 @@ export function prorationTrials(base){
     refresh,status,list,more);
 
   function distribution(row,s){
-    return h('p',{},'توزيع الرصيد بعد التسويات بإصدار '+row.policy.revision+
-      ' · ترحيل '+amount(row.allocation.carry_minor,s)+' · مقاصة '+amount(row.allocation.offset_minor,s)+
-      ' · مراجعة استرداد '+amount(row.allocation.refund_review_minor,s));
+    const value=n=>(n<0?'عكس ':'')+String(Math.abs(n))+' '+s.currency;
+    return h('p',{},'توزيع الرصيد بعد التسويات بأصغر وحدة بإصدار '+row.policy.revision+
+      ' · ترحيل '+value(row.allocation.carry_minor)+' · مقاصة '+value(row.allocation.offset_minor)+
+      ' · مراجعة استرداد '+value(row.allocation.refund_review_minor));
   }
   function action(preview,revision=null){
     const reversing=revision!==null;

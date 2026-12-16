@@ -236,3 +236,65 @@ def test_review_rejects_unbalanced_historical_entries(system):
     item['journals'][0]['lines'][0]['debit_minor']+=1
     with pytest.raises(Conflict,match='PRORATION_EVIDENCE_INCOMPLETE'):
         worksheet(tid,item,None,{})
+
+
+@pytest.mark.parametrize('mode,expected', [
+    ('carry',{'CR':'-200'}),('refund_review',{'REV':'-200'}),('offset',{'CR':'-125','OFF':'-75'})])
+def test_review_projects_frozen_credit_allocation_and_exact_reversal(system,mode,expected):
+    from test_tenant_decisions import path,command
+    from app.domain.proration_review import worksheet
+    from app.domain.errors import Conflict
+    app,_,owner,other=system
+    base,tid,*_=prepare(system,350)
+    policy=path(base,'proration')
+    rules=dict(currency='KWD',credit_mode=mode,offset_cap_minor=75 if mode=='offset' else 0)
+    owner.put(policy,json=command('rules',rules)).raise_for_status()
+    url=base+'/proration-trials'
+    before=owner.get(base).json()
+    saved=owner.post(url,json=dict(COMMAND,settlements=[50])).json()['item']
+    review=url+'/review'
+    basic=dict(preview_key='price',revision=1)
+    legacy=owner.post(review,json=basic).json()
+    accounts=dict(carry='CR',offset='OFF',refund_review='REV')
+    body=dict(basic,include_allocation=True,accounts=accounts)
+    assert other.post(review,json=body).status_code==404
+    assert owner.post(review,json=dict(body,include_allocation=1)).status_code==422
+    assert owner.post(review,json=dict(basic,accounts=accounts)).status_code==422
+    assert owner.post(review,json=dict(body,accounts=dict(accounts,offset='cr'))).status_code==422
+    sheet=owner.post(review,json=body).json()
+    assert sheet['financial_effect']=='none' and sheet['remaining_minor']==-200
+    balances={r['account']:r['net_minor'] for r in sheet['balances']}
+    assert balances.pop('receivable')=='0'
+    assert balances==dict(expected,subscription='250',applied_credit='-50')
+    assert ',allocation,KWD,' in sheet['csv'] and legacy['digest']!=sheet['digest']
+    assert owner.post(review,json=dict(body,content=sheet['csv'])).json()['comparison']['matched']
+    assert not owner.post(review,json=dict(body,content=legacy['csv'])).json()['comparison']['matched']
+    assert owner.put(policy,json=command('disable',None,1)).is_success
+    app.state.engine.dispose()
+    assert owner.post(review,json=body).json()==sheet
+    assert owner.post(review,json=basic).json()==legacy
+    owner.post(url,json=UNDO).raise_for_status()
+    assert owner.post(review,json=body).status_code==409
+    body.update(reversal_revision=2)
+    undo=owner.post(review,json=body).json()
+    assert ',2,1,1,reverse_allocation,KWD,receivable,0,200' in undo['csv']
+    assert all(r['net_minor']=='0' for r in undo['balances'])
+    assert owner.get(base).json()==before
+    saved['allocation']['carry_minor']+=1
+    with pytest.raises(Conflict,match='PRORATION_EVIDENCE_INCOMPLETE'):
+        worksheet(tid,saved,None,{},include_allocation=True)
+
+
+def test_no_projection_without_residual_credit_or_recorded_policy(system):
+    from test_tenant_decisions import path,command
+    owner=system[2]
+    base,_,_,_,quote=prepare(system,350)
+    url=base+'/proration-trials'
+    owner.post(url,json=COMMAND).raise_for_status()
+    quote('exhausted')
+    rules=dict(currency='KWD',credit_mode='carry',offset_cap_minor=0)
+    owner.put(path(base,'proration'),json=command('rules',rules)).raise_for_status()
+    owner.post(url,json=dict(COMMAND,preview_key='exhausted',request_key='second',settlements=[250])).raise_for_status()
+    for revision,key in enumerate(['price','exhausted'],1):
+        response=owner.post(url+'/review',json=dict(preview_key=key,revision=revision,include_allocation=True))
+        assert response.json()['detail']=='PRORATION_ALLOCATION_UNAVAILABLE'

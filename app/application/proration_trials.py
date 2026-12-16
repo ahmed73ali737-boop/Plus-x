@@ -131,7 +131,7 @@ def review(tx, user, tenant_id, command):
           source['snapshot']['revision']==source['revision'] and
           (not undo or undo['snapshot']['revision']==undo['revision']), 'PRORATION_EVIDENCE_INCOMPLETE')
     result=proration_review.worksheet(tenant_id, source['snapshot'], undo['snapshot'] if undo else None,
-                                      command['accounts'])
+                                      command['accounts'], include_allocation=command.get('include_allocation', False))
     action='tenant_proration_review_prepared'
     if command['content'] is not None:
         result['comparison']=proration_review.compare(result,command['content'])
