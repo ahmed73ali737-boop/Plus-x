@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>توزيع الملفات المشتركة</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1020px;padding:clamp(12px,4vw,44px);font:16px/1.7 system-ui,sans-serif;background:#f2f6f8;color:#173149;overflow-wrap:anywhere}
+header{background:#113448;color:white;padding:24px;border-radius:16px}
+h1,h2,p{margin:.25em 0}h1{font-size:clamp(23px,4vw,32px)}h2{font-size:19px}
+small{color:#a3e4de}section,article,footer{background:white;border:1px solid #dce3e8;border-radius:14px;padding:18px;margin-top:14px}
+main{display:grid;gap:0 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}
+input,button{font:inherit;border:1px solid #8ca7b4;border-radius:8px;padding:8px;width:100%;min-width:0}
+input{direction:ltr;text-align:right}label{display:block;margin:8px 0}button{cursor:pointer;background:#086860;color:white;margin-top:8px}
+button:disabled{background:#5a6c78;cursor:default}output{display:block;font-weight:600;color:#086860}
+.bad{color:#a33119}bdi{direction:ltr}#status{margin-top:14px}
+</style>
+<header><small>Plus-x · تخطيط محلي دون اتصال</small><h1>توزيع الملفات المشتركة</h1><p id="summary"></p></header>
+<section><h2>مراجعة الروابط الصلبة</h2>
+<p>أدخل وزن كل مستأجر وفق القرار المعتمد، من 1 إلى مليار. تحسب المساحة مرة واحدة لكل ملف فعلي. يوزع باقي القسمة بحسب أكبر كسر ثم ترتيب المعرّف.</p>
+<label>بحث بالمستأجر أو الفئة<input type="search" id="filter"></label>
+<p id="shown"></p><p>البحث لا يستبعد المجموعات المخفية من الحساب.</p></section>
+<main></main>
+<section><h2>الإجمالي حسب المستأجر</h2><p>الملفات المنفردة ثم الحصة المشتركة ثم المجموع بالبايت</p><div id="totals"></div></section>
+<footer><p id="status" role="status"></p>
+<button id="save" disabled>تنزيل مسودة التوزيع</button>
+<button id="reset">مسح الأوزان</button>
+<p>تحتوي المسودة معرّفات المستأجرين والأوزان وبصمة النطاق. راجعها بأداة المشغّل قبل اعتمادها. لا تُغيّر الملكية أو الفوترة.</p></footer>
+<script id="snapshot" type="application/json">__LINK_STATE__</script>
+<script>
+'use strict';
+const state=JSON.parse(document.getElementById('snapshot').textContent);
+const find=id=>document.getElementById(id), main=document.querySelector('main');
+function input(box,text,tid){
+  const label=document.createElement('label'), el=document.createElement('input');
+  label.textContent=text;el.inputMode='numeric';el.maxLength=19;
+  el.setAttribute('aria-label',text+' '+tid);label.append(el);box.append(label);return el;
+}
+function read(el,min,max=9223372036854775807n){
+  const s=el.value.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+  if(!/^(0|[1-9][0-9]{0,18})$/.test(s)||BigInt(s)<min||BigInt(s)>max)throw Error();
+  return BigInt(s);
+}
+function split(n,weights){
+  const total=weights.reduce((a,b)=>a+b,0n);
+  const parts=weights.map(w=>n*w/total);
+  const order=weights.map((w,i)=>({i,r:n*w%total}));
+  order.sort((a,b)=>a.r===b.r?a.i-b.i:a.r>b.r?-1:1);
+  const extra=n-parts.reduce((a,b)=>a+b,0n);
+  for(let i=0;i<Number(extra);i++)parts[order[i].i]++;
+  return parts;
+}
+const names={media:'وسائط',legacy:'ملفات قديمة',backups:'نسخ احتياطية',database:'قاعدة بيانات',temporary:'مؤقت',exports:'تصدير',chat:'محادثات'};
+function add(parent,tag,text){
+  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+}
+find('summary').textContent=state.pools.length+' مجموعة · '+state.total+' بايت في النطاق';
+const groups=state.pools.map((g,i)=>{
+  const box=add(main,'article',''), title=names[g.category];
+  add(box,'h2','مجموعة '+(i+1)+' · '+title);
+  add(box,'p',g.files+' ملف · '+g.aliases+' اسم · '+g.allocated_bytes+' بايت');
+  const rows=g.owners.map(id=>{
+    const field=input(box,'الوزن '+(i+1),id);
+    field.parentNode.prepend(document.createTextNode(id+' · '));
+    return {id,field,out:add(box,'output','')};
+  });
+  return {box,rows,bytes:BigInt(g.allocated_bytes),search:[title,g.category,...g.owners].join(' ').toLowerCase()};
+});
+function filter(){
+  const term=find('filter').value.trim().toLowerCase();
+  for(const g of groups)g.box.hidden=!g.search.includes(term);
+  find('shown').textContent='المجموعات المعروضة '+groups.filter(g=>!g.box.hidden).length;
+}
+find('filter').oninput=filter;filter();
+function update(){
+  const totals=find('totals'), message=find('status'), shared=new Map(), weights=[];
+  totals.replaceChildren();find('save').disabled=true;
+  let missing=0;
+  for(const g of groups){
+    const values=g.rows.map(r=>{
+      r.out.textContent='';
+      try{const n=read(r.field,1n,1000000000n);r.field.removeAttribute('aria-invalid');return n;}
+      catch{r.field.setAttribute('aria-invalid','true');return null;}
+    });
+    if(values.includes(null)){missing++;continue;}
+    const parts=split(g.bytes,values);
+    weights.push(Object.fromEntries(g.rows.map((r,i)=>[r.id,String(values[i])])));
+    g.rows.forEach((r,i)=>{
+      r.out.textContent='الحصة '+parts[i]+' بايت';
+      shared.set(r.id,(shared.get(r.id)||0n)+parts[i]);
+    });
+  }
+  if(missing){message.textContent='مجموعات بأوزان ناقصة أو غير صالحة · '+missing;return;}
+  let sum=0n;
+  for(const id of [...new Set([...Object.keys(state.base),...shared.keys()])].sort()){
+    const base=BigInt(Object.hasOwn(state.base,id)?state.base[id]:'0'), part=shared.get(id)||0n;
+    sum+=base+part;
+    add(totals,'p',id+' · '+base+' + '+part+' = '+(base+part)).dir='ltr';
+  }
+  if(sum!==BigInt(state.total)){message.textContent='تعارض في الإجمالي. أنشئ مراجعة جديدة.';return;}
+  message.textContent='تطابق الإجمالي · '+sum+' بايت';find('save').disabled=false;
+  return {schema:state.schema,snapshot:state.snapshot,weights};
+}
+main.oninput=update;
+find('reset').onclick=()=>{
+  if(!confirm('مسح جميع الأوزان بما فيها المجموعات المخفية؟'))return;
+  for(const g of groups)for(const r of g.rows)r.field.value='';
+  find('filter').value='';filter();update();
+};
+find('save').onclick=()=>{
+  const draft=update();if(!draft)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(draft)],{type:'application/json'}));
+  a.download='link-weights.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+update();
+</script></html>

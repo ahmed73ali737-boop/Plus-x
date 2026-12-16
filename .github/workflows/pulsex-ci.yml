@@ -304,6 +304,7 @@ jobs:
           python tests/browser_proration_preview.py
           python tests/browser_payment_evidence.py
           python tests/browser_backup_planner.py
+          python tests/browser_link_planner.py
           python tests/browser_media_adoption.py
           python tests/browser_subscription_cancellation.py
           python tests/browser_subscription_reactivation.py
