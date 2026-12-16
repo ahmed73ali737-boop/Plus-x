@@ -1,0 +1,9 @@
+[Unit]
+Description=Preview Plus-x local receipts every fifteen minutes at offset %i
+
+[Timer]
+OnCalendar=*-*-* *:09/15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

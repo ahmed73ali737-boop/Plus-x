@@ -141,7 +141,7 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     renderEvents(value);
   }
   let eventFilter='all',deliveryFilter='all',attemptFilter='all';
-  function renderEvents({events:rows,limits,generated_at,handoff_configured}){
+  function renderEvents({events:rows,limits,generated_at,handoff_configured,receipt_sync}){
     const states={none:'دون طلب',accepted:'قبله الموصل',sending:'بانتظار تأكيد الموصل',retry_required:'يحتاج إعادة محاولة'};
     const delivery=selectField('حالة إحالة التنبيه',[['all','كل حالات الإحالة'],...Object.entries(states),['due','حان موعد إعادة المحاولة']],deliveryFilter);
     const attempts=selectField('عدد محاولات الإحالة',[['all','جميع المحاولات'],['first','محاولة واحدة'],['repeated','محاولتان أو أكثر']],attemptFilter);
@@ -158,6 +158,11 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
         'مسار الإحالة مهيأ لحسابك في هذا الموقع. يلزم تأكيدك لكل محاولة. قبول الموصل لا يثبت وصول التنبيه للمستلم.':
         'لا يوجد مسار إحالة مهيأ لحسابك في هذا الموقع. يمكنك مراجعة التنبيهات محليًا.'),
       h('p',{},'حان موعد إعادة المحاولة عند آخر تحديث · '+due+' من '+rows.length),
+      receipt_sync&&due?action('مطابقة إيصالات الإحالة المحلية',()=>perform(async()=>{
+        const r=await api(base+'/receipts/reconcile',{});
+        return {history:await api(base),message:'فُحص '+r.eligible+' · تأكد قبول '+r.accepted+' · تعذّر فحص '+r.failed+
+          ' · تغيّرت الحالة '+r.superseded+' · لم تُرسَل إحالات جديدة.'};
+      })):null,
       filter.node,delivery.node,attempts.node,
       h('p',{class:'muted small'},'يُعاد تطبيق المرشحات عند التنزيل. يعرض الملف آخر حالة لكل تنبيه دون قيم التقرير. البصمة المتوقعة لطلب الصندوق المحلي تساعد على المطابقة ولا تثبت الاستلام.'),
       summary,results);

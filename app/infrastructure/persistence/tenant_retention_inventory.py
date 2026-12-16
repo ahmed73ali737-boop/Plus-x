@@ -5,6 +5,7 @@ from app.infrastructure.persistence.resource_ownership_tables import resource_ow
 from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 
 SCOPED = (
+    ('chat_recovery', 'px_chat_recovery', 'preserve_evidence'),
     ('payment_evidence', 'px_payment_evidence', 'preserve_financial'),
     ('manual_references', 'px_manual_references', 'preserve_financial'),
     ('export_retention', 'px_export_retention', 'preserve_evidence'),

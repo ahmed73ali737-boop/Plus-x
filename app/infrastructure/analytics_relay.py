@@ -113,3 +113,17 @@ class AnalyticsRelay:
             return False
         finally:
             folder.close()
+
+    def confirmed(self, site_id, owner_id, event_id):
+        """Read both artifacts. Never manufacture a missing request, folder or ACK."""
+        path = self.routes.get((site_id, owner_id))
+        if not path:
+            return False
+        request, digest = local_request(event_id)
+        from contextlib import closing
+        try:
+            with closing(PrivateAuditArtifacts(path, create=False)) as folder:
+                return (_matches(folder, digest+'.request', request)
+                        and _matches(folder, digest+'.ack', b'ACCEPTED '+digest.encode()+b'\n'))
+        except FileNotFoundError:
+            return False

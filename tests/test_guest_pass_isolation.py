@@ -281,6 +281,80 @@ def test_withdrawal_code_lost_passes_rotation_and_no_regrant(environment):
     assert client.post(path,json=dict(body,action='status')).json()['linked']
 
 
+def test_consent_expiry_exact_boundary_and_no_silent_renewal(environment,monkeypatch):
+    from app.application import guest_service as service
+    _,_,client,_=environment
+    one,two=register(client),register(client,'isolation-b')
+    def proof(row):
+        return dict(number=row['guest_number'],proof=row['pass_token'])
+    path='/api/public/events/demo/guests/link-choice'
+    base=dict(first=proof(one),second=proof(two),purpose='self_history_v1',other_event='isolation-b')
+    grant=dict(base,revision=0,consent=True,action='grant',valid_days=1)
+    clock='2026-12-16T06:30:00+00:00'
+    monkeypatch.setattr(service,'now',lambda:clock)
+    for bad in (True,0,'1',-1,365):
+        assert client.post(path,json=dict(grant,valid_days=bad)).status_code==422
+    saved=client.post(path,json=grant).json()
+    assert saved['linked'] and saved['expires_at']=='2026-12-17T06:30:00+00:00'
+    clock='2026-12-17T06:29:59+00:00'
+    assert client.post(path,json=grant).json()==saved
+    assert client.post(path,json=dict(grant,valid_days=7)).status_code==409
+    issued=client.post(path,json=dict(base,action='issue_withdrawal',revision=1,confirm_replace=True)).json()
+    active=client.post(path,json=dict(base,action='status')).json()
+    assert active['withdrawal_code']==issued['withdrawal_code'] and active['expires_at']==saved['expires_at']
+    clock=saved['expires_at']
+    result=client.post(path,json=dict(base,action='status')).json()
+    assert not result['linked'] and result['expired'] and result['revision']==1
+    assert result['withdrawal_code'] is None
+    # A late code cancellation must not tell the guest an expired grant is active.
+    cancel=dict(base,action='cancel_withdrawal_code',revision=1,confirm_cancel=True,
+                code_version=issued['withdrawal_code']['version'])
+    late=client.post(path,json=cancel).json()
+    assert late['expired'] and not late['linked'] and late['withdrawal_code'] is None
+    assert client.post(path,json=grant).status_code==409
+    assert client.post(path,json=dict(base,action='issue_withdrawal',revision=1,confirm_replace=True)).status_code==409
+    updated=client.post(path,json=dict(grant,revision=1,valid_days=7)).json()
+    assert updated['linked'] and updated['revision']==2
+    assert updated['expires_at']=='2026-12-24T06:30:00+00:00'
+    rows=client.post(path,json=dict(base,action='history',revision=2)).json()['items']
+    assert [r['expires_at'] for r in rows]==[updated['expires_at'],saved['expires_at']]
+
+
+def test_withdraw_pass_links_keeps_peer_pair_and_replay_safe(environment):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.infrastructure.persistence.tables import guest_withdrawal_receipts
+    app,admin,client,_=environment
+    third=admin.post('/api/admin/sites',json=dict(kind='event',parent_id='platform',slug='isolation-c',title='Event C')).json()
+    admin.post('/api/admin/sites/'+third['id']+'/publish',json=dict(draft_rev=1)).raise_for_status()
+    cards={}
+    for slug in ['demo','isolation-b','isolation-c']:
+        guest=register(client,slug)
+        cards[slug]=dict(number=guest['guest_number'],proof=guest['pass_token'])
+    pairs=[('demo','isolation-b'),('isolation-c','demo'),('isolation-b','isolation-c')]
+    def decide(pair,action,revision=0):
+        first,second=pair
+        return client.post('/api/public/events/'+first+'/guests/link-choice',json=dict(
+            first=cards[first],second=cards[second],purpose='self_history_v1',other_event=second,
+            action=action,revision=revision,consent=True)).json()
+    assert all(decide(pair,'grant')['linked'] for pair in pairs)
+    endpoint='/api/public/events/demo/guests/withdraw-links'
+    body=dict(cards['demo'],request_key=uuid.uuid4().hex,confirm_withdraw_all=True)
+    assert client.post(endpoint,json=dict(body,proof=cards['isolation-b']['proof'])).status_code==403
+    assert client.post(endpoint,json=dict(body,confirm_withdraw_all=1)).status_code==422
+    assert client.post(endpoint,json=dict(body,other_event='demo')).status_code==422
+    with ThreadPoolExecutor(2) as pool:
+        replies=list(pool.map(lambda _:client.post(endpoint,json=body),range(2)))
+    ack=dict(request_processed=True,grants_access=False,profile_shared=False)
+    assert all(r.json()==ack and 'no-store' in r.headers['cache-control'] for r in replies)
+    assert [decide(pair,'status')['linked'] for pair in pairs]==[False,False,True]
+    assert decide(pairs[0],'grant',2)['linked']
+    assert client.post(endpoint,json=body).json()==ack
+    assert decide(pairs[0],'status')['linked']
+    with app.state.engine.connect() as tx:
+        row=tx.execute(select(guest_withdrawal_receipts)).one()
+        assert all(s not in str(row) for s in (*cards['demo'].values(),body['request_key']))
+
+
 def test_cancel_only_current_withdrawal_code_preserves_grant_and_audit(environment):
     from app.infrastructure.persistence.tables import audit, link_withdrawal_codes
     app,_,client,_=environment

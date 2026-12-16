@@ -9,7 +9,7 @@ _NAME = re.compile(r'[a-f0-9]{32}\.[a-f0-9]{32}\.(?:part|json)\Z')
 
 
 class PrivateAuditArtifacts:
-    def __init__(self, root):
+    def __init__(self, root, *, create=True):
         if os.name != 'posix': raise Unavailable('AUDIT_EXPORT_POSIX_REQUIRED')
         root = Path(root).absolute()
         # Walk by pinned descriptors, forbidding symlinks in every path component.
@@ -17,8 +17,9 @@ class PrivateAuditArtifacts:
         try:
             for part in root.parts[1:]:
                 if part in ('.','..'): raise ValueError('UNSAFE_EXPORT_DIRECTORY')
-                try: os.mkdir(part, 0o700, dir_fd=fd)
-                except FileExistsError: pass
+                if create:
+                    try: os.mkdir(part, 0o700, dir_fd=fd)
+                    except FileExistsError: pass
                 child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
                 os.close(fd); fd = child
             info = os.fstat(fd)

@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.infrastructure.persistence.tables import users, sites
 from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owned
-from app.infrastructure.persistence.tenant_chat_tables import continuation_requests as requests, successors, reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tenant_chat_tables import recovery, continuation_requests as requests, successors, reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
 from app.infrastructure.persistence.tenant_chat_moderation_repository import ChatModerationStorage, message_projection
 from app.infrastructure.persistence.tenant_chat_moderation_tables import visibility
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
@@ -214,3 +214,33 @@ class SqlTenantChat(ChatModerationStorage):
             state='delivered',delivered_at=at,lease_token=None,lease_until=None)
         return tx.execute(update(outbox).where(outbox.c.id==ident,outbox.c.state=='claimed',outbox.c.lease_token==token,
             outbox.c.lease_until>at).values(**values)).rowcount==1
+
+    def recovery(self, tx, tid, *, room=None, ident=None):
+        c = recovery.c
+        match = c.room_id == room if room is not None else c.id == ident
+        return tx.execute(select(recovery).where(c.tenant_id == tid, match)).mappings().first()
+
+    def recovery_page(self, tx, tid, generation, after, limit):
+        c = recovery.c
+        return tx.execute(select(recovery).where(c.tenant_id == tid, c.owner_revision == generation,
+            c.state == 'ready', c.id > after).order_by(c.id).limit(limit)).mappings().all()
+
+    def recovery_members(self, tx, tid, rid):
+        # Include temporarily disabled members. They must not silently lower the quorum.
+        c = participants.c
+        return tx.execute(select(c.user_id, c.joined_at, users.c.active).join(members, and_(
+            members.c.user_id == c.user_id, members.c.tenant_id == c.tenant_id,
+            members.c.joined_at == c.joined_at)).join(users, users.c.id == c.user_id).where(
+            c.tenant_id == tid, c.room_id == rid).order_by(c.user_id)).mappings().all()
+
+    def save_recovery(self, tx, values):
+        keys = ['tenant_id','room_id']
+        stmt = self._insert(tx, recovery).values(**values)
+        tx.execute(stmt.on_conflict_do_update(index_elements=keys,
+                   set_={k:v for k,v in values.items() if k not in keys}))
+
+    def recover_archive(self, tx, tid, rid, revision, archive, at):
+        c = event_archives.c
+        return tx.execute(update(event_archives).where(c.tenant_id == tid, c.room_id == rid,
+            c.revision == revision, c.archived.is_(not archive)).values(archived=archive,
+            revision=revision+1, changed_at=at).returning(c.revision)).scalar_one_or_none()

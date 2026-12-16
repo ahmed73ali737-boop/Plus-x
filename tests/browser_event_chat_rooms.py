@@ -117,6 +117,21 @@ def run(temp):
         button(recovery,'متابعة الفعالية · فعالية event-demo · داخل المنصة فقط').click()
         expect(button(recovery,'إرسال الرسالة')).to_be_visible()
         button(reader,'مؤرشفة · Second archive · فعالية event-demo · داخل المنصة فقط').click()
+        button(reader,'الموافقة على استعادة الكتابة').click()
+        expect(reader.get_by_text('الموافقات 1 من 2',exact=True)).to_be_visible()
+        old_state=context.request.get(old).json()['recovery']
+        assert context.request.put(old+'/recovery',data=dict(revision=old_state['revision'],
+            scope=old_state['scope'],agree=True)).ok
+        button(recovery,'عرض طلبات الاستعادة').click()
+        button(recovery,'اعتماد استعادة الكتابة').click()
+        expect(recovery.get_by_text('استؤنفت الكتابة للمشاركين.',exact=True)).to_be_visible()
+        assert successor.request.get(old).status==404
+        assert 'Second archive' not in recovery.locator('body').inner_text()
+        expect(button(reader,'إرسال الرسالة')).to_be_visible(timeout=12000)
+        button(reader,'إيقاف الكتابة وإعادة الأرشفة').click()
+        expect(button(reader,'إرسال الرسالة')).to_be_hidden(timeout=12000)
+        expect(reader.get_by_text('الموافقات 0 من 2',exact=True)).to_be_visible()
+        print('PASS unanimous writing recovery and pause without new owner access')
         button(reader,'طلب غرفة جديدة مع المالك').click()
         expect(button(reader,'سحب طلب غرفة المتابعة')).to_be_visible()
         reader.get_by_label('معرّف الفعالية للمتابعة',exact=True).fill('event-demo')

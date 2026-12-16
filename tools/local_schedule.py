@@ -17,6 +17,14 @@ def launch(env, queue, execute=subprocess.run):
         worker = 'tenant_renewal_worker.py'
         common = ['--resume', '--minimum-interval=240']
         max_pages = 10
+    elif queue == 'receipts':
+        if not env.get('PX_ANALYTICS_LOCAL_ROUTES'):
+            print(json.dumps({'error':'SCHEDULE_NOT_CONFIGURED'}))
+            return 2
+        streams = [('receipts', [])]
+        worker = 'analytics_receipts.py'
+        common = ['--require-complete']
+        max_pages = 100
     elif queue == 'analytics':
         streams = [('analytics', [])]
         worker = 'analytics_schedule_worker.py'
@@ -52,5 +60,5 @@ def launch(env, queue, execute=subprocess.run):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    parser.add_argument('--execute',required=True,choices=('billing','analytics'))
+    parser.add_argument('--execute',required=True,choices=('billing','analytics','receipts'))
     sys.exit(launch(os.environ, parser.parse_args().execute))

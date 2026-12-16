@@ -6051,6 +6051,124 @@
         "summary": "Orphans"
       }
     },
+    "/api/account/tenants/{tenant_id}/chat/recoveries": {
+      "get": {
+        "operationId": "recoveries_api_account_tenants__tenant_id__chat_recoveries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recoveries"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/recoveries/{request_id}/decision": {
+      "post": {
+        "operationId": "decide_recovery_api_account_tenants__tenant_id__chat_recoveries__request_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Recovery"
+      }
+    },
     "/api/account/tenants/{tenant_id}/chat/rooms": {
       "get": {
         "operationId": "rooms_api_account_tenants__tenant_id__chat_rooms_get",
@@ -7212,6 +7330,122 @@
           }
         },
         "summary": "Read"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery": {
+      "put": {
+        "operationId": "vote_recovery_api_account_tenants__tenant_id__chat_rooms__room_id__recovery_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vote Recovery"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery/pause": {
+      "post": {
+        "operationId": "pause_recovery_api_account_tenants__tenant_id__chat_rooms__room_id__recovery_pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Recovery"
       }
     },
     "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/reports": {
@@ -17207,6 +17441,43 @@
         "summary": "Review Analytics Event"
       }
     },
+    "/api/admin/sites/{sid}/metrics/history/receipts/reconcile": {
+      "post": {
+        "operationId": "sync_analytics_receipts_api_admin_sites__sid__metrics_history_receipts_reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Analytics Receipts"
+      }
+    },
     "/api/admin/sites/{sid}/metrics/history/rules": {
       "post": {
         "operationId": "create_analytics_rule_api_admin_sites__sid__metrics_history_rules_post",
@@ -20941,6 +21212,55 @@
           }
         },
         "summary": "Guest Sync"
+      }
+    },
+    "/api/public/events/{event_slug}/guests/withdraw-links": {
+      "post": {
+        "operationId": "withdraw_links_api_public_events__event_slug__guests_withdraw_links_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_slug",
+            "required": true,
+            "schema": {
+              "title": "Event Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Withdraw Links"
       }
     },
     "/api/public/events/{event_slug}/guests/{guest_number}": {

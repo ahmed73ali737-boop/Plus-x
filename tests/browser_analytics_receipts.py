@@ -1,0 +1,56 @@
+"""Real local request, explicit inbox ACK, and receipt-only sync on Chromium."""
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from playwright.sync_api import expect,sync_playwright
+from browser_analytics_history import open_metrics
+from browser_tenant_communications import login,running_server,button
+from tools.analytics_inbox import inbox
+
+
+def main():
+    with TemporaryDirectory(prefix='px-receipt-') as tmp:
+        root=Path(tmp)
+        folder=root/'inbox'
+        folder.mkdir(mode=0o700)
+        with running_server(root) as (_,session):
+            account=json.loads((root/'accounts.json').read_text())[0]
+            uid=session.post('/api/auth/login',json=account).json()['user']['id']
+        routes=json.dumps([dict(site_id='platform',owner_id=uid,directory=str(folder))])
+        with patch.dict(os.environ,{'PX_ANALYTICS_LOCAL_ROUTES':routes}), running_server(root) as (url,_), sync_playwright() as pw:
+            browser=pw.chromium.launch(args=['--no-sandbox'])
+            context,user=login(browser,url,account)
+            assert user['id']==uid
+            api='/api/admin/sites/platform/metrics'
+            options=context.request.get(api).json()['local_alert_options']
+            metric=next(row for row in options if row['section']=='counts' and row['metric']=='visit')
+            api+='/history'
+            rule=context.request.post(api+'/rules',data=dict(title='Receipt',metric_id=metric['id'],threshold=0,
+                operator='gte',cooldown_minutes=15,request_key='receipt1')).json()['rule']
+            assert context.request.post(api+'/rules/'+rule['id']+'/evaluate').ok
+            page=context.new_page()
+            errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.on('dialog',lambda d:d.accept())
+            page.goto('/admin')
+            panel=open_metrics(page)
+            button(panel,'طلب تسليم مرجع التنبيه').click()
+            sync=button(panel,'مطابقة إيصالات الإحالة المحلية')
+            expect(sync).to_be_visible()
+            request,=folder.glob('*.request')
+            assert inbox('platform',uid,accept=request.stem)['state']=='accepted'
+            sync.click()
+            expect(panel).to_contain_text('تأكد قبول 1')
+            expect(sync).to_have_count(0)
+            page.reload()
+            expect(open_metrics(page)).to_contain_text('قبله الموصل · المحاولة 1')
+            assert len(list(folder.iterdir()))==2 and not errors,errors
+            browser.close()
+    print('PASS receipt-only match after manual local ACK, no redelivery, persisted after reload')
+
+
+if __name__=='__main__':
+    main()

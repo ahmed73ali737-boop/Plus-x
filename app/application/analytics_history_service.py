@@ -179,6 +179,7 @@ def history_for_actor(tx, user, site_id, adapter=None):
             'snapshot_retention': _retention(tx, context),
             'evaluation_mode': 'manual_or_explicit_opt_in_one_shot', 'schedule_consent_version': timing.CONSENT_VERSION,
             'handoff_configured': _configured_for(adapter, site_id, owner),
+            'receipt_sync': _configured_for(adapter, site_id, owner) and callable(getattr(adapter,'confirmed',None)),
             'schedule_execution': 'operator_one_shot_only', 'delivery': 'in_app_only', 'generated_at': at}
 
 
