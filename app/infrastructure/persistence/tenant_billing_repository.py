@@ -1,4 +1,4 @@
-from app.infrastructure.persistence.tenant_billing_tables import evidence, manual_refs
+from app.infrastructure.persistence.tenant_billing_tables import evidence, manual_refs, settlement_events
 from sqlalchemy import select, insert, update, delete, func, inspect, table, column
 from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references, payment_trials
 from app.infrastructure.persistence.tenant_billing_tables import bank_claims, bank_register, proration_trials as scenarios
@@ -208,3 +208,32 @@ class SqlTenantBilling:
             return False
         return insert_once(tx, manual_refs, dict(reference=reference, tenant_id=tid,
                            invoice_id=invoice), ['reference'])
+
+    def settlement_page(self, tx, tid, invoice_id, before=None):
+        c = settlement_events.c
+        q = select(settlement_events).where(c.tenant_id == tid, c.invoice_id == invoice_id)
+        if before is not None:
+            q = q.where(c.revision < before)
+        return tx.execute(q.order_by(c.revision.desc()).limit(11)).mappings().all()
+
+    def settlement_event(self, tx, tid, *, key=None, invoice_id=None, revision=None):
+        c = settlement_events.c
+        q = select(settlement_events).where(c.tenant_id == tid)
+        if key is not None:
+            q = q.where(c.request_key == key)
+        else:
+            q = q.where(c.invoice_id == invoice_id, c.revision == revision)
+        return tx.execute(q).mappings().first()
+
+    def append_settlement(self, tx, values):
+        tx.execute(insert(settlement_events).values(**values))
+
+    def settlement_heads(self, tx, tid, after, pending):
+        c = settlement_events.c
+        latest = select(c.invoice_id, func.max(c.revision).label('revision')).where(
+            c.tenant_id == tid, c.invoice_id > after).group_by(c.invoice_id).subquery()
+        q = select(settlement_events).join(latest, (latest.c.invoice_id == c.invoice_id) &
+            (latest.c.revision == c.revision)).where(c.tenant_id == tid)
+        if pending:
+            q = q.where(c.action.in_(('submit', 'reverse')))
+        return tx.execute(q.order_by(c.invoice_id).limit(21)).mappings().all()

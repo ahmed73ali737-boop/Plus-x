@@ -398,3 +398,50 @@ def test_cancel_only_current_withdrawal_code_preserves_grant_and_audit(environme
         entries=tx.execute(select(audit.c.details).where(
             audit.c.action=='guest_withdrawal_code_cancelled')).scalars().all()
         assert entries==[{'revision':1}]
+
+
+def test_guest_consent_does_not_revive_after_scope_roundtrip(environment):
+    from sqlalchemy import delete, insert
+    from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as resources
+    from test_tenant_ownership import login, PREFIX
+    app, _, client, second = environment
+    owner, _ = login(app, 1)
+    tenants=[owner.post(PREFIX,json=dict(name='Space '+str(i),request_key=uuid.uuid4().hex)).json()['id']
+             for i in range(2)]
+    def proof(row):
+        return dict(number=row['guest_number'],proof=row['pass_token'])
+    first, peer = proof(register(client)), proof(register(client,'isolation-b'))
+    path='/api/public/events/demo/guests/link-choice'
+    base=dict(first=first,second=peer,purpose='self_history_v1',other_event='isolation-b')
+    def status():
+        result=client.post(path,json=dict(base,action='status'))
+        assert result.is_success,result.text
+        return result.json()
+    grant=dict(base,action='grant',consent=True,revision=0)
+    assert client.post(path,json=grant).json()['linked']
+    c=resources.c
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(resources).values(kind='event',resource_id=second,tenant_id=tenants[0]))
+    state=status()
+    assert not state['linked'] and state['revision']==0
+    assert client.post(path,json=grant).status_code==409
+    scoped=dict(grant,consent_scope=state['consent_scope'])
+    assert client.post(path,json=scoped).json()['linked']
+    with app.state.engine.begin() as tx:
+        tx.execute(update(resources).where(c.resource_id==second).values(tenant_id=tenants[0]))
+    assert status()['linked']
+    with app.state.engine.begin() as tx:
+        for tid in tenants[::-1]:
+            tx.execute(update(resources).where(c.resource_id==second).values(tenant_id=tid))
+    fresh=status()
+    assert not fresh['linked'] and fresh['consent_scope']!=state['consent_scope']
+    assert client.post(path,json=scoped).status_code==409
+    assert client.post(path,json=dict(grant,consent_scope=fresh['consent_scope'])).json()['linked']
+    withdrawal=dict(first,request_key=uuid.uuid4().hex,confirm_withdraw_all=True)
+    assert client.post(path.replace('link-choice','withdraw-links'),json=withdrawal).is_success
+    assert not status()['linked'] and status()['revision']==2
+    with app.state.engine.begin() as tx:
+        tx.execute(delete(resources).where(c.resource_id==second))
+    assert not status()['linked'] and status()['revision']==0
+    assert client.post(path,json=grant).status_code==409
+    owner.close()

@@ -141,3 +141,40 @@ def test_missing_checkpoint_write_rolls_back_page(system):
     assert result['errors'] == 1 and result['pages'] == 0
     saved = state(engine, 'renewals/preview')
     assert saved['after'] == '' and saved['pages'] == 1 and saved['errors'] == 1
+
+
+def test_cadence_counts_runs_not_pages_and_ignores_deferrals(system):
+    engine=system[0].state.engine
+    cp.schema.create_all(engine)
+    def fetch(db, after):
+        return dict(checked=1, errors=0, outcomes=[], next_after=None if after else 'private-cursor')
+    for queue in ('renewals','cancellations'):
+        cp.resume(engine,queue+'/preview',fetch,scan,4)
+        assert cp.resume(engine,queue+'/preview',fetch,scan,4,240)['deferred']
+    first=cp.health(engine,'preview',30,120,window=2)
+    assert not first['healthy'] and first['queues']['renewals']['alerts']==['samples']
+    assert first['queues']['renewals']['cadence']['observed']==1
+    for queue in ('renewals','cancellations'):
+        cp.resume(engine,queue+'/preview',fetch,scan,4)
+    result=invoke(engine,'--health','preview','--cadence-runs','2','--max-gap-seconds','420')
+    assert result.returncode==0 and 'private-cursor' not in result.stdout
+    q=json.loads(result.stdout)['queues']['renewals']
+    assert q['pages']==4 and q['cadence']['observed']==2 and q['cadence']['unsuccessful']==0
+    assert invoke(engine,'--cadence-runs','2','--resume').returncode==2
+    assert invoke(engine,'--health','preview','--cadence-runs','21').returncode==2
+    assert invoke(engine,'--health','preview','--max-gap-seconds','20').returncode==2
+    rows=cp.read_states(engine)
+    html=cp.render_dashboard(rows,datetime.now(timezone.utc),30,120,'preview',2,420)
+    assert html.count('تشغيلات العينة 2 من 2')==2 and 'private-cursor' not in html
+
+
+def test_cadence_reports_gap_interruption_and_legacy_without_fabricating_runs():
+    now=datetime.now(timezone.utc)
+    def item(age,finished=True):
+        return dict(started=(now-timedelta(seconds=age)).isoformat(),
+                    at=(now-timedelta(seconds=age-1)).isoformat(),finished=finished,
+                    pages=1,checked=1,errors=0)
+    data,alerts=cp.cadence(dict(runs=[item(5),item(700,False)]),now,2,420)
+    assert data['max_gap_seconds']==695 and data['unsuccessful']==1
+    assert alerts==['gap','interrupted']
+    assert cp.cadence({},now,2,420)[1]==['samples']

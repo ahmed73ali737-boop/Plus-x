@@ -94,6 +94,14 @@ def main():
             started=time.monotonic()
             cli('pg_restore',names[1],'--exit-on-error','--no-owner','--no-acl',input_bytes=dump.read_bytes())
             report['restore_seconds']=round(time.monotonic()-started,3)
+            if parsed.host in ('127.0.0.1','::1') and not parsed.query:
+                from tools.restore_postgres_review import compare
+                from hashlib import sha256
+                clean = compare(restored,[sha256(b'no-such-synthetic-value').hexdigest()])
+                mark('isolated_value_scan_completed',not clean['blocked'] and clean['checked_tables']>10)
+                matched = compare(restored,[sha256(b'upgrade-event').hexdigest()])
+                mark('restored_excluded_value_blocked',matched['blocked'] and matched['reappeared_values']>0
+                     and not matched['unresolved'] and matched['deleted_records']==0)
             with restored.connect() as c:
                 mark('restored_all_table_fingerprints_match',state_fingerprints(c)==snapshot)
                 # Empty tables can have equal fingerprints despite a missing
@@ -172,6 +180,13 @@ def main():
                     schema.get_pk_constraint('px_download_receipts')['constrained_columns']==['tenant_id','id'])
                 mark('restored_event_review',{'review_revision','review_state','reviewed_at','remind_at'} <=
                     {column['name'] for column in schema.get_columns('px_analytics_events')})
+                mark('restored_guest_scope_rotation',c.execute(text(
+                    "SELECT count(*) FROM pg_trigger WHERE tgname='px_rotate_guest_scope_trigger' AND tgenabled='O'"
+                )).scalar_one()==1)
+                mark('restored_settlement_scope', any(
+                    key['constrained_columns']==['tenant_id','invoice_id']
+                    and key['referred_table']=='px_tenant_invoices'
+                    for key in schema.get_foreign_keys('px_settlement_events')))
                 mark('restored_chat_recovery_scope',any(
                     key['constrained_columns']==['tenant_id','room_id']
                     and key['referred_table']=='px_tenant_chat_event_archives'

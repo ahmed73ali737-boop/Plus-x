@@ -1,0 +1,16 @@
+[Unit]
+Description=Read-only cadence check for Plus-x renewal and cancellation workers
+ConditionPathExists=/etc/plusx/billing-execute.env
+
+[Service]
+Type=oneshot
+User=plusx
+WorkingDirectory=/opt/plusx
+EnvironmentFile=/etc/plusx/billing-execute.env
+StateDirectory=plusx-billing-monitor
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 tools/tenant_renewal_worker.py --health execute --cadence-runs 6 --max-gap-seconds 480 --report-dir ${STATE_DIRECTORY}
+TimeoutStartSec=45
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes

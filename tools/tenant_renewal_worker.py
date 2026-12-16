@@ -68,6 +68,8 @@ def main():
     parser.add_argument('--stale-minutes', type=int, default=30)
     parser.add_argument('--sweep-minutes', type=int, default=120)
     parser.add_argument('--minimum-interval', type=int, default=0, help='Seconds between durable passes')
+    parser.add_argument('--cadence-runs', type=int, help='Check the most recent 2..20 durable invocations')
+    parser.add_argument('--max-gap-seconds', type=int, help='Max start gap and age, default 420 seconds')
     parser.add_argument('--report-dir', help='Private directory for the atomic health report')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--health', choices=['preview', 'execute'], help='Read-only queue health')
@@ -76,6 +78,10 @@ def main():
     group.add_argument('--init-state', action='store_true', help='Create operator state table only')
     group.add_argument('--dashboard', action='store_true', help='Write private Arabic HTML to stdout')
     args = parser.parse_args()
+    if args.cadence_runs is not None and (not args.health or not 2 <= args.cadence_runs <= 20):
+        parser.error('cadence requires --health and 2..20 invocations')
+    if args.max_gap_seconds is not None and (not args.cadence_runs or not 1 <= args.max_gap_seconds <= 86400):
+        parser.error('max gap requires --cadence-runs and 1..86400 seconds')
     if args.report_dir is not None and not args.health:
         parser.error('--report-dir requires --health')
     if not 1 <= args.limit <= 100 or not 1 <= args.pages <= 10:
@@ -98,7 +104,8 @@ def main():
             return 0
         if args.health:
             report = checkpoint.health(engine, args.health, args.stale_minutes, args.sweep_minutes,
-                                       report_dir=args.report_dir)
+                                       report_dir=args.report_dir, window=args.cadence_runs or 0,
+                                       max_gap=args.max_gap_seconds or 420)
             print(json.dumps(report))
             return 0 if report['healthy'] else 3
         if args.dashboard:

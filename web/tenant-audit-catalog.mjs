@@ -5,6 +5,8 @@ const campaignActions={create:'إنشاء حملة محلية',save:'حفظ مس
 const metadataRecordActions={created:'إنشاء سجل مرن',updated:'تعديل سجل مرن',assigned:'إسناد سجل مرن',commented:'تعليق على سجل مرن',archived:'أرشفة سجل مرن',transitioned:'تنفيذ إجراء على سجل مرن',proposed:'طلب اعتماد إجراء',approved:'اعتماد إجراء سجل',rejected:'رفض إجراء سجل',cancelled:'سحب إجراء سجل',expired:'انتهاء مهلة إجراء سجل',invalidated:'تغير صلاحية إجراء سجل'};
 const metadataDefinitionActions={created:'إنشاء تعريف أعمال',saved:'حفظ مسودة تعريف',archived:'أرشفة تعريف أعمال',submitted:'إرسال تعريف للمراجعة',approved:'اعتماد إصدار تعريف',rejected:'رفض مسودة تعريف',withdrawn:'سحب مراجعة تعريف',schema_exported:'تصدير مخطط تعريف'};
 export const tenantAuditActions=Object.freeze({
+ tenant_settlement_submit:'تقديم تسوية يدوية',tenant_settlement_approve:'اعتماد قيد التسوية',tenant_settlement_decline:'رفض طلب التسوية',
+ tenant_settlement_reverse:'طلب عكس تسوية',tenant_settlement_withdraw:'سحب طلب التسوية',
  metrics_local_receipt_matched:'مطابقة إيصال إحالة تنبيه محلي',
  tenant_chat_recovery_approved:'قبول استعادة الكتابة بإجماع المشاركين',tenant_chat_recovery_declined:'رفض استعادة الكتابة',
  tenant_invoice_statement_reviewed:'مراجعة حركات فاتورة مسوّاة',

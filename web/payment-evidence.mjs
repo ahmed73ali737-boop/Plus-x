@@ -1,9 +1,16 @@
+import {settlementBook} from './settlement-book.mjs';
 import {api,button,field,h,msg,newRequestKey,selectField} from './ui.mjs';
 
 const states={pending:'بانتظار المراجعة',approved:'مقبول',declined:'مرفوض',withdrawn:'مسحوب',void:'ملغى'};
 const reasons={not_found:'المرجع غير موجود',wrong_amount:'اختلاف المبلغ أو العملة',wrong_invoice:'الفاتورة غير مطابقة',duplicate:'مرجع مكرر',unverified:'تعذر التأكد من الحركة'};
 const outcomes={...reasons,owner:'سحبه المالك',invoice_void:'أُلغيت الفاتورة',matched:'طابقته الإدارة مع الكشف'};
 const errors={
+  SETTLEMENT_INCOMPLETE:'أكمل مطابقة الحركات وأدخل الرسوم والتحويل.',
+  SETTLEMENT_STALE:'تغيّرت الحركات أو الطلب. حدّث السجل وأعد المطابقة.',
+  SETTLEMENT_BUSY:'يوجد طلب أو قيد نشط. راجع السجل أولًا.',
+  SETTLEMENT_TAX_SCOPE:'اختر مسودة أصلية مرتبطة بهذه الفاتورة بنفس العملة والإجمالي.',
+  SETTLEMENT_CREDIT_GAP:'إجمالي الإشعارات الدائنة النشطة لا يساوي الاسترداد المعتمد.',
+  TAX_DRAFT_CONFLICT:'راجع رقم المسودة في إعدادات الضريبة.',
   MANUAL_SETTLEMENT_REQUIRED:'اختر فاتورة مسوّاة يدويًا بعد تحديث الفواتير.',
   STATEMENT_CAPACITY_EXCEEDED:'تجاوزت حركات الفاتورة حد 200 حركة. تلزم مراجعة مستقلة.',
   EVIDENCE_PREVIEW_CHANGED:'تغيرت بيانات المطابقة. أعد مقارنة الكشف.',
@@ -106,7 +113,10 @@ export function evidencePanel(base,invoices,refresh,platform=false){
       const text=input.value.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
       return /^-?\d+$/.test(text)&&Number.isSafeInteger(Number(text))?Number(text):NaN;
     }
-    function reset(){result.replaceChildren();}
+    const book=settlementBook(endpoint,target.input,platform,evidenceError);
+    const draft=field('رقم مسودة الضريبة المرتبطة (اختياري)','text','',{dir:'ltr',inputmode:'numeric',maxlength:10});
+    if(!platform)section.append(draft.node,line('يتطلب الربط مطابقة جميع الاستردادات مع الإشعارات النشطة حسب ترتيب التسجيل.'));
+    function reset(){result.replaceChildren();book.clear();}
     section.addEventListener('input',reset);
     section.addEventListener('change',reset);
     section.append(button('مطابقة حركات الفاتورة',async()=>{
@@ -128,15 +138,21 @@ export function evidencePanel(base,invoices,refresh,platform=false){
       lock(true);
       try{
         result.textContent='جارٍ فحص الحركات…';
-        const report=await api(endpoint+'/reconcile',{...body,...await source(selected)});
+        const revision=draft.input.value.trim()?minor(draft.input):null;
+        if(revision!==null&&!(revision>=1&&revision<2147483647)){result.textContent='أدخل رقم مسودة صالحًا.';return;}
+        const statement={...body,...await source(selected)};
+        const report=await api(endpoint+'/reconcile',statement);
+        if(!section.isConnected)return;
         renderReview(result,report);
+        await book.show(statement,report,revision);
       }catch(e){result.textContent=e instanceof TypeError?'تحقق من ترميز UTF-8 والاتصال.':evidenceError(e);}
       finally{lock(false);}
     },'btn secondary'),button('مسح بيانات المراجعة',()=>{
-      for(const input of [file,account.input,fee.input,paid.input])input.value='';
+      for(const input of [file,account.input,fee.input,paid.input,draft.input])input.value='';
       reset();
     },'btn secondary'),result);
     panel.insertBefore(section,form);
+    panel.insertBefore(book.panel,form);
   }
   function renderReview(box,r){
     const labels={...reasons,wrong_currency:'اختلاف العملة',wrong_amount:'اختلاف المبلغ أو الاتجاه',matched:'مطابق',pending:'معلّق',reversed:'معكوس'};

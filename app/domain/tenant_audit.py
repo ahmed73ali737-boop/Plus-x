@@ -2,6 +2,8 @@
 from app.domain.errors import fail
 
 DETAILS = {
+    **{'tenant_settlement_'+action: ('tenant_id','invoice_id','revision') for action in
+       ('submit','approve','decline','withdraw','reverse')},
     'tenant_invoice_statement_reviewed': ('tenant_id','invoice_id'),
     'metrics_local_receipt_matched': ('tenant_id','event_id'),
     'tenant_chat_recovery_approved': ('tenant_id','revision'),

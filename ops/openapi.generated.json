@@ -204,6 +204,299 @@
         "title": "BankTrial",
         "type": "object"
       },
+      "BookApprove": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "approve",
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceStatement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement_digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Statement Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "request_key",
+          "revision",
+          "confirmed",
+          "action",
+          "statement_digest"
+        ],
+        "title": "BookApprove",
+        "type": "object"
+      },
+      "BookDecline": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "decline",
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unverified",
+              "mismatch",
+              "obsolete"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "request_key",
+          "revision",
+          "confirmed",
+          "action",
+          "reason"
+        ],
+        "title": "BookDecline",
+        "type": "object"
+      },
+      "BookPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "maximum": 2147483646.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/InvoiceStatement"
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "title": "BookPreview",
+        "type": "object"
+      },
+      "BookReverse": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "reverse",
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "correction",
+              "refund",
+              "credit_change"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_revision": {
+            "maximum": 2147483646.0,
+            "minimum": 1.0,
+            "title": "Source Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "request_key",
+          "revision",
+          "confirmed",
+          "action",
+          "source_revision",
+          "reason"
+        ],
+        "title": "BookReverse",
+        "type": "object"
+      },
+      "BookSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "submit",
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "maximum": 2147483646.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/InvoiceStatement"
+          }
+        },
+        "required": [
+          "statement",
+          "invoice_id",
+          "request_key",
+          "revision",
+          "confirmed",
+          "action",
+          "digest"
+        ],
+        "title": "BookSubmit",
+        "type": "object"
+      },
+      "BookWithdraw": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "withdraw",
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "invoice_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "reason": {
+            "const": "cancelled",
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_key": {
+            "pattern": "^[A-Za-z0-9_-]{1,140}$",
+            "title": "Request Key",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "request_key",
+          "revision",
+          "confirmed",
+          "action",
+          "reason"
+        ],
+        "title": "BookWithdraw",
+        "type": "object"
+      },
       "CSVProfile": {
         "additionalProperties": false,
         "properties": {
@@ -2939,6 +3232,232 @@
           }
         },
         "summary": "Review Statement"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/evidence/settlements": {
+      "get": {
+        "operationId": "settlements_api_account_tenants__tenant_id__billing_evidence_settlements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlements"
+      },
+      "post": {
+        "operationId": "request_settlement_api_account_tenants__tenant_id__billing_evidence_settlements_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BookSubmit"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BookReverse"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BookWithdraw"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Settlement"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/evidence/settlements/inbox": {
+      "get": {
+        "operationId": "settlement_requests_api_account_tenants__tenant_id__billing_evidence_settlements_inbox_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pending",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Pending",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "pattern": "^[A-Za-z0-9_-]{0,64}$",
+              "title": "After",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlement Requests"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/evidence/settlements/preview": {
+      "post": {
+        "operationId": "settlement_preview_api_account_tenants__tenant_id__billing_evidence_settlements_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlement Preview"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/evidence/{revision}/withdraw": {
@@ -20108,6 +20627,182 @@
           }
         },
         "summary": "Review Statement"
+      }
+    },
+    "/api/admin/tenants/{tenant_id}/billing/evidence/settlements": {
+      "get": {
+        "operationId": "settlements_api_admin_tenants__tenant_id__billing_evidence_settlements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlements"
+      },
+      "post": {
+        "operationId": "decide_settlement_api_admin_tenants__tenant_id__billing_evidence_settlements_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BookApprove"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BookDecline"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Settlement"
+      }
+    },
+    "/api/admin/tenants/{tenant_id}/billing/evidence/settlements/inbox": {
+      "get": {
+        "operationId": "settlement_requests_api_admin_tenants__tenant_id__billing_evidence_settlements_inbox_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pending",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Pending",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "pattern": "^[A-Za-z0-9_-]{0,64}$",
+              "title": "After",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settlement Requests"
       }
     },
     "/api/admin/tenants/{tenant_id}/billing/evidence/{revision}/compare": {

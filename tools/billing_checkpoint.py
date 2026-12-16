@@ -91,6 +91,57 @@ class Page:
             yield self.connection
 
 
+def _runs(previous, event, result):
+    """One observation per invocation. A process killed mid-pass leaves an unfinished record."""
+    history = previous.get('runs', [])
+    started = result.get('_run_start')
+    if started is None:
+        return history
+    if history and history[0]['started'] == started:
+        current, history = dict(history[0]), history[1:]
+    else:
+        current = dict(started=started, pages=0, checked=0, errors=0)
+    current['pages'] += int(not event['error'])
+    current['checked'] += event['checked']
+    current['errors'] += event['errors']
+    current.update(at=event['at'], finished=bool(result['_run_end']))
+    return [current, *history[:19]]
+
+
+def cadence(state, at, window, max_gap):
+    runs = state.get('runs', [])
+    if not isinstance(runs, list) or len(runs)>20:
+        raise ValueError('invalid run history')
+    newest = at
+    gaps, duration, failures = [], [], 0
+    for index, run in enumerate(runs):
+        if (not isinstance(run, dict) or type(run.get('finished')) is not bool
+                or any(type(run.get(k)) is not int or run[k]<0 for k in ('checked','pages','errors'))):
+            raise ValueError('invalid invocation')
+        start, end = (datetime.fromisoformat(run[k]) for k in ('started','at'))
+        if not start.tzinfo or not end.tzinfo or end<start or (index and end>newest):
+            raise ValueError('invalid invocation times')
+        if index < window:
+            gaps.append((newest-start).total_seconds())
+            duration.append((end-start).total_seconds())
+            failures += int(not run['finished'] or run['errors']>0)
+        newest = start
+    longest = max(gaps, default=0)
+    summary = dict(observed=len(gaps), required=window, max_gap_seconds=round(longest, 3),
+                   slowest_seconds=round(max(duration,default=0),3), unsuccessful=failures,
+                   max_allowed_seconds=max_gap)
+    alerts = []
+    if len(gaps)<window:
+        alerts.append('samples')
+    if gaps and gaps[0]<0:
+        alerts.append('clock')
+    if longest>max_gap:
+        alerts.append('gap')
+    if failures:
+        alerts.append('interrupted')
+    return summary, alerts
+
+
 def record(connection, stream, previous, cursor, result):
     outcomes = []
     for row in result['outcomes']:
@@ -113,6 +164,7 @@ def record(connection, stream, previous, cursor, result):
         after=cursor or '', pages=previous.get('pages', 0) + int(not event['error']),
         cycles=previous.get('cycles', 0) + int(cursor is None),
         errors=previous.get('errors', 0) + event['errors'],
+        runs=_runs(previous, event, result),
         recent=[event, *previous.get('recent', [])[:19]])
     if previous:
         written = connection.execute(states.update().where(
@@ -162,8 +214,11 @@ def resume(engine, stream, fetch, scan, pages, minimum_interval=0):
                 return dict(pages=0, checked=0, outcomes=[], errors=0, deferred=True,
                             next_after=saved['after'] or None, scan_complete=False)
 
+        started = datetime.now(timezone.utc).isoformat()
+        remaining = pages
+
         def step(cursor):
-            nonlocal saved
+            nonlocal saved, remaining
             if connection.invalidated:
                 raise RuntimeError('lock lost')
             with connection.begin():
@@ -172,7 +227,9 @@ def resume(engine, stream, fetch, scan, pages, minimum_interval=0):
                 if after is not None and (not isinstance(after, str) or not after or
                                           len(after) > 64 or after == cursor):
                     raise ValueError('invalid checkpoint')
-                updated = record(connection, stream, saved, result['next_after'], result)
+                remaining -= 1
+                updated = record(connection, stream, saved, after,
+                                 dict(result, _run_start=started, _run_end=after is None or remaining == 0))
             saved = updated
             return result
 
@@ -183,11 +240,14 @@ def resume(engine, stream, fetch, scan, pages, minimum_interval=0):
                 current = load_checkpoint(connection, stream)
                 result['next_after'] = current.get('after', '')
                 record(connection, stream, current, result['next_after'],
-                       dict(error=result['error'], errors=1, outcomes=[]))
+                       dict(error=result['error'], errors=1, outcomes=[], _run_start=started, _run_end=True))
         return result
 
 
 ALERTS = {
+    'samples': 'لم يكتمل عدد مرات التشغيل المطلوب',
+    'gap': 'تجاوز الفاصل بين التشغيلات الحد المحدد',
+    'interrupted': 'توقّف تشغيل أو سُجّلت أخطاء خلال الفترة',
     'invalid': 'تعذّر التحقق من سجل التقدم',
     'missing': 'لم يبدأ التشغيل',
     'stale': 'تأخر التشغيل',
@@ -221,7 +281,7 @@ def assess(state, now, stale_minutes, sweep_minutes):
                 attempts=state.get('attempts', 0), receipts=state.get('receipts', 0))
 
 
-def inspect_queue(rows, stream, now, stale_minutes, sweep_minutes):
+def inspect_queue(rows, stream, now, stale_minutes, sweep_minutes, window=0, max_gap=420):
     if stream not in rows:
         return {'alerts': ['missing']}
     try:
@@ -236,7 +296,11 @@ def inspect_queue(rows, stream, now, stale_minutes, sweep_minutes):
             for item in event['outcomes']:
                 if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ('ref', 'code')):
                     raise ValueError('invalid result')
-        return assess(saved, now, stale_minutes, sweep_minutes)
+        summary = assess(saved, now, stale_minutes, sweep_minutes)
+        if window:
+            summary['cadence'], extra = cadence(saved, now, window, max_gap)
+            summary['alerts'].extend(a for a in extra if a not in summary['alerts'])
+        return summary
     except (ValueError, TypeError, KeyError, OverflowError):
         return {'alerts': ['invalid']}
 
@@ -246,13 +310,13 @@ def read_states(engine):
         return dict(connection.execute(select(states)).all())
 
 
-def health(engine, mode, stale_minutes, sweep_minutes, report_dir=None):
+def health(engine, mode, stale_minutes, sweep_minutes, report_dir=None, *, window=0, max_gap=420):
     rows = read_states(engine)
     now = datetime.now(timezone.utc)
-    queues = {q: inspect_queue(rows, q + '/' + mode, now, stale_minutes, sweep_minutes)
+    queues = {q: inspect_queue(rows, q + '/' + mode, now, stale_minutes, sweep_minutes, window, max_gap)
               for q in ('renewals', 'cancellations')}
     if report_dir is not None:
-        publish_report(report_dir, render_dashboard(rows, now, stale_minutes, sweep_minutes))
+        publish_report(report_dir, render_dashboard(rows, now, stale_minutes, sweep_minutes, mode, window, max_gap))
     return dict(mode=mode, healthy=not any(q['alerts'] for q in queues.values()), queues=queues)
 
 
@@ -278,13 +342,14 @@ def dashboard(engine, stale_minutes, sweep_minutes=120):
     return render_dashboard(read_states(engine), datetime.now(timezone.utc), stale_minutes, sweep_minutes)
 
 
-def render_dashboard(rows, now, stale_minutes, sweep_minutes):
+def render_dashboard(rows, now, stale_minutes, sweep_minutes, selected=None, window=0, max_gap=420):
     template = Path(__file__).with_name('billing_dashboard.html').read_text(encoding='utf-8')
     parts = []
     for queue, title in [('renewals', 'التجديد'), ('cancellations', 'الإلغاء')]:
         for mode, label in [('preview', 'معاينة'), ('execute', 'تنفيذ')]:
             stream = queue + '/' + mode
-            summary = inspect_queue(rows, stream, now, stale_minutes, sweep_minutes)
+            summary = inspect_queue(rows, stream, now, stale_minutes, sweep_minutes,
+                                    window if stream.endswith('/'+str(selected)) else 0, max_gap)
             alerts = summary['alerts']
             status = 'empty' if 'missing' in alerts else 'warn' if alerts else 'ok'
             parts.append(f'<section class="{status}" id="{queue}-{mode}">'
@@ -300,6 +365,13 @@ def render_dashboard(rows, now, stale_minutes, sweep_minutes):
             state = rows[stream]
             if not alerts:
                 parts.append('<strong>لا تنبيهات حالية</strong>')
+            if 'cadence' in summary:
+                rate = summary['cadence']
+                parts.append(f"<p>تشغيلات العينة {rate['observed']} من {rate['required']} · "
+                             f"أطول فاصل {rate['max_gap_seconds']} ثانية · "
+                             f"الحد {rate['max_allowed_seconds']} ثانية · "
+                             f"أبطأ تشغيل {rate['slowest_seconds']} ثانية · "
+                             f"تشغيلات متعثرة {rate['unsuccessful']}</p>")
             parts.append('<ul>')
             for key, caption in [('pages', 'الصفحات'), ('sweeps', 'المسوح المكتملة'),
                                  ('attempts', 'نتائج الصفوف'), ('receipts', 'الإيصالات')]:
