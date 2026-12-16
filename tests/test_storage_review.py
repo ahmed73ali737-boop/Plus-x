@@ -58,3 +58,30 @@ def test_expanded_restore_detects_reappearance_without_exposing_paths(tmp_path,m
     for bad in ([],excluded*2,['unknown']):
         with pytest.raises(ValueError):
             storage.review(entry,excluded_sha256=bad)
+
+
+def test_path_and_handle_timestamps_are_stable_with_different_precision(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    target = tmp_path/'asset'
+    target.write_bytes(b'unchanged')
+    observed = target.lstat()
+    def handle_info(fd):
+        return SimpleNamespace(st_dev=observed.st_dev, st_ino=observed.st_ino,
+                               st_size=observed.st_size, st_nlink=observed.st_nlink,
+                               st_mtime_ns=observed.st_mtime_ns-1, st_ctime_ns=observed.st_ctime_ns-1)
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os,'fstat',handle_info)
+        assert storage.digest_file(target, observed) == hashlib.sha256(b'unchanged').hexdigest()
+
+
+def test_content_change_during_digest_blocks_allocation(tmp_path, monkeypatch):
+    target = tmp_path/'asset'
+    target.write_bytes(b'original')
+    original = hashlib.file_digest
+    def changing(stream, algorithm):
+        result = original(stream, algorithm)
+        target.write_bytes(b'changed while reading')
+        return result
+    monkeypatch.setattr(hashlib,'file_digest',changing)
+    with pytest.raises(OSError, match='changed during'):
+        storage.digest_file(target, target.lstat())
