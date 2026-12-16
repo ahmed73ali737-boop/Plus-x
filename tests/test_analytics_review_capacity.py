@@ -65,7 +65,9 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert 'Rule ' not in response.text and 'never opened' not in response.text
         return list(csv.DictReader(io.StringIO(response.content.decode('utf-8-sig'))))
     assert len(exported({'delivery':'none'})) == 100
-    for params in ['review=open&review=open', 'owner=unsafe', 'attempts=0', 'delivery=invalid']:
+    for params in ['review=open&review=open', 'owner=unsafe', 'attempts=0', 'delivery=invalid',
+                   'target_seconds=0', 'target_seconds=2592001', 'target_seconds=1&target_seconds=2',
+                   'timing=late', 'timing=unknown&target_seconds=1', 'target_seconds=1.0']:
         assert admin.get(api+'/events.csv?'+params).status_code == 422
     send = path.removesuffix('/review')+'/handoff'
     consent = dict(consent=True, purpose='rule_trigger_v1')
@@ -98,6 +100,14 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert waiting['attempts']=='1' and waiting['handoff_status']=='retry_required'
         request = json.dumps(dict(kind='rule_trigger_v1', key=keys[0])).encode()+b'\n'
         assert waiting['expected_local_request_sha256']==hashlib.sha256(request).hexdigest()
+        assert 'timing' not in waiting
+        clock += timedelta(seconds=60)
+        pending, = exported(dict(target_seconds=60, timing='waiting'))
+        assert pending['event_to_connector_ms']=='60000'
+        clock += timedelta(microseconds=1)
+        overdue, = exported(dict(target_seconds=60, timing='overdue'))
+        assert overdue['event_to_connector_ms']=='60001'
+        assert len(exported(dict(target_seconds=60,timing='none')))==99
         with ThreadPoolExecutor(max_workers=2) as pool:
             results=list(pool.map(lambda _:admin.post(send,json=consent).json()['status'], range(2)))
         assert 'accepted' in results and set(results) <= {'sending','accepted'}
@@ -110,6 +120,12 @@ def test_scheduled_inbox_retention_concurrent_ack_and_reopen_after_reconnect(sys
         assert final['attempts']=='2' and final['retry_due']=='false' and not final['retry_at']
         assert final['expected_local_request_sha256']==waiting['expected_local_request_sha256']
         assert not exported(dict(delivery='due')) and len(keys)==2
+        clock += timedelta(hours=1)
+        measured, = exported(dict(target_seconds=60,timing='late',attempts='repeated'))
+        assert measured['event_to_connector_ms']=='60001' and measured['target_seconds']=='60'
+        assert len(exported(dict(target_seconds=61,timing='within')))==1
+        assert not exported(dict(target_seconds=60,timing='within'))
+        assert len(keys)==2
         assert accepted['attempt']==2 and not accepted['retry_due'] and accepted['retry_at'] is None
     finally:
         app.state.analytics_delivery_adapter = original
@@ -128,3 +144,16 @@ def test_handoff_eligibility_boundary_and_expiration():
     held = history._receipt(row, late.isoformat())['handoff']
     assert not held['retry_due'] and held['retry_at'] is None
     assert history._receipt({}, late.isoformat()) == {}
+
+
+def test_connector_clock_offsets_and_inconsistency():
+    from app.domain.analytics_evidence import elapsed_ms, timing_band
+    start='2026-12-01T00:00:00Z'
+    receipt=dict(status='accepted', updated_at='2026-12-01T03:00:01+03:00')
+    assert elapsed_ms(start, receipt, '2026-12-01T00:00:02Z')==1000
+    assert elapsed_ms(start, receipt, start) is None
+    assert elapsed_ms('2026-12-01T00:00:02Z', receipt, '2026-12-01T00:00:03Z') is None
+    assert timing_band(receipt,None,1)=='inconsistent'
+    assert timing_band(receipt,1000,1)=='within'
+    assert timing_band(receipt,1001,1)=='late'
+    assert timing_band({},None,1)=='none'

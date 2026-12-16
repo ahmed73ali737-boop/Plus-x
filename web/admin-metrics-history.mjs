@@ -140,11 +140,48 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
     for(const row of value.unavailable_rules||[])ruleList.append(h('div',{class:'notice small'},'قاعدة قديمة غير متاحة بسبب تغير نطاق الصلاحيات. يمكنك إلغاء جدولتها أو حذفها دون عرض تعريفها السابق.',row.schedule_revision?action('إلغاء جدولة القاعدة غير المتاحة',()=>changeSchedule(row.id,{mode:'cancel',revision:row.schedule_revision})):null,action('حذف القاعدة غير المتاحة',()=>mutation('/rules/'+row.id,{revision:row.revision},'DELETE','حُذفت القاعدة القديمة.'))));
     renderEvents(value);
   }
-  let eventFilter='all',deliveryFilter='all',attemptFilter='all';
+  let eventFilter='all',deliveryFilter='all',attemptFilter='all',targetText='',timingFilter='all';
   function renderEvents({events:rows,limits,generated_at,handoff_configured,receipt_sync}){
     const states={none:'دون طلب',accepted:'قبله الموصل',sending:'بانتظار تأكيد الموصل',retry_required:'يحتاج إعادة محاولة'};
     const delivery=selectField('حالة إحالة التنبيه',[['all','كل حالات الإحالة'],...Object.entries(states),['due','حان موعد إعادة المحاولة']],deliveryFilter);
     const attempts=selectField('عدد محاولات الإحالة',[['all','جميع المحاولات'],['first','محاولة واحدة'],['repeated','محاولتان أو أكثر']],attemptFilter);
+    const target=field('حد قبول الموصل بالثواني','text',targetText,{inputmode:'numeric',maxlength:7,dir:'ltr'});
+    const bands={all:'كل الأزمنة',within:'قُبل ضمن الحد',late:'قُبل بعد الحد',waiting:'ينتظر ضمن الحد',overdue:'انتظار تجاوز الحد',none:'دون طلب إحالة',inconsistent:'توقيت غير متسق'};
+    const timing=selectField('زمن قبول الموصل',Object.entries(bands),timingFilter);
+    const analysis=h('div',{'aria-live':'polite'});
+    const timingPanel=h('details',{class:'card mini'},h('summary',{},'قياس زمن قبول الموصل'),
+      h('p',{},'يبدأ القياس من إنشاء التنبيه ويشمل انتظار الموافقة والمحاولات. ينتهي عند تسجيل قبول الموصل أو آخر تحديث للعرض إذا بقي الطلب معلقًا. لا يقيس وصول الرسالة للمستلم.'),
+      h('p',{},'أدخل حدًا للمقارنة من 1 إلى '+limits.event_days*86400+' ثانية. لا يغير الحد مواعيد الإرسال أو السياسة. إفراغ الحقل يلغي المقارنة.'),
+      target.node,timing.node,analysis);
+    function band(row,seconds){
+      if(!row.handoff)return 'none';
+      if(!Number.isSafeInteger(row.event_to_connector_ms))return 'inconsistent';
+      const late=row.event_to_connector_ms>seconds*1000;
+      return row.handoff.status==='accepted'?(late?'late':'within'):(late?'overdue':'waiting');
+    }
+    function measure(visible,query){
+      analysis.replaceChildren();
+      const raw=targetText.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+      const seconds=Number(raw);
+      const valid=/^[1-9][0-9]{0,6}$/.test(raw)&&seconds<=limits.event_days*86400;
+      timing.input.disabled=!valid;
+      target.input.setAttribute('aria-invalid',String(!!raw&&!valid));
+      if(!valid){
+        timingFilter=timing.input.value='all';
+        if(raw)analysis.append(h('p',{role:'alert'},'حد غير صالح. يعرض السجل جميع الأزمنة دون مقارنة.'));
+        return visible;
+      }
+      query.set('target_seconds',String(seconds));query.set('timing',timingFilter);
+      const filtered=visible.filter(r=>timingFilter==='all'||band(r,seconds)===timingFilter);
+      const count=key=>filtered.filter(r=>band(r,seconds)===key).length;
+      const times=filtered.filter(r=>r.handoff?.status==='accepted'&&Number.isSafeInteger(r.event_to_connector_ms))
+        .map(r=>r.event_to_connector_ms).sort((a,b)=>a-b);
+      const rank=p=>times[Math.ceil(p*times.length/100)-1];
+      analysis.append(h('p',{},'ضمن الحد '+count('within')+' · قبول متأخر '+count('late')+' · انتظار متجاوز '+count('overdue')+' · توقيت غير متسق '+count('inconsistent')),
+        h('p',{},times.length?'القبول المؤكد في النتائج '+times.length+' · المئين 50 بالمللي ثانية '+rank(50)+' · المئين 95 '+rank(95):'لا توجد أزمنة قبول مؤكدة في النتائج.'));
+      if(filtered.length)analysis.append(h('a',{class:'btn secondary',href:base+'/events.csv?'+query},'تنزيل قياس زمن القبول CSV'));
+      return filtered;
+    }
     const summary=h('div',{'aria-live':'polite'});
     const due=rows.filter(row=>row.handoff?.retry_due).length;
     const labels={open:'بانتظار المراجعة',snoozed:'مؤجل',acknowledged:'تمت المراجعة'};
@@ -163,7 +200,7 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
         return {history:await api(base),message:'فُحص '+r.eligible+' · تأكد قبول '+r.accepted+' · تعذّر فحص '+r.failed+
           ' · تغيّرت الحالة '+r.superseded+' · لم تُرسَل إحالات جديدة.'};
       })):null,
-      filter.node,delivery.node,attempts.node,
+      filter.node,delivery.node,attempts.node,timingPanel,
       h('p',{class:'muted small'},'يُعاد تطبيق المرشحات عند التنزيل. يعرض الملف آخر حالة لكل تنبيه دون قيم التقرير. البصمة المتوقعة لطلب الصندوق المحلي تساعد على المطابقة ولا تثبت الاستلام.'),
       summary,results);
     function card(row){
@@ -172,6 +209,9 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
       const controls=h('div',{class:'actions'});
       if(row.handoff){
         controls.append(h('p',{},states[row.handoff.status]+' · المحاولة '+row.handoff.attempt+' · '+when(row.handoff.updated_at)));
+        const elapsed=row.event_to_connector_ms;
+        controls.append(h('p',{},Number.isSafeInteger(elapsed)?
+          (row.handoff.status==='accepted'?'من الإنشاء حتى قبول الموصل ':'مدة الانتظار من الإنشاء ')+elapsed+' مللي ثانية':'تعذر القياس لاختلاف التوقيت.'));
         if(row.local_request_sha256)controls.append(h('details',{},
           h('summary',{},'بصمة الطلب المحلي المتوقعة'),
           h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},row.local_request_sha256)));
@@ -203,16 +243,19 @@ export function renderMetricsHistory({host,site,isActive=()=>true,title=id=>id})
         h('p',{class:'muted small'},'نافذة الاستلام UTC: '+utc(row.evaluation.received_from)+' → '+utc(row.evaluation.received_until)),controls);
     }
     function draw(){
-      const visible=rows.filter(row=>(eventFilter==='all'||row.review.state===eventFilter)&&
+      const matching=rows.filter(row=>(eventFilter==='all'||row.review.state===eventFilter)&&
         (attemptFilter==='all'||(attemptFilter==='first'?row.handoff?.attempt===1:row.handoff?.attempt>=2))&&
         (deliveryFilter==='all'||(deliveryFilter==='due'?row.handoff?.retry_due:(row.handoff?.status||'none')===deliveryFilter)));
       const query=new URLSearchParams({review:eventFilter,delivery:deliveryFilter,attempts:attemptFilter});
+      const visible=measure(matching,query);
       const accepted=visible.filter(row=>row.handoff?.status==='accepted').length;
       summary.replaceChildren(h('p',{},'المعروض '+visible.length+' من '+rows.length+' · قبول الموصل '+accepted));
-      if(visible.length)summary.append(h('a',{class:'btn secondary',href:base+'/events.csv?'+query},'تنزيل حالات التنبيهات المصفاة CSV'));
+      if(visible.length&&!query.has("target_seconds"))summary.append(h('a',{class:'btn secondary',href:base+'/events.csv?'+query},'تنزيل حالات التنبيهات المصفاة CSV'));
       results.replaceChildren(...visible.map(card));
       if(!visible.length)results.append(h('p',{class:'muted'},rows.length?'لا توجد تنبيهات بهذه الحالة.':'لا توجد تنبيهات مسجلة.'));
     }
+    target.input.addEventListener('input',()=>{targetText=target.input.value;draw();buttons();});
+    timing.input.addEventListener('change',()=>{timingFilter=timing.input.value;draw();buttons();});
     attempts.input.addEventListener('change',()=>{attemptFilter=attempts.input.value;draw();buttons();});
     delivery.input.addEventListener('change',()=>{deliveryFilter=delivery.input.value;draw();buttons();});
     filter.input.addEventListener('change',()=>{eventFilter=filter.input.value;draw();buttons();});

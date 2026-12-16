@@ -47,6 +47,24 @@ def main():
             expect(sync).to_have_count(0)
             page.reload()
             expect(open_metrics(page)).to_contain_text('قبله الموصل · المحاولة 1')
+            panel.get_by_text('قياس زمن قبول الموصل',exact=True).click()
+            target=panel.get_by_label('حد قبول الموصل بالثواني',exact=True)
+            target.fill('٠')
+            expect(panel).to_contain_text('حد غير صالح')
+            target.fill('٣٦٠٠')
+            timing=panel.get_by_label('زمن قبول الموصل',exact=True)
+            timing.select_option('overdue')
+            expect(panel).to_contain_text('لا توجد تنبيهات بهذه الحالة')
+            timing.select_option('within')
+            expect(panel).to_contain_text('القبول المؤكد في النتائج 1')
+            with page.expect_download() as saved:
+                panel.get_by_role('link',name='تنزيل قياس زمن القبول CSV').click()
+            import csv
+            with open(saved.value.path(),encoding='utf-8-sig') as stream:
+                row,=csv.DictReader(stream)
+            assert row['timing']=='within' and row['target_seconds']=='3600'
+            assert int(row['event_to_connector_ms'])>=0
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             assert len(list(folder.iterdir()))==2 and not errors,errors
             browser.close()
     print('PASS receipt-only match after manual local ACK, no redelivery, persisted after reload')
