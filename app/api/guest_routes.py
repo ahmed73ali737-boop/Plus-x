@@ -22,7 +22,7 @@ from app.application.guest_gate_service import (
     record_checkin,
     validate_guest,
 )
-from app.application.guest_service import event_guest_by_number, register_guest, pair_choice
+from app.application.guest_service import event_guest_by_number, register_guest, pair_choice, withdraw_pair
 from app.application.invitation_service import get_policy
 from app.application.ports import persistence
 from app.domain import fail, text
@@ -77,6 +77,12 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                 for event in events:
                     require_public_event(tx, event['id'])
             return pair_choice(tx, events, body)
+
+    @app.post("/api/public/guests/link-withdrawal")
+    def withdraw_link(body:dict,response:Response):
+        response.headers['Cache-Control']='private, no-store'
+        with engine.begin() as tx:
+            return withdraw_pair(tx,body)
 
     def register_public_guest(conn, event, body):
         guest = register_guest(conn, event, body)

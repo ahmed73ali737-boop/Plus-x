@@ -262,7 +262,7 @@ def cleanup(database,artifacts):
 
 
 def download(tx,user,tenant_id,ident,artifacts):
-    job = owned(tx,user,tenant_id,ident)
+    job = owned(tx,user,tenant_id,ident,lock=True)
     rules.require_unexpired(job,now())
     rules.require_complete(job)
     try: stream = artifacts.open(job['artifact'],job['size_bytes'])

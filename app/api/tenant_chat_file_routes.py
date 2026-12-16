@@ -69,7 +69,8 @@ def install_tenant_chat_file_routes(app,engine,identify,artifacts_factory,valida
             artifacts=artifacts_factory()
             try: data=artifacts.read(row)
             finally: artifacts.close()
-            ticket=admit_download(tx,tenant_id,'chat',len(data))
+            ticket=admit_download(tx,tenant_id,'chat',len(data),
+                receiver=uid if request.headers.get('X-PX-Receipt')=='v1' else None)
             # Bounded read under authority lock; never public FileResponse or path-based streaming.
             return FileDownload(engine,ticket,data,media_type='application/octet-stream',headers={**PRIVATE,
                 'Content-Disposition':"attachment; filename=download; filename*=UTF-8''"+quote(row['filename'],safe=''),

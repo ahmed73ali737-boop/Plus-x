@@ -144,9 +144,37 @@ class SqlGuestRepository:
 
     def link_choice(self, tx, pair_key):
         from app.infrastructure.persistence.tables import guest_link_choices as choices
+        # Anchor on the first immutable choice, then read the latest committed
+        # revision after any wait. A withdrawal code has no pass rows to lock.
+        tx.execute(select(choices.c.revision).where(choices.c.pair_key == pair_key,
+                   choices.c.revision == 1).with_for_update()).first()
         return tx.execute(select(choices).where(choices.c.pair_key == pair_key)
                           .order_by(choices.c.revision.desc()).limit(1)).mappings().first()
 
     def append_choice(self, tx, values):
         from app.infrastructure.persistence.tables import guest_link_choices
         tx.execute(insert(guest_link_choices).values(**values))
+
+    def replace_withdrawal_code(self, tx, values):
+        from app.infrastructure.persistence.tables import link_withdrawal_codes as codes
+        from sqlalchemy.dialects.postgresql import insert as pg
+        from sqlalchemy.dialects.sqlite import insert as lite
+        stmt=(pg if tx.dialect.name=='postgresql' else lite)(codes).values(**values)
+        tx.execute(stmt.on_conflict_do_update(index_elements=['pair_key','revision'],
+            set_={k:values[k] for k in ('code_hash','issued_at')}))
+
+    def withdraw_by_code(self, tx, code_hash, at):
+        from app.infrastructure.persistence.tables import guest_link_choices, link_withdrawal_codes as codes
+        from app.infrastructure.persistence.tenant_repository import insert_once
+        row=tx.execute(select(codes).where(codes.c.code_hash==code_hash)).mappings().first()
+        if not row:
+            return
+        # All paths lock the consent before the code. A newer grant cannot be
+        # revoked by an older code, including across concurrent withdrawals.
+        current=self.link_choice(tx,row['pair_key'])
+        if current['revision']!=row['revision'] or current['decision']!='grant':
+            return
+        if not tx.execute(select(codes.c.revision).where(codes.c.code_hash==code_hash).with_for_update()).first():
+            return
+        insert_once(tx, guest_link_choices,dict(pair_key=row['pair_key'],revision=row['revision']+1,
+            decision='withdraw',created_at=at),['pair_key','revision'])

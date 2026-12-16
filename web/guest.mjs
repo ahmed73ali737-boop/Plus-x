@@ -235,6 +235,27 @@ async function renderPass(page,slug,g){
   if(!g.provisional&&g.pass_token)host.append(linkPanel(slug,g));
 }
 
+function withdrawWithCode(){
+  const code=field('رمز السحب المحفوظ','password','',{autocomplete:'off',maxlength:69,dir:'ltr'});
+  const note=h('p',{role:'status'});
+  const send=button('تنفيذ سحب الربط',async()=>{
+    const value=code.input.value.trim();
+    if(!/^PXW1-[a-f0-9]{64}$/.test(value)){note.textContent='تحقق من صيغة رمز السحب.';return;}
+    if(!window.confirm('هل تريد إنهاء الموافقة المرتبطة بهذا الرمز؟'))return;
+    send.disabled=code.input.disabled=true;
+    try{
+      await api('/api/public/guests/link-withdrawal',{confirm_withdraw:true,code:value});
+      code.input.value='';
+      note.textContent='عولج الطلب دون كشف حالة الربط. يسري السحب فقط إذا كان الرمز صالحًا للموافقة الحالية.';
+    }catch{note.textContent='تعذر تأكيد الطلب. أعد المحاولة عند توفر الاتصال.';}
+    finally{send.disabled=code.input.disabled=false;}
+  },'btn secondary');
+  const box=h('details',{class:'card'},h('summary',{},'سحب الربط بعد فقد البطاقتين'),
+    h('p',{},'استخدم الرمز الصادر قبل الفقد. لا يفتح الرمز أي بطاقة ولا يسجّلك في فعالية.'),code.node,send,note);
+  box.addEventListener('toggle',()=>{if(!box.open)code.input.value='';});
+  return box;
+}
+
 function linkPanel(slug,guest){
   const other=field('رمز الفعالية الأخرى','text','',{maxlength:160});
   const number=field('رقم بطاقتك الأخرى','text','',{maxlength:32});
@@ -243,6 +264,12 @@ function linkPanel(slug,guest){
   let revision=null, generation=0;
   const inspect=button('مراجعة حالة الربط',()=>send('status'));
   const grant=button('تأكيد الربط',()=>send('grant'));
+  const codeBox=h('div',{});
+  const issue=button('إصدار رمز للسحب عند الفقد',async()=>{
+    if(!window.confirm('إصدار رمز لسحب هذه الموافقة فقط؟ سيُلغى الرمز السابق. احفظ الرمز الجديد في مكان خاص.'))return;
+    issue.disabled=true;
+    try{await send('issue_withdrawal');}finally{issue.disabled=false;}
+  },'btn secondary');
   const lost=button('سحب الربط عند فقد البطاقة الأخرى',()=>{
     const known=Boolean(number.input.value.trim());
     if(window.confirm(known?'تأكيد سحب الربط للرقم المدخل دون عرض بيانات البطاقة الأخرى؟':
@@ -251,13 +278,15 @@ function linkPanel(slug,guest){
   const withdraw=button('سحب الموافقة',()=>send('withdraw'),'btn secondary');
   function reset(){
     generation++;revision=null;confirm.input.checked=false;note.textContent='';
-    grant.hidden=withdraw.hidden=true;
+    codeBox.replaceChildren();
+    grant.hidden=withdraw.hidden=issue.hidden=true;
   }
   async function send(action){
     const peer=other.input.value.trim(),pass=number.input.value.trim().toUpperCase();
     if(!peer||peer===slug||(action!=='withdraw_event'&&!parseGuestNumber(pass))){note.textContent='تحقق من الفعالية ورقم البطاقة.';return;}
     if(action==='grant'&&!confirm.input.checked){note.textContent='الموافقة المستقلة مطلوبة.';return;}
     const turn=++generation;
+    codeBox.replaceChildren();
     try{
       if(action==='withdraw_only'||action==='withdraw_event'){
         await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
@@ -270,11 +299,18 @@ function linkPanel(slug,guest){
       if(turn!==generation)return;
       if(!local?.pass_token||local.provisional||local.verification_required)throw Error();
       const result=await api('/api/public/events/'+encodeURIComponent(slug)+'/guests/link-choice',{
-        action,revision,other_event:peer,purpose:'self_history_v1',consent:action==='grant',
+        action,revision,other_event:peer,purpose:'self_history_v1',...(action==='issue_withdrawal'?{confirm_replace:true}:{consent:action==='grant'}),
         first:{number:guest.guest_number,proof:guest.pass_token},second:{number:pass,proof:local.pass_token}});
       if(turn!==generation)return;
       revision=result.revision;confirm.input.checked=false;
-      grant.hidden=result.linked;withdraw.hidden=!result.linked;
+      if(action==='issue_withdrawal'){
+        const output=h('code',{dir:'ltr',style:'overflow-wrap:anywhere'},result.code);
+        codeBox.append(h('p',{},'احفظ الرمز الآن. يستطيع حامله سحب الربط فقط.'),output,
+          button('إخفاء الرمز',()=>codeBox.replaceChildren(),'btn secondary'));
+        note.textContent='صدر رمز السحب للموافقة الحالية.';
+        return;
+      }
+      grant.hidden=result.linked;withdraw.hidden=issue.hidden=!result.linked;
       note.textContent=(result.linked?'الربط مفعّل':'لا توجد موافقة نشطة')+' · الإصدار '+revision;
     }catch{
       if(turn!==generation)return;
@@ -283,9 +319,12 @@ function linkPanel(slug,guest){
   }
   reset();
   for(const input of [other.input,number.input])input.addEventListener('input',reset);
-  return h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
+  const panel=h('details',{class:'card'},h('summary',{},'ربط بطاقتين بموافقة مستقلة'),other.node,number.node,
     h('p',{class:'small'},'الربط مستقل عن مسودة التسجيل. يتطلب الربط والمراجعة وجود البطاقتين على الجهاز. لسحب الربط عند فقد الرقم أدخل رمز الفعالية الأخرى واترك رقم البطاقة فارغًا.'),
-    confirm.node,inspect,grant,withdraw,lost,note);
+    confirm.node,inspect,grant,withdraw,lost,issue,codeBox,note);
+  panel.addEventListener('toggle',()=>{if(!panel.open)codeBox.replaceChildren();});
+  window.addEventListener('pagehide',()=>codeBox.replaceChildren(),{once:true});
+  return panel;
 }
 // An optional form draft, never a guest credential, consent receipt or identity lookup.
 // Scope to this deployment's asset directory even under a shared-origin mount.
@@ -419,6 +458,7 @@ export async function guestPage(slug,number=''){
     h('p',{class:'muted small'},navigator.onLine?'سيتم التحقق من عدم التكرار وإثبات ملكية البطاقة على هذا الجهاز.':'أنت دون اتصال: سنحفظ طلبًا محليًا مؤقتًا، ولا يصدر QR نهائي إلا بعد المصالحة مع خادم الفعالية.'),
     h('button',{type:'submit',class:'btn guest-submit'},'إنشاء / فتح بطاقة الزائر'));
   host.append(form,h('section',{class:'guest-side'},h('div',{class:'guest-orbit'},h('span',{},'QR'),h('small',{},'SCAN · ENTER · ENGAGE')),h('h2',{},'الدخول أسرع. التجربة تستمر.'),h('p',{},'البطاقة تعمل مع المسح عند البوابة، وربط التفاعلات، والاستبيانات، والتصويت، والمتابعة داخل الفعالية.')));
+  host.append(withdrawWithCode());
   root.append(host);
 }
 export function parseGuestNumber(value){

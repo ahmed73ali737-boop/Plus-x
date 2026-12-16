@@ -92,6 +92,13 @@
   "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-register/reverse": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/payment-trials/compare": [
     "post"
   ],
@@ -193,6 +200,12 @@
   "/api/account/tenants/{tenant_id}/channels/{channel}": [
     "put"
   ],
+  "/api/account/tenants/{tenant_id}/chat/continuations": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/continuations/{request_id}/accept": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/chat/events": [
     "get"
   ],
@@ -232,6 +245,9 @@
     "get"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/archive": [
+    "put"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/continuation": [
     "put"
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/files": [
@@ -528,6 +544,9 @@
   ],
   "/api/account/tenants/{tenant_id}/usage": [
     "get"
+  ],
+  "/api/account/tenants/{tenant_id}/usage/downloads/{receipt_id}/confirm": [
+    "post"
   ],
   "/api/account/tenants/{tenant_id}/usage/reconciliation": [
     "get"
@@ -1031,6 +1050,9 @@
   ],
   "/api/public/faqs": [
     "get"
+  ],
+  "/api/public/guests/link-withdrawal": [
+    "post"
   ],
   "/api/public/invitations/{token}": [
     "get"

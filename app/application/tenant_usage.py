@@ -5,6 +5,9 @@ fabricated on opt-in. Historical storage scope remains chat files; registered-v2
 is an explicit immutable plan-version choice.
 """
 import json
+from datetime import timedelta
+from app.application.tenant_decisions import active as decision
+from app.domain.values import new_id
 from app.application.ports import persistence
 from app.application.tenants import require_tenant_owner
 from app.application import tenant_billing as billing
@@ -243,9 +246,11 @@ def status(tx,user,tid,after='',limit=25):
         if metric=='storage_bytes':metrics[metric]['storage_scope']=storage_scope
     rows=repo.history(tx,tid,cursor,limit+1);page=rows[:limit]
     next_after=json.dumps([page[-1][k] for k in ('created_at','metric','operation_key','period_key')],separators=(',',':')) if len(rows)>limit else None
+    downloads=repo.download_summary(tx,tid,at[:10])
     return {'as_of':at,'service_available':service_available,'allowance_available':allowance_available,'period_source':'effective' if effective else 'historical' if display else 'none','enabled':enabled,'tenant_active':tenant['state']=='active','service_status':contracts.effective_status(current,at),
             'period':None if display is None else {k:display[k] for k in ('period_start','period_end','plan_code','version')},
-            'downloads_today':repo.download_summary(tx,tid,at[:10]),
+            'downloads_today':downloads,
+            'download_limit':rules.daily_limit(downloads,decision(tx,tid,'download')),
             'metrics':metrics,'history':page,'next_after':next_after,'financial_effect':'none',
             'storage_inventory':{**inventory,'semantics':'tenant_logical_bytes','quota_scope':storage_scope,
                 'excluded':['unregistered_legacy_public_media','unmapped_platform_snapshots','private_export_temporary_files',
@@ -254,15 +259,44 @@ def status(tx,user,tid,after='',limit=25):
             'accounting':'opt_in_events_only; immutable_storage_scope; no_backfill; export_bytes_at_publication; reservations_release_on_failure_cancel_expiry'}
 
 
-def admit_download(tx, tid, source, size):
+def admit_download(tx, tid, source, size, *, receiver=None):
     contracts.check(source in ('chat', 'audit_export') and type(size) is int and size >= 0,
                     'DOWNLOAD_MEASURE_INVALID')
+    persistence.tenants.lock_owner(tx,tid)
     day = billing.now()[:10]
-    persistence.tenant_usage.admit_download(tx, tid, source, day, size)
-    return (tid, source, day, size)
+    repo = persistence.tenant_usage
+    policy = decision(tx,tid,'download')
+    if policy:
+        quota = rules.daily_limit(repo.download_summary(tx,tid,day),policy)
+        rules.require_download_capacity(quota, size)
+    repo.admit_download(tx, tid, source, day, size)
+    receipt = None
+    if receiver:
+        receipt = (new_id(),receiver,persistence.tenants.membership_stamp(tx,tid,receiver))
+    return (tid, source, day, size, receipt)
 
 
-def finish_download(engine, ticket, sent, ended):
-    tid, source, day, expected = ticket
+def finish_download(engine, ticket, sent, ended, challenge=None):
+    tid, source, day, expected, receipt = ticket
+    complete = ended and sent == expected
     with persistence.transactions.write(engine) as tx:
-        persistence.tenant_usage.record_transfer(tx, tid, source, day, sent, ended and sent == expected)
+        repo = persistence.tenant_usage
+        repo.record_transfer(tx, tid, source, day, sent, complete)
+        if complete and receipt and challenge:
+            ident,uid,joined_at = receipt
+            repo.save_download_receipt(tx,dict(tenant_id=tid,id=ident,source=source,day_utc=day,size_bytes=sent,
+                proof=rules.download_proof(ident,uid,joined_at,challenge),
+                expires_at=(contracts.instant(billing.now())+timedelta(hours=1)).isoformat()))
+
+
+def confirm_download(tx, user, tid, ident, challenge):
+    from app.application.tenants import require_tenant_member
+    require_tenant_member(tx,user,tid,lock=True)
+    repo = persistence.tenant_usage
+    row = repo.download_receipt(tx,tid,ident)
+    at = billing.now()
+    stamp = persistence.tenants.membership_stamp(tx,tid,user['id'])
+    rules.verify_download(row,ident,user['id'],stamp,challenge,at)
+    if row['acknowledged_at'] is None:
+        repo.confirm_download(tx,tid,ident,at)
+    return dict(confirmed=True, replayed=row['acknowledged_at'] is not None)

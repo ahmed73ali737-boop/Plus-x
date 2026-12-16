@@ -101,7 +101,7 @@ Object.assign(messages, {
   ACCESS_TRANSITION_PREVIEW_CHANGED:'تغيّرت بيانات المساحة. اعرض معاينة أثر جديدة قبل الاعتماد.',
   UNSUBSCRIBED_GRACE_ENDED:'انتهت مهلة السماح لهذه العملية الجديدة. راجع سياسة المساحة أو طلب الاشتراك.'
 });
-export function msg(e){if(e?.name==='AbortError')return 'انتهت مهلة الاتصال. تحقق من الشبكة قبل إعادة المحاولة.';if(['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'].includes(e?.message))return 'تعذر الاتصال بالخادم. التسجيل والتحقق وتغيير كلمة المرور تحتاج اتصالًا؛ لم تُحفظ العملية للتنفيذ دون اتصال.';return messages[e?.message||e]||e?.message||String(e);}
+export function msg(e){if(e?.message==='DOWNLOAD_DAILY_LIMIT')return 'تجاوز التنزيل السقف اليومي للمساحة. راجع الاستخدام أو انتظر بداية يوم UTC التالي.';if(e?.name==='AbortError')return 'انتهت مهلة الاتصال. تحقق من الشبكة قبل إعادة المحاولة.';if(['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'].includes(e?.message))return 'تعذر الاتصال بالخادم. التسجيل والتحقق وتغيير كلمة المرور تحتاج اتصالًا؛ لم تُحفظ العملية للتنفيذ دون اتصال.';return messages[e?.message||e]||e?.message||String(e);}
 export function toast(t,error=false){const el=h('div',{class:'toast'+(error?' error':'')},t);$('#toasts').append(el);setTimeout(()=>el.remove(),7000);}
 export function button(t,fn,cls='btn'){return h('button',{type:'button',class:cls,onclick:async ev=>{const b=ev.currentTarget;try{b.disabled=true;await fn(ev);}catch(e){toast(msg(e),true);}finally{b.disabled=false;}}},t);}
 export function field(label,type='text',value='',attrs={}){const input=h(type==='textarea'?'textarea':'input',{type:type==='textarea'?undefined:type,value: value??'','aria-label':label,...attrs});const node=h('label',{class:'field'},h('span',{},label),input);return {node,input};}
@@ -123,10 +123,30 @@ export async function apiFile(path,body,json=false,method='POST',options={}){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),35000),abort=()=>ctl.abort();
  if(options.signal?.aborted)ctl.abort();else options.signal?.addEventListener('abort',abort,{once:true});
  try{
-  const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',signal:ctl.signal,headers:{...(csrf?{'X-CSRF':csrf}:{}),...(json?{'Content-Type':'application/json'}:{'Content-Type':'application/octet-stream'})},body:json?JSON.stringify(body):body});
+  const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',signal:ctl.signal,headers:{...(options.receipt?{'X-PX-Receipt':'v1'}:{}),...(csrf?{'X-CSRF':csrf}:{}),...(json?{'Content-Type':'application/json'}:{'Content-Type':'application/octet-stream'})},body:json?JSON.stringify(body):body});
   if(!r.ok){let x;try{x=await r.json();}catch{x={detail:'SERVER_RESPONSE_INVALID'};}const e=new Error(typeof x.detail==='string'?x.detail:'CERTIFICATE_INPUT_INVALID');e.status=r.status;throw e;}
   return r;
  }finally{clearTimeout(timer);options.signal?.removeEventListener('abort',abort);}
+}
+
+// Confirm the complete response body, independently of the browser save dialog.
+export async function confirmReceivedBlob(base,response,blob){
+  const id=response.headers.get('X-PX-Receipt');
+  if(!id||!globalThis.crypto?.subtle)return false;
+  try{
+    const payload=await new Blob([id,blob]).arrayBuffer();
+    const sum=await crypto.subtle.digest('SHA-256',payload);
+    const digest=Array.from(new Uint8Array(sum),byte=>byte.toString(16).padStart(2,'0')).join('');
+    // The ASGI send can finish just before its receipt transaction commits.
+    for(const wait of [0,120,450,1200]){
+      if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+      try{
+        const result=await api(base+'/usage/downloads/'+encodeURIComponent(id)+'/confirm',{digest});
+        return result.confirmed===true;
+      }catch(e){if(e.status!==409)return false;}
+    }
+  }catch{}
+  return false;
 }
 
 export function eventConsentNotice(config, version) {

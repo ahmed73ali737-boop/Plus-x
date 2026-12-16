@@ -9,6 +9,8 @@ export const tenantAuditActions=Object.freeze({
  tenant_ownership_proposed:'ترشيح مالك جديد',tenant_ownership_accepted:'قبول نقل الملكية',tenant_ownership_cancelled:'إلغاء طلب نقل الملكية',
  tenant_invitation_created:'إنشاء دعوة',tenant_invitation_accepted:'قبول دعوة',tenant_invitation_revoked:'إبطال دعوة',tenant_member_removed:'إزالة عضوية',
  tenant_support_created:'فتح طلب دعم',tenant_support_replied:'رد على طلب دعم',tenant_support_triaged:'تحديث طلب دعم',tenant_support_rated:'تقييم طلب دعم',
+ tenant_bank_match_saved:'حفظ مطابقة بنكية تجريبية',tenant_bank_match_reversed:'عكس مطابقة بنكية تجريبية',
+ tenant_chat_event_continued:'إنشاء غرفة متابعة',tenant_continuation_requested:'طلب غرفة متابعة',tenant_continuation_withdrawn:'سحب طلب المتابعة',
  tenant_decision_policy_saved:'تحديث ضوابط المساحة',metrics_local_event_reviewed:'مراجعة تنبيه التحليلات', tenant_payment_statement_compared:'مقارنة كشف دفع تجريبي',tenant_payment_trial_saved:'حفظ تجربة دفع معزولة',tenant_tax_draft_saved:'حفظ محاكاة الضريبة',tenant_service_settings_updated:'تحديث إعدادات الخدمات',tenant_faq_save:'حفظ مسودة الأسئلة الشائعة',tenant_faq_publish:'نشر الأسئلة الشائعة',
  tenant_closure_close:'إغلاق المساحة مع الاحتفاظ',tenant_closure_reopen:'إعادة فتح المساحة',tenant_closure_hold:'تحديث الحجز القانوني',
  tenant_event_channel_policy_saved:'حفظ سياسة إشعارات الأحداث',tenant_channel_cost_rate:'تسجيل سعر قناة',tenant_channel_cost_usage:'تسجيل استخدام قناة',tenant_channel_cost_correction:'تصحيح تكلفة قناة',tenant_channel_cost_invoice:'تسجيل فاتورة قناة',tenant_channel_cost_mapping:'مطابقة استخدام القناة',

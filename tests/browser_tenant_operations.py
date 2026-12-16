@@ -67,6 +67,13 @@ def main():
                     page.get_by_role('link',name='تنزيل الملف الخاص',exact=True).click()
                 downloaded=json.loads(Path(pending.value.path()).read_text())
                 assert downloaded['tenant_id']==tid and downloaded['count']>0
+                with page.expect_download() as verified:
+                    page.get_by_role('button',name='تنزيل مع تأكيد استلام المتصفح',exact=True).click()
+                assert Path(verified.value.path()).read_bytes()==Path(pending.value.path()).read_bytes()
+                expect(page.get_by_text('تأكد وصول الملف كاملًا إلى المتصفح.',exact=True)).to_be_visible()
+                receipt=next(item for item in owner.request.get(api+'/usage').json()['downloads_today']
+                             if item['source']=='audit_export')
+                assert receipt['confirmed']==1 and receipt['completed']==2
                 assert platform.request.get(api+'/audit/exports/'+job['id']+'/download').status==404
                 page.goto(url);page.get_by_label('مدة الاحتفاظ بعد الإغلاق بالأيام',exact=True).fill('30')
                 page.on('dialog',lambda dialog:dialog.accept())

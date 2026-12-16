@@ -46,6 +46,24 @@ def _matches(folder, name, expected):
                 and stream.read(len(expected)+1) == expected)
 
 
+def publish_once(folder, name, content, digest):
+    """Publish a request or receipt without overwriting a concurrent publication."""
+    folder.check_capacity(len(content))
+    temp, stream = folder.create(dict(id=digest[:32], lease_token=uuid4().hex))
+    try:
+        with stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temp, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd, follow_symlinks=False)
+        except FileExistsError:
+            pass
+    finally:
+        os.unlink(temp, dir_fd=folder.fd)
+        os.fsync(folder.fd)
+
+
 class AnalyticsRelay:
     def __init__(self, routes):
         self.routes = routes
@@ -83,20 +101,7 @@ class AnalyticsRelay:
                     pass
                 else:
                     return False
-                folder.check_capacity(len(request))
-                temp, stream = folder.create(dict(id=digest[:32], lease_token=uuid4().hex))
-                try:
-                    with stream:
-                        stream.write(request)
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                    try:
-                        os.link(temp, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd, follow_symlinks=False)
-                    except FileExistsError:
-                        pass
-                finally:
-                    os.unlink(temp, dir_fd=folder.fd)
-                    os.fsync(folder.fd)
+                publish_once(folder, name, request, digest)
                 if not _matches(folder, name, request):
                     return False
                 return False

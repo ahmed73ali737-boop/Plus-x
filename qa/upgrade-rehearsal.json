@@ -29,6 +29,11 @@
     "restored_reopen_archive_reference",
     "restored_continuation_keys",
     "restored_continuation_scope",
+    "restored_bank_replay_and_reversal_keys",
+    "restored_match_scope",
+    "restored_participant_continuation",
+    "restored_withdrawal_code_scope",
+    "restored_download_receipt_scope",
     "restored_event_review",
     "restored_tax_draft_revision_scope",
     "restored_tax_draft_replay_scope",
@@ -38,5 +43,5 @@
     "restored_migrations_idempotent",
     "post_snapshot_ledger_divergence_detected"
   ],
-  "restore_seconds": 1.031
+  "restore_seconds": 0.897
 }

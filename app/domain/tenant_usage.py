@@ -47,3 +47,26 @@ def operation(value):
 def capacity(metric,used,amount,limit):
     check(metric in METRICS and type(amount) is int and 0<amount<=MAX_LIMIT, 'USAGE_AMOUNT_INVALID')
     check(limit is None or used+amount<=limit, 'TENANT_USAGE_'+metric.upper()+'_EXCEEDED')
+
+
+def daily_limit(rows, policy):
+    count = sum(row['bytes_admitted'] for row in rows)
+    cap = policy['values']['daily_bytes'] if policy else None
+    return dict(admitted=count, limit=cap, revision=policy['revision'] if policy else None,
+                remaining=max(0,cap-count) if policy else None)
+
+
+def download_proof(ident, uid, joined_at, challenge):
+    return hashlib.sha256(json.dumps([ident,uid,joined_at,challenge],separators=(',',':')).encode()).hexdigest()
+
+
+def verify_download(row, ident, uid, joined_at, challenge, at):
+    import hmac
+    from app.domain.tenant_billing import instant
+    check(row and instant(at) < instant(row['expires_at']) and
+          hmac.compare_digest(row['proof'],download_proof(ident,uid,joined_at,challenge)),
+          'DOWNLOAD_RECEIPT_UNAVAILABLE')
+
+
+def require_download_capacity(quota, size):
+    check(size <= quota['remaining'], 'DOWNLOAD_DAILY_LIMIT')

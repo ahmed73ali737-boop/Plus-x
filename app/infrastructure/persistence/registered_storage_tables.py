@@ -78,3 +78,15 @@ transfers = Table('px_download_transfers', metadata,
     Column('completed', BigInteger, nullable=False),
     Column('interrupted', BigInteger, nullable=False),
     CheckConstraint('sent_bytes >= 0 AND completed >= 0 AND interrupted >= 0'))
+
+download_receipts = Table('px_download_receipts', metadata,
+    Column('tenant_id', String(64), ForeignKey('px_tenants.id'), primary_key=True),
+    Column('id', String(64), primary_key=True),
+    Column('source', String(24), nullable=False),
+    Column('day_utc', String(10), nullable=False),
+    Column('size_bytes', BigInteger, nullable=False),
+    Column('proof', String(64), nullable=False),
+    Column('expires_at', String(64), nullable=False),
+    Column('acknowledged_at', String(64)),
+    CheckConstraint("source IN ('chat','audit_export')"), CheckConstraint('size_bytes >= 0'),
+    Index('ix_px_download_receipt_day','tenant_id','day_utc','source'))

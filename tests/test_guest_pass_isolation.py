@@ -13,12 +13,12 @@ from app.application.guest_service import (
     event_guest_by_number,
 )
 from app.db import event_guests, guest_checkins, guests
-from app.server import create_app
+from test_tenant_ownership import app as isolated_app
 
 
 @pytest.fixture
-def environment(tmp_path):
-    app=create_app(f"sqlite:///{tmp_path/'isolation.sqlite'}",origin="http://testserver",seed_demo=True)
+def environment(isolated_app):
+    app=isolated_app
     admin=TestClient(app)
     public=TestClient(app)
     credential=next(item for item in app.state.seed_credentials if item["email"]=="admin@pulsex.test")
@@ -231,3 +231,42 @@ def test_withdraw_pair_without_second_number_has_uniform_response(environment):
     assert client.post(path,json=grant).status_code==409
     state=client.post(path,json=dict(grant,action='status')).json()
     assert not state['linked'] and state['revision']==2
+
+
+def test_withdrawal_code_lost_passes_rotation_and_no_regrant(environment):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.infrastructure.persistence.tables import link_withdrawal_codes
+    app,_,client,_=environment
+    def proof(card):
+        return dict(number=card['guest_number'],proof=card['pass_token'])
+    path='/api/public/events/demo/guests/link-choice'
+    url='/api/public/guests/link-withdrawal'
+    body=dict(first=proof(register(client)),second=proof(register(client,'isolation-b')),
+              other_event='isolation-b',purpose='self_history_v1')
+    issue=dict(body,action='issue_withdrawal',revision=1,confirm_replace=True)
+    assert client.post(path,json=issue).status_code==409
+    grant=dict(body,action='grant',consent=True,revision=0)
+    assert client.post(path,json=grant).json()['linked']
+    assert client.post(path,json=dict(issue,confirm_replace=False)).status_code==422
+    assert client.post(path,json=dict(issue,second=body['first'])).status_code==403
+    old=client.post(path,json=issue).json()['code']
+    result=client.post(path,json=issue)
+    assert 'no-store' in result.headers['cache-control']
+    fresh=result.json()['code']
+    assert old!=fresh
+    with app.state.engine.connect() as tx:
+        record=tx.execute(select(link_withdrawal_codes)).one()
+        assert old not in str(record) and fresh not in str(record)
+    assert client.post(url,json=dict(code=fresh)).status_code==422
+    def withdraw(code):
+        return client.post(url,json=dict(code=code,confirm_withdraw=True)).json()
+    ack=withdraw('PXW1-'+'0'*64)
+    assert withdraw(old)==ack
+    assert client.post(path,json=dict(body,action='status')).json()['linked']
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(withdraw,[fresh,fresh]))==[ack,ack]
+    assert ack==dict(request_processed=True,grants_access=False,profile_shared=False)
+    assert client.post(path,json=dict(body,action='status')).json()['revision']==2
+    assert client.post(path,json=dict(grant,revision=2)).json()['linked']
+    assert withdraw(fresh)==ack
+    assert client.post(path,json=dict(body,action='status')).json()['linked']

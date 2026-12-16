@@ -59,12 +59,16 @@ def test_complete_job_idempotency_and_private_download(app,actors,export_routes)
     assert member.get(url).status_code==404
     assert admin.get(url).status_code==404
     run(app,export_routes)
-    status=owner.get(url).json(); response=owner.get(url+'/download')
+    status=owner.get(url).json(); response=owner.get(url+'/download',headers={'X-PX-Receipt':'v1'})
+    ident=response.headers['X-PX-Receipt']
+    proof=hashlib.sha256(ident.encode()+response.content).hexdigest()
+    owner.post(path+'/usage/downloads/'+ident+'/confirm',json={'digest':proof}).raise_for_status()
     assert status['state']=='complete'
     assert response.status_code==200,response.text
     assert response.json()['count']==507==status['count']
     assert len(response.content)==status['size_bytes']
     transfer=owner.get(path+'/usage').json()['downloads_today'][0]
+    assert transfer['confirmed']==1 and transfer['confirmed_bytes']==len(response.content)
     assert (transfer['completed'], transfer['sent_bytes'], transfer['interrupted'])==(1,len(response.content),0)
     assert hashlib.sha256(response.content).hexdigest()==status['sha256']
     assert 'SECRET_' not in response.text

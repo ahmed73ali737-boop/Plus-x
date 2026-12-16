@@ -24,6 +24,28 @@ def install_tenant_chat_routes(app, engine, identify):
             response.headers.update(PRIVATE)
             return chat.list_events(tx,tenant,after,limit)
 
+    @app.put(BASE+'/chat/rooms/{room_id}/continuation')
+    def request_continuation(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat.request_continuation(tx,tenant,uid,room_id,body)
+
+    @app.get(BASE+'/chat/continuations')
+    def requested_rooms(tenant_id:str,request:Request,response:Response,after:str=Query('',max_length=64),
+                        limit:int=Query(30,ge=1,le=100)):
+        with engine.begin() as tx:
+            tenant,_=access(tx,request,tenant_id)
+            response.headers.update(PRIVATE)
+            return chat.requested_rooms(tx,tenant,after,limit)
+
+    @app.post(BASE+'/chat/continuations/{request_id}/accept')
+    def accept_request(tenant_id:str,request_id:str,body:dict,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat.accept_continuation(tx,tenant,uid,request_id,body)
+
     @app.get(BASE+'/chat/orphans')
     def orphans(tenant_id:str, request:Request, response:Response, after:str=Query('',max_length=64),
                 limit:int=Query(30,ge=1,le=100)):

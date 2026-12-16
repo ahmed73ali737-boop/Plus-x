@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.infrastructure.persistence.tables import users, sites
 from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owned
-from app.infrastructure.persistence.tenant_chat_tables import successors, reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tenant_chat_tables import continuation_requests as requests, successors, reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
 from app.infrastructure.persistence.tenant_chat_moderation_repository import ChatModerationStorage, message_projection
 from app.infrastructure.persistence.tenant_chat_moderation_tables import visibility
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
@@ -14,13 +14,15 @@ class SqlTenantChat(ChatModerationStorage):
     def _insert(self, tx, table):
         return (pg_insert if tx.dialect.name == 'postgresql' else sqlite_insert)(table)
 
-    def _participant(self, tenant_id, uid):
+    def _participant(self, tenant_id, uid, stamp=None):
         query = select(participants.c.user_id).join(members,and_(members.c.tenant_id==participants.c.tenant_id,
             members.c.user_id==participants.c.user_id,members.c.joined_at==participants.c.joined_at)).join(users,users.c.id==members.c.user_id).where(users.c.active==1,
             participants.c.tenant_id==tenant_id,participants.c.room_id==rooms.c.id)
         if uid is not None:
             query = query.where(participants.c.user_id == uid)
-        return query.correlate(rooms).exists()
+        if stamp is not None:
+            query = query.where(participants.c.joined_at == stamp)
+        return query.correlate(rooms, requests).exists()
 
     def _orphans(self, tid):
         return self._scoped_rooms(tid).where(
@@ -43,6 +45,32 @@ class SqlTenantChat(ChatModerationStorage):
 
     def record_successor(self, tx, values):
         tx.execute(insert(successors).values(**values))
+
+    def continuation_request(self, tx, tid, rid, uid):
+        c = requests.c
+        return tx.execute(select(requests).where(c.tenant_id==tid, c.room_id==rid, c.user_id==uid)).mappings().first()
+
+    def continuation_by_id(self, tx, tid, ident):
+        return tx.execute(select(requests).where(requests.c.tenant_id==tid,
+                          requests.c.id==ident)).mappings().first()
+
+    def set_continuation(self, tx, values):
+        keys = ['tenant_id','room_id','user_id']
+        stmt = self._insert(tx, requests).values(**values)
+        tx.execute(stmt.on_conflict_do_update(index_elements=keys,
+                   set_={k:v for k,v in values.items() if k not in keys}))
+
+    def continuation_page(self, tx, tid, owner, after, limit):
+        c = requests.c
+        linked = select(successors.c.source_room_id).where(successors.c.tenant_id == tid,
+            successors.c.source_room_id == rooms.c.id).exists()
+        query = self._scoped_rooms(tid).join(requests, and_(c.tenant_id==tid, c.room_id==rooms.c.id,
+            c.archive_revision==event_archives.c.revision)).where(
+            c.owner_revision==owner['revision'], c.requested.is_(True), c.id > after,
+            event_archives.c.archived.is_(True), ~linked, ~self._participant(tid,owner['user_id']),
+            self._participant(tid,c.user_id, c.joined_at)).with_only_columns(
+            c.id, c.user_id, c.changed_at, event_rooms.c.event_id, maintain_column_froms=True)
+        return tx.execute(query.order_by(c.id).limit(limit)).mappings().all()
 
     def _events(self, tid):
         return select(sites.c.id, sites.c.slug).join(owned, and_(

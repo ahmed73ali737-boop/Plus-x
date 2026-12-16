@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, ForeignKeyConstraint, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
+from sqlalchemy import Index, Column, ForeignKey, ForeignKeyConstraint, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
 from app.infrastructure.persistence.tables import metadata
 
 subscriptions=Table('px_tenant_subscriptions',metadata,
@@ -42,3 +42,25 @@ proration_trials = Table('px_tenant_proration_trials', metadata,
     UniqueConstraint('tenant_id', 'preview_receipt', 'action'),
     ForeignKeyConstraint(['tenant_id','preview_receipt'],
                          ['px_tenant_billing_receipts.tenant_id','px_tenant_billing_receipts.request_key']))
+
+bank_register = Table('px_trial_bank_register', metadata,
+    Column('tenant_id', String(64), ForeignKey('px_tenants.id'), primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('request_key', String(140), nullable=False),
+    Column('actor_id', String(64), nullable=False),
+    Column('fingerprint', String(64), nullable=False),
+    Column('reversed_revision', Integer),
+    Column('snapshot', JSON, nullable=False),
+    CheckConstraint('revision > 0'),
+    CheckConstraint('reversed_revision IS NULL OR (reversed_revision > 0 AND reversed_revision < revision)'),
+    UniqueConstraint('tenant_id', 'request_key'), UniqueConstraint('tenant_id', 'reversed_revision'),
+    ForeignKeyConstraint(['tenant_id','reversed_revision'],
+                         ['px_trial_bank_register.tenant_id','px_trial_bank_register.revision']))
+
+bank_claims = Table('px_trial_bank_claims', metadata,
+    Column('tenant_id', String(64), primary_key=True),
+    Column('digest', String(64), primary_key=True),
+    Column('revision', Integer, nullable=False),
+    ForeignKeyConstraint(['tenant_id','revision'],
+                         ['px_trial_bank_register.tenant_id','px_trial_bank_register.revision']),
+    Index('ix_px_trial_bank_claims_revision', 'tenant_id', 'revision'))

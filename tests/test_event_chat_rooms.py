@@ -285,3 +285,79 @@ def test_continue_orphan_without_history_or_inherited_access(actors, app):
     assert owner.post(url,json=cmd).status_code==404
     with app.state.engine.connect() as tx:
         assert len(tx.execute(select(audit.c.details).where(audit.c.action=='tenant_chat_event_continued')).all())==1
+
+
+def test_participant_requests_private_successor_withdrawal_turnover_and_replay(actors,app):
+    from concurrent.futures import ThreadPoolExecutor
+    (next_owner,nid),(owner,oid),(member,mid),(peer,pid)=actors
+    base=space(owner)
+    for person in (member,peer,next_owner):
+        join(owner,person,base)
+    tid=base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(owned).values(tenant_id=tid,kind='event',resource_id='event-demo'))
+    rooms,queue=base+'/chat/rooms',base+'/chat/continuations'
+    def create(delegated=False):
+        r=owner.post(rooms,json=dict(name='Private',event_id='event-demo',participant_ids=[oid,mid],
+                                      request_key=uuid4().hex))
+        path=rooms+'/'+r.json()['id']
+        owner.post(path+'/messages',json=dict(body='original only',request_key=uuid4().hex)).raise_for_status()
+        archive=dict(archived=True,revision=0)
+        if delegated:
+            archive.update(reopen_delegate_id=mid)
+        owner.put(path+'/archive',json=archive).raise_for_status()
+        return path
+    def transfer(before,after,target):
+        offers=base+'/ownership-transfers'
+        offer=before.post(offers,json=dict(target_user_id=target,request_key=uuid4().hex))
+        after.post(offers+'/'+offer.json()['transfer']['id']+'/accept').raise_for_status()
+    path,delegated,expired,removed=create(),create(True),create(),create()
+    assert member.get(path).json()['continuation'] is None
+    transfer(owner,next_owner,nid)
+    assert member.get(delegated).json()['continuation'] is None
+    state=member.get(path).json()['continuation']
+    assert not state['requested']
+    cmd=dict(state,requested=True)
+    endpoint=path+'/continuation'
+    assert peer.put(endpoint,json=cmd).status_code==404
+    assert member.put(delegated+'/continuation',json=cmd).status_code==404
+    assert member.get(queue).status_code==403
+    assert next_owner.get(queue).json()['items']==[]
+    requested=member.put(endpoint,json=cmd).json()
+    assert requested['requested'] and member.put(endpoint,json=cmd).json()==requested
+    item=next_owner.get(queue).json()['items'][0]
+    assert set(item)=={'id','user_id','changed_at','event_id'} and item['user_id']==mid
+    def approval(item):
+        return queue+'/'+item['id']+'/accept'
+    accept=dict(confirm_new_room=True)
+    assert next_owner.post(approval(item),json={}).status_code==422
+    cancel=member.put(endpoint,json=dict(requested,requested=False)).json()
+    assert not cancel['requested'] and next_owner.get(queue).json()['items']==[]
+    assert member.put(endpoint,json=cmd).status_code==409
+    assert next_owner.post(approval(item),json=accept).status_code==404
+    member.put(endpoint,json=dict(cancel,requested=True)).raise_for_status()
+    fresh=next_owner.get(queue).json()['items'][0]
+    assert fresh['id']!=item['id']
+    assert member.post(approval(fresh),json=accept).status_code==403
+    with ThreadPoolExecutor(2) as pool:
+        replies=list(pool.map(lambda _:next_owner.post(approval(fresh),json=accept),range(2)))
+    for r in replies:
+        r.raise_for_status()
+    assert replies[0].json()==replies[1].json()
+    target=rooms+'/'+replies[0].json()['id']
+    assert not next_owner.get(target).json()['messages']
+    assert member.get(target).is_success and owner.get(target).status_code==404
+    assert next_owner.get(path).status_code==404 and member.get(path).json()['continued']
+    assert member.get(path).json()['messages'][0]['body']=='original only'
+    assert next_owner.get(queue).json()['items']==[]
+    member.put(removed+'/continuation',json=cmd).raise_for_status()
+    gone=next_owner.get(queue).json()['items'][0]
+    next_owner.delete(removed+'/participants/'+mid).raise_for_status()
+    assert next_owner.get(queue).json()['items']==[]
+    assert next_owner.post(approval(gone),json=accept).status_code==404
+    member.put(expired+'/continuation',json=cmd).raise_for_status()
+    stale=next_owner.get(queue).json()['items'][0]
+    transfer(next_owner,peer,pid)
+    assert peer.get(queue).json()['items']==[]
+    assert peer.post(approval(stale),json=accept).status_code==409
+    assert not member.get(expired).json()['continuation']['requested']

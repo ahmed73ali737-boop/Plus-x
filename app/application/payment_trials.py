@@ -104,3 +104,50 @@ def compare_bank(tx, user, tid, command):
     write_audit(tx, user, None, 'tenant_payment_statement_compared',
                 dict(tenant_id=tid, rows=len(revisions), complete=result['complete']))
     return result
+
+
+def bank_history(tx, user, tid, before):
+    require_tenant_owner(tx, user, tid, lock=True)
+    rows = persistence.tenant_billing.bank_page(tx, tid, before)
+    return dict(items=[dict(row['snapshot'], active=row['active']) for row in rows[:10]],
+                next_before=rows[9]['revision'] if len(rows)>10 else None)
+
+
+def record_bank(tx, user, tid, command):
+    """Record only sandbox evidence. The payment and subscription ledgers are untouched."""
+    from app.domain import bank_trial
+    persistence.billing_party.lock_users(tx, [user['id']])
+    tenant = require_tenant_owner(tx, user, tid, lock=True)
+    require_active(tenant)
+    require_open(persistence.tenant_closure.get(tx, tid))
+    store = persistence.tenant_billing
+    key = command['request_key']
+    fingerprint = bank_trial.fingerprint(tid, command)
+    saved = store.bank_entry(tx, tid, key=key)
+    if saved:
+        rules.require_match(saved['actor_id'] == user['id'] and saved['fingerprint'] == fingerprint)
+        return dict(item=saved['snapshot'], replayed=True)
+    page = store.bank_page(tx, tid, None)
+    current = page[0]['revision'] if page else 0
+    rules.require_match(current == command['revision'])
+    reverse = command.get('reversed_revision')
+    keys = set()
+    if reverse is None:
+        statement = command['statement']
+        trials = store.trial_batch(tx, tid, [r['revision'] for r in statement['items']])
+        items = bank_trial.matched_items(trials, statement)
+        keys = bank_trial.claims(tid, trials, statement)
+        rules.require_match(len(keys) == 2 * len(items) and not store.bank_conflict(tx, tid, keys))
+        action = 'tenant_bank_match_saved'
+    else:
+        source = store.bank_entry(tx, tid, revision=reverse)
+        items = bank_trial.reverse_items(source)
+        action = 'tenant_bank_match_reversed'
+    snapshot = dict(revision=current+1, created_at=now(), items=items, reversed_revision=reverse,
+                    reason=command.get('reason'), provider_verified=False, simulation_only=True,
+                    financial_effect='none')
+    values = dict(tenant_id=tid, actor_id=user['id'], request_key=key, fingerprint=fingerprint,
+                  revision=current+1, reversed_revision=reverse, snapshot=snapshot)
+    rules.require_match(store.append_bank(tx, values, keys))
+    write_audit(tx, user, None, action, dict(tenant_id=tid, revision=current+1, rows=len(items)))
+    return dict(item=snapshot, replayed=False)

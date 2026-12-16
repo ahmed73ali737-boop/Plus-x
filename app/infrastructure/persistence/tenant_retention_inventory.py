@@ -5,12 +5,16 @@ from app.infrastructure.persistence.resource_ownership_tables import resource_ow
 from app.infrastructure.persistence.tenant_audit_export_tables import jobs
 
 SCOPED = (
+    ('download_receipts', 'px_download_receipts', 'review_required'),
     ('download_totals', 'px_tenant_download_totals', 'review_required'),
     ('download_transfers', 'px_download_transfers', 'review_required'),
     ('chat_reopen_delegates', 'px_tenant_chat_event_reopen_delegates', 'preserve_evidence'),
+    ('chat_continuations', 'px_chat_continuation_requests', 'preserve_evidence'),
     ('chat_successors', 'px_tenant_chat_successors', 'preserve_evidence'),
     ('decision_policies', 'px_tenant_decision_policies', 'preserve_evidence'),
     ('proration_trials', 'px_tenant_proration_trials', 'preserve_evidence'),
+    ('bank_register', 'px_trial_bank_register', 'preserve_evidence'),
+    ('bank_claims', 'px_trial_bank_claims', 'preserve_evidence'),
     ('payment_trials', 'px_tenant_payment_trials', 'preserve_evidence'),
     ('tax_drafts', 'px_tenant_tax_drafts', 'preserve_evidence'),
     ('billing_parties', 'px_billing_parties', 'preserve_financial'),

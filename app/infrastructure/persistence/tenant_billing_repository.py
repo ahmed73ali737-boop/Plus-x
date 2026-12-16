@@ -1,11 +1,44 @@
 from sqlalchemy import select, insert, update, delete, func, inspect, table, column
 from app.infrastructure.persistence.tenant_billing_tables import subscriptions, billing_receipts, invoices, quota_reservations, settlement_references, payment_trials
-from app.infrastructure.persistence.tenant_billing_tables import proration_trials as scenarios
+from app.infrastructure.persistence.tenant_billing_tables import bank_claims, bank_register, proration_trials as scenarios
 from app.infrastructure.persistence.tenant_tables import tenant_memberships
 from app.infrastructure.persistence.tenant_repository import insert_once
 
 
 class SqlTenantBilling:
+    def bank_page(self, tx, tid, before):
+        c = bank_register.c
+        active = select(bank_claims.c.revision).where(
+            bank_claims.c.tenant_id == tid, bank_claims.c.revision == c.revision).exists()
+        query = select(c.revision, c.snapshot, active.label('active')).where(c.tenant_id == tid)
+        if before is not None:
+            query = query.where(c.revision < before)
+        return tx.execute(query.order_by(c.revision.desc()).limit(11)).mappings().all()
+
+    def bank_entry(self, tx, tid, *, key=None, revision=None):
+        c = bank_register.c
+        condition = c.request_key == key if key else c.revision == revision
+        return tx.execute(select(bank_register).where(c.tenant_id == tid, condition)).mappings().first()
+
+    def bank_conflict(self, tx, tid, keys):
+        c = bank_claims.c
+        return tx.execute(select(c.digest).where(c.tenant_id == tid, c.digest.in_(keys)).limit(1)).first() is not None
+
+    def append_bank(self, tx, values, keys):
+        tid = values['tenant_id']
+        revision = values['revision']
+        source = values['reversed_revision']
+        # The caller holds the tenant lock. Any failed claim aborts the whole unit of work.
+        if source is not None:
+            removed = tx.execute(delete(bank_claims).where(bank_claims.c.tenant_id == tid,
+                bank_claims.c.revision == source).returning(bank_claims.c.digest)).all()
+            if len(removed) != 2 * len(values['snapshot']['items']):
+                return False
+        if not insert_once(tx, bank_register, values, ['tenant_id', 'revision']):
+            return False
+        return all(insert_once(tx, bank_claims, dict(tenant_id=tid, digest=key, revision=revision),
+                               ['tenant_id','digest']) for key in sorted(keys))
+
     def trial_batch(self, tx, tenant_id, revisions):
         query = select(payment_trials.c.revision, payment_trials.c.snapshot).where(
             payment_trials.c.tenant_id==tenant_id, payment_trials.c.revision.in_(revisions))
