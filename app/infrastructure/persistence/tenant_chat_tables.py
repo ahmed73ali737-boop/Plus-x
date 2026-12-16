@@ -125,9 +125,21 @@ recovery = Table('px_chat_recovery',metadata,
     Column('id',String(64),nullable=False,unique=True),
     Column('revision',Integer,nullable=False),Column('owner_revision',Integer,nullable=False),
     Column('archive_revision',Integer,nullable=False),Column('scope_hash',String(64),nullable=False),
+    Column('objections',JSON),
     Column('approvals',JSON,nullable=False),Column('state',String(16),nullable=False),
     Column('changed_at',String(64),nullable=False),
     CheckConstraint('revision > 0'),CheckConstraint('owner_revision > 0'),CheckConstraint('archive_revision > 0'),
     CheckConstraint("state IN ('collecting','ready','approved','declined','paused')"),
     ForeignKeyConstraint(['tenant_id','room_id'],['px_tenant_chat_event_archives.tenant_id','px_tenant_chat_event_archives.room_id']),
     Index('px_chat_recovery_queue','tenant_id','owner_revision','state','id'))
+
+
+def ensure_sqlite_recovery_objections(engine):
+    if engine.dialect.name != 'sqlite':
+        return
+    from sqlalchemy import inspect
+    with engine.begin() as tx:
+        inspector = inspect(tx)
+        if inspector.has_table(recovery.name) and not any(
+                col['name'] == 'objections' for col in inspector.get_columns(recovery.name)):
+            tx.exec_driver_sql('ALTER TABLE px_chat_recovery ADD COLUMN objections JSON')

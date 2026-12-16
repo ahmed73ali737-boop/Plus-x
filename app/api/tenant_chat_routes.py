@@ -1,4 +1,5 @@
 from fastapi import Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from app.application import chat_recovery, tenant_chat as chat
 from app.application import tenant_chat_moderation as moderation
 from app.application.tenants import require_tenant_member
@@ -6,6 +7,13 @@ from app.domain.tenants import require_active
 
 BASE='/api/account/tenants/{tenant_id}'
 PRIVATE={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
+
+
+class RecoveryObjection(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid')
+    scope: str = Field(pattern='^[a-f0-9]{64}$')
+    revision: int = Field(ge=0, le=2147483647)
+    objected: bool
 
 
 def install_tenant_chat_routes(app, engine, identify):
@@ -22,6 +30,13 @@ def install_tenant_chat_routes(app, engine, identify):
             tenant,uid=access(tx,request,tenant_id,True)
             response.headers.update(PRIVATE)
             return chat_recovery.vote(tx,tenant,uid,room_id,body)
+
+    @app.put(BASE+'/chat/rooms/{room_id}/recovery/objection')
+    def object_recovery(tenant_id:str,room_id:str,body:RecoveryObjection,request:Request,response:Response):
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            response.headers.update(PRIVATE)
+            return chat_recovery.vote(tx,tenant,uid,room_id,body.model_dump(),objection=True)
 
     @app.post(BASE+'/chat/rooms/{room_id}/recovery/pause')
     def pause_recovery(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):

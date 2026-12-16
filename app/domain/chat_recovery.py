@@ -52,3 +52,22 @@ def pause(body):
     if set(body) != {'confirm','revision'} or body['confirm'] is not True or type(body['revision']) is not int:
         raise InvalidInput('CHAT_RECOVERY_INVALID')
     return body['revision']
+
+
+def active_objections(row, stamp):
+    if row and row['scope_hash'] == stamp and row['state'] in ('collecting', 'ready'):
+        return row.get('objections') or []
+    return []
+
+
+def object_change(state, body):
+    if (set(body) != {'revision', 'scope', 'objected'} or type(body['objected']) is not bool
+            or type(body['revision']) is not int or body['revision'] < 0):
+        raise InvalidInput('CHAT_RECOVERY_INVALID')
+    if state['scope'] != body['scope']:
+        raise Conflict('CHAT_RECOVERY_STALE')
+    if state['revision'] == body['revision'] + 1 and state['objected'] == body['objected']:
+        return False
+    if state['revision'] != body['revision'] or state['objected'] == body['objected']:
+        raise Conflict('CHAT_RECOVERY_STALE')
+    return True

@@ -842,6 +842,33 @@
         "title": "ProrationTrialPreview",
         "type": "object"
       },
+      "RecoveryObjection": {
+        "additionalProperties": false,
+        "properties": {
+          "objected": {
+            "title": "Objected",
+            "type": "boolean"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "revision",
+          "objected"
+        ],
+        "title": "RecoveryObjection",
+        "type": "object"
+      },
       "RegisterMatch": {
         "additionalProperties": false,
         "properties": {
@@ -7633,6 +7660,62 @@
           }
         },
         "summary": "Vote Recovery"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery/objection": {
+      "put": {
+        "operationId": "object_recovery_api_account_tenants__tenant_id__chat_rooms__room_id__recovery_objection_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryObjection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Object Recovery"
       }
     },
     "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery/pause": {
