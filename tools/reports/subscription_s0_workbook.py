@@ -96,6 +96,14 @@ def main():
     for row in json.loads((ROOT / 'qa/proration-rehearsal/races.json').read_text()):
         pressure.append([row['case'], 'تسجيل' if row['action']=='simulate' else 'عكس',
                          row['requests'], row['new'], row['replays'], row['conflicts'], row['net']])
+    ledger = json.loads((ROOT / 'qa/ledger-operations/acceptance.json').read_text())
+    history = workbook.create_sheet('قبول دفعة السجلات')
+    history.append(['البيئة', 'الاختيار', 'نجح', 'أخطاء التنظيف', 'المصدر'])
+    for run in ledger['suites']:
+        history.append([run['profile'], run['selection'], run['passed'], run['teardown_errors'],
+                        'qa/ledger-operations/acceptance.json'])
+    for script in ledger['browser_passed']:
+        history.append(['Chromium', script, 1, None, 'qa/ledger-operations/acceptance.json'])
     progress = workbook.create_sheet('تقدم المنصة', 0)
     progress.append(['المقياس', 'القيمة', 'طريقة القراءة'])
     source = [row for row in inventory['criteria'] if row['scope']=='source']
@@ -125,6 +133,9 @@ def main():
                 cell.alignment = Alignment(wrap_text=True, vertical='top')
         for number in range(2, page.max_row + 1):
             page.row_dimensions[number].height = 85
+    history.column_dimensions['B'].width = 96
+    for number in range(2, 2 + len(ledger['suites'])):
+        history.row_dimensions[number].height = 120
     checks.column_dimensions['B'].width = 85
     checks.column_dimensions['D'].width = 48
     results.column_dimensions['B'].width = 85

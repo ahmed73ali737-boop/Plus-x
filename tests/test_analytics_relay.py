@@ -76,11 +76,17 @@ def test_routes_are_unambiguous_on_every_platform(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.skipif(os.name!='posix', reason='Local POSIX transport')
 def test_manual_inbox_pagination_acceptance_and_conflicts(tmp_path,monkeypatch):
     from tools.analytics_inbox import inbox
     route=dict(site_id='site-1',owner_id='owner-1',directory=str(tmp_path))
     monkeypatch.setenv(ENV,json.dumps([route]))
+    if os.name != 'posix':
+        # A private POSIX inbox cannot be opened or acknowledged on Windows.
+        for options in ({}, {'after':'0'*64}, {'accept':'1'*64}):
+            with pytest.raises(RuntimeError, match='INVALID_ANALYTICS_LOCAL_ROUTES'):
+                inbox('site-1','owner-1',**options)
+        assert not list(tmp_path.iterdir())
+        return
     relay=AnalyticsRelay.configured()
     args=('site-1','owner-1')
     with pytest.raises(ValueError):
@@ -110,3 +116,17 @@ def test_manual_inbox_pagination_acceptance_and_conflicts(tmp_path,monkeypatch):
     with pytest.raises(ValueError):
         inbox(*args,accept=other)
     assert invalid.read_bytes()==b'conflict'
+
+def test_inbox_cli_rejects_unsupported_platform_before_reading_routes(tmp_path, monkeypatch, capsys):
+    import sys
+    from types import SimpleNamespace
+    from tools import analytics_inbox
+    monkeypatch.setattr(analytics_inbox,'os',SimpleNamespace(name='nt'))
+    monkeypatch.setattr(sys,'argv',['analytics_inbox','--site','site-1','--owner','owner-1',
+                                    '--accept','1'*64])
+    monkeypatch.setattr(analytics_inbox,'inbox',lambda **kwargs:pytest.fail('unexpected request'))
+    with pytest.raises(SystemExit) as result:
+        analytics_inbox.main()
+    output=capsys.readouterr()
+    assert result.value.code==2 and not output.out
+    assert 'requires a POSIX host' in output.err and 'owner-1' not in output.err
