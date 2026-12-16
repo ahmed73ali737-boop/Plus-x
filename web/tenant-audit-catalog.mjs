@@ -5,6 +5,7 @@ const campaignActions={create:'إنشاء حملة محلية',save:'حفظ مس
 const metadataRecordActions={created:'إنشاء سجل مرن',updated:'تعديل سجل مرن',assigned:'إسناد سجل مرن',commented:'تعليق على سجل مرن',archived:'أرشفة سجل مرن',transitioned:'تنفيذ إجراء على سجل مرن',proposed:'طلب اعتماد إجراء',approved:'اعتماد إجراء سجل',rejected:'رفض إجراء سجل',cancelled:'سحب إجراء سجل',expired:'انتهاء مهلة إجراء سجل',invalidated:'تغير صلاحية إجراء سجل'};
 const metadataDefinitionActions={created:'إنشاء تعريف أعمال',saved:'حفظ مسودة تعريف',archived:'أرشفة تعريف أعمال',submitted:'إرسال تعريف للمراجعة',approved:'اعتماد إصدار تعريف',rejected:'رفض مسودة تعريف',withdrawn:'سحب مراجعة تعريف',schema_exported:'تصدير مخطط تعريف'};
 export const tenantAuditActions=Object.freeze({
+ tenant_evidence_submitted:'تقديم إثبات مالي',tenant_evidence_approved:'قبول إثبات مالي',tenant_evidence_declined:'رفض إثبات مالي',tenant_evidence_withdrawn:'سحب إثبات مالي',tenant_evidence_void:'إلغاء إثبات لإلغاء الفاتورة',
  tenant_suspended:'تعليق المساحة',tenant_resumed:'إعادة تفعيل المساحة',tenant_created:'إنشاء المساحة',
  tenant_ownership_proposed:'ترشيح مالك جديد',tenant_ownership_accepted:'قبول نقل الملكية',tenant_ownership_cancelled:'إلغاء طلب نقل الملكية',
  tenant_invitation_created:'إنشاء دعوة',tenant_invitation_accepted:'قبول دعوة',tenant_invitation_revoked:'إبطال دعوة',tenant_member_removed:'إزالة عضوية',

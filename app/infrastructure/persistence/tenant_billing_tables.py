@@ -1,4 +1,4 @@
-from sqlalchemy import Index, Column, ForeignKey, ForeignKeyConstraint, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
+from sqlalchemy import BigInteger, Index, Column, ForeignKey, ForeignKeyConstraint, JSON, String, Table, CheckConstraint, Integer, UniqueConstraint
 from app.infrastructure.persistence.tables import metadata
 
 subscriptions=Table('px_tenant_subscriptions',metadata,
@@ -64,3 +64,29 @@ bank_claims = Table('px_trial_bank_claims', metadata,
     ForeignKeyConstraint(['tenant_id','revision'],
                          ['px_trial_bank_register.tenant_id','px_trial_bank_register.revision']),
     Index('ix_px_trial_bank_claims_revision', 'tenant_id', 'revision'))
+
+Index('px_invoice_scope', invoices.c.tenant_id, invoices.c.id, unique=True)
+evidence = Table('px_payment_evidence', metadata,
+    Column('tenant_id', String(64), primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('invoice_id', String(64), nullable=False),
+    Column('request_key', String(140), nullable=False),
+    Column('kind', String(12), nullable=False),
+    Column('amount_minor', BigInteger, nullable=False),
+    Column('state', String(16), nullable=False),
+    Column('submission', JSON, nullable=False),
+    Column('decision', JSON),
+    CheckConstraint('revision > 0'),
+    CheckConstraint("kind IN ('payment','refund')"),
+    CheckConstraint('amount_minor BETWEEN 1 AND 9007199254740991'),
+    CheckConstraint("state IN ('pending','approved','declined','withdrawn','void')"),
+    UniqueConstraint('tenant_id', 'request_key'),
+    ForeignKeyConstraint(['tenant_id', 'invoice_id'], ['px_tenant_invoices.tenant_id', 'px_tenant_invoices.id']))
+Index('px_payment_by_invoice', evidence.c.tenant_id, evidence.c.invoice_id, evidence.c.state)
+Index('px_payment_pending', evidence.c.tenant_id, evidence.c.invoice_id, unique=True,
+      postgresql_where=evidence.c.state == 'pending', sqlite_where=evidence.c.state == 'pending')
+manual_refs = Table('px_manual_references', metadata,
+    Column('reference', String(140), primary_key=True),
+    Column('tenant_id', String(64), nullable=False),
+    Column('invoice_id', String(64), nullable=False),
+    ForeignKeyConstraint(['tenant_id', 'invoice_id'], ['px_tenant_invoices.tenant_id', 'px_tenant_invoices.id']))

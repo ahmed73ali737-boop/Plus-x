@@ -5,6 +5,7 @@ import struct
 import zipfile
 import zlib
 from collections import Counter
+from tools.restore_database import DatabaseReview, MAX_IMAGE, SQLITE
 
 
 # Cumulative budgets per review. The individual ZIP cap also bounds central directory parsing.
@@ -38,6 +39,7 @@ class ArchiveReview:
             raise ValueError('invalid archive limits')
         self.limits = {**MAXIMUM, **limits}
         self.excluded = excluded
+        self.databases = DatabaseReview(excluded)
         self.reasons = Counter()
         self.used = Counter()
         self.detected = self.checked = self.matches = 0
@@ -54,7 +56,14 @@ class ArchiveReview:
 
     def inspect(self, stream, size, suffix):
         stream.seek(0)
-        kind = _kind(stream.read(512))
+        prefix = stream.read(512)
+        if prefix.startswith((SQLITE, b'PGDMP')):
+            stream.seek(0)
+            self.databases.inspect(stream.read(size) if size <= MAX_IMAGE else prefix, size)
+            return
+        if suffix.lower() in ('.db', '.sqlite', '.sqlite3', '.dump', '.sqlite-wal', '.sqlite3-wal', '.db-wal'):
+            self.databases.reasons['unrecognized_database'] += 1
+        kind = _kind(prefix)
         if not kind and suffix.lower() not in ('.zip', '.gz', '.gzip', '.tgz', '.tar', '.7z',
                                                '.rar', '.bz2', '.xz', '.zst'):
             return
@@ -80,13 +89,19 @@ class ArchiveReview:
     def _member(self, blocks):
         digest = hashlib.sha256()
         prefix = bytearray()
+        image = bytearray()
         length = 0
         for block in blocks:
             self._charge('expanded_bytes', len(block))
             digest.update(block)
+            if len(prefix) < len(SQLITE) or prefix.startswith(SQLITE):
+                if length + len(block) <= MAX_IMAGE:
+                    image.extend(block)
             length += len(block)
             if len(prefix) < 512:
                 prefix.extend(block[:512-len(prefix)])
+        if prefix.startswith((SQLITE, b'PGDMP')):
+            self.databases.inspect(image if length <= MAX_IMAGE else prefix, length)
         if _kind(prefix):
             self.reasons['nested_archive'] += 1
         self.checked += 1

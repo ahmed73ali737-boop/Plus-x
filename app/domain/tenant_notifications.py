@@ -4,7 +4,7 @@ CATEGORIES=('support','billing')
 ACCESS_TRANSITION_KIND = 'billing_access_transition'
 KINDS=('billing_renewal_reminder','billing_period_ended','billing_grace_reminder','support_created','support_replied','support_triaged','support_rated',
        'billing_cancellation_scheduled','billing_cancellation_withdrawn','billing_enroll','billing_change','billing_renew','billing_cancel','billing_reconciled')
-KINDS = (*KINDS, ACCESS_TRANSITION_KIND)
+KINDS = (*KINDS, ACCESS_TRANSITION_KIND, 'billing_evidence_declined', 'billing_evidence_approved')
 
 def preference(category,body):
     if category not in CATEGORIES or set(body)!={'enabled','revision'} or type(body['enabled']) is not bool or type(body['revision']) is not int or not 0<=body['revision']<2147483647:

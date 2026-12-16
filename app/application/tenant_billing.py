@@ -6,7 +6,6 @@ from app.application.tenants import require_tenant_owner
 from app.application.audit_service import write_audit
 from app.domain import tenant_billing as rules
 from app.domain.tenants import require_active
-from app.domain.accounts import require_platform
 from app.domain.errors import NotFound
 from app.domain.values import now, new_id
 
@@ -149,6 +148,8 @@ def mutate(tx,user,tenant_id,action,body,*,period_validator=None,period_context=
     # Superseded or cancelled pending invoices cannot later activate a contract.
     for previous in store.invoices(tx,tenant_id):
         if previous['status']=='open':
+            from app.application.payment_evidence import void_pending
+            void_pending(tx,user,tenant_id,previous['id'])
             store.save_invoice(tx,{**previous,'status':'void'})
     if invoice:
         store.save_invoice(tx,invoice)
@@ -162,8 +163,8 @@ def mutate(tx,user,tenant_id,action,body,*,period_validator=None,period_context=
 
 def reconcile(tx,actor,tenant_id,invoice_id,body):
     """Platform-attested manual settlement; never presented as provider verification."""
-    require_platform(actor)
-    rules.check(persistence.tenants.lock_owner(tx,tenant_id) is not None,'TENANT_NOT_FOUND',NotFound)
+    from app.application.payment_evidence import scope
+    scope(tx,actor,tenant_id,platform=True)
     request_key=rules.key(body.get('request_key'))
     reference=rules.key(body.get('reference'))
     rules.check(type(body.get('amount_minor')) is int,'BILLING_AMOUNT_INVALID')
@@ -182,6 +183,8 @@ def reconcile(tx,actor,tenant_id,invoice_id,body):
     rules.check(current and current['status']=='pending' and current['invoice_id']==invoice_id,'BILLING_STATE_CONFLICT')
     for resource,limit in current['limits'].items():
         rules.check(limit is None or store.usage(tx,tenant_id,resource)<=limit,'TENANT_QUOTA_EXCEEDED')
+    rules.check(not store.evidence_page(tx,tenant_id,pending=True,invoice=invoice_id),'EVIDENCE_PENDING')
+    rules.check(store.claim_manual_ref(tx,tenant_id,invoice_id,reference),'PAYMENT_REFERENCE_ALREADY_USED')
     rules.check(store.claim_settlement(tx,reference,invoice_id),'PAYMENT_REFERENCE_ALREADY_USED')
     invoice={**invoice,'status':'settled','settlement':'manual_platform_attestation','reference':reference,'settled_at':now()}
     current={**current,'status':'active','revision':current['revision']+1}

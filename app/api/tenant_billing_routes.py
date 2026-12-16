@@ -109,6 +109,8 @@ class ProrationTrial(BaseModel):
 
 
 def install_tenant_billing_routes(app,engine,identify):
+    from app.api.payment_evidence_routes import install_evidence_routes
+    install_evidence_routes(app, engine, identify)
     @app.get('/api/account/tenants/{tenant_id}/billing')
     def status(tenant_id:str,request:Request):
         with engine.begin() as tx:

@@ -82,6 +82,8 @@ def review(entries, *, excluded_sha256=None, shared=None, archive_limits=None, b
     if excluded:
         blocked |= checked == 0 or matches > 0 or archives.matches > 0 or bool(archives.reasons)
         report['archives'] = archives.report()
+        report['databases'] = archives.databases.report()
+        blocked |= archives.databases.matches > 0 or bool(archives.databases.reasons)
         report.update(checked_files=checked, reappeared_files=matches)
     if shared is not None:
         assigned = dict(scan['assigned_bytes'])
