@@ -20,6 +20,35 @@ def list_events(tx, tenant, after, limit):
     return {'events':[dict(row) for row in rows[:limit]], 'has_more':len(rows)>limit}
 
 
+def list_orphans(tx, tenant, after, limit):
+    require_owner(tenant)
+    rows = persistence.tenant_chat.orphans(tx, tenant['id'], after, limit + 1)
+    return {'rooms': [dict(row) for row in rows[:limit]], 'has_more': len(rows) > limit}
+
+
+def continue_event(tx, tenant, uid, rid, body):
+    """The tenant write lock serializes this with archive, membership and ownership changes."""
+    require_owner(tenant)
+    revision = rules.continuation_revision(body)
+    store, tid = persistence.tenant_chat, tenant['id']
+    source = rules.found(store.orphan(tx, tid, rid))
+    rules.same(source['archive_revision'], revision)
+    link = store.successor(tx, tid, rid)
+    if link:
+        rules.same(link['archive_revision'], revision)
+        target = rules.found(store.room(tx, tid, link['target_room_id'], uid))
+        return {'id': target['id']}
+    target = create(tx, tenant, uid, dict(name='متابعة الفعالية', event_id=source['event_id'],
+                                       participant_ids=[uid], request_key=new_id()))
+    # Binding locks the event. Recheck the archive in case a transfer invalidated it.
+    rules.same(rules.found(store.orphan(tx, tid, rid))['archive_revision'], revision)
+    evidence = dict(tenant_id=tid, source_room_id=rid, target_room_id=target['id'],
+                    archive_revision=revision)
+    store.record_successor(tx, dict(**evidence, created_at=now()))
+    write_audit(tx, {'id': uid}, None, 'tenant_chat_event_continued', evidence)
+    return target
+
+
 def room_view(row):
     value = view(row, 'id name sequence created_at event_id')
     if row['event_id']:
@@ -31,6 +60,8 @@ def room_view(row):
 def _may_reopen(tx, tid, uid, row):
     """Caller already passed current room participation and event ownership checks."""
     store = persistence.tenant_chat
+    if store.successor(tx, tid, row['id']):
+        return False
     grant = store.reopen_delegate(tx, tid, row['id'])
     # After a delegated reopen keep the receipt through its immediate retry only.
     revision = row['archive_revision'] if row['archived'] else (row['archive_revision'] or 0) - 1
@@ -51,6 +82,7 @@ def archive(tx, tenant, uid, rid, body):
         require_owner(tenant)
     target = body.get('reopen_delegate_id')
     if rules.archive_change(row, body):
+        rules.require_unlinked(store.successor(tx, tid, rid))
         grant = None
         if target:
             rules.found(store.room(tx, tid, rid, target) if target != uid else None)

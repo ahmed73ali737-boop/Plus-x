@@ -162,6 +162,16 @@ def pair_choice(tx, events, body):
     from app.core.serialization import canonical_json
     repo = persistence.guests
     rows = []
+    if body.get('action') == 'withdraw_event':
+        first = guest_link.lost_number(events, body)
+        number = pass_lookup_number(first['number'])
+        # Read only a hint here. Acquire both locks in event order below and
+        # revalidate the proof, membership of the pair and both scopes there.
+        registration = repo.by_pass_number(tx, events[0]['id'], number) if number else None
+        source = repo.registration_by_id(tx, registration['event_guest_id']) if registration else None
+        guest_link.verify(source, digest(first['proof']))
+        peer = repo.registration(tx, events[1]['id'], source['guest_id'])
+        body = dict(body, action='withdraw_only', second={'number':(peer or {}).get('pass_number') or ''})
     unilateral = body.get('action') == 'withdraw_only'
     acknowledged = dict(request_processed=True, grants_access=False, profile_shared=False)
     for eid, proof in guest_link.proofs(events, body):

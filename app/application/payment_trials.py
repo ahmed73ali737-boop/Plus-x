@@ -92,3 +92,15 @@ def compare_statement(tx, user, tid, revision, rows, settlement=None):
     write_audit(tx, user, None, 'tenant_payment_statement_compared',
                 dict(tenant_id=tid, revision=revision, complete=result['complete'], rows=len(rows)))
     return dict(result, simulation_only=True, provider_verified=False)
+
+
+def compare_bank(tx, user, tid, command):
+    from app.domain import bank_trial
+    persistence.billing_party.lock_users(tx, [user['id']])
+    require_tenant_owner(tx, user, tid, lock=True)
+    revisions = [item['revision'] for item in command['items']]
+    snapshots = persistence.tenant_billing.trial_batch(tx, tid, revisions)
+    result = bank_trial.compare(snapshots, command)
+    write_audit(tx, user, None, 'tenant_payment_statement_compared',
+                dict(tenant_id=tid, rows=len(revisions), complete=result['complete']))
+    return result

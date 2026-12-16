@@ -42,6 +42,21 @@ class TrialStatement(BaseModel):
     rows: list[TrialRow] = Field(min_length=1, max_length=100)
 
 
+class BankTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    revision: int = Field(ge=1, le=2147483647)
+    reference: str = Field(pattern='^[a-zA-Z0-9_.-]{1,64}$')
+    fee_minor: int = Field(ge=0, le=9007199254740991)
+
+
+class BankTrial(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    account: str = Field(pattern='^[a-zA-Z0-9_./-]{1,64}$')
+    format: Literal['camt053','mt940']
+    content: str = Field(min_length=1, max_length=262144)
+    items: list[BankTarget] = Field(min_length=1, max_length=50)
+
+
 class ProrationTrial(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_key: str = Field(pattern='^[A-Za-z0-9_-]{1,140}$')
@@ -108,6 +123,12 @@ def install_tenant_billing_routes(app,engine,identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return payment_trials.run(tx, user, tenant_id, body.model_dump())
+
+    @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview')
+    def bank_preview(tenant_id: str, body: BankTrial, request: Request):
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return payment_trials.compare_bank(tx, user, tenant_id, body.model_dump())
 
     @app.post('/api/account/tenants/{tenant_id}/billing/payment-trials/compare')
     def compare_statement(tenant_id: str, body: TrialStatement, request: Request):

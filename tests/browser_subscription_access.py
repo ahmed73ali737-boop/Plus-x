@@ -84,6 +84,13 @@ def main():
             work.get_by_text('مطابقة الكشف التجريبي',exact=True).click()
             expect(work.get_by_text('تطابق كامل · مطابق 2 · مفقود 0')).to_be_visible()
             expect(work.get_by_text('المتوقع 730 · فرق الوارد 0')).to_be_visible()
+            work.get_by_text('استيراد كشف تجريبي ومطابقته').click()
+            work.get_by_label('مرجع الحساب في الكشف').fill('DEMO')
+            statement=b':20:T1\n:25:DEMO\n:28C:1\n:60F:C261201SAR0,00\n:61:261202C7,30NTRFTEST//REF1\n:62F:C261202SAR7,30'
+            work.get_by_label('ملف كشف اصطناعي').set_input_files(dict(name='demo.txt',mimeType='text/plain',buffer=statement))
+            work.get_by_label('أرقام التجارب والمراجع والرسوم').fill('1,REF1,20')
+            work.get_by_text('معاينة المطابقة البنكية').click()
+            expect(work.get_by_text('تطابقت كل التجارب المختارة دون أثر مالي')).to_be_visible()
             assert owner.request.get(api+'/billing').json()==current
             assert work.evaluate('document.documentElement.scrollWidth <= innerWidth')
             work.reload()

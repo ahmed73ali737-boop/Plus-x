@@ -1,4 +1,4 @@
-"""Versioned single-line simulations. No tax jurisdiction or rate is inferred."""
+"""Versioned tax simulations. No tax jurisdiction or rate is inferred."""
 from datetime import date
 import re
 
@@ -47,6 +47,33 @@ def simulate(values):
                 financial_effect='none', preview_only=True)
 
 
+def credit_schedule(snapshot, parts):
+    # Allocate the original rounded tax cumulatively. Repeated partial returns
+    # must consume exactly the full line tax when they exhaust the line.
+    check(isinstance(parts, list) and 1 <= len(parts) <= 100)
+    lines = snapshot.get('lines', [snapshot])
+    used = [0] * len(lines)
+    taxes = [0] * len(lines)
+    items = []
+    for part in parts:
+        check(isinstance(part, dict) and set(part) == {'line','gross_minor'})
+        number, amount = part['line'], part['gross_minor']
+        check(type(number) is int and 1 <= number <= len(lines) and type(amount) is int and amount > 0)
+        i = number - 1
+        original = lines[i]['gross_minor']
+        used[i] += amount
+        check(used[i] <= original)
+        tax, remainder = divmod(used[i] * lines[i]['tax_minor'], original)
+        if snapshot['inputs']['rounding'] == 'half_up' and 2 * remainder >= original:
+            tax += 1
+        delta = tax - taxes[i]
+        taxes[i] = tax
+        items.append(dict(part, net_minor=amount-delta, tax_minor=delta,
+                          line_remaining_minor=original-used[i]))
+    return dict(items=items, remaining_gross_minor=snapshot['gross_minor']-sum(used),
+                remaining_tax_minor=snapshot['tax_minor']-sum(taxes), financial_effect='none')
+
+
 def command(body):
     check(set(body) - {'correction'} == {'request_key', 'revision', 'inputs', 'invoice_id'})
     ref = body['invoice_id']
@@ -60,6 +87,7 @@ def command(body):
         require_current(link['source_revision'] <= body['revision'])
         check(link['reason_code'] in ('input_error', 'rate_review', 'exemption_review', 'rounding_review'))
     values = dict(body['inputs'])
+    credits = values.pop('credit_parts', None)
     amounts = values.pop('line_amounts', None)
     treatments = values.pop('treatments', None)
     if treatments is not None:
@@ -95,6 +123,9 @@ def command(body):
             result['algorithm'] = 'mixed-lines-v1'
             result['inputs']['treatments'] = treatments
         result['inputs']['line_amounts'] = amounts
+    if credits is not None:
+        result['credit_schedule'] = credit_schedule(result, credits)
+        result['inputs']['credit_parts'] = credits
     return result
 
 
@@ -104,7 +135,7 @@ def comparison(link, source, proposed):
     require_current(source.get('invoice') == proposed.get('invoice'))
     require_current(source['inputs']['currency'] == proposed['inputs']['currency']
                     and source['minor_unit_exponent'] == proposed['minor_unit_exponent'])
-    changed = sorted(k for k in FIELDS | {'line_amounts','treatments'} if source['inputs'].get(k) != proposed['inputs'].get(k))
+    changed = sorted(k for k in FIELDS | {'line_amounts','treatments','credit_parts'} if source['inputs'].get(k) != proposed['inputs'].get(k))
     check(bool(changed))
     keys = ('net_minor', 'tax_minor', 'gross_minor')
     return dict(source_revision=source['revision'], reason_code=link['reason_code'],

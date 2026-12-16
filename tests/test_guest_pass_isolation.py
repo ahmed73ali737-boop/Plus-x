@@ -207,3 +207,27 @@ def test_guest_pair_requires_both_passes_replay_and_withdrawal(environment):
     assert ack==dict(request_processed=True,grants_access=False,profile_shared=False)
     state=public.post(path,json=dict(body,action='status')).json()
     assert state['revision']==4 and not state['linked']
+
+
+def test_withdraw_pair_without_second_number_has_uniform_response(environment):
+    _,_,client,_=environment
+    first=register(client)
+    def proof(card):
+        return dict(number=card['guest_number'],proof=card['pass_token'])
+    path='/api/public/events/demo/guests/link-choice'
+    lost=dict(action='withdraw_event',first=proof(first),purpose='self_history_v1',other_event='isolation-b')
+    empty=client.post(path,json=lost)
+    assert empty.json()==dict(request_processed=True,grants_access=False,profile_shared=False)
+    peer=register(client,'isolation-b')
+    grant=dict(lost,action='grant',second=proof(peer),consent=True,revision=0)
+    assert client.post(path,json=grant).json()['linked']
+    assert client.post(path,json=dict(lost,first=dict(proof(first),proof='bad'))).status_code==403
+    assert client.post(path,json=dict(lost,action='status')).status_code==422
+    assert client.post(path,json=dict(lost,second=proof(peer))).status_code==422
+    assert client.post(path,json=dict(grant,action='status')).json()['linked']
+    reverse='/api/public/events/isolation-b/guests/link-choice'
+    assert client.post(reverse,json=dict(lost,first=proof(peer),other_event='demo')).json()==empty.json()
+    assert client.post(path,json=lost).json()==empty.json()
+    assert client.post(path,json=grant).status_code==409
+    state=client.post(path,json=dict(grant,action='status')).json()
+    assert not state['linked'] and state['revision']==2

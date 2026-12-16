@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.infrastructure.persistence.tables import users, sites
 from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owned
-from app.infrastructure.persistence.tenant_chat_tables import reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
+from app.infrastructure.persistence.tenant_chat_tables import successors, reopen_delegates, event_archives, event_rooms, rooms, participants, messages, channels, outbox
 from app.infrastructure.persistence.tenant_chat_moderation_repository import ChatModerationStorage, message_projection
 from app.infrastructure.persistence.tenant_chat_moderation_tables import visibility
 from app.infrastructure.persistence.tenant_tables import tenant_memberships as members, tenant_ownerships as ownerships
@@ -15,9 +15,34 @@ class SqlTenantChat(ChatModerationStorage):
         return (pg_insert if tx.dialect.name == 'postgresql' else sqlite_insert)(table)
 
     def _participant(self, tenant_id, uid):
-        return select(participants.c.user_id).join(members,and_(members.c.tenant_id==participants.c.tenant_id,
+        query = select(participants.c.user_id).join(members,and_(members.c.tenant_id==participants.c.tenant_id,
             members.c.user_id==participants.c.user_id,members.c.joined_at==participants.c.joined_at)).join(users,users.c.id==members.c.user_id).where(users.c.active==1,
-            participants.c.tenant_id==tenant_id,participants.c.room_id==rooms.c.id,participants.c.user_id==uid).exists()
+            participants.c.tenant_id==tenant_id,participants.c.room_id==rooms.c.id)
+        if uid is not None:
+            query = query.where(participants.c.user_id == uid)
+        return query.correlate(rooms).exists()
+
+    def _orphans(self, tid):
+        return self._scoped_rooms(tid).where(
+            event_archives.c.archived.is_(True), ~self._participant(tid, None)
+        ).with_only_columns(rooms.c.id.label('room_id'), event_rooms.c.event_id,
+                            event_archives.c.revision.label('archive_revision'), maintain_column_froms=True)
+
+    def orphans(self, tx, tid, after, limit):
+        linked = select(successors.c.source_room_id).where(
+            successors.c.tenant_id == tid, successors.c.source_room_id == rooms.c.id).exists()
+        query = self._orphans(tid).where(~linked, rooms.c.id > after).order_by(rooms.c.id).limit(limit)
+        return tx.execute(query).mappings().all()
+
+    def orphan(self, tx, tid, rid):
+        return tx.execute(self._orphans(tid).where(rooms.c.id == rid)).mappings().first()
+
+    def successor(self, tx, tid, rid):
+        return tx.execute(select(successors).where(successors.c.tenant_id == tid,
+                          successors.c.source_room_id == rid)).mappings().first()
+
+    def record_successor(self, tx, values):
+        tx.execute(insert(successors).values(**values))
 
     def _events(self, tid):
         return select(sites.c.id, sites.c.slug).join(owned, and_(

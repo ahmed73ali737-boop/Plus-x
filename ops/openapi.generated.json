@@ -1,6 +1,99 @@
 {
   "components": {
     "schemas": {
+      "BankTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "fee_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Fee Minor",
+            "type": "integer"
+          },
+          "reference": {
+            "pattern": "^[a-zA-Z0-9_.-]{1,64}$",
+            "title": "Reference",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "reference",
+          "fee_minor"
+        ],
+        "title": "BankTarget",
+        "type": "object"
+      },
+      "BankTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "pattern": "^[a-zA-Z0-9_./-]{1,64}$",
+            "title": "Account",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "camt053",
+              "mt940"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BankTarget"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "format",
+          "content",
+          "items"
+        ],
+        "title": "BankTrial",
+        "type": "object"
+      },
+      "CreditPart": {
+        "additionalProperties": false,
+        "properties": {
+          "gross_minor": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Gross Minor",
+            "type": "integer"
+          },
+          "line": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line",
+          "gross_minor"
+        ],
+        "title": "CreditPart",
+        "type": "object"
+      },
       "DecisionCommand": {
         "additionalProperties": false,
         "properties": {
@@ -328,6 +421,22 @@
             "minimum": 0.0,
             "title": "Amount Minor",
             "type": "integer"
+          },
+          "credit_parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CreditPart"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Parts"
           },
           "currency": {
             "title": "Currency",
@@ -1997,6 +2106,53 @@
           }
         },
         "summary": "Payment Trial"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview": {
+      "post": {
+        "operationId": "bank_preview_api_account_tenants__tenant_id__billing_payment_trials_bank_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankTrial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bank Preview"
       }
     },
     "/api/account/tenants/{tenant_id}/billing/payment-trials/compare": {
@@ -4451,6 +4607,66 @@
         "summary": "Revoke Reviewer"
       }
     },
+    "/api/account/tenants/{tenant_id}/chat/orphans": {
+      "get": {
+        "operationId": "orphans_api_account_tenants__tenant_id__chat_orphans_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Orphans"
+      }
+    },
     "/api/account/tenants/{tenant_id}/chat/rooms": {
       "get": {
         "operationId": "rooms_api_account_tenants__tenant_id__chat_rooms_get",
@@ -5770,6 +5986,64 @@
           }
         },
         "summary": "Search"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/successor": {
+      "post": {
+        "operationId": "continue_event_api_account_tenants__tenant_id__chat_rooms__room_id__successor_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Continue Event"
       }
     },
     "/api/account/tenants/{tenant_id}/closure": {

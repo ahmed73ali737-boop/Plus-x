@@ -6,6 +6,11 @@ from app.infrastructure.persistence.tenant_repository import insert_once
 
 
 class SqlTenantBilling:
+    def trial_batch(self, tx, tenant_id, revisions):
+        query = select(payment_trials.c.revision, payment_trials.c.snapshot).where(
+            payment_trials.c.tenant_id==tenant_id, payment_trials.c.revision.in_(revisions))
+        return dict(tx.execute(query).all())
+
     def trials(self, tx, tenant_id, before, invoice_id=None, review_only=False):
         query = select(payment_trials.c.snapshot, payment_trials.c.revision).where(
             payment_trials.c.tenant_id==tenant_id)

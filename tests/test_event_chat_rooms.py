@@ -237,3 +237,51 @@ def test_event_departure_invalidates_delegate_even_if_event_returns(actors, app)
     assert not member.get(path).json()['delegated_reopen']
     assert member.put(path+'/archive',json=dict(archived=False,revision=2)).status_code==403
     assert successor.get(path).status_code==404
+
+
+def test_continue_orphan_without_history_or_inherited_access(actors, app):
+    from concurrent.futures import ThreadPoolExecutor
+    (other,_),(owner,oid),(member,mid),(peer,_)=actors
+    base, foreign = space(owner), space(other)
+    join(owner, member, base)
+    tid = base.rsplit('/',1)[1]
+    with app.state.engine.begin() as tx:
+        tx.execute(insert(owned).values(tenant_id=tid,kind='event',resource_id='event-demo'))
+    rooms, orphans = base+'/chat/rooms', base+'/chat/orphans'
+    rid = owner.post(rooms,json=dict(name='Original private room', event_id='event-demo',
+        participant_ids=[oid,mid],request_key=uuid4().hex)).json()['id']
+    path = rooms+'/'+rid
+    owner.post(path+'/messages',json=dict(body='Confidential',request_key=uuid4().hex)).raise_for_status()
+    owner.put(path+'/archive',json=dict(archived=True,revision=0)).raise_for_status()
+    owner.delete(path+'/participants/'+oid).raise_for_status()
+    cmd = dict(revision=1,confirm_new_room=True)
+    url = path+'/successor'
+    assert owner.get(orphans).json()['rooms']==[]
+    assert owner.post(url,json=cmd).status_code==404
+    owner.delete(path+'/participants/'+mid).raise_for_status()
+    assert member.get(orphans).status_code==403
+    assert member.post(url,json=cmd).status_code==403
+    assert other.post(url.replace(base,foreign),json=cmd).status_code==404
+    assert owner.get(orphans).json()==dict(rooms=[dict(room_id=rid,event_id='event-demo',archive_revision=1)],has_more=False)
+    assert owner.get(orphans,params={'after':rid}).json()['rooms']==[]
+    assert owner.post(url,json=dict(cmd,revision=2)).status_code==409
+    for patch in [dict(confirm_new_room=False),dict(revision=True),dict(participant_ids=[mid])]:
+        assert owner.post(url,json=dict(cmd,**patch)).status_code==422
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(lambda _: owner.post(url,json=cmd),range(2)))
+    for reply in replies:
+        reply.raise_for_status()
+    assert replies[0].json()==replies[1].json()
+    target = rooms+'/'+replies[0].json()['id']
+    assert owner.get(orphans).json()['rooms']==[]
+    assert owner.get(path).status_code==owner.get(path+'/files').status_code==404
+    assert member.get(target).status_code==404
+    new = owner.get(target).json()
+    assert new['room']['event_id']=='event-demo' and not new['messages']
+    assert [x['user_id'] for x in new['participants']]==[oid]
+    assert 'Original private room' not in str(new)
+    assert len(owner.get(rooms).json()['rooms'])==1
+    owner.delete(target+'/participants/'+oid).raise_for_status()
+    assert owner.post(url,json=cmd).status_code==404
+    with app.state.engine.connect() as tx:
+        assert len(tx.execute(select(audit.c.details).where(audit.c.action=='tenant_chat_event_continued')).all())==1

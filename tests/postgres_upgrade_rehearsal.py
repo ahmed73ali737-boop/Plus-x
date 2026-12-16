@@ -140,6 +140,17 @@ def main():
                     key['constrained_columns']==['tenant_id','room_id']
                     and key['referred_table']=='px_tenant_chat_event_archives'
                     for key in schema.get_foreign_keys('px_tenant_chat_event_reopen_delegates')))
+                links='px_tenant_chat_successors'
+                mark('restored_continuation_keys',
+                    schema.get_pk_constraint(links)['constrained_columns']==['tenant_id','source_room_id']
+                    and any(key['column_names']==['tenant_id','target_room_id']
+                            for key in schema.get_unique_constraints(links)))
+                mark('restored_continuation_scope',{
+                    (('tenant_id','source_room_id'),'px_tenant_chat_event_archives'),
+                    (('tenant_id','target_room_id'),'px_tenant_chat_event_rooms'),
+                } <= {(tuple(key['constrained_columns']),key['referred_table'])
+                      for key in schema.get_foreign_keys(links)
+                      if key['referred_columns']==['tenant_id','room_id']})
                 mark('restored_event_review',{'review_revision','review_state','reviewed_at','remind_at'} <=
                     {column['name'] for column in schema.get_columns('px_analytics_events')})
                 tax_table='px_tenant_tax_drafts'

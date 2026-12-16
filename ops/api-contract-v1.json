@@ -89,6 +89,9 @@
     "get",
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/billing/payment-trials/bank-preview": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/billing/payment-trials/compare": [
     "post"
   ],
@@ -218,6 +221,9 @@
   "/api/account/tenants/{tenant_id}/chat/moderation/{report_id}/reviewers/{grant_id}/revoke": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/chat/orphans": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms": [
     "get",
     "post"
@@ -273,6 +279,9 @@
   ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/search": [
     "get"
+  ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/successor": [
+    "post"
   ],
   "/api/account/tenants/{tenant_id}/closure": [
     "get",

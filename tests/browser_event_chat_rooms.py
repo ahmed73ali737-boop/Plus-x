@@ -16,7 +16,7 @@ def run(temp):
     with running_server(temp) as (base,_), sync_playwright() as api:
         browser=api.chromium.launch(executable_path=os.getenv('PX_CHROMIUM_EXECUTABLE'))
         accounts=json.loads((temp/'accounts.json').read_text())
-        context,_=login(browser,base,accounts[1])
+        context,original=login(browser,base,accounts[1])
         context.route('**/*',lambda route: route.continue_() if route.request.url.startswith(base+'/') else route.abort())
         tenant=context.request.post('/api/account/tenants',data={'name':'Synthetic','request_key':uuid4().hex})
         assert tenant.ok
@@ -81,6 +81,12 @@ def run(temp):
         button(page,'حفظ تفويض إعادة الفتح').click()
         expect(page.get_by_text('تم حفظ التفويض.',exact=True)).to_be_visible()
         expect(button(page,'إرسال الرسالة')).to_be_hidden()
+        # The new owner should be able to continue only in a separate, empty room.
+        archived_id=context.request.post(api_base+'/chat/rooms',data=dict(name='Private archive',
+            event_id='event-demo',participant_ids=[original['id']],request_key=uuid4().hex)).json()['id']
+        source=api_base+'/chat/rooms/'+archived_id
+        assert context.request.put(source+'/archive',data=dict(archived=True,revision=0)).ok
+        assert context.request.delete(source+'/participants/'+original['id']).ok
         transfers=api_base+'/ownership-transfers'
         offer=context.request.post(transfers,data={'target_user_id':new_owner['id'],'request_key':uuid4().hex})
         assert offer.ok and successor.request.post(transfers+'/'+offer.json()['transfer']['id']+'/accept').ok
@@ -93,6 +99,20 @@ def run(temp):
         expect(button(reader,'إرسال الرسالة')).to_be_visible()
         expect(reader.get_by_text('Synthetic private message',exact=True)).to_be_visible()
         assert successor.request.get(api_base+'/chat/rooms').json()['rooms']==[]
+        recovery=successor.new_page()
+        recovery.set_viewport_size({'width':390,'height':844})
+        recovery.goto('/account/tenants/'+tid+'/chat')
+        recovery.on('dialog',lambda dialog:dialog.accept())
+        button(recovery,'عرض الغرف دون مشاركين').click()
+        button(recovery,'إنشاء غرفة متابعة').click()
+        expect(button(recovery,'إرسال الرسالة')).to_be_visible()
+        expect(recovery.get_by_text('لا توجد غرف مؤرشفة دون مشاركين نشطين.',exact=True)).to_be_visible()
+        assert successor.request.get(source).status==404
+        assert 'Private archive' not in recovery.locator('body').inner_text()
+        recovery.reload()
+        button(recovery,'متابعة الفعالية · فعالية event-demo · داخل المنصة فقط').click()
+        expect(button(recovery,'إرسال الرسالة')).to_be_visible()
+        recovery.close()
         reader.close()
         page.reload()
         room.click()

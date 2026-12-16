@@ -140,3 +140,12 @@ def test_malformed_detail_values_are_not_public_payloads():
         'kind':{'secret':'x'}, 'revision':True, 'comment':'secret'})=={}
     assert safe_details('tenant_support_rated', {'score':6, 'revision':0})=={}
     assert safe_details('tenant_created', ['secret'])=={}
+
+
+def test_redacted_bank_and_continuation_counts():
+    from app.domain.tenant_audit import safe_details
+    action='tenant_payment_statement_compared'
+    assert safe_details(action,dict(rows=3,complete=False,account='private'))==dict(rows=3,complete=False)
+    assert safe_details(action,dict(rows=True,complete='no'))=={}
+    assert safe_details('tenant_chat_event_continued',dict(archive_revision=2,source_room_id='hidden',
+                        target_room_id='private'))==dict(archive_revision=2)

@@ -87,3 +87,15 @@ def archive_change(row, body):
     if revision != body['revision'] or (bool(row['archived']) == body['archived'] and not edit):
         raise Conflict('CHAT_ARCHIVE_CHANGED')
     return True
+
+
+def continuation_revision(body):
+    if (set(body) != {'revision', 'confirm_new_room'} or body['confirm_new_room'] is not True
+            or type(body['revision']) is not int or not 1 <= body['revision'] <= 2147483647):
+        raise InvalidInput('CHAT_CONTINUATION_INVALID')
+    return body['revision']
+
+
+def require_unlinked(link):
+    if link is not None:
+        raise Conflict('CHAT_ARCHIVE_CONTINUED')

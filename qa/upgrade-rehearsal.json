@@ -27,6 +27,8 @@
     "restored_decision_revision_scope",
     "restored_decision_key_scope",
     "restored_reopen_archive_reference",
+    "restored_continuation_keys",
+    "restored_continuation_scope",
     "restored_event_review",
     "restored_tax_draft_revision_scope",
     "restored_tax_draft_replay_scope",
@@ -36,5 +38,5 @@
     "restored_migrations_idempotent",
     "post_snapshot_ledger_divergence_detected"
   ],
-  "restore_seconds": 1.042
+  "restore_seconds": 1.031
 }

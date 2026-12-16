@@ -15,6 +15,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from app.infrastructure.analytics_relay import AnalyticsRelay
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -121,6 +122,7 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
                   lifespan=lifespan, telemetry=FASTAPI_TELEMETRY)
     install_observability(app, "pulsex-api")
     app.state.engine = engine
+    app.state.analytics_delivery_adapter = AnalyticsRelay.configured()
     app.state.denial_audit = DenialAuditWriter(engine)
 
     install_error_handlers(app)

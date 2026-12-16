@@ -159,6 +159,40 @@ export async function tenantChatPage(main,id,userId){
   feed.append(title,archivePanel,button('حالة بلاغاتي',()=>selected?showOwnChatReports({tenantId:id,roomId:selected,isCurrent:(()=>{const g=generation,rid=selected;return()=>current(g,rid);})()}):undefined,'btn secondary'),messages,composer,h('h3',{},'المرفقات الخاصة'),h('p',{},'أرفق الملفات برسائلك بعد إرسالها. TXT وPNG وJPG فقط، حتى 2 ميغابايت وخمسة ملفات لكل رسالة.'),button('تحديث المرفقات',()=>loadFiles(true),'btn secondary'),files,fileMore,query.node,button('بحث',()=>search(true),'btn secondary'),results,searchMore);
   main.replaceChildren(h('a',{href:'/account/tenants/'+encodeURIComponent(id)},'العودة إلى المساحة'),h('h1',{},'محادثات المساحة'),h('p',{},'تتحدث الرسائل تلقائيًا عند الاتصال. لا تصل رسائل الغرفة إلا إلى المشاركين المخولين.'),status,filter.node,button('تحديث المحادثات',()=>list(),'btn secondary'),rooms,feed,manage);
   if(owner){
+    const orphanList=h('div'),notice=h('p',{role:'status'});
+    let orphanRequest=0;
+    async function listOrphans(after=''){
+      const request=++orphanRequest;
+      notice.textContent='جارٍ التحقق من الغرف…';
+      try{
+        const result=await api(base+'/chat/orphans?after='+encodeURIComponent(after));
+        if(request!==orphanRequest)return;
+        if(!after)orphanList.replaceChildren();
+        orphanList.querySelector('[data-more]')?.remove();
+        notice.textContent=result.rooms.length||after?'':'لا توجد غرف مؤرشفة دون مشاركين نشطين.';
+        for(const item of result.rooms){
+          const row=h('div',{},h('p',{},'الفعالية '+item.event_id+' · الغرفة '+item.room_id));
+          const resume=button('إنشاء غرفة متابعة',async()=>{
+            if(!confirm('إنشاء غرفة جديدة لك وحدك؟ تبقى الرسائل والمرفقات والمشاركات السابقة في الأرشيف.'))return;
+            resume.disabled=true;
+            try{
+              const room=await api(path(item.room_id)+'/successor',{revision:item.archive_revision,confirm_new_room:true});
+              clearRoom();selected=room.id;filter.input.value='';
+              await Promise.all([list(),listOrphans(),poll(),loadFiles(true)]);
+              if(selected===room.id)participants();
+            }catch(e){notice.textContent=msg(e);resume.disabled=false;}
+          });
+          row.append(resume);orphanList.append(row);
+        }
+        if(result.has_more){
+          const next=button('غرف إضافية دون مشاركين',()=>listOrphans(result.rooms.at(-1).room_id),'btn secondary');
+          next.dataset.more='true';orphanList.append(next);
+        }
+      }catch(e){if(request===orphanRequest){orphanList.replaceChildren();notice.textContent=msg(e);}}
+    }
+    main.append(h('section',{class:'access-form'},h('h2',{},'متابعة الفعاليات المؤرشفة'),
+      h('p',{},'عند غياب كل المشاركين النشطين يمكنك إنشاء غرفة فارغة للفعالية ثم دعوة الفريق. لا ينتقل أي سجل سابق.'),
+      button('عرض الغرف دون مشاركين',()=>listOrphans(),'btn secondary'),notice,orphanList));
     const name=field('اسم المحادثة','text','',{required:true,maxlength:160}),members=data.members.map(m=>({id:m.user_id,input:h('input',{type:'checkbox',checked:m.user_id===userId}),name:m.name}));
     const event=selectField('ربط المحادثة بفعالية',[['','بدون فعالية']],'');
     let after='';

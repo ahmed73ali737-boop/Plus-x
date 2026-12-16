@@ -625,13 +625,14 @@
         "docs/operations/plusx-eight-ar.md",
         "tests/browser_guest_reuse.py",
         "qa/tenant-decisions/acceptance.json",
-        "qa/tenant-decisions/journeys.json"
+        "qa/tenant-decisions/journeys.json",
+        "docs/operations/local-reuse-ar.md"
       ],
-      "remaining": "استعادة الهوية عند فقد الرقم أو البطاقتين، واعتماد مشاركة الملف الدائمة وحدودها بين المساحات.",
+      "remaining": "استعادة الهوية عند فقد الإثباتين، واعتماد مشاركة الملف الدائمة وحدودها بين المساحات.",
       "configuration": "تفضيل شخصي صريح يمكن تغييره أو إزالته؛ لا يتحول إلى مساحة مفوضة عند تغير العضوية.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16",
-      "source_update": "ربط بطاقتين بإثباتيهما وموافقة منفصلة، ونقل حقول مختارة عبر مسودة مؤقتة. يكفي إثبات بطاقة واحدة مع رقم الثانية لسحب الربط دون كشف حالة الثانية."
+      "source_update": "ربط بطاقتين بإثباتيهما وموافقة منفصلة، ونقل حقول مختارة عبر مسودة مؤقتة. يمكن سحب الربط عند فقد رقم البطاقة الثانية بإثبات البطاقة الأولى ورمز الفعالية دون كشف التسجيل المقابل. يظل الربط والاستعلام مشروطين بالإثباتين."
     },
     {
       "id": "proration",
@@ -655,11 +656,13 @@
         "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
-        "qa/tenant-decisions/journeys.json"
+        "qa/tenant-decisions/journeys.json",
+        "app/domain/price_validation/__init__.py",
+        "docs/operations/local-reuse-ar.md"
       ],
       "remaining": "اعتماد قواعد الاحتساب والترحيل والتسوية الفعلية وربطها بالدفتر المالي.",
       "configuration": "إعداد معاينة بإصدار الخطة: معطل افتراضيًا، ثوان أو أيام UTC كاملة، تقريب half_up أو down لكل مكون؛ نفس العملة ودورة السعر فقط.",
-      "source_update": "تطبيق سياسة العملة وسقف المقاصة على المتبقي بعد التسويات، وحفظ توزيع الرصيد وعكسه بإصدار السياسة الأصلي.",
+      "source_update": "تطبيق سياسة العملة وسقف المقاصة على المتبقي بعد التسويات، وحفظ توزيع الرصيد وعكسه بإصدار السياسة الأصلي. تُعاد مطابقة الإيصال مع السعر ودقة العملة والسياسة المنشورة قبل توزيع الفرق التجريبي.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16"
     },
@@ -712,13 +715,16 @@
         "tests/test_storage_reconciliation.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json",
-        "tests/test_physical_inventory.py"
+        "tests/test_physical_inventory.py",
+        "tools/storage_review.py",
+        "tests/test_storage_review.py",
+        "docs/operations/local-reuse-ar.md"
       ],
-      "remaining": "توفير بيان تخزين معتمد وتوزيع البيانات المشتركة وقياس وصول البايتات للجهاز وربط القياس بالحصص المعتمدة.",
+      "remaining": "اعتماد بيان التخزين وأوزان التوزيع، وحسم الروابط متعددة المالكين وقياس وصول التنزيل إلى الجهاز وربط الحصص بالقياس.",
       "configuration": "كل إصدار باقة يحدد storage_scope صراحة؛ غيابه يحفظ chat_files-v1. export_bytes اختياري، وغيابه يعني غير مقاس وتاريخًا غير معروف. لا رسوم أو حذف تلقائي.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16",
-      "source_update": "مطابقة الملفات المسجلة، وقياس الإرسال المكتمل والمنقطع، وإسناد كتل المجلدات المخصصة وفق بيان محلي. تبقى الروابط المشتركة دون تخصيص."
+      "source_update": "مطابقة الملفات المسجلة، وقياس الإرسال المكتمل والمنقطع، وإسناد كتل المجلدات المخصصة وفق بيان محلي. تبقى الروابط المشتركة دون تخصيص. معاينة توزيع المجلدات المشتركة بأوزان محددة ومجموع ثابت للبايتات دون احتساب الروابط المتعددة."
     },
     {
       "id": "provider_payment",
@@ -740,11 +746,15 @@
         "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
-        "qa/tenant-decisions/journeys.json"
+        "qa/tenant-decisions/journeys.json",
+        "app/domain/bank_preview/__init__.py",
+        "app/domain/bank_trial.py",
+        "tests/test_bank_trial.py",
+        "docs/operations/local-reuse-ar.md"
       ],
       "remaining": "اختيار موصل مزود الدفع وإثبات التحصيل والاسترداد والمصالحة والتسوية بكشوف معتمدة.",
       "configuration": "إعدادات الخدمات الحالية لمعرف المزود والعملة ومرجع السر؛ يلزم تنفيذ المحول واختباره.",
-      "source_update": "مراجعة حد الاسترداد ومقارنة صفوف كشف مستقل وصافي التحصيل بعد الاستردادات والرسوم. لا يكفي تطابق الصافي عند غياب حركة.",
+      "source_update": "مراجعة حد الاسترداد ومقارنة صفوف كشف مستقل وصافي التحصيل بعد الاستردادات والرسوم. لا يكفي تطابق الصافي عند غياب حركة. مطابقة كشف تجريبي MT940 أو camt.053 حتى 50 فاتورة مختلفة مع مراجعة المكرر والمعلق والمعكوس.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16"
     },
@@ -781,13 +791,16 @@
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
         "qa/tenant-decisions/journeys.json",
-        "tests/test_analytics_history.py"
+        "tests/test_analytics_history.py",
+        "tools/storage_review.py",
+        "tests/test_storage_review.py",
+        "docs/operations/local-reuse-ar.md"
       ],
-      "remaining": "اعتماد مدد الفئات وتحديد الأصول المشتركة وإتلاف النسخ المؤهلة والتحقق من عدم عودتها بعد الاستعادة.",
+      "remaining": "اعتماد مدد الفئات وإسناد الأصول المشتركة، وتنفيذ الإتلاف المسموح مع الحجز القانوني وفحص قواعد البيانات والنسخ المعاد ترميزها بعد الاستعادة.",
       "configuration": "مدة الاحتفاظ والحجز القانوني متاحان. الإتلاف النهائي يحتاج سياسة وصلاحية منفصلتين؛ انتهاء الصلاحية ليس إذن إتلاف.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16",
-      "source_update": "فرض الحد الأدنى للاحتفاظ ومنع تقليصه. يحمي الحجز القانوني الصادرات واللقطات والتنبيهات وإيصالات تسليمها دون تمديد صلاحية العرض."
+      "source_update": "فرض الحد الأدنى للاحتفاظ ومنع تقليصه. يحمي الحجز القانوني الصادرات واللقطات والتنبيهات وإيصالات تسليمها دون تمديد صلاحية العرض. فحص محلي لعودة محتوى الملف بعد استعادة نسخة مفكوكة بواسطة البصمات، دون حذف."
     },
     {
       "id": "ad_campaigns",
@@ -839,13 +852,16 @@
         "docs/operations/plusx-eight-ar.md",
         "tests/test_analytics_review_capacity.py",
         "qa/tenant-decisions/acceptance.json",
-        "qa/tenant-decisions/journeys.json"
+        "qa/tenant-decisions/journeys.json",
+        "app/infrastructure/analytics_relay.py",
+        "tests/test_analytics_relay.py",
+        "docs/operations/local-reuse-ar.md"
       ],
       "remaining": "تهيئة موصل خارجي وإثبات وصول المستلم وتشغيل الجدولة على المضيف واختبار زمن التسليم تحت الحمل الفعلي.",
       "configuration": "20 لقطة/مستخدم/موقع، 30 يومًا و512 KiB للقطة؛ 20 قاعدة و100 حدث. الجدولة اختيار مستقل بفاصل 15–10080 دقيقة، بلا تفعيل للقديم؛ الدفعة 25 افتراضيًا وبحد 100. تغيّر كلمة المرور والسلطة وحالة المساحة يحجب الموافقة القديمة. الحجز القانوني يحفظ اللقطات والبايتات.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16",
-      "source_update": "تأجيل ومراجعة وإعادة فتح التنبيه. تُحفظ محاولة التسليم وقبول الموصل، وتُمنع الإعادة بعد القبول حتى مع إعادة الاتصال. اختيار 100 من 10001 موعد اصطناعي."
+      "source_update": "تأجيل ومراجعة وإعادة فتح التنبيه. تُحفظ محاولة التسليم وقبول الموصل، وتُمنع الإعادة بعد القبول حتى مع إعادة الاتصال. اختيار 100 من 10001 موعد اصطناعي. يدعم الموصل المحلي الاختياري طلبًا ذريًا وإيصالًا مطابقًا لكل مرجع مع حصر المجلد بمالك وموقع محددين."
     },
     {
       "id": "versioned_legal_consent",
@@ -1053,13 +1069,15 @@
         "qa/proration-rehearsal/acceptance.json",
         "docs/operations/plusx-eight-ar.md",
         "qa/tenant-decisions/acceptance.json",
-        "qa/tenant-decisions/journeys.json"
+        "qa/tenant-decisions/journeys.json",
+        "ops/077_event_chat_continuity.sql",
+        "docs/operations/local-reuse-ar.md"
       ],
-      "remaining": "سياسة الإزالة النهائية واستعادة الإدارة عند غياب كل المشاركين المفوضين دون كشف سجل الآخرين.",
+      "remaining": "اعتماد سياسة الإزالة النهائية ومعالجة استعادة الإدارة عند بقاء مشاركين دون مفوّض صالح.",
       "configuration": "الإصدارات القديمة تبقى للمالك فقط. v2 يحدد المشاركين في النسخة المشتركة؛ تفويض 15–1440 دقيقة، والافتراضي 60 دقيقة. المبلّغ والمؤلف وأصحاب القرار السابق لا يراجعون نزاعهم.",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md.",
       "source_progress_date": "2026-12-16",
-      "source_update": "أرشفة تلقائية عند نقل الفعالية، وتفويض مشارك لإعادة الفتح عند نقل ملكية المساحة ضمن جيل محدد. يتوقف التفويض القديم بعد انتقال الفعالية وعودتها."
+      "source_update": "أرشفة تلقائية عند نقل الفعالية، وتفويض مشارك لإعادة الفتح عند نقل ملكية المساحة ضمن جيل محدد. يتوقف التفويض القديم بعد انتقال الفعالية وعودتها. إذا غاب كل مشارك نشط من الأرشيف يستطيع المالك إنشاء غرفة متابعة فارغة واحدة دون نسخ رسائل أو عضويات."
     },
     {
       "id": "channel_cost_reconciliation",
@@ -1115,11 +1133,12 @@
         "docs/operations/plusx-eight-ar.md",
         "tests/test_tenant_decisions.py",
         "qa/tenant-decisions/acceptance.json",
-        "qa/tenant-decisions/journeys.json"
+        "qa/tenant-decisions/journeys.json",
+        "docs/operations/local-reuse-ar.md"
       ],
       "remaining": "اعتماد الولاية والمعدلات والإعفاءات وتسلسل الترقيم القانوني وإصدار المستندات وترحيلها.",
       "configuration": "إعدادات خدمات المساحة ← محاكاة ضريبة الفاتورة",
-      "source_update": "إصدار سياسة لترقيم المسودة والتقريب. تدعم البنود معدلات مختلفة وإعفاءات مستقلة وقياس فرق التقريب ومعاينة الإشعار الدائن.",
+      "source_update": "إصدار سياسة لترقيم المسودة والتقريب. تدعم البنود معدلات مختلفة وإعفاءات مستقلة وقياس فرق التقريب ومعاينة الإشعار الدائن. معاينة دفعات دائنة جزئية تراكمية لكل بند مع استنفاد ضريبته بدقة عند إعادته كاملًا.",
       "source_progress_date": "2026-12-16",
       "current_verification": "تحقق محلي محدود ببيانات اختبار. راجع docs/operations/plusx-eight-ar.md."
     }

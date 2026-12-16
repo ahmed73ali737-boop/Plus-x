@@ -52,7 +52,7 @@ def inventory(roots):
     return _scan([(None, category, root) for category, root in roots.items()])
 
 
-def reconcile(entries):
+def reconcile(entries, *, inspect_file=None):
     """Operator-supplied dedicated roots. Shared blocks never get assigned by scan order."""
     if not isinstance(entries, list) or not 1 <= len(entries) <= 1000:
         raise ValueError('invalid scope list')
@@ -66,10 +66,10 @@ def reconcile(entries):
         if not isinstance(row['root'], str) or not Path(row['root']).is_absolute():
             raise ValueError('expected absolute root')
         scopes.append((tid, row['category'], Path(row['root'])))
-    return _scan(scopes, manifest=True)
+    return _scan(scopes, manifest=True, inspect_file=inspect_file)
 
 
-def _scan(scopes, manifest=False):
+def _scan(scopes, manifest=False, inspect_file=None):
     paths = []
     for tid, category, root in scopes:
         if category not in CATEGORIES or not root.is_dir() or redirected(root.lstat()):
@@ -122,6 +122,8 @@ def _scan(scopes, manifest=False):
                 else:
                     try:
                         size = allocated_bytes(entry, item)
+                        if inspect_file is not None:
+                            inspect_file(entry, item, tid, category, size)
                     except OSError as exc:
                         error(exc)
                         continue

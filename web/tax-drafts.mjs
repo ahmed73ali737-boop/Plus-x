@@ -1,7 +1,7 @@
 import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const reasons={input_error:'تصحيح إدخال',rate_review:'مراجعة النسبة',exemption_review:'مراجعة الإعفاء',rounding_review:'مراجعة التقريب'};
-const names={treatments:"ضرائب البنود",line_amounts:"توزيع البنود",jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
+const names={credit_parts:'دفعات الإشعار الدائن',treatments:"ضرائب البنود",line_amounts:"توزيع البنود",jurisdiction:'الولاية',effective_on:'تاريخ السريان',currency:'العملة',amount_minor:'المبلغ',mode:'المعاملة',
   rate_bps:'النسبة',rounding:'التقريب',exemption_ref:'مرجع الإعفاء'};
 const modes={exclusive:'غير شامل للضريبة',inclusive:'شامل للضريبة',exempt:'معفى'};
 const rounding={half_up:'إلى الأقرب مع رفع النصف',down:'حذف الكسر'};
@@ -31,6 +31,10 @@ function snapshot(row,correct){
     row.draft_number&&!row.policy?h('p',{},'مرجع المحاكاة '+row.draft_number):null,
     row.lines?h('details',{},h('summary',{},'تفصيل البنود · أثر التقريب '+money(row.rounding_delta_minor)),
       ...row.lines.map((line,i)=>h('p',{},'بند '+(i+1)+' · ',summary(line),v.treatments?' · '+(v.treatments[i].exemption_ref?'إعفاء '+v.treatments[i].exemption_ref:v.treatments[i].rate_bps/100+'%'):''))):null,
+    row.credit_schedule?h('details',{},h('summary',{},'معاينة الدفعات الدائنة · المتبقي '+money(row.credit_schedule.remaining_gross_minor)),
+      ...row.credit_schedule.items.map((part,i)=>h('p',{},'دفعة '+(i+1)+' · بند '+part.line+' · ',summary(part),
+        ' · المتبقي للبند '+money(part.line_remaining_minor))),
+      h('p',{},'الضريبة المتبقية '+money(row.credit_schedule.remaining_tax_minor))):null,
     row.credit_note_preview?h('p',{},'معاينة إشعار دائن '+row.credit_note_preview.number+' · '+money(row.credit_note_preview.gross_minor)+' دون ترحيل'):null,
     comparison?h('div',{},
       h('p',{},'تصحيح للمسودة رقم '+comparison.source_revision+' · '+reasons[comparison.reason_code]),
@@ -77,6 +81,7 @@ export async function taxDraftPanel(main,base,data){
     }
   });
   const treatments=field('نقاط أساس لكل بند أو مرجع إعفاء مسبوق بعلامة #','text','',{maxlength:5100,placeholder:'500,1500,#EX1'});
+  const credits=field('دفعات دائنة اختيارية لكل بند','text','',{maxlength:2200,placeholder:'1:100,1:50,2:200',dir:'ltr'});
   const parts=field('مبالغ البنود الاختيارية بأصغر وحدة مفصولة بفواصل','text','',{maxlength:1800});
   const reason=choice('سبب التصحيح',reasons);
   const sourceNote=h('p',{});
@@ -106,6 +111,7 @@ export async function taxDraftPanel(main,base,data){
     jurisdiction.input.value=v.jurisdiction;effective.input.value=v.effective_on;
     currency.input.value=v.currency;amount.input.value=String(v.amount_minor);
     treatments.input.value=(v.treatments||[]).map(t=>t.exemption_ref?'#'+t.exemption_ref:t.rate_bps).join(',');
+    credits.input.value=(v.credit_parts||[]).map(part=>part.line+':'+part.gross_minor).join(',');
     parts.input.value=(v.line_amounts||[]).join(',');
     mode.input.value=v.mode;round.input.value=v.rounding;
     rate.input.value=String(v.rate_bps);ref.input.value=v.exemption_ref||'';toggle();
@@ -116,7 +122,8 @@ export async function taxDraftPanel(main,base,data){
   }
   const save=h('button',{type:'submit',class:'btn'},'حساب وحفظ مسودة');
   const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},correctionPanel,jurisdiction.node,effective.node,fetchInvoices,source.node,currency.node,
-    amount.node,parts.node,treatments.node,mode.node,rate.node,ref.node,round.node,save);
+    amount.node,parts.node,treatments.node,mode.node,rate.node,ref.node,round.node,credits.node,
+    h('p',{},'لكل دفعة اكتب رقم البند ثم نقطتين ثم الإجمالي بأصغر وحدة شاملة الضريبة. افصل الدفعات بفاصلة. تتوزع ضريبة البند تراكميًا داخل المسودة فقط.'),save);
   const form=h('form',{},controls);
   let revision=null,key=newRequestKey(),busy=false;
   const refresh=button('تحديث سجل المحاكاة',()=>load());
@@ -175,6 +182,14 @@ export async function taxDraftPanel(main,base,data){
         status.textContent='للضريبة المتعددة اختر شاملة أو مضافة، وأدخل صفرًا للمعدل العام ثم معدلًا أو إعفاءً لكل بند.';return;
       }
       inputs.treatments=codes.map(v=>v.startsWith('#')?{rate_bps:0,exemption_ref:v.slice(1)}:{rate_bps:Number(v),exemption_ref:null});
+    }
+    if(credits.input.value.trim()){
+      const pieces=credits.input.value.split(/[,،]/).map(p=>p.trim());
+      if(pieces.length>100||pieces.some(p=>!(/^[1-9][0-9]{0,2}:[1-9][0-9]{0,15}$/.test(p))||
+          Number(p.split(':')[0])>(inputs.line_amounts?.length||1)||!Number.isSafeInteger(Number(p.split(':')[1])))){
+        status.textContent='تحقق من رقم كل بند وإجمالي الدفعة الدائنة.';return;
+      }
+      inputs.credit_parts=pieces.map(p=>{const [line,gross_minor]=p.split(':').map(Number);return {line,gross_minor};});
     }
     if(origin&&[...new Set([...Object.keys(inputs),...Object.keys(origin.inputs)])].every(k=>JSON.stringify(inputs[k])===JSON.stringify(origin.inputs[k]))){
       status.textContent='عدّل قيمة واحدة على الأقل قبل حفظ التصحيح.';return;
