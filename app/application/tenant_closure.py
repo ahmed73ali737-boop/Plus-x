@@ -15,6 +15,23 @@ def detail(tx,user,tenant_id):
     return {'closure':rules.view(persistence.tenant_closure.get(tx,tenant_id),now())}
 
 
+def _plan(tx, tenant_id, row, days, at):
+    plan = rules.retention_plan(row, days, at, active(tx, tenant_id, 'retention'),
+                                active(tx, tenant_id, 'retention_classes'))
+    # Preview time is approximate for first closure; bind only the command and policy.
+    basis = {key: value for key, value in plan.items() if key not in ('anchor_at', 'proposed_until')}
+    basis.update(tenant_id=tenant_id, revision=row['revision'], closed_at=row['closed_at'],
+                 retain_until=row['retain_until'])
+    return dict(plan, plan_hash=digest(canonical_json(basis)))
+
+
+def plan_retention(tx, user, tenant_id, days):
+    require_tenant_owner(tx, user, tenant_id, lock=True)
+    at = now()
+    row = rules.view(persistence.tenant_closure.get(tx, tenant_id), at)
+    return dict(closure=row, plan=_plan(tx, tenant_id, row, days, at))
+
+
 def retention_preview(tx, user, tenant_id):
     require_tenant_owner(tx, user, tenant_id, lock=True)
     at = now()
@@ -55,14 +72,13 @@ def change(tx,user,tenant_id,body,operation):
         if row and row['closed_at'] and row['retention_days']==days and revision in (current,current-1):
             return detail(tx,user,tenant_id)
         rules.check_revision(current,revision)
-        policy = active(tx, tenant_id, 'retention')
-        check(not policy or days >= policy['values']['minimum_days'], 'DECISION_RETENTION')
-        check(not row or not row['closed_at'] or days >= row['retention_days'], 'DECISION_RETENTION')
-        classes = active(tx, tenant_id, 'retention_classes')
-        if classes:
-            check(days >= max(classes['values'][k] for k in ('chat_days','media_days','support_days')),
-                  'DECISION_RETENTION')
-        values.update(closed_at=at,retention_days=days,retain_until=(datetime.fromisoformat(at)+timedelta(days=days)).isoformat())
+        plan = _plan(tx, tenant_id, rules.view(row, at), days, at)
+        if 'plan_hash' in body:
+            check(body['plan_hash'] == plan['plan_hash'], 'TENANT_CLOSURE_CONFLICT')
+        check(plan['eligible'], 'DECISION_RETENTION')
+        values.update(closed_at=values['closed_at'] or at,retention_days=days,retain_until=plan['proposed_until'])
+        if plan['operation'] == 'extend':
+            operation = 'extend'
         if tenant['state']!='suspended':
             persistence.tenants.set_lifecycle(tx,tenant_id,'suspended')
     elif operation=='reopen':
@@ -78,5 +94,10 @@ def change(tx,user,tenant_id,body,operation):
         values['legal_hold']=int(enabled)
     values['revision']=current+1
     persistence.tenant_closure.save(tx,tenant_id,values,row is not None)
-    write_audit(tx,user,None,'tenant_closure_'+operation,{'tenant_id':tenant_id,'revision':current+1})
+    details = {'tenant_id':tenant_id,'revision':current+1}
+    if operation in ('close', 'extend'):
+        details['retention_days'] = days
+        if operation == 'extend':
+            details['previous_days'] = row['retention_days']
+    write_audit(tx,user,None,'tenant_closure_'+operation,details)
     return detail(tx,user,tenant_id)

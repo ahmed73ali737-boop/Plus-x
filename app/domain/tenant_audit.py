@@ -65,7 +65,8 @@ DETAILS = {
     'tenant_bank_match_reversed': ('tenant_id','revision','rows'),
     'tenant_payment_trial_saved': ('tenant_id','revision'),
     'tenant_payment_statement_compared': ('tenant_id','revision','complete','rows'),
-    'tenant_closure_close': ('tenant_id','revision'),
+    'tenant_closure_close': ('tenant_id','revision','retention_days'),
+    'tenant_closure_extend': ('tenant_id','revision','previous_days','retention_days'),
     'tenant_closure_reopen': ('tenant_id','revision'),
     'tenant_closure_hold': ('tenant_id','revision'),
     'tenant_suspended': ('tenant_id','revision'),
@@ -102,6 +103,8 @@ def safe_details(action, details):
             valid = value in ('complaint', 'suggestion', 'request')
         elif key == 'complete':
             valid = type(value) is bool
+        elif key in ('previous_days', 'retention_days'):
+            valid = type(value) is int and 1 <= value <= 36500
         elif action == 'tenant_tax_review_prepared' and key in ('sequence', 'opening_sequence'):
             valid = type(value) is int and 0 <= value <= 200
         elif key in ('revision', 'version', 'score', 'archive_revision', 'rows', 'sequence'):

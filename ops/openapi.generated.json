@@ -8589,6 +8589,7 @@
     },
     "/api/account/tenants/{tenant_id}/closure": {
       "get": {
+        "description": "Preview an optional total duration in days. A plan never authorizes erasure.",
         "operationId": "get_api_account_tenants__tenant_id__closure_get",
         "parameters": [
           {
@@ -8598,6 +8599,24 @@
             "schema": {
               "title": "Tenant Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "retention_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 36500,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Retention Days"
             }
           }
         ],
@@ -8624,6 +8643,7 @@
         "summary": "Get"
       },
       "post": {
+        "description": "Close or extend using revision and total retention_days. Include plan_hash to pin a preview.",
         "operationId": "close_api_account_tenants__tenant_id__closure_post",
         "parameters": [
           {

@@ -64,3 +64,28 @@ def review(closure, inventory, at):
         totals[row['treatment']] += row['records']
     return {'remaining_days_ceiling': days, 'treatment_counts': totals, 'dispositions': dispositions,
             'nonempty_categories': sum(row['records'] > 0 for row in inventory['categories'])}
+
+
+def retention_plan(row, days, at, policy, classes):
+    """Compare a total duration against current floors, never starting a second clock."""
+    from datetime import timedelta
+
+    extension = bool(row['closed_at'])
+    anchor = datetime.fromisoformat(row['closed_at'] or at)
+    proposed = anchor + timedelta(days=days)
+    floors = {'minimum_days': policy['values']['minimum_days'] if policy else 1}
+    if classes:
+        # Export copies have their own retention clock.
+        for key in ('chat_days', 'media_days', 'support_days'):
+            floors[key] = classes['values'][key]
+    if extension:
+        floor = max(datetime.fromisoformat(row['retain_until']), datetime.fromisoformat(at))
+        floors['extension_days'] = max(row['retention_days'] + 1, (floor - anchor).days + 1)
+    minimum = max(floors.values())
+    return dict(operation='extend' if extension else 'close', retention_days=days,
+                anchor_at=anchor.isoformat(), proposed_until=proposed.isoformat(),
+                estimated=not extension, minimum_days=minimum, floors=floors,
+                policy_revision=policy['revision'] if policy else None,
+                classes_revision=classes['revision'] if classes else None,
+                eligible=days >= minimum, legal_hold=bool(row['legal_hold']),
+                destruction_authorized=False)
