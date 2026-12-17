@@ -100,3 +100,41 @@ def test_retention_inventory_counts_documents_without_cross_tenant_data(app):
     assert len(counts) == len(rows)
     assert sum(counts.values()) == sum(data['review']['treatment_counts'].values())
     assert data['review']['nonempty_categories'] == sum(n>0 for n in counts.values())
+
+
+def test_closed_extension_anchor_expiry_hold_and_replay(app,monkeypatch):
+    from app.application import tenant_closure
+    owner,_,member,_,other,_,path,_=setup_space(app)
+    endpoint=path+'/closure'
+    clock='2028-02-28T23:00:00+00:00'
+    monkeypatch.setattr(tenant_closure,'now',lambda:clock)
+    def forecast(days):
+        return owner.get(endpoint,params={'retention_days':days}).json()['plan']
+    for who in (member,other):
+        assert who.get(endpoint+'?retention_days=10').status_code in (403,404)
+    for invalid in ('0','-1','36501','x','1.5'):
+        assert owner.get(endpoint+'?retention_days='+invalid).status_code==422
+    preview=forecast(2)
+    assert preview['estimated'] and preview['eligible'] and not preview['destruction_authorized']
+    clock='2028-02-29T00:00:00+00:00'
+    first=owner.post(endpoint,json=dict(revision=0,retention_days=2,plan_hash=preview['plan_hash'])).json()['closure']
+    assert first['retain_until']=='2028-03-02T00:00:00+00:00'
+    clock='2028-03-05T00:00:00+00:00'
+    assert not forecast(5)['eligible'] and forecast(5)['minimum_days']==6
+    assert owner.post(endpoint,json=dict(revision=1,retention_days=5)).status_code==409
+    stale=forecast(8)
+    assert owner.put(endpoint+'/hold',json=dict(revision=1,enabled=True)).is_success
+    assert owner.post(endpoint,json=dict(revision=2,retention_days=8,plan_hash=stale['plan_hash'])).status_code==409
+    live=forecast(8)
+    assert not live['estimated'] and live['legal_hold'] and live['anchor_at']==first['closed_at']
+    body=dict(revision=2,retention_days=8,plan_hash=live['plan_hash'])
+    result=owner.post(endpoint,json=body).json()
+    assert owner.post(endpoint,json=body).json()==result
+    row=result['closure']
+    assert row['closed_at']==first['closed_at'] and row['legal_hold'] and row['revision']==3
+    assert row['retain_until']==live['proposed_until']=='2028-03-08T00:00:00+00:00'
+    assert owner.get(path).json()['tenant']['state']=='suspended'
+    extensions=[e for e in owner.get(path+'/audit').json()['events'] if e['action']=='tenant_closure_extend']
+    assert len(extensions)==1
+    assert extensions[0]['details']['previous_days']==2 and extensions[0]['details']['retention_days']==8
+    assert not owner.get(endpoint+'/retention-preview').json()['destruction_authorized']

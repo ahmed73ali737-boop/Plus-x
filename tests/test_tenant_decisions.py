@@ -207,3 +207,28 @@ def test_zero_tax_rate_does_not_imply_exemption(system):
     assert owner.post(drafts+'/preview',json=body).json()['detail']=='TAX_PROFILE_TREATMENT'
     assert owner.put(url,json=command('e',dict(policy,treatments='#EX'),1)).is_success
     assert owner.post(drafts+'/preview',json=body).is_success
+
+
+def test_closure_plan_invalidated_by_class_policy_and_concurrent_extension(system):
+    owner=system[2]
+    _,base,_=setup(system)
+    url=base.removesuffix('/billing')+'/closure'
+    policy=path(base,'retention_classes')
+    def plan(days):
+        return owner.get(url,params=dict(retention_days=days)).json()['plan']
+    previous=plan(60)
+    classes=dict(chat_days=30,support_days=40,media_days=20,export_days=90)
+    assert owner.put(policy,json=command('categories',classes)).is_success
+    assert plan(39)['minimum_days']==40 and not plan(39)['eligible']
+    assert plan(40)['eligible'] and 'export_days' not in plan(40)['floors']
+    assert owner.post(url,json=dict(revision=0,retention_days=60,plan_hash=previous['plan_hash'])).status_code==409
+    pin=plan(60)['plan_hash']
+    assert owner.post(url,json=dict(revision=0,retention_days=61,plan_hash=pin)).status_code==409
+    closed=owner.post(url,json=dict(revision=0,retention_days=60,plan_hash=pin)).json()['closure']
+    candidates=[dict(revision=1,retention_days=n,plan_hash=plan(n)['plan_hash']) for n in (70,80)]
+    with ThreadPoolExecutor(2) as pool:
+        responses=list(pool.map(lambda data:owner.post(url,json=data),candidates))
+    assert sorted(r.status_code for r in responses)==[200,409]
+    row=owner.get(url).json()['closure']
+    assert row['closed_at']==closed['closed_at'] and row['revision']==2
+    assert row['retention_days'] in (70,80)

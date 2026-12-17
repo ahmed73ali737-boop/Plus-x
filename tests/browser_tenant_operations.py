@@ -102,6 +102,19 @@ def main():
                 expect(preview).to_contain_text('مراجع التسوية')
                 page.keyboard.press('Escape')
                 expect(preview).to_have_count(0)
+                original=owner.request.get(api+'/closure').json()['closure']
+                total=page.get_by_label('إجمالي أيام الاحتفاظ من تاريخ الإغلاق',exact=True)
+                total.fill('20')
+                page.get_by_role('button',name='معاينة مدة الاحتفاظ',exact=True).click()
+                expect(page.get_by_text('الحد الأدنى المطلوب 31 يومًا',exact=True)).to_be_visible()
+                total.fill('45')
+                page.get_by_role('button',name='معاينة مدة الاحتفاظ',exact=True).click()
+                expect(page.get_by_text('موعد الاحتفاظ الجديد',exact=False)).to_be_visible()
+                page.get_by_role('button',name='تمديد الاحتفاظ دون إعادة الفتح',exact=True).click()
+                expect(page.get_by_text('موعد الاحتفاظ الجديد',exact=False)).to_have_count(0)
+                after=owner.request.get(api+'/closure').json()['closure']
+                assert after['closed_at']==original['closed_at'] and after['retention_days']==45
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                 page.get_by_role('button',name='إعادة فتح المساحة',exact=True).click()
                 expect(page.get_by_role('button',name='إغلاق المساحة مع حفظ البيانات',exact=True)).to_be_visible()
                 assert owner.request.get(api).json()['tenant']['state']=='suspended'
