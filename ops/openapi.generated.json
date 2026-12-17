@@ -766,6 +766,27 @@
         "title": "EvidenceStatement",
         "type": "object"
       },
+      "GuestLossIntake": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_review_only": {
+            "title": "Confirm Review Only",
+            "type": "boolean"
+          },
+          "reference": {
+            "maxLength": 26,
+            "pattern": "^GL1-([0-9A-F]{4}-){4}[0-9]{2}$",
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "confirm_review_only"
+        ],
+        "title": "GuestLossIntake",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -13520,6 +13541,54 @@
           }
         },
         "summary": "Support Policy Preview"
+      }
+    },
+    "/api/account/tenants/{tenant_id}/support/guest-loss": {
+      "post": {
+        "description": "Owner records a support case only. No identity lookup, admission or revocation.",
+        "operationId": "guest_loss_intake_api_account_tenants__tenant_id__support_guest_loss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestLossIntake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guest Loss Intake"
       }
     },
     "/api/account/tenants/{tenant_id}/support/{ticket_id}": {

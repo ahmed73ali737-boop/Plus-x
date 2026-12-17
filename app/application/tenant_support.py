@@ -16,7 +16,10 @@ def fields(row,names):
 
 
 def ticket_view(row,as_of):
-    return {**fields(row,TICKET_FIELDS), 'overdue':rules.overdue(row,as_of)}
+    result = {**fields(row,TICKET_FIELDS), 'overdue':rules.overdue(row,as_of)}
+    if row['request_key'].startswith('guest-loss:'):
+        result['guest_loss_review'] = True
+    return result
 
 
 def list_tickets(tx,tenant,uid,offset,limit,filters):
@@ -36,8 +39,17 @@ def detail(tx,tenant,uid,ident,offset,limit):
 
 
 def create(tx,tenant,uid,body):
+    return _create(tx,tenant,uid,*rules.new_ticket(body))
+
+
+def guest_loss(tx,tenant,uid,reference,confirmed):
+    from app.domain.tenants import require_owner
+    require_owner(tenant)
+    return _create(tx,tenant,uid,*rules.guest_loss_ticket(reference,confirmed))
+
+
+def _create(tx,tenant,uid,data,message):
     store=persistence.tenant_support
-    data, message=rules.new_ticket(body)
     at=now()
     row, added=store.create(tx,dict(**data,id=new_id(),tenant_id=tenant['id'],requester_id=uid,
                                     state='open',revision=1,created_at=at,updated_at=at))

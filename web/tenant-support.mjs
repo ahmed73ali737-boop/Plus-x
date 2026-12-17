@@ -9,7 +9,7 @@ function deadlineLabel(ticket){
   return (ticket.overdue?'متأخرة منذ ':'موعد المتابعة ')+date.toLocaleString('ar');
 }
 const options=labels=>Object.entries(labels).map(([value,label])=>[value,label]);
-const errors={TENANT_SUSPENDED:'المساحة معلقة مؤقتًا. يمكن قراءة البيانات؛ يلزم إعادة تفعيلها للكتابة.',SUPPORT_RATING_ALREADY_RECORDED:'سبق تسجيل تقييم مختلف لهذه التذكرة. حدّث المحادثة لعرضه.',
+const errors={GUEST_LOSS_REFERENCE_INVALID:'راجع مرجع البلاغ وتأكيد المراجعة.',TENANT_SUSPENDED:'المساحة معلقة مؤقتًا. يمكن قراءة البيانات؛ يلزم إعادة تفعيلها للكتابة.',SUPPORT_RATING_ALREADY_RECORDED:'سبق تسجيل تقييم مختلف لهذه التذكرة. حدّث المحادثة لعرضه.',
   SUPPORT_RATING_REQUIRES_CLOSED:'يمكن تقييم الخدمة بعد إغلاق التذكرة. حدّث المحادثة.',
   SUPPORT_REQUESTER_REQUIRED:'التقييم متاح لصاحب الطلب فقط.',
   SUPPORT_TICKET_CLOSED:'المحادثة مغلقة. يمكن لمالك المساحة إعادة فتحها.',
@@ -64,6 +64,18 @@ export async function tenantSupportPage(tenantId){
       finally{for(const control of controls)control.disabled=false;}
     }},...inputs,action,feedback);
   }
+  function guestLoss(){
+    const ref=field('مرجع بلاغ الفقد','text','',{required:true,maxlength:26,dir:'ltr',autocomplete:'off',placeholder:'GL1-XXXX-XXXX-XXXX-XXXX-00'});
+    const consent=h('input',{type:'checkbox',required:true});
+    const form=submit('تسجيل البلاغ أو فتحه',[ref.node,h('label',{},consent,'أؤكد أن الطلب للمراجعة فقط ولا يثبت الهوية')],async()=>{
+      const reference=ref.input.value.trim().toUpperCase().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
+      if(!/^GL1-([A-F0-9]{4}-){4}[0-9]{2}$/.test(reference))throw Error('GUEST_LOSS_REFERENCE_INVALID');
+      const data=await api(endpoint+'/guest-loss',{reference,confirm_review_only:consent.checked});
+      await open(data.id);
+    });
+    return h('details',{},h('summary',{},'بلاغ فقد البطاقتين دون رمز سحب'),
+      h('p',{},'أدخل مرجع GL1 المعروض للضيف فقط. لا تدخل بيانات شخصية. يعيد المرجع نفسه فتح عرض الطلب المسجل بهذا الحساب في هذه المساحة دون تغيير حالته.'),form);
+  }
   let filters={};
   async function list(offset=0){
     await refreshSpace();
@@ -87,6 +99,7 @@ export async function tenantSupportPage(tenantId){
       await open(added.id);request.clear();
     });
     content.replaceChildren(...(suspended()?[]:[h('h2',{},'تذكرة جديدة'),create]),h('h2',{},'التذاكر المتاحة لك'),filterForm);
+    if(view.can_triage&&!suspended())content.prepend(guestLoss());
     if(!view.tickets.length)content.append(h('p',{},'لا توجد تذاكر للعرض.'));
     for(const ticket of view.tickets){
       content.append(h('article',{},button(ticket.subject,()=>open(ticket.id),'btn secondary'),
@@ -113,6 +126,7 @@ export async function tenantSupportPage(tenantId){
       h('p',{},kinds[ticket.kind]+' · '+states[ticket.state]+' · أولوية '+priorities[ticket.priority]+' · '+deadlineLabel(ticket)),conversation);
     if(offset)content.append(button('الرسائل السابقة',()=>open(id,Math.max(0,offset-50))));
     if(view.has_more)content.append(button('الرسائل التالية',()=>open(id,offset+50)));
+    if(ticket.guest_loss_review)content.prepend(h('p',{class:'notice'},'مراجعة فقد فقط. لا تعتمد المرجع لإثبات الهوية. لا يغيّر إغلاق الطلب أي بطاقة أو موافقة.'));
     if(ticket.state==='closed')content.append(h('p',{},errors.SUPPORT_TICKET_CLOSED));
     else if(!suspended()){
       const body=field('نص الرد','textarea','',{required:true,maxlength:5000});
