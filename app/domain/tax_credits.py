@@ -56,7 +56,7 @@ def create(draft, history, command):
                 journal=trial_journal.tax(currency, amounts, -1))
 
 
-def review(tenant_id, draft, history, through):
+def review(tenant_id, draft, history, through, opening=None):
     """Reproduce a cut without applying today's rates or including later movements."""
     if through is None:
         through = len(history)
@@ -72,6 +72,9 @@ def review(tenant_id, draft, history, through):
             and item['net_minor'] + item['tax_minor'] == item['gross_minor'])
     report = dict(schema='plusx.tax-review/1', tenant_id=tenant_id, draft=draft,
                   through_sequence=through, credits=items, financial_effect='none')
+    if opening is not None:
+        tax_drafts.require_current(not simulation and 0 <= opening <= through)
+        report.update(schema='plusx.tax-window/1', window=movement_window(draft, items, opening))
     if not simulation:
         balance = summary(draft, items)
         for key in ('gross_minor', 'tax_minor'):
@@ -80,3 +83,52 @@ def review(tenant_id, draft, history, through):
         report['balance'] = dict(balance, remaining_net_minor=balance['remaining_gross_minor']
                                  - balance['remaining_tax_minor'])
     return report
+
+
+AMOUNTS = ('net_minor', 'tax_minor', 'gross_minor')
+
+
+def movement_window(draft, items, opening):
+    """Signed changes in (opening, through]. Keep cumulative flows exact beyond JS safe integers."""
+    require = tax_drafts.require_current
+    lines = draft.get('lines', [draft])
+    balances = [{key: line[key] for key in AMOUNTS} for line in lines]
+    require(all(sum(line[key] for line in balances) == draft[key] for key in AMOUNTS))
+    flows = [{kind: dict.fromkeys(AMOUNTS, 0) for kind in ('issued', 'reversed')} for _ in lines]
+    stack = []
+    start = [row.copy() for row in balances]
+    for item in items:
+        number = item['line']
+        require(type(number) is int and 1 <= number <= len(lines))
+        require(all(type(item[key]) is int for key in AMOUNTS))
+        if item['action'] == 'issue':
+            require(item['source_sequence'] is None and item['gross_minor'] > 0
+                    and min(item[key] for key in AMOUNTS) >= 0)
+            stack.append(item)
+            kind = 'issued'
+        else:
+            require(item['action'] == 'reverse' and stack and item['source_sequence'] == stack[-1]['sequence'])
+            original = stack.pop()
+            require(number == original['line'] and all(item[k] == -original[k] for k in AMOUNTS))
+            kind = 'reversed'
+        index = number - 1
+        for key in AMOUNTS:
+            balances[index][key] -= item[key]
+            require(0 <= balances[index][key] <= lines[index][key])
+            if item['sequence'] > opening:
+                flows[index][kind][key] += abs(item[key])
+        if item['sequence'] == opening:
+            start = [row.copy() for row in balances]
+
+    def amounts(values):
+        return {key: str(values[key]) for key in AMOUNTS}
+
+    entries = []
+    for index, flow in enumerate(flows):
+        entries.append(dict(line=index + 1, opening=amounts(start[index]),
+                            issued=amounts(flow['issued']), reversed=amounts(flow['reversed']),
+                            closing=amounts(balances[index])))
+    totals = {kind: {key: str(sum(int(row[kind][key]) for row in entries)) for key in AMOUNTS}
+              for kind in ('opening', 'issued', 'reversed', 'closing')}
+    return dict(opening_sequence=opening, through_sequence=len(items), movement_count=len(items)-opening,
+                totals=totals, lines=entries)

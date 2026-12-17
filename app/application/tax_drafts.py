@@ -141,16 +141,18 @@ def record_credit(tx, user, tid, revision, body):
     return dict(item=item, replayed=False)
 
 
-def review(tx, user, tid, revision, through):
+def review(tx, user, tid, revision, through, opening=None):
     from app.domain import tax_credits
     draft = _saved_draft(tx, user, tid, revision, write=True)
     rows = persistence.tenant_service_settings.credits(tx, tid, revision)
     history = [json.loads(raw)['item'] for raw in rows]
-    report = tax_credits.review(tid, draft, history, through)
+    report = tax_credits.review(tid, draft, history, through, opening)
     payload = canonical_json(report)
     sequence = report['through_sequence']
-    write_audit(tx, user, None, 'tenant_tax_review_prepared',
-                dict(tenant_id=tid, revision=revision, sequence=sequence))
+    details = dict(tenant_id=tid, revision=revision, sequence=sequence)
+    if opening is not None:
+        details['opening_sequence'] = opening
+    write_audit(tx, user, None, 'tenant_tax_review_prepared', details)
     # The watermark stays outside the digest so prior cuts can be reproduced.
     return dict(document=payload, sha256=digest(payload), through_sequence=sequence,
                 latest_sequence=len(history), financial_effect='none')

@@ -1592,6 +1592,19 @@
       "TaxReviewCommand": {
         "additionalProperties": false,
         "properties": {
+          "opening_sequence": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Sequence"
+          },
           "through_sequence": {
             "anyOf": [
               {
@@ -12740,7 +12753,7 @@
     },
     "/api/account/tenants/{tenant_id}/service-settings/tax-drafts/{revision}/review": {
       "post": {
-        "description": "Prepare an owner-only simulation snapshot and its UTF-8 SHA-256.\nOmit through_sequence for latest, use zero for the original before credits.\nEmbedded schedules and corrections preserve their independent draft branch.",
+        "description": "Prepare an owner-only simulation snapshot and its UTF-8 SHA-256.\nOmit through_sequence for latest, use zero for the original before credits.\nSupply opening_sequence for a standalone movement window (opening, through] with decimal-string minor units.\nEmbedded schedules and corrections preserve their independent draft branch.",
         "operationId": "review_tax_api_account_tenants__tenant_id__service_settings_tax_drafts__revision__review_post",
         "parameters": [
           {

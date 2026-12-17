@@ -53,7 +53,7 @@ DETAILS = {
     'tenant_service_settings_updated': ('tenant_id','revision'),
     'tenant_decision_policy_saved': ('tenant_id','revision'),
     'metrics_local_event_reviewed': ('tenant_id','revision'),
-    'tenant_tax_review_prepared': ('tenant_id','revision','sequence'),
+    'tenant_tax_review_prepared': ('tenant_id','revision','sequence','opening_sequence'),
     'tenant_tax_credit_saved': ('tenant_id','revision','sequence','action'),
     'tenant_tax_draft_saved': ('tenant_id','revision'),
     'tenant_bank_candidates_viewed': ('tenant_id','rows'),
@@ -102,6 +102,8 @@ def safe_details(action, details):
             valid = value in ('complaint', 'suggestion', 'request')
         elif key == 'complete':
             valid = type(value) is bool
+        elif action == 'tenant_tax_review_prepared' and key in ('sequence', 'opening_sequence'):
+            valid = type(value) is int and 0 <= value <= 200
         elif key in ('revision', 'version', 'score', 'archive_revision', 'rows', 'sequence'):
             valid = type(value) is int and 1 <= value <= (5 if key == 'score' else 2147483647)
         else:

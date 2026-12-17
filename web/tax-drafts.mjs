@@ -18,32 +18,51 @@ function numbers(text){
     .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776));
 }
 
+function movementView(period,money){
+  const amounts=({net_minor,tax_minor,gross_minor})=>[net_minor,tax_minor,gross_minor].map((amount,i)=>
+    h('span',{},['الصافي ',' · الضريبة ',' · الإجمالي '][i],h('bdi',{dir:'ltr'},money(amount))));
+  const stages=({opening,issued,reversed,closing})=>[opening,issued,reversed,closing].map((values,i)=>
+    h('p',{},h('strong',{},['الافتتاحي','الإشعارات المخصومة','العكس المضاف','الختامي'][i]),' · ',amounts(values)));
+  return h('section',{class:'card mini'},h('h4',{},'حركة المسودة بعد '+period.opening_sequence+' حتى '+period.through_sequence),
+    h('p',{},'عدد الحركات '+period.movement_count+' · الختامي يساوي الافتتاحي ناقص الإشعارات زائد العكس.'),
+    ...stages(period.totals),...period.lines.map(line=>h('details',{},h('summary',{},'حركة البند '+line.line),...stages(line))));
+}
+
 function reviewCopy(url,row,money){
   const revision=row.revision;
+  const opening=field('الرصيد بعد الحركة في المسودة '+revision,'text','',{inputmode:'numeric',maxlength:3,placeholder:'دون مقارنة'});
   const sequence=field('حتى الحركة في المسودة '+revision,'text','',{inputmode:'numeric',maxlength:3,placeholder:'الأحدث'});
   const standalone=!row.correction&&!row.credit_schedule;
   const source=field('ملف المقارنة للمسودة '+revision,'file','',{accept:'.json',style:'max-width:100%;min-width:0'});
   const result=h('div',{'aria-live':'polite'});
   const controls=h('fieldset',{class:'access-form',style:'min-width:0;max-width:100%'},
     h('legend',{},'نسخة محاكاة دون أثر مالي'),
-    standalone?[sequence.node,h('p',{},'اترك الرقم فارغًا لأحدث حركة، أو أدخل صفرًا للمسودة قبل الإشعارات.')]:null,
+    standalone?[opening.node,sequence.node,
+      h('p',{},'للمقارنة أدخل رقم حركة البداية. يشمل الفرق ما بعدها حتى النهاية. الصفر يعني الرصيد الأصلي. اترك البداية فارغة لنسخة المراجعة العادية.'),h('p',{},'اترك الرقم فارغًا لأحدث حركة، أو أدخل صفرًا للمسودة قبل الإشعارات.')]:null,
     button('تنزيل نسخة المسودة '+revision,()=>prepare(false)),
     h('p',{},'للمقارنة اختر نفس رقم الحركة وملف JSON السابق. يبقى الملف على جهازك.'),
     source.node,button('مقارنة ملف المسودة '+revision,()=>prepare(true)));
   controls.addEventListener('input',()=>result.replaceChildren());
   async function prepare(compare){
     const value=numbers(sequence.input.value.trim());
-    if(value&&(!/^\d{1,3}$/.test(value)||Number(value)>200)){
+    const start=numbers(opening.input.value.trim());
+    if([value,start].some(v=>v&&(!/^\d{1,3}$/.test(v)||Number(v)>200))){
       result.textContent='أدخل رقمًا من صفر إلى ٢٠٠.';return;
+    }
+    if(start&&value&&Number(start)>Number(value)){
+      result.textContent='حركة البداية تتجاوز حركة النهاية.';return;
     }
     const file=source.input.files[0];
     if(compare&&!file){result.textContent='اختر ملف المراجعة أولًا.';return;}
     controls.disabled=true;
     result.textContent='جارٍ تجهيز نسخة المراجعة…';
     try{
-      const response=await api(url+'/'+revision+'/review',{through_sequence:value?Number(value):null});
+      const body={through_sequence:value?Number(value):null};
+      if(start)body.opening_sequence=Number(start);
+      const response=await api(url+'/'+revision+'/review',body);
       const {document:content,through_sequence:cut,latest_sequence:latest,sha256}=response;
-      const balance=JSON.parse(content).balance;
+      const {balance,window:period}=JSON.parse(content);
+      if(start&&!period)throw new Error('window unavailable');
       const bytes=new TextEncoder().encode(content);
       let note='طُلب تنزيل النسخة.';
       if(compare){
@@ -55,8 +74,10 @@ function reviewCopy(url,row,money){
         note=match?'الملف مطابق تمامًا للنسخة المحددة.':'الملف مختلف. راجع المسودة ورقم الحركة.';
       }
       if(!controls.isConnected)return;
-      if(!compare)download('tax-draft-'+revision+'-'+cut+'.json',bytes);
+      const range=period?'window-'+period.opening_sequence+'-':'';
+      if(!compare)download('tax-draft-'+revision+'-'+range+cut+'.json',bytes);
       result.replaceChildren(h('p',{},note),
+        period?movementView(period,money):null,
         balance?h('p',{},'حتى الحركة '+cut+' من '+latest+' · المتبقي '+money(balance.remaining_gross_minor)+' · الضريبة المتبقية '+money(balance.remaining_tax_minor)):null,
         h('p',{},'SHA-256 ',h('bdi',{dir:'ltr'},sha256)));
     }catch(e){
@@ -69,7 +90,7 @@ function reviewCopy(url,row,money){
 function snapshot(row,correct,url){
   const v=row.inputs;
   const money=n=>{
-    const digits=String(Math.abs(n)).padStart(row.minor_unit_exponent+1,'0'), k=digits.length-row.minor_unit_exponent;
+    const digits=String(n).replace(/^-/,'').padStart(row.minor_unit_exponent+1,'0'), k=digits.length-row.minor_unit_exponent;
     return (n<0?'-':'')+digits.slice(0,k)+(row.minor_unit_exponent?'.'+digits.slice(k):'')+' '+v.currency;
   };
   const comparison=row.correction;
