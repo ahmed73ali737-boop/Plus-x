@@ -26,6 +26,10 @@ def install_tenant_chat_routes(app, engine, identify):
 
     @app.put(BASE+'/chat/rooms/{room_id}/recovery')
     def vote_recovery(tenant_id:str,room_id:str,body:dict,request:Request,response:Response):
+        """Submit scope, revision and agree. Only agreement may include valid_days (1, 7, 30 or 90).
+        Omit for untimed consent. Own timed vote returns valid_days and expires_at in UTC.
+        At expiry, refresh revision before consenting again. An expired vote cannot authorize recovery.
+        """
         with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id,True)
             response.headers.update(PRIVATE)

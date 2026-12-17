@@ -1,4 +1,5 @@
 """Consent authorizes only a change of writing state, never room membership."""
+from datetime import datetime, timedelta
 import hashlib
 import json
 from app.domain.errors import Conflict, InvalidInput
@@ -11,10 +12,34 @@ def scope(room, owner, members):
     return hashlib.sha256(json.dumps(data, separators=(',',':')).encode()).hexdigest()
 
 
-def active_votes(row, stamp):
-    if row and row['scope_hash'] == stamp and row['state'] in ('collecting','ready'):
-        return row['approvals']
-    return []
+VALID_DAYS = (1, 7, 30, 90)
+
+
+def deadline(at, days):
+    return (datetime.fromisoformat(at) + timedelta(days=days)).isoformat()
+
+
+def active_votes(row, stamp, at):
+    if not row or row['scope_hash'] != stamp or row['state'] not in ('collecting', 'ready'):
+        return [], {}
+    limits = row.get('approval_deadlines')
+    if limits is None:  # Existing untimed consent
+        return row['approvals'], {}
+    if not isinstance(limits, dict):
+        return [], {}
+    votes, current = [], {}
+    for uid in row['approvals']:
+        if uid in limits:
+            limit = limits[uid]
+            try:
+                if (type(limit['days']) is not int or limit['days'] not in VALID_DAYS
+                        or datetime.fromisoformat(limit['until']) <= datetime.fromisoformat(at)):
+                    continue
+            except (ValueError, TypeError, KeyError):
+                continue
+            current[uid] = limit
+        votes.append(uid)
+    return votes, current
 
 
 def ready(members, votes, owner):
@@ -29,12 +54,16 @@ def next_revision(value):
 
 
 def change(state, body):
-    if (set(body) != {'revision','scope','agree'} or type(body['agree']) is not bool
+    if (set(body) - {'valid_days'} != {'revision','scope','agree'} or type(body['agree']) is not bool
+            or ('valid_days' in body and (not body['agree'] or type(body['valid_days']) is not int
+                                         or body['valid_days'] not in VALID_DAYS))
             or type(body['revision']) is not int or body['revision'] < 0):
         raise InvalidInput('CHAT_RECOVERY_INVALID')
     if state['scope'] != body['scope']:
         raise Conflict('CHAT_RECOVERY_STALE')
     if state['revision'] == body['revision'] + 1 and state['agreed'] == body['agree']:
+        if state.get('valid_days') != body.get('valid_days'):
+            raise Conflict('CHAT_RECOVERY_STALE')
         return False
     if state['revision'] != body['revision'] or state['agreed'] == body['agree']:
         raise Conflict('CHAT_RECOVERY_STALE')

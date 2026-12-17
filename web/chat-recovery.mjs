@@ -1,4 +1,4 @@
-import {api,button,h,msg} from './ui.mjs';
+import {api,button,h,msg,selectField} from './ui.mjs';
 
 const info=text=>h('p',{},text);
 const message=e=>[404,409].includes(e.status)?'تغيّرت العضوية أو الموافقات أو الأرشفة. راجع الحالة المحدّثة.':msg(e);
@@ -24,9 +24,16 @@ export function recoveryControl({state,pause,path,current,poll,status}){
     if(state.blocked)box.append(info('توقفت الاستعادة لوجود اعتراض. تبقى الغرفة للقراءة، ويمكن طلب غرفة متابعة فارغة دون نقل الأرشيف.'));
     if(!state.available)box.append(info('لا يمكن استكمال الإجماع حاليًا. لا يُستبعد أي مشارك بسبب تعطّل حسابه.'));
     if(state.waiting_owner)box.append(info('بانتظار قرار المالك. يمكنك سحب موافقتك قبل القرار.'));
+    if(state.expired)box.append(info('انتهت صلاحية موافقتك. يمكنك الموافقة مجددًا إذا رغبت.'));
+    if(state.expires_at)box.append(info('تنتهي موافقتك في '+new Date(state.expires_at).toLocaleString('ar')+' بتوقيت جهازك.'));
     if(state.agreed||(!state.blocked&&state.available)){
+      const duration=selectField('مدة موافقتي قبل قرار المالك',[
+        ['','حتى القرار أو السحب'],['1','يوم واحد'],['7','٧ أيام'],['30','٣٠ يومًا'],['90','٩٠ يومًا']],'');
+      if(!state.agreed)box.append(duration.node,
+        info('تبدأ المدة من حفظ الموافقة. بعد انتهائها يلزم تجديدها قبل القرار. لن تتوقف الكتابة تلقائيًا بعد اعتماد الاستعادة.'));
       box.append(button(state.agreed?'سحب موافقتي على الاستعادة':'الموافقة على استعادة الكتابة',
-        ()=>send('/recovery',{scope:state.scope,revision:state.revision,agree:!state.agreed},'PUT',
+        ()=>send('/recovery',{scope:state.scope,revision:state.revision,agree:!state.agreed,
+          ...(!state.agreed&&duration.input.value?{valid_days:Number(duration.input.value)}:{})},'PUT',
           state.agreed?'سحب الموافقة وإيقاف الطلب الحالي؟':'الموافقة على استئناف الكتابة للمشاركين في الغرفة نفسها دون إضافة المالك؟')));
     }
     box.append(info('يوقف الاعتراض الطلب ويلغي موافقتك السابقة. سحبه لا يُعد موافقة. يطّلع المشاركون على وجود اعتراض دون عرض اسم صاحبه.'),

@@ -117,10 +117,13 @@ def run(temp):
         button(recovery,'متابعة الفعالية · فعالية event-demo · داخل المنصة فقط').click()
         expect(button(recovery,'إرسال الرسالة')).to_be_visible()
         button(reader,'مؤرشفة · Second archive · فعالية event-demo · داخل المنصة فقط').click()
+        reader.get_by_label('مدة موافقتي قبل قرار المالك').select_option('7')
         button(reader,'الموافقة على استعادة الكتابة').click()
+        expect(reader.get_by_text('تنتهي موافقتك في')).to_be_visible()
         expect(reader.get_by_text('الموافقات 1 من 2',exact=True)).to_be_visible()
         button(reader,'الاعتراض على استعادة الكتابة').click()
         expect(button(reader,'سحب اعتراضي')).to_be_visible()
+        expect(reader.get_by_text('تنتهي موافقتك في')).to_have_count(0)
         expect(button(reader,'الموافقة على استعادة الكتابة')).to_have_count(0)
         assert context.request.get(old).json()['recovery']['blocked']
         button(recovery,'عرض طلبات الاستعادة').click()
