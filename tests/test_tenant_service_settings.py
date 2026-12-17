@@ -402,3 +402,66 @@ def test_unconfigured_external_intent_and_deferred_reference(configured):
     orphan.update(revision=2,provider_id=None)
     assert not owner.put(endpoint,json=orphan).is_success
     assert owner.get(endpoint).json()['settings']['revision']==2
+
+
+def test_tax_window_freezes_mixed_lines_reversals_and_audit(configured):
+    import json
+    owner,_,member,_,other,_,path,_=setup_space(configured)
+    drafts=path+'/service-settings/tax-drafts'
+    body=tax_case(mode='exclusive',amount_minor=110,line_amounts=[10,100],rate_bps=0,
+                  treatments=[dict(rate_bps=500),dict(rate_bps=0,exemption_ref='EX1')])
+    owner.post(drafts,json=body).raise_for_status()
+    review=drafts+'/1/review'
+    for client in (member,other):
+        assert client.post(review,json={'opening_sequence':0}).status_code in (403,404)
+    for invalid in (True,-1,201,'0',1.5):
+        assert owner.post(review,json={'opening_sequence':invalid}).status_code==422
+    zero=owner.post(review,json={'opening_sequence':0}).json()
+    assert json.loads(zero['document'])['window']['movement_count']==0
+    assert json.loads(owner.post(review,json={}).json()['document'])['schema']=='plusx.tax-review/1'
+    event=next(x for x in owner.get(path+'/audit').json()['events'] if 'opening_sequence' in x['details'])
+    assert event['details']['sequence']==event['details']['opening_sequence']==0
+    endpoint=drafts+'/1/credits'
+    issue=dict(request_key='first',action='issue',sequence=0,reason='return',line=1,gross_minor=6)
+    owner.post(endpoint,json=issue).raise_for_status()
+    before=owner.post(review,json={'opening_sequence':0}).json()
+    owner.post(endpoint,json=dict(action='reverse',request_key='undo',reason='correction',
+                                  sequence=1,source_sequence=1)).raise_for_status()
+    owner.post(endpoint,json=dict(issue,request_key='exempt',sequence=2,line=2,gross_minor=40)).raise_for_status()
+    result=owner.post(review,json={'opening_sequence':1}).json()
+    report=json.loads(result['document'])
+    assert report['schema']=='plusx.tax-window/1' and report['financial_effect']=='none'
+    window=report['window']
+    assert window['movement_count']==2 and window['through_sequence']==3
+    first,second=window['lines']
+    assert first['opening']['gross_minor']=='5' and first['opening']['tax_minor']=='0'
+    assert first['reversed']==dict(net_minor='5',tax_minor='1',gross_minor='6')
+    assert first['closing']['gross_minor']=='11'
+    assert second['issued']==dict(net_minor='40',tax_minor='0',gross_minor='40')
+    assert window['totals']['closing']==dict(net_minor='70',tax_minor='1',gross_minor='71')
+    assert report['balance']['remaining_gross_minor']==71
+    assert owner.post(review,json=dict(opening_sequence=0,through_sequence=1)).json()==dict(before,latest_sequence=3)
+    assert owner.post(review,json=dict(opening_sequence=2,through_sequence=1)).status_code==409
+    assert owner.post(review,json=dict(opening_sequence=4)).status_code==409
+    assert owner.get(path+'/billing').json()['invoices']==[]
+    planned=dict(tax_case(credit_parts=[dict(line=1,gross_minor=60)]),revision=1)
+    owner.post(drafts,json=planned).raise_for_status()
+    assert owner.post(drafts+'/2/review',json={'opening_sequence':0}).status_code==409
+
+
+def test_tax_window_large_flows_and_cross_line_mismatch():
+    from app.domain.tax_credits import movement_window
+    from app.domain.errors import Conflict
+    import pytest
+    amount=9007199254740991
+    line=dict(net_minor=amount,tax_minor=0,gross_minor=amount)
+    issued=dict(line,action='issue',sequence=1,line=1,source_sequence=None)
+    undo=dict(net_minor=-amount,tax_minor=0,gross_minor=-amount,action='reverse',sequence=2,line=1,source_sequence=1)
+    rows=[issued,undo,dict(issued,sequence=3)]
+    result=movement_window(line,rows,0)
+    assert result['totals']['issued']['gross_minor']=='18014398509481982'
+    assert result['totals']['closing']['gross_minor']=='0'
+    with pytest.raises(Conflict):
+        movement_window(line,[issued,dict(undo,gross_minor=-1,net_minor=-1)],0)
+    with pytest.raises(Conflict):
+        movement_window(line,[issued,dict(undo,line=2)],0)

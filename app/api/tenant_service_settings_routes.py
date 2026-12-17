@@ -62,6 +62,7 @@ class TaxSaveCommand(TaxDraftCommand):
 
 class TaxReviewCommand(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
+    opening_sequence: int | None = Field(default=None, ge=0, le=200)
     through_sequence: int | None = Field(default=None, ge=0, le=200)
 
 
@@ -118,11 +119,12 @@ def install_tenant_service_settings_routes(app, engine, identify):
     def review_tax(tenant_id: str, revision: int, body: TaxReviewCommand, request: Request):
         """Prepare an owner-only simulation snapshot and its UTF-8 SHA-256.
         Omit through_sequence for latest, use zero for the original before credits.
+        Supply opening_sequence for a standalone movement window (opening, through] with decimal-string minor units.
         Embedded schedules and corrections preserve their independent draft branch.
         """
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
-            return tax_drafts.review(tx, user, tenant_id, revision, body.through_sequence)
+            return tax_drafts.review(tx, user, tenant_id, revision, body.through_sequence, body.opening_sequence)
 
     @router.get('/tax-drafts/{revision}/credits')
     def credit_history(tenant_id: str, revision: int, request: Request):

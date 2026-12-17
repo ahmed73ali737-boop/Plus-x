@@ -95,6 +95,36 @@ def main():
                 expect(page.get_by_text('الضريبة 0.050 KWD')).to_be_visible()
                 page.reload()
                 expect(page.get_by_text('الإجمالي 1.050 KWD')).to_be_visible()
+                credits=path+'/service-settings/tax-drafts/1/credits'
+                assert owner.request.post(credits,data=dict(request_key='sample-1',action='issue',sequence=0,
+                                                          reason='return',line=1,gross_minor=525)).ok
+                page.set_viewport_size({'width':390,'height':844})
+                page.get_by_text('مراجعة ملف المسودة 1',exact=True).click()
+                start=page.get_by_label('الرصيد بعد الحركة في المسودة 1',exact=True)
+                end=page.get_by_label('حتى الحركة في المسودة 1',exact=True)
+                start.fill('٢')
+                end.fill('١')
+                export=page.get_by_role('button',name='تنزيل نسخة المسودة 1',exact=True)
+                export.click()
+                expect(page.get_by_text('حركة البداية تتجاوز حركة النهاية.',exact=True)).to_be_visible()
+                start.fill('٠')
+                with page.expect_download() as saved:
+                    export.click()
+                doc=json.loads(saved.value.path().read_bytes())
+                assert doc['window']['totals']['closing']['gross_minor']=='525'
+                expect(page.get_by_text('حركة المسودة بعد 0 حتى 1',exact=True)).to_be_visible()
+                page.get_by_text('حركة البند 1',exact=True).click()
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                assert owner.request.post(credits,data=dict(request_key='sample-2',action='reverse',reason='correction',
+                                                          sequence=1,source_sequence=1)).ok
+                page.get_by_label('ملف المقارنة للمسودة 1',exact=True).set_input_files(saved.value.path())
+                compare=page.get_by_role('button',name='مقارنة ملف المسودة 1',exact=True)
+                compare.click()
+                expect(page.get_by_text('الملف مطابق تمامًا للنسخة المحددة.',exact=True)).to_be_visible()
+                end.fill('')
+                compare.click()
+                expect(page.get_by_text('الملف مختلف. راجع المسودة ورقم الحركة.',exact=True)).to_be_visible()
+                page.set_viewport_size({'width':1280,'height':800})
                 page.get_by_role('link', name='إعداد القنوات ومتابعة الإشعارات', exact=True).click()
                 expect(page.get_by_role('heading', name='تشغيل القنوات', exact=True)).to_be_visible()
                 expect(page.get_by_label('مزود البريد الإلكتروني', exact=True)).to_have_value('')
