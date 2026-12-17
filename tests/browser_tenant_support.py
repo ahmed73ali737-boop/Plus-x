@@ -40,6 +40,7 @@ def main():
                 errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(url)
                 expect(page.get_by_role('heading',name='الدعم والمتابعة · فريق الاختبار')).to_be_visible()
+                expect(page.get_by_text('بلاغ فقد البطاقتين دون رمز سحب',exact=True)).to_have_count(0)
                 def fill():
                     page.get_by_label('نوع التذكرة').select_option('complaint')
                     page.get_by_label('موضوع التذكرة').fill('تذكرة المتابعة')
@@ -108,6 +109,15 @@ def main():
                 report['checks'].append('owner_closes_and_reopens_with_visible_requester_state')
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 report['checks'].append('390px_mobile_no_horizontal_overflow')
+                admin.goto(url)
+                admin.get_by_text('بلاغ فقد البطاقتين دون رمز سحب',exact=True).click()
+                admin.get_by_label('مرجع بلاغ الفقد',exact=True).fill('gl1-0000-0000-0000-0001-٠١')
+                admin.get_by_label('أؤكد أن الطلب للمراجعة فقط ولا يثبت الهوية').check()
+                admin.get_by_role('button',name='تسجيل البلاغ أو فتحه').click()
+                expect(admin.get_by_text('مراجعة فقد فقط.',exact=False)).to_be_visible()
+                expect(admin.get_by_role('heading',name='مراجعة فقد إثباتات الضيف',exact=False)).to_be_visible()
+                assert admin.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                report['checks'].append('owner_only_guest_loss_no_access')
                 assert not errors,errors
                 report['checks'].append('no_uncaught_browser_errors')
                 browser.close()

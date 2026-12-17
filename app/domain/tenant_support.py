@@ -112,3 +112,18 @@ def allow_rating(row, body):
 def check_rating_replay(row, score, comment):
     if row['score'] != score or row['comment'] != comment:
         raise Conflict('SUPPORT_RATING_ALREADY_RECORDED')
+
+
+def guest_loss_ticket(reference, confirmed):
+    """Anonymous handover locator, never a guest identifier or proof."""
+    if not confirmed or not re.fullmatch(r'GL1-(?:[0-9A-F]{4}-){4}[0-9]{2}',reference):
+        raise InvalidInput('GUEST_LOSS_REFERENCE_INVALID')
+    digits = ''.join(reference.split('-')[1:5])
+    if int(digits,16) % 97 != int(reference[-2:]):
+        raise InvalidInput('GUEST_LOSS_REFERENCE_INVALID')
+    # Ordinary ticket keys cannot contain a colon. Keep one case per owner and tenant.
+    return dict(kind='request',subject='مراجعة فقد إثباتات الضيف · '+reference,
+                request_key='guest-loss:'+digits,
+                request_hash=hashlib.sha256(reference.encode()).hexdigest()), (
+        'بلاغ فقد البطاقتين دون رمز سحب سابق. يلزم التحقق المستقل وفق السياسة المعتمدة. '
+        'لا تطلب كلمات مرور أو رموزًا أو وثائق شخصية هنا. إغلاق التذكرة لا يستعيد هوية ولا يسحب ربطًا.')

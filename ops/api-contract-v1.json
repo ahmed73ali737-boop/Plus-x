@@ -592,6 +592,9 @@
   "/api/account/tenants/{tenant_id}/support-policy/preview": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/support/guest-loss": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/support/{ticket_id}": [
     "get",
     "patch"

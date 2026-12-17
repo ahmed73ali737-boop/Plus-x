@@ -235,6 +235,25 @@ async function renderPass(page,slug,g){
   if(!g.provisional&&g.pass_token)host.append(linkPanel(slug,g));
 }
 
+function lossReference(){
+  const output=h('div',{role:'status',style:'overflow-wrap:anywhere'});
+  const issue=button('إنشاء مرجع محلي للبلاغ',()=>{
+    if(output.childElementCount)return;
+    const bytes=crypto.getRandomValues(new Uint8Array(8));
+    const digits=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+    const check=String(bytes.reduce((n,b)=>(n*256+b)%97,0)).padStart(2,'0');
+    const reference='GL1-'+digits.match(/.{4}/g).join('-')+'-'+check;
+    output.append(h('bdi',{dir:'ltr'},reference),
+      h('p',{},'احتفظ بهذا المرجع وقدمه للاستقبال. لم يُرسل طلب بعد. لن يُحفظ المرجع عند مغادرة الصفحة.'),
+      button('إخفاء مرجع البلاغ',()=>output.replaceChildren(),'btn secondary'));
+  },'btn secondary');
+  const box=h('details',{class:'card'},h('summary',{},'فقدت البطاقتين ولا أملك رمز السحب'),
+    h('p',{},'يمكن لمالك المساحة فتح طلب مراجعة بهذا المرجع. لا يثبت هويتك ولا يفتح البطاقة أو يسحب الربط. لا تشارك رموز البطاقات أو كلمات المرور.'),
+    issue,output);
+  box.addEventListener('toggle',()=>{if(!box.open)output.replaceChildren();});
+  return box;
+}
+
 function withdrawWithCode(){
   const code=field('رمز السحب المحفوظ','password','',{autocomplete:'off',maxlength:69,dir:'ltr'});
   const note=h('p',{role:'status'});
@@ -507,7 +526,7 @@ export async function guestPage(slug,number=''){
     h('p',{class:'muted small'},navigator.onLine?'سيتم التحقق من عدم التكرار وإثبات ملكية البطاقة على هذا الجهاز.':'أنت دون اتصال: سنحفظ طلبًا محليًا مؤقتًا، ولا يصدر QR نهائي إلا بعد المصالحة مع خادم الفعالية.'),
     h('button',{type:'submit',class:'btn guest-submit'},'إنشاء / فتح بطاقة الزائر'));
   host.append(form,h('section',{class:'guest-side'},h('div',{class:'guest-orbit'},h('span',{},'QR'),h('small',{},'SCAN · ENTER · ENGAGE')),h('h2',{},'الدخول أسرع. التجربة تستمر.'),h('p',{},'البطاقة تعمل مع المسح عند البوابة، وربط التفاعلات، والاستبيانات، والتصويت، والمتابعة داخل الفعالية.')));
-  host.append(withdrawWithCode());
+  host.append(withdrawWithCode(),lossReference());
   root.append(host);
 }
 export function parseGuestNumber(value){

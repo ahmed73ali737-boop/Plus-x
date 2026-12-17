@@ -252,3 +252,43 @@ def test_requester_rating_is_private_immutable_retry_safe_and_retained(actors):
     assert requester.get(ticket).status_code==404
     assert requester.post(ticket+'/rating',json=payload).status_code==404
     assert owner.get(ticket).json()['rating']==rating
+
+
+def test_guest_loss_owner_intake_and_replay_without_identity_access(actors):
+    (other,_),(owner,_),(member,mid),_=actors
+    a,b=space(owner),space(other)
+    join(owner,member,a)
+    endpoint=a+'/support/guest-loss'
+    reference='GL1-0000-0000-0000-0001-01'
+    command=dict(reference=reference,confirm_review_only=True)
+    assert member.post(endpoint,json=command).status_code==403
+    assert other.post(endpoint,json=command).status_code in (403,404)
+    assert owner.post(endpoint,json=command,headers={'X-CSRF':'wrong'}).status_code==403
+    for extra in [dict(reference=reference[:-1]+'2'),dict(confirm_review_only=False),
+                  dict(confirm_review_only=1),dict(reference='123'),dict(phone='not-allowed')]:
+        assert owner.post(endpoint,json={**command,**extra}).status_code==422
+    assert owner.get(a+'/support').json()['tickets']==[]
+    with ThreadPoolExecutor(2) as pool:
+        replies=list(pool.map(lambda _:owner.post(endpoint,json=command),range(2)))
+    assert all(r.is_success for r in replies) and replies[0].json()==replies[1].json()
+    assert set(replies[0].json())=={'id'}
+    ident=replies[0].json()['id']
+    ticket=a+'/support/'+ident
+    copy=other.post(b+'/support/guest-loss',json=command).json()
+    assert copy['id']!=ident and other.get(ticket).status_code in (403,404)
+    assert member.get(ticket).status_code==404
+    detail=owner.get(ticket).json()
+    assert detail['ticket']['guest_loss_review'] and len(detail['messages'])==1
+    assert 'request_key' not in detail['ticket'] and 'request_hash' not in detail['ticket']
+    assert owner.post(a+'/support',json=dict(request_key='guest-loss:0000000000000001',kind='request',
+                                             subject='ordinary',body='ordinary')).status_code==422
+    assert owner.patch(ticket,json=dict(revision=1,state='pending',assignee_id=mid)).is_success
+    assert member.get(ticket).json()['ticket']['guest_loss_review']
+    assert owner.patch(ticket,json=dict(revision=2,state='closed')).is_success
+    assert owner.post(endpoint,json=command).json()=={'id':ident}
+    assert owner.get(ticket).json()['ticket']['state']=='closed'
+    events=owner.get(a+'/audit').json()['events']
+    assert len([e for e in events if e['action']=='tenant_support_created'])==1
+    assert reference not in str(events)
+    assert owner.post(a+'/closure',json=dict(revision=0,retention_days=10)).is_success
+    assert owner.post(endpoint,json=command).status_code==403

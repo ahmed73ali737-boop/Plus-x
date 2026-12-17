@@ -1,11 +1,18 @@
 from typing import Literal
 
 from fastapi import Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 from app.application import tenant_support as support
 from app.application.tenants import require_tenant_member
 from app.domain.tenants import require_active
 
 BASE='/api/account/tenants/{tenant_id}/support'
+
+
+class GuestLossIntake(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid')
+    reference: str = Field(pattern=r'^GL1-([0-9A-F]{4}-){4}[0-9]{2}$', max_length=26)
+    confirm_review_only: bool
 
 
 def install_tenant_support_routes(app,engine,identify):
@@ -29,6 +36,13 @@ def install_tenant_support_routes(app,engine,identify):
         with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id,True)
             return support.create(tx,tenant,uid,body)
+
+    @app.post(BASE+'/guest-loss')
+    def guest_loss_intake(tenant_id:str,body:GuestLossIntake,request:Request):
+        """Owner records a support case only. No identity lookup, admission or revocation."""
+        with engine.begin() as tx:
+            tenant,uid=access(tx,request,tenant_id,True)
+            return support.guest_loss(tx,tenant,uid,body.reference,body.confirm_review_only)
 
     @app.get(BASE+'/{ticket_id}')
     def support_detail(tenant_id:str,ticket_id:str,request:Request,offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100)):
