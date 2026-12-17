@@ -126,6 +126,7 @@ recovery = Table('px_chat_recovery',metadata,
     Column('revision',Integer,nullable=False),Column('owner_revision',Integer,nullable=False),
     Column('archive_revision',Integer,nullable=False),Column('scope_hash',String(64),nullable=False),
     Column('objections',JSON),
+    Column('approval_deadlines',JSON),
     Column('approvals',JSON,nullable=False),Column('state',String(16),nullable=False),
     Column('changed_at',String(64),nullable=False),
     CheckConstraint('revision > 0'),CheckConstraint('owner_revision > 0'),CheckConstraint('archive_revision > 0'),
@@ -140,6 +141,9 @@ def ensure_sqlite_recovery_objections(engine):
     from sqlalchemy import inspect
     with engine.begin() as tx:
         inspector = inspect(tx)
-        if inspector.has_table(recovery.name) and not any(
-                col['name'] == 'objections' for col in inspector.get_columns(recovery.name)):
-            tx.exec_driver_sql('ALTER TABLE px_chat_recovery ADD COLUMN objections JSON')
+        if inspector.has_table(recovery.name):
+            columns = {col['name'] for col in inspector.get_columns(recovery.name)}
+            if 'objections' not in columns:
+                tx.exec_driver_sql('ALTER TABLE px_chat_recovery ADD COLUMN objections JSON')
+            if 'approval_deadlines' not in columns:
+                tx.exec_driver_sql('ALTER TABLE px_chat_recovery ADD COLUMN approval_deadlines JSON')

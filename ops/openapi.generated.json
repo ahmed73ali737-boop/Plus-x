@@ -8164,6 +8164,7 @@
     },
     "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/recovery": {
       "put": {
+        "description": "Submit scope, revision and agree. Only agreement may include valid_days (1, 7, 30 or 90).\nOmit for untimed consent. Own timed vote returns valid_days and expires_at in UTC.\nAt expiry, refresh revision before consenting again. An expired vote cannot authorize recovery.",
         "operationId": "vote_recovery_api_account_tenants__tenant_id__chat_rooms__room_id__recovery_put",
         "parameters": [
           {

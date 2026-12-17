@@ -603,16 +603,71 @@ def test_recovery_upgrade_preserves_existing_vote(tmp_path):
             tx.exec_driver_sql("""INSERT INTO px_chat_recovery VALUES (2, '["a"]')""")
             if native:
                 for _ in range(2):
-                    execute_script(tx,(Path(__file__).resolve().parents[1]/'ops/087_chat_recovery_objections.sql').read_text())
+                    for name in ('087_chat_recovery_objections.sql','090_chat_approval_deadlines.sql'):
+                        execute_script(tx,(Path(__file__).resolve().parents[1]/'ops'/name).read_text())
         if not native:
             for _ in range(2):
                 ensure_sqlite_recovery_objections(engine)
         with engine.begin() as tx:
             if native:
                 tx.exec_driver_sql('SET LOCAL search_path TO '+schema)
-            assert tx.exec_driver_sql('SELECT revision,CAST(approvals AS TEXT),objections FROM px_chat_recovery').one()==(2,'["a"]',None)
+            assert tx.exec_driver_sql('SELECT revision,CAST(approvals AS TEXT),objections,approval_deadlines FROM px_chat_recovery').one()==(2,'["a"]',None,None)
     finally:
         if native:
             with engine.begin() as tx:
                 tx.exec_driver_sql('DROP SCHEMA IF EXISTS '+schema+' CASCADE')
         engine.dispose()
+
+
+def test_timed_consent_expires_at_decision_without_sliding(actors, app, monkeypatch):
+    from app.application import chat_recovery
+    (owner,_),(author,_),(member,_),_=actors
+    room,queue=recovery_room(actors,app)
+    path=room+'/recovery'
+    at='2028-02-28T12:00:00+00:00'
+    monkeypatch.setattr(chat_recovery,'now',lambda:at)
+    body=consent(member,room)
+    for days in (False,True,None,'1',2,0,91,1.0):
+        assert member.put(path,json=dict(body,valid_days=days)).status_code==422
+    timed=dict(body,valid_days=1)
+    first=member.put(path,json=timed).json()
+    assert first['expires_at']=='2028-02-29T12:00:00+00:00'
+    at='2028-02-28T18:00:00+00:00'
+    assert member.put(path,json=timed).json()==first
+    assert member.put(path,json=body).status_code==409
+    assert member.put(path,json=dict(body,valid_days=7)).status_code==409
+    assert member.put(path,json=dict(consent(member,room,False),valid_days=1)).status_code==422
+    assert 'expires_at' not in author.get(room).json()['recovery']
+    second=author.put(path,json=dict(consent(author,room),valid_days=7)).json()
+    assert second['waiting_owner']
+    item,=owner.get(queue).json()['items']
+    assert set(item)=={'id','event_id','changed_at'}
+    decision=queue+'/'+item['id']+'/decision'
+    approve=dict(decision='approved',confirm=True)
+    at='2028-02-29T11:59:59.999999+00:00'
+    assert member.get(room).json()['recovery']['waiting_owner']
+    at=first['expires_at']
+    assert owner.post(decision,json=approve).status_code==404
+    assert not owner.get(queue).json()['items']
+    expired=member.get(room).json()['recovery']
+    assert expired['expired'] and not expired['agreed'] and not expired['waiting_owner']
+    assert expired['count']==1 and 'expired' not in author.get(room).json()['recovery']
+    assert member.put(path,json=timed).status_code==409
+    renewed=member.put(path,json=dict(consent(member,room),valid_days=30)).json()
+    assert renewed['waiting_owner'] and renewed['expires_at']!=first['expires_at']
+    assert author.get(room).json()['recovery']['expires_at']==second['expires_at']
+    assert owner.post(decision,json=approve).status_code==404
+    new=queue+'/'+owner.get(queue).json()['items'][0]['id']+'/decision'
+    owner.post(new,json=approve).raise_for_status()
+    at='2028-05-01T12:00:00+00:00'
+    owner.post(new,json=approve).raise_for_status()
+    view=member.get(room).json()
+    assert not view['room']['archived']
+    member.post(path+'/pause',json=dict(revision=view['pause_recovery'],confirm=True)).raise_for_status()
+
+
+def test_invalid_consent_deadlines_never_grant_access():
+    from app.domain.chat_recovery import active_votes
+    row=dict(approvals=['a'],scope_hash='x',state='ready')
+    for limit in ([],{'a':None},{'a':dict(days=1,until='2035-01-01')},{'a':dict(days=1,until='bad')}):
+        assert active_votes(dict(row,approval_deadlines=limit),'x','2028-03-01T12:00:00+00:00')==([], {})

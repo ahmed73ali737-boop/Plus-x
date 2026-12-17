@@ -340,3 +340,10 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
 نجحت فحوص #130 على main عند 0dceb70. يستخدم الضيف مرجعًا محليًا بلا اتصال عند فقد البطاقتين والرمز. يسجله مالك المساحة في طلب دعم خاص قابل للإسناد والمتابعة. لا يفتح المرجع بطاقة ولا يسحب موافقة. يعاد استخدام سجل الدعم والتدقيق دون ترحيل. التوجيه في docs/operations/consent-recovery-ar.md.
 
 نجحت على الشجرة 9d5ef9b1b33e7f045107c9c3dc522802fbfaca2b اختبارات python -m pytest -q بالأسماء في qa/guest-loss/acceptance.json. نجحت 89 حالة محلية و6 على PostgreSQL و6 داخل Docker بمجموعات متداخلة. نجح سيناريو الضيف والدعم في Chromium عبر tests/browser_guest_reuse.py وtests/browser_tenant_support.py. يتطلب منح الهوية أو سحب الربط آلية إثبات مستقلة معتمدة. الجرد 54 من 62.
+
+## 17 ديسمبر 2026 — مدة الموافقة على استعادة كتابة المحادثات
+
+- نقطة الانطلاق [دمج 131](https://github.com/ahmed73ali737-boop/Plus-x/commit/e2b7d31ce467c8937e4b8e5d8bc161b08dd4ec40) باجتياز 21 فحصًا على الطلب و21 على main. شجرة التنفيذ المختبرة قبل إضافة الأدلة والتقرير `441600a8f4c4680998b0df4a78a62c9d5d59a4b0`.
+- [الرحلة](../../qa/chat-deadlines/journey.json) و[نتائج التشغيل](../../qa/chat-deadlines/acceptance.json) و[خيارات الواجهة والترقية](../operations/chat-approval-deadlines-ar.md). يمنع انقضاء مدة المشارك القرار القديم دون تمديد موافقة الآخرين أو كشف مددهم للمالك. اختُبر حد 29 فبراير قبل الموعد وعنده، والتجديد الصريح والإيقاف بعد الاستعادة.
+- اجتاز `python -m pytest -q tests/test_{event_chat_rooms,tenant_chat,architecture,api_contract,pwa_install_contract}.py` عدد 34، واجتاز ملف event_chat_rooms وحده 13 على PostgreSQL الأصلي باستخدام PX_SUPPORT_TEST_DATABASE_URL و13 داخل Docker دون شبكة. تتكرر الحالات عبر البيئات. نجح `python tests/browser_event_chat_rooms.py` في Chromium للهاتف. اجتازت الجاهزية والعقد 11 فحصًا عند تشغيل `python -m pytest -q tests/test_readiness_report.py tests/test_api_contract.py` مع إعادة توليد المصنف وفحص OpenAPI.
+- لم تُطبّق الهجرة 090 على مضيف تشغيلي. لا يجيز انقضاء الموافقة إزالة محتوى أو استبعاد مشارك. يبقى اعتماد مصير الأرشيف عند غياب الإجماع والإزالة النهائية. لا تغيير في عدد معايير الجاهزية المكتملة.
