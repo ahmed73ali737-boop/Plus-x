@@ -361,3 +361,17 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
   - اجتياز اختبارات المتصفح الفعلية على Chromium للهاتف RTL: `browser_proration_preview.py` و`browser_payment_evidence.py` و`browser_tenant_usage.py` (مع تصحيح ترتيب نص `نفدت الحصة.` الذي كشفه الاختبار في `web/tenant-usage.mjs`).
 - تبقى معايير الجاهزية `54/62` مكتملة بالمصدر (`8` جزئية تتطلب قرارات قانونية/مزوّد/إتلاف)، و`11` بند قبول تشغيلي غير مثبت على هدف فعلي.
 
+## 20 ديسمبر 2026 — تغطية رسائل الخطأ العربية والتحقق الشامل للمتصفح والمحاكي وAndroid
+
+- نقطة الأساس `9988e86`.
+- **الواجهة وتجربة المستخدم**: أُضيفت **59 رسالة عربية واضحة** لرموز أخطاء المجال غير المترجمة سابقًا (`PAYMENT_*`, `PRORATION_TARGET_GUARD_INVALID`, `DOWNLOAD_*`, `CHAT_*`, `GUEST_*`, `BILLING_*`, `TAX_DRAFT_INVALID`, `SUPPORT_*`, `ACCOUNT_*`) في `web/ui.mjs` مع الحفاظ على `e.message` كما هو، ورُفع إصدار `web/sw.js` إلى `px-shell-v112`.
+- **التحقق المحلي الشامل**:
+  - `node --check` لجميع ملفات `web/*.mjs` و`web/sw.js` (91 ملفًا): **صفر أخطاء**.
+  - عدم وجود أي معالج استثناءات صامت (`except: pass`) في `app/`: **0**.
+  - `android/tests/ServerPolicyCheck.java`: **25/25 فحصًا ناجحًا** (`QrDecoderCheck.java` يحتاج مكتبة `zxing` الخارجية غير المثبتة محليًا).
+  - `tools/verify_uip_guest_preview.py`: **12/12 اختبارًا ناجحًا**.
+  - `pytest` (المحادثات، الدعم، الإغلاق والاحتفاظ، القرارات، إعدادات الخدمات، التحليلات، الضيف، والأجهزة): **96 نجاحًا، صفر فشل، صفر تخطٍّ**.
+  - **12 رحلة Chromium فعلية**: جميعها **ناجحة (exit 0)** — `browser_guest_reuse`, `browser_tenant_support`, `browser_event_chat_rooms`, `browser_tenant_operations`, `browser_tenant_setup_screens`, `browser_analytics_receipts`, `browser_offline_recovery` (Service Worker + IndexedDB + فقد الشبكة والاستعادة), `browser_offline_indexeddb`, `browser_smoke`, `browser_account_settings`, `browser_plan_catalog`, `browser_public_plans`.
+- تبقى معايير الجاهزية `54/62` مكتملة بالمصدر؛ البنود المتبقية (`8` جزئية و`11` تشغيلية) مرتبطة باعتمادات خارجية ومزودين وبيئة هدف فعلية وليست نواقص برمجية محلية.
+
+

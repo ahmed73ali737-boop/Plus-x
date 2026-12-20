@@ -1,8 +1,12 @@
 {
   "scope": "Chromium IndexedDB component on synthetic http origin; no Service Worker/physical outage claim",
-  "checks": [],
-  "status": "blocked",
-  "not_passed": true,
-  "reason": "Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://pulsex.test/\nCall log:\n  - navigating to \"http://pulsex.test/\", waiting until \"load\"\n",
-  "passed": 0
+  "checks": [
+    "accepted_receipt_removes_outbox",
+    "offline_pending_then_reconnect_sync",
+    "duplicate_receipt_is_safe_ack"
+  ],
+  "chromium_version": "159.0.8154.6",
+  "browser_source": "Playwright-managed Chromium",
+  "status": "passed",
+  "passed": 3
 }

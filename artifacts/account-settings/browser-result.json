@@ -1,0 +1,12 @@
+{
+  "status": "passed",
+  "http": "native uvicorn + SQLite",
+  "checks": [
+    "guest theme persistence",
+    "mobile overflow 390px",
+    "login without OTP",
+    "admin send",
+    "inbox read receipt",
+    "no JS page errors"
+  ]
+}
