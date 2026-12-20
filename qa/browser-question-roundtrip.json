@@ -1,0 +1,49 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "browser": "Chromium",
+  "real_http": true,
+  "question_types": 24,
+  "public_controls_exercised": 24,
+  "submit_button_clicked": true,
+  "server_persisted_all_answers": true,
+  "answers": {
+    "q_single": "o1",
+    "q_multi": [
+      "o1",
+      "o2"
+    ],
+    "q_dropdown": "o2",
+    "q_image": "o1",
+    "q_yesno": "yes",
+    "q_short": "test",
+    "q_long": "long response",
+    "q_number": 42,
+    "q_currency": 10.5,
+    "q_rating": 4,
+    "q_nps": 8,
+    "q_slider": 3,
+    "q_ranking": [
+      "o2",
+      "o1"
+    ],
+    "q_matrix": {
+      "Row 1": 3,
+      "Row 2": 4
+    },
+    "q_emoji": 4,
+    "q_date": "2026-10-07",
+    "q_time": "10:30",
+    "q_datetime": "2026-10-07T10:30",
+    "q_email": "qa@example.test",
+    "q_phone": "+967777123456",
+    "q_url": "https://example.test",
+    "q_consent": true,
+    "q_allocation": {
+      "o1": 60,
+      "o2": 40
+    },
+    "q_quiz": "o1"
+  },
+  "page_errors": []
+}

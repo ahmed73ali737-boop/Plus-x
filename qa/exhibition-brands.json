@@ -1,0 +1,34 @@
+{
+  "status": "passed",
+  "checks": [
+    "tharawat_distinct_exhibition_surface",
+    "published_bilingual_terms_available_before_contact_consent",
+    "tharawat_contact_consent_flow",
+    "easy_advertising_spotlight_is_disclosed_and_rendered",
+    "easy_distinct_living_wallet_surface",
+    "easy_full_exhibition_service_content",
+    "easy_exhibition_survey_persisted",
+    "easy_survey_experience_surface_rendered",
+    "easy_rating_experience_roundtrip",
+    "rts_distinct_command_center_surface",
+    "rts_full_capability_content",
+    "rts_live_poll_result_roundtrip",
+    "rts_poll_experience_surface_rendered",
+    "tharawat_mobile_no_horizontal_overflow",
+    "easy_mobile_no_horizontal_overflow",
+    "rts_mobile_no_horizontal_overflow",
+    "mobile_qr_surface_uses_public_experience_mode",
+    "kiosk_surface_uses_large_touch_targets",
+    "network_render_not_blocked_by_indexeddb_cache"
+  ],
+  "distinct_brand_surfaces": [
+    "tharawat_finance",
+    "easy_finance",
+    "rts_tech"
+  ],
+  "desktop_tested": true,
+  "mobile_tested": true,
+  "indexeddb_cache_nonblocking_tested": true,
+  "physical_devices_tested": false,
+  "page_errors": []
+}

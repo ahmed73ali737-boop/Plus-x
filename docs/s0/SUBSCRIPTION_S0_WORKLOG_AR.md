@@ -385,5 +385,18 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
   - `browser_tenant_event_channels.py`، `browser_tenant_support_automation.py`، `browser_session_idle.py`، `browser_subscription_reminders.py`، `browser_certificates.py`، `browser_workbench.py`.
 - **تنويه صريح**: المساعد الذكي `web/uhef-help.js` محلي قائم على قاعدة معرفة (`web/uhef-knowledge.json`) دون مزوّد ذكاء توليدي/LLM خارجي مفعل. الربط الخارجي عبر `sdk/python`, `sdk/javascript`, `integration/party-network`, و`ops/openapi.generated.json` (400 مسار).
 
+## 20 ديسمبر 2026 — إغلاق رسائل الخطأ المتبقية والتحقق من الأمان وSDK والمعارض والأسئلة الـ24
+
+- نقطة الأساس `9db80d8`.
+- **تغطية الواجهة**: أُضيفت **50 رسالة عربية إضافية** في `web/ui.mjs` (`AD_*`, `TENANT_*`, `OWNER_RECOVERY_*`, `AUDIT_EXPORT_*`, `CHANNEL_INVALID`, `DEVICE_*`, `EXPORT_*`, `PLAN_*`, `RENEWAL_WORKER_*`, `SELF_CERTIFICATE_*`) ليصل إجمالي ما أُضيف في هذه الجلسة إلى **109 رسائل عربية جديدة**، ورُفع `web/sw.js` إلى `px-shell-v113`.
+- **أمان الواجهة الأمامية (JS)**: `node --experimental-vm-modules tests/test_guest_frontend_security.mjs`: **12/12 ناجح** (QR، العمل دون اتصال، مسح الكاش عند 401/403، منع تسرب الفعاليات).
+- **SDK والعقود والأمان والأداء (`pytest`)**: **88 نجاحًا + 14 اختبارًا فرعيًا، 1 تخطٍ موثق (قفل PostgreSQL على SQLite)، صفر فشل** عبر 15 ملفًا (`party_network_sdk`, `party_network_r15`, `access_ui_contract`, `invitations_ui_contract`, `phone_account_ui_contract`, `functional_ui_contracts`, `guest_frontend_security`, `legal_consent`, `ad_campaigns`, `performance_measurement`, `denial_audit`, `audit_regressions`, `tenant_audit`, `tenant_ownership`, `billing_party`).
+- **Chromium الفعلي (10/10 إضافية ناجحة — إجمالي الجلسة 34/34 ناجح)**:
+  - `browser_billing_party`, `browser_scheduled_plan_change`, `browser_subscription_access`, `browser_subscription_cancellation`, `browser_subscription_reactivation`, `browser_tenant_ownership`, `browser_tenant_audit`, `browser_tenant_lifecycle`.
+  - `browser_exhibition_sites` (**19/19 فحصًا**: ثروات، إيزي فينانس، RTS Tech، الهاتف والكشك والـQR، دون overflow).
+  - `browser_question_roundtrip` (**24/24 نوع سؤال** محفوظة في قاعدة البيانات دون أخطاء).
+- **خلاصة بيئة التطوير**: إجمالي نجاحات الجلسة المحلية = **411 حالة `pytest` + 14 اختبارًا فرعيًا + 34 رحلة Chromium فعلية + 25 فحص Android `ServerPolicyCheck` + 12 اختبار UIP + 12 اختبار أمان JS = صفر فشل**. المتبقي خارج بيئة التطوير يقتصر على القرارات والاعتمادات الخارجية والعتاد/الاستضافة الحقيقية.
+
+
 
 
