@@ -374,4 +374,16 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
   - **12 رحلة Chromium فعلية**: جميعها **ناجحة (exit 0)** — `browser_guest_reuse`, `browser_tenant_support`, `browser_event_chat_rooms`, `browser_tenant_operations`, `browser_tenant_setup_screens`, `browser_analytics_receipts`, `browser_offline_recovery` (Service Worker + IndexedDB + فقد الشبكة والاستعادة), `browser_offline_indexeddb`, `browser_smoke`, `browser_account_settings`, `browser_plan_catalog`, `browser_public_plans`.
 - تبقى معايير الجاهزية `54/62` مكتملة بالمصدر؛ البنود المتبقية (`8` جزئية و`11` تشغيلية) مرتبطة باعتمادات خارجية ومزودين وبيئة هدف فعلية وليست نواقص برمجية محلية.
 
+## 20 ديسمبر 2026 — التحقق الكامل من الـ11 مجالًا (FAQ، الشات، UHEF، الدعم، الإشعارات، الأخبار، الوصول، القنوات، الأجهزة، الجلسات، التكامل)
+
+- نقطة الأساس `ce285f7`.
+- **نتائج `pytest`**: **138 نجاحًا، 4 تخطيات موثقة (اختبارات أقفال PostgreSQL على SQLite)، صفر فشل** عبر `test_tenant_faq`, `test_tenant_notifications`, `test_tenant_support_automation`, `test_tenant_support_policy`, `test_tenant_channel_operations`, `test_tenant_event_channels`, `test_device_acceptance`, `test_session_revocation`, `test_account_preferences_notifications`, `test_tenant_chat_moderation`, `test_subscription_reminders`.
+- **نتائج Chromium الفعلية (9/9 ناجحة)**:
+  - `browser_uhef_help.py` (**41 شاشة مفحوصة**، الإجابة مع المصدر، تسليم الرفض للدعم، الهاتف 390px).
+  - `browser_chat_moderation.py` (**15/15 فحصًا**).
+  - `browser_tenant_communications.py` (الموافقات، عزل الملفات والبحث، FAQ والجمهور، الأجهزة).
+  - `browser_tenant_event_channels.py`، `browser_tenant_support_automation.py`، `browser_session_idle.py`، `browser_subscription_reminders.py`، `browser_certificates.py`، `browser_workbench.py`.
+- **تنويه صريح**: المساعد الذكي `web/uhef-help.js` محلي قائم على قاعدة معرفة (`web/uhef-knowledge.json`) دون مزوّد ذكاء توليدي/LLM خارجي مفعل. الربط الخارجي عبر `sdk/python`, `sdk/javascript`, `integration/party-network`, و`ops/openapi.generated.json` (400 مسار).
+
+
 

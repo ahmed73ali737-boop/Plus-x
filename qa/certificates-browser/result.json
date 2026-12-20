@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "checks": [
+    "event_template_draft_undo_redo_branch_and_qr",
+    "keyboard_layer_move_and_preview_history",
+    "template_switch_discards_history",
+    "admin_template_preview_and_individual_issue",
+    "recipient_pdf_png_downloads_and_mobile_layout",
+    "revocation_reflected_on_public_verification"
+  ],
+  "backend": "SQLite",
+  "limitations": [
+    "No production deployment",
+    "No external delivery provider",
+    "No physical Android device"
+  ],
+  "browser_version": "159.0.8154.6",
+  "page_errors": []
+}
