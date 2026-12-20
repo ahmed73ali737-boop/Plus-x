@@ -247,11 +247,14 @@ def status(tx,user,tid,after='',limit=25):
         # Missing export_bytes means unknown pre-opt-in history, never a claim
         # that zero bytes were exported or that an unlimited entitlement exists.
         used=None if metric=='export_bytes' and not metered else known
+        threshold_state,utilization_pct,over_limit=rules.utilization(metered,allowance_available,cap,known)
         metrics[metric]={'used':used,'known_recorded':known,'metered':metered,'limit':cap,
             'reserved':reserved if metered else None,
             'committed':known-reserved if metered else None,
             'remaining':None if not allowance_available or not metered or cap is None else max(0,cap-known),
-            'over_limit':cap is not None and known>cap,
+            'over_limit':over_limit,
+            'utilization_pct':utilization_pct,
+            'threshold_state':threshold_state,
             'reset_at':display['period_end'] if allowance_available and metered and metric!='storage_bytes' else None,
             'kind':'retained_registered_bytes' if metric=='storage_bytes' else 'period_consumed_and_reserved',
             'history_coverage':'known_inventory' if metric=='storage_bytes' else 'opt_in_only' if metered else 'not_metered_unknown_history'}

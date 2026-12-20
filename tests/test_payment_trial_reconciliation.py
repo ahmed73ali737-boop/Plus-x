@@ -120,3 +120,24 @@ def test_independent_extract_rechecks_owner_reference_and_amount(system):
         data=dict(payload,settlement=dict(settlement,**patch))
         assert owner.post(url+'/compare',json=data).status_code==422
     assert owner.get(path).json()==before
+
+
+def test_dispute_and_dispute_won_lifecycle():
+    from app.domain.payment_trials import project, scenario_events
+    checkout=dict(checkout_id='chk-d1',tenant_id='ten-1',invoice_id='inv-1',currency='KWD',amount_minor=500)
+    disputed=project(checkout,scenario_events(checkout,'dispute',0))
+    assert disputed['outcome']=='disputed'
+    assert disputed['review_required'] is True
+    assert disputed['captured_minor']==500 and disputed['refunded_minor']==0 and disputed['net_minor']==500
+    assert [e['decision'] for e in disputed['events']]==['applied','applied','duplicate']
+
+    won=project(checkout,scenario_events(checkout,'dispute_won',0))
+    assert won['outcome']=='paid'
+    assert won['review_required'] is False
+    assert won['net_minor']==500
+    assert [e['decision'] for e in won['events']]==['applied','applied','applied','duplicate']
+
+    early=dict(checkout,event_id='chk-d1-early',sequence=1,kind='dispute',amount_minor=500)
+    unmatched=project(checkout,[early])
+    assert unmatched['review_required'] is True
+    assert unmatched['events'][0]['decision']=='unmatched_dispute'

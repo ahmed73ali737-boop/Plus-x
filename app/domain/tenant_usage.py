@@ -89,3 +89,20 @@ def require_category_capacity(inventory, policy, category, growth):
     if summary:
         row = summary['categories'][category]
         check(row['used'] + growth <= row['limit'], 'STORAGE_CATEGORY_LIMIT')
+
+
+def utilization(metered, allowance_available, cap, known):
+    over_limit = cap is not None and known > cap
+    if not metered:
+        return ('unmetered', None, over_limit)
+    if not allowance_available:
+        return ('inactive', None, over_limit)
+    if cap is None:
+        return ('unlimited', None, over_limit)
+    if over_limit:
+        return ('over_limit', 100 if cap == 0 else min(999, (known * 100) // cap), True)
+    if known == cap:
+        return ('exhausted', 100, False)
+    if cap > 0 and known * 5 >= cap * 4:
+        return ('near_limit', (known * 100) // cap, False)
+    return ('ok', 0 if cap == 0 else (known * 100) // cap, False)

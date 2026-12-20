@@ -26,17 +26,39 @@ export function usagePolicyTerms(definition){
     p?.enabled?h('p',{},'الرسائل ومهام التصدير وبايتات الملفات المُنجزة لكل فترة. التخزين لا يُصفّر عند التجديد. البايتات تمثل حجم الملف المُجهز، ولا تقيس مرات التنزيل أو حركة الشبكة. لا رسوم إضافية ولا حذف عند خفض الحد.'):null);
 }
 
+const thresholdLabels={ok:'طبيعي',near_limit:'قريب من الحد',exhausted:'نفدت الحصة',over_limit:'تجاوز الحد',unlimited:'غير محدود',unmetered:'غير مقاس',inactive:'غير نافذ'};
+
 function metricLine(data,key,value){
   if(key==='export_bytes'&&!value.metered)return h('p',{},usageLabels[key]+': غير مقاس في هذا الإصدار؛ إجمالي التاريخ السابق غير معروف. لا يعني ذلك صفر بايت أو حصة غير محدودة.');
   const cap=value.metered?(value.limit===null?'غير محدود':amount(value.limit)):'غير محدد بسياسة قياس';
   const remaining=!data.allowance_available||!value.metered?'لا يوجد استحقاق استخدام مقاس نافذ':value.remaining===null?'غير محدود':amount(value.remaining);
   const breakdown=value.metered&&value.reserved!=null&&value.committed!=null?
     ' · '+(key==='storage_bytes'?'المحتفظ به':'المستهلك')+': '+amount(value.committed)+' · المحجوز: '+amount(value.reserved):'';
+  const utilization=value.utilization_pct!=null?' · الاستخدام: '+amount(value.utilization_pct)+'%':'';
+  const stateLabel=value.threshold_state&&thresholdLabels[value.threshold_state]?' · الحالة: '+thresholdLabels[value.threshold_state]:'';
   const exhausted=value.remaining===0&&!value.over_limit;
   return h('p',{},usageLabels[key]+': '+amount(value.used)+' / '+cap+' · المتبقي: '+remaining+breakdown+
     (exhausted?' · نفدت الحصة. '+(value.reserved?'راجع حجوزات التصدير المعلّقة.':key==='storage_bytes'?'راجع المخزون أو حدود الباقة.':'انتظر التجديد أو راجع حدود الباقة.'):'')+
     (value.over_limit?' · تجاوز الحد بمقدار '+amount(value.used-value.limit)+'. البيانات الحالية محفوظة. راجع حدود الباقة قبل إضافة استخدام جديد.':'')+
+    utilization+stateLabel+
     (value.reset_at?' · الفترة حتى '+new Date(value.reset_at).toLocaleString('ar'):key==='storage_bytes'?' · لا إعادة ضبط عند التجديد':' · لا موعد إعادة ضبط نشط'));
+}
+
+function csvCell(value){
+  const text=value==null?'':String(value);
+  const safe=/^[=+\-@\t\r]/.test(text)?"'"+text:text;
+  return /[",\r\n]/.test(safe)?'"'+safe.replace(/"/g,'""')+'"':safe;
+}
+
+function exportUsageCsv(data){
+  const rows=[['metric','used','committed','reserved','limit','remaining','utilization_pct','threshold_state','storage_scope','period_start','period_end','as_of']];
+  for(const [key,value] of Object.entries(data.metrics)){
+    rows.push([key,value.used,value.committed,value.reserved,value.limit,value.remaining,value.utilization_pct,value.threshold_state,
+      value.storage_scope||'',data.period?.period_start||'',data.period?.period_end||'',data.as_of||''].map(csvCell));
+  }
+  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+  h('a',{href:url,download:'tenant-usage.csv'}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 
 function inventoryPanel(data){
@@ -85,6 +107,7 @@ export function tenantUsagePanel(tenantId){
         h('p',{},'آخر تحديث: '+new Date(row.updated_at).toLocaleString('ar'))));
       feedback.textContent=data.history.length?'':'لا توجد عمليات محتسبة في هذه الصفحة. المخزون المعروف يظهر أعلاه مستقلًا عن تاريخ تفعيل العدادات.';
       if(data.next_after)actions.append(button('المزيد من الاستخدام',()=>load(data.next_after)));
+      actions.append(button('تنزيل تقرير الاستخدام CSV',()=>exportUsageCsv(data),'btn secondary'));
       actions.append(button('تحديث الاستخدام',()=>load()));
     }catch(error){
       // A failed refresh can follow revoked access. Clear the previous account data.

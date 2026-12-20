@@ -347,3 +347,17 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
 - [الرحلة](../../qa/chat-deadlines/journey.json) و[نتائج التشغيل](../../qa/chat-deadlines/acceptance.json) و[خيارات الواجهة والترقية](../operations/chat-approval-deadlines-ar.md). يمنع انقضاء مدة المشارك القرار القديم دون تمديد موافقة الآخرين أو كشف مددهم للمالك. اختُبر حد 29 فبراير قبل الموعد وعنده، والتجديد الصريح والإيقاف بعد الاستعادة.
 - اجتاز `python -m pytest -q tests/test_{event_chat_rooms,tenant_chat,architecture,api_contract,pwa_install_contract}.py` عدد 34، واجتاز ملف event_chat_rooms وحده 13 على PostgreSQL الأصلي باستخدام PX_SUPPORT_TEST_DATABASE_URL و13 داخل Docker دون شبكة. تتكرر الحالات عبر البيئات. نجح `python tests/browser_event_chat_rooms.py` في Chromium للهاتف. اجتازت الجاهزية والعقد 11 فحصًا عند تشغيل `python -m pytest -q tests/test_readiness_report.py tests/test_api_contract.py` مع إعادة توليد المصنف وفحص OpenAPI.
 - لم تُطبّق الهجرة 090 على مضيف تشغيلي. لا يجيز انقضاء الموافقة إزالة محتوى أو استبعاد مشارك. يبقى اعتماد مصير الأرشيف عند غياب الإجماع والإزالة النهائية. لا تغيير في عدد معايير الجاهزية المكتملة.
+
+## 20 ديسمبر 2026 — نزاعات الدفع وتوازن كشف الاحتساب النسبي ومؤشرات الحصص
+
+- نقطة الأساس `ea6e9a1fb7af201df9d2d0c4ba85de8ebae0b8ee` (بعد دمج #132).
+- **تجارب الدفع (`provider_payment`)**: أُضيف سيناريوها `dispute` و`dispute_won` مع تتبع فتح النزاع وحسمه ومنع الازدواج وفرض `review_required=True` عند النزاعات المفتوحة أو غير المطابقة، دون أي أثر مالي أو تغيير على الفاتورة أو الاشتراك (`app/domain/payment_trials.py`, `app/api/tenant_billing_routes.py`, `web/payment-trials.mjs`).
+- **الاحتساب النسبي (`proration`)**: أُضيف حساب مجموع المدين والدائن والتحقق الذاتي من توازن كل حركة داخل الملف المرفوع في `proration_review.compare()` وعرض ملخص التوازن والانتباه للحركات غير المتوازنة في الواجهة (`app/domain/proration_review.py`, `web/proration-trials.mjs`).
+- **حصص الاستخدام (`consumption_quotas`)**: استُخرجت دالة `utilization()` في `app/domain/tenant_usage.py` لإرجاع `utilization_pct` و`threshold_state` (`ok`, `near_limit`, `exhausted`, `over_limit`, `unlimited`, `unmetered`, `inactive`) مع عرضها في الشاشة وإضافة زر تصدير CSV محمي من حقن الصيغ (`app/application/tenant_usage.py`, `web/tenant-usage.mjs`).
+- **التحقق المحلي**:
+  - تحديث `ops/openapi.generated.json` وتأكيد `openapi-artifact-current`.
+  - اجتياز `node --check` للوحدات المعدّلة ورفع إصدار `web/sw.js` إلى `px-shell-v111`.
+  - اجتياز `pytest`: **89 نجاحًا، 1 تخطٍ موثق (اختبار قفل PostgreSQL على SQLite)، صفر فشل**.
+  - اجتياز اختبارات المتصفح الفعلية على Chromium للهاتف RTL: `browser_proration_preview.py` و`browser_payment_evidence.py` و`browser_tenant_usage.py` (مع تصحيح ترتيب نص `نفدت الحصة.` الذي كشفه الاختبار في `web/tenant-usage.mjs`).
+- تبقى معايير الجاهزية `54/62` مكتملة بالمصدر (`8` جزئية تتطلب قرارات قانونية/مزوّد/إتلاف)، و`11` بند قبول تشغيلي غير مثبت على هدف فعلي.
+

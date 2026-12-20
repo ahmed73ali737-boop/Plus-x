@@ -3,18 +3,21 @@ import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 
 const scenarios={statement_short:'نقص مبلغ التسوية',statement_duplicate:'تكرار حركة الكشف',refund_retry:'فشل الاسترداد ثم نجاح الإعادة',paid:'نجاح وتكرار الإشعار',failed:'تعثر الدفع',retry:'تعثر ثم نجاح',reordered:'وصول الإشعارات بترتيب مختلف',refund:'استرداد بعد النجاح',mismatch:'اختلاف المبلغ',
   split_refund:'استرداد كامل على دفعتين',excess_refund:'محاولة تجاوز المحصل بعد الاسترداد',
-  early_refund:'وصول الاسترداد قبل التحصيل',double_capture:'تحصيل ثانٍ بمرجع مختلف',currency_mismatch:'اختلاف العملة'};
+  early_refund:'وصول الاسترداد قبل التحصيل',double_capture:'تحصيل ثانٍ بمرجع مختلف',currency_mismatch:'اختلاف العملة',
+  dispute:'نزاع دفع مفتوح بعد التحصيل',dispute_won:'حسم نزاع دفع لصالح المنصة'};
 const instructions={
   split_refund:'اختر مبلغ الدفعة الأولى بأصغر وحدة نقدية. يُسترد الباقي في الدفعة الثانية، ويُعاد كل إشعار مرة.',
   excess_refund:'بعد استرداد كامل المحصل سيحاول المختبر استرداد وحدة نقدية صغرى إضافية.',
   early_refund:'سيصل الاسترداد أولًا، ثم التحصيل ثم نسخة من إشعار الاسترداد السابق. يبقى الاسترداد للمراجعة.',
   double_capture:'سيصل إشعار تحصيل ثانٍ بمعرّف مختلف. يُحسب التحصيل الأول فقط.',
-  currency_mismatch:'سيرسل المختبر مبلغ الفاتورة الرقمي بعملة مختلفة دون أي تحويل عملات.'
+  currency_mismatch:'سيرسل المختبر مبلغ الفاتورة الرقمي بعملة مختلفة دون أي تحويل عملات.',
+  dispute:'سيصل إشعار نزاع بعد التحصيل مع إعادة الإشعار. يبقى السجل للمراجعة دون خصم أو رد تلقائي.',
+  dispute_won:'سيصل تحصيل ثم نزاع ثم حسم لصالح المنصة مع إعادة الإشعار. لا يتغير الرصيد أو الاشتراك.'
 };
 const invoiceStates={open:'مفتوحة',settled:'مسوّاة',void:'ملغاة'};
-const results={paid:'نجاح تجريبي',failed:'تعثر تجريبي',pending:'بانتظار المطابقة',refunded:'استرداد تجريبي كامل',partial_refund:'استرداد تجريبي جزئي'};
-const decisions={refund_failed:'لم يُخصم الاسترداد المتعثر',applied:'احتُسب في التجربة',duplicate:'مكرر',late:'متأخر',mismatch:'غير مطابق',unmatched_refund:'استرداد غير مطابق',already_captured:'سبق احتسابه'};
-const kinds={refund_failed:'فشل استرداد',failed:'تعثر',capture:'تحصيل',refund:'استرداد'};
+const results={paid:'نجاح تجريبي',failed:'تعثر تجريبي',pending:'بانتظار المطابقة',refunded:'استرداد تجريبي كامل',partial_refund:'استرداد تجريبي جزئي',disputed:'نزاع تجريبي مفتوح'};
+const decisions={refund_failed:'لم يُخصم الاسترداد المتعثر',applied:'احتُسب في التجربة',duplicate:'مكرر',late:'متأخر',mismatch:'غير مطابق',unmatched_refund:'استرداد غير مطابق',unmatched_dispute:'نزاع غير مطابق',already_captured:'سبق احتسابه'};
+const kinds={refund_failed:'فشل استرداد',failed:'تعثر',capture:'تحصيل',refund:'استرداد',dispute:'نزاع',dispute_won:'حسم نزاع'};
 
 function statementForm(item,url){
   const input=h('textarea',{'aria-label':'كشف تجريبي بصيغة JSON',maxlength:60000,rows:4});

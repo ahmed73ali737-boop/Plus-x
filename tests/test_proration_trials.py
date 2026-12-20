@@ -298,3 +298,26 @@ def test_no_projection_without_residual_credit_or_recorded_policy(system):
     for revision,key in enumerate(['price','exhausted'],1):
         response=owner.post(url+'/review',json=dict(preview_key=key,revision=revision,include_allocation=True))
         assert response.json()['detail']=='PRORATION_ALLOCATION_UNAVAILABLE'
+
+
+def test_compare_reports_supplied_balance_and_unbalanced_entries(system):
+    from app.domain.proration_review import compare
+    owner=system[2]
+    base,_,_,_,quote=prepare(system,350)
+    url=base+'/proration-trials'
+    owner.post(url,json=COMMAND).raise_for_status()
+    sheet=owner.post(url+'/review',json=dict(preview_key='price',revision=1)).json()
+    ok=compare(sheet,sheet['csv'])
+    assert ok['matched'] is True
+    assert ok['supplied_balanced'] is True
+    assert ok['supplied_debit_minor']==ok['supplied_credit_minor']
+    assert ok['unbalanced_entries']==[]
+
+    lines=sheet['csv'].splitlines()
+    parts=lines[1].split(',')
+    parts[7]=str(int(parts[7])+1)
+    broken='\n'.join([lines[0],','.join(parts),*lines[2:]])+'\n'
+    bad=compare(sheet,broken)
+    assert bad['matched'] is False
+    assert bad['supplied_balanced'] is False
+    assert len(bad['unbalanced_entries'])==1

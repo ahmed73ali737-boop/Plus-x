@@ -140,6 +140,29 @@ def compare(sheet, content):
         expected, supplied = parse(sheet['csv']), parse(content)
     except (csv.Error,UnicodeError):
         raise InvalidInput('PRORATION_CSV_INVALID') from None
+    supplied_debit=0
+    supplied_credit=0
+    entry_totals={}
+    parse_ok=True
+    for rows in supplied.values():
+        for row in rows:
+            try:
+                d=int(row[7])
+                c=int(row[8])
+                if d<0 or c<0:
+                    parse_ok=False
+                    continue
+            except ValueError:
+                parse_ok=False
+                continue
+            supplied_debit+=d
+            supplied_credit+=c
+            ek=(row[1],row[2])
+            et=entry_totals.setdefault(ek,[0,0])
+            et[0]+=d
+            et[1]+=c
+    unbalanced_entries=[dict(revision=int(k[0]),entry=int(k[1]),debit_minor=str(v[0]),credit_minor=str(v[1]))
+                        for k,v in sorted(entry_totals.items()) if v[0]!=v[1] and k[0].isdigit() and k[1].isdigit()]
     counts=Counter()
     issues=[]
     for key, (row,) in expected.items():
@@ -155,4 +178,7 @@ def compare(sheet, content):
             issues.append(dict(revision=int(key[0]),entry=int(key[1]),line=int(key[2]),fields=fields))
     extras=sum(map(len,supplied.values()))
     return dict(matched=not issues and not extras,extra_rows=extras,errors=dict(counts),
-                issues=issues,matched_rows=len(expected)-len(issues))
+                issues=issues,matched_rows=len(expected)-len(issues),
+                supplied_debit_minor=str(supplied_debit),supplied_credit_minor=str(supplied_credit),
+                supplied_balanced=parse_ok and supplied_debit==supplied_credit and not unbalanced_entries,
+                unbalanced_entries=unbalanced_entries)

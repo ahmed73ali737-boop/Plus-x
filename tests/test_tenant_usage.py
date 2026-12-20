@@ -348,3 +348,16 @@ def test_download_interruption_only_counts_accepted_chunks(monkeypatch):
         assert type(failure.value).__name__ in ('ClientDisconnect','OSError')
     asyncio.run(deliver())
     assert observed==[(None,'ticket',3,False)]
+
+
+def test_usage_status_reports_utilization_thresholds():
+    from app.domain.tenant_usage import utilization
+    assert utilization(False,True,100,0)==('unmetered',None,False)
+    assert utilization(True,False,100,50)==('inactive',None,False)
+    assert utilization(True,True,None,50)==('unlimited',None,False)
+    assert utilization(True,True,100,79)==('ok',79,False)
+    assert utilization(True,True,100,80)==('near_limit',80,False)
+    assert utilization(True,True,100,100)==('exhausted',100,False)
+    assert utilization(True,True,100,125)==('over_limit',125,True)
+    assert utilization(True,True,0,0)==('exhausted',100,False)
+    assert utilization(True,True,0,1)==('over_limit',100,True)

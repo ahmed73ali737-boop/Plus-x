@@ -14,7 +14,8 @@ class PaymentTrial(BaseModel):
     currency: str = Field(pattern='^[A-Z]{3}$')
     amount_minor: int = Field(ge=1, le=9007199254740991)
     scenario: Literal['paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch',
-             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'statement_short', 'statement_duplicate', 'refund_retry', 'currency_mismatch']
+             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'statement_short', 'statement_duplicate', 'refund_retry', 'currency_mismatch',
+             'dispute', 'dispute_won']
     refund_minor: int = Field(default=0, ge=0, le=9007199254740991)
 
 

@@ -916,7 +916,9 @@
               "statement_short",
               "statement_duplicate",
               "refund_retry",
-              "currency_mismatch"
+              "currency_mismatch",
+              "dispute",
+              "dispute_won"
             ],
             "title": "Scenario",
             "type": "string"

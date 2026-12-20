@@ -83,6 +83,10 @@ function trialReview(url,row){
       for(const r of data.balances)output.append(h('p',{},h('bdi',{dir:'ltr'},r.account),
         ' · مدين '+r.debit_minor+' · دائن '+r.credit_minor+' · الصافي '+r.net_minor));
       if(!data.balances.length)output.append(h('p',{},'الفرق صفر. أُدرج سطر تعريف لكل حركة دون قيد مالي.'));
+      if(report&&report.supplied_debit_minor!=null)output.append(h('p',{},
+        'مجموع الملف المرفوع · مدين '+report.supplied_debit_minor+' · دائن '+report.supplied_credit_minor+
+        ' · '+(report.supplied_balanced?'متوازن داخليًا':'غير متوازن داخليًا'+
+          (report.unbalanced_entries?.length?' ('+report.unbalanced_entries.length+' حركة غير متوازنة)':''))));
       if(report?.issues.length)output.append(h('ol',{},...report.issues.map(i=>h('li',{},
         'القيد '+i.revision+' · الحركة '+i.entry+' · السطر '+i.line+' · '+i.fields.map(k=>fields[k]).join('، ')))));
       output.append(button('تنزيل كشف التجربة CSV',()=>{

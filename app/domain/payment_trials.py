@@ -8,7 +8,8 @@ from app.domain.errors import Conflict, InvalidInput
 from app.domain.tenant_billing import check
 
 SCENARIOS = ('paid', 'failed', 'retry', 'reordered', 'refund', 'mismatch',
-             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'statement_short', 'statement_duplicate', 'refund_retry', 'currency_mismatch')
+             'split_refund', 'excess_refund', 'early_refund', 'double_capture', 'statement_short', 'statement_duplicate', 'refund_retry', 'currency_mismatch',
+             'dispute', 'dispute_won')
 
 
 def canonical(value):
@@ -39,6 +40,7 @@ def project(checkout, events):
     seen, journal = {}, []
     paid = refunded = sequence = 0
     capture_id = None
+    dispute_open = False
     outcome = 'pending'
     for event in events:
         require_match(set(event) == {'checkout_id', 'tenant_id', 'invoice_id', 'currency',
@@ -47,16 +49,27 @@ def project(checkout, events):
         eid, seq, kind, amount = (event[k] for k in ('event_id','sequence','kind','amount_minor'))
         require_match(isinstance(eid, str) and 0 < len(eid) <= 64 and type(seq) is int and seq > 0
                       and type(amount) is int and 0 < amount <= MAX_SAFE_INTEGER
-                      and kind in ('capture','failed','refund','refund_failed'))
+                      and kind in ('capture','failed','refund','refund_failed','dispute','dispute_won'))
         if eid in seen:
             require_match(seen[eid] == event)
             decision = 'duplicate'
         elif seq <= sequence:
             decision = 'late'
-        elif event['currency'] != checkout['currency'] or (kind != 'refund' and amount != checkout['amount_minor']):
+        elif event['currency'] != checkout['currency'] or (kind not in ('refund','dispute','dispute_won') and amount != checkout['amount_minor']):
             decision = 'mismatch'
         elif kind == 'refund_failed':
             decision, sequence = 'refund_failed', seq
+        elif kind == 'dispute':
+            if not paid or dispute_open or amount > paid - refunded:
+                decision = 'unmatched_dispute'
+            else:
+                decision, sequence, dispute_open, outcome = 'applied', seq, True, 'disputed'
+        elif kind == 'dispute_won':
+            if not dispute_open:
+                decision = 'unmatched_dispute'
+            else:
+                decision, sequence, dispute_open = 'applied', seq, False
+                outcome = 'refunded' if refunded == paid else 'partial_refund' if refunded else 'paid'
         elif kind == 'refund' and amount > paid - refunded:
             decision = 'unmatched_refund'
         elif kind != 'refund' and paid:
@@ -75,7 +88,7 @@ def project(checkout, events):
         journal.append(dict(event_id=eid, sequence=seq, kind=kind, amount_minor=amount,
                             currency=event['currency'], decision=decision, net_after_minor=paid-refunded,
                             reverses_event_id=capture_id if kind == 'refund' and decision == 'applied' else None))
-    review = any(row['decision'] in ('mismatch', 'unmatched_refund', 'already_captured') for row in journal)
+    review = dispute_open or any(row['decision'] in ('mismatch', 'unmatched_refund', 'already_captured', 'unmatched_dispute') for row in journal)
     return dict(events=journal, outcome=outcome, review_required=review, captured_minor=paid,
                 refunded_minor=refunded, net_minor=paid-refunded, financial_effect='none',
                 provider='local_test_only', simulation_only=True)
@@ -116,6 +129,13 @@ def scenario_events(checkout, scenario, refund):
         return [dict(captured, currency='USD' if checkout['currency'] != 'USD' else 'SAR')]
     if scenario == 'mismatch':
         return [event(1,'capture',2 if checkout['amount_minor']==1 else checkout['amount_minor']-1)]
+    if scenario == 'dispute':
+        disputed = event(2, 'dispute')
+        return [captured, disputed, disputed]
+    if scenario == 'dispute_won':
+        disputed = event(2, 'dispute')
+        won = event(3, 'dispute_won')
+        return [captured, disputed, won, won]
     return [captured, captured]
 
 
