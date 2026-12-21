@@ -407,6 +407,8 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
   1. `tests/browser_windows03.py` عبر `tests/run_ui_bridge.py` (`PX_QA_CHROMIUM`): **ناجح بالكامل 27/27 فحصًا بصفر أخطاء**.
   2. `tests/browser_functional_workflows.py`: كشف **خلل وصول فعلي (a11y)** في `web/admin.mjs:578` (عدم تحديث `aria-label` عند التبديل من «رقم الهاتف» إلى «البريد الإلكتروني»)، **تم إصلاحه** ورفع `web/sw.js` إلى `px-shell-v115`. بعد الإصلاح نجح الدخول واختبار `sections_screen_save_persists_visibility_order_layout_and_preview_count`. بقية السكربت تعتمد تسميات/تدفقات قديمة (`dialog` متداخل للأشخاص وتعيين اللجنة بالبريد)، وتغطيتها الأحدث ناجحة في `browser_phone_accounts` و`browser_gap_closure_admin` و`browser_tenant_workflows`.
 - **توسعة تغطية رسائل الخطأ العربية (إضافة 96 رسالة إضافية)**: تغطية `BILLING_*`، `ASSET_*`، `SHARED_*`، `SUPPORT_*`، `CSV_*`، `FONT_*`، `KEY_*`، `MEDIA_*`، `REMINDER_*`، `USAGE_*`، `ACCESS_*`، `BRANDING_*`، `IMPORT_*`، `RENDER_*`، `ASSIGNMENT_*`، `EVIDENCE_*`، `MESSAGING_*`، `EVENT_*`، `INVALID_*`، و`DUPLICATE_*` في `web/ui.mjs`؛ ارتفعت التغطية الفعلية في `dev_diagnostics.py` إلى **763 / 876 = 87.1%** (إجمالي **293 رسالة عربية جديدة** خلال الجلسة)، ورُفع `web/sw.js` إلى `px-shell-v116`.
+- **اكتمال تغطية رسائل الخطأ العربية 100.0% (`876 / 876`)**: إضافة آخر **113 رسالة عربية** في `web/ui.mjs` ورفع `web/sw.js` إلى `px-shell-v117`. التحقق عبر `node --check web/ui.mjs && node --check web/sw.js` و`python3 tools/portfolio/dev_diagnostics.py`: `sw_cache.ok=true` (`90/90`)، `error_messages=876/876 (100.0%)`، `openapi.paths=400`، و`simulator.ok=true` (`PASS Plus-x renew`). إجمالي الرسائل العربية المضافة في الجلسة: **406 رسائل**.
+
 
 
 
