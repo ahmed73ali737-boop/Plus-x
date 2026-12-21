@@ -1,0 +1,100 @@
+{
+  "status": "passed",
+  "scope": "native Chromium public UI with synthetic local server and isolated SQLite",
+  "checks": [
+    "safe_public_people_projection_with_upcoming_archive_event",
+    "person_hash_detail_safe_fields_canonical_share_and_filter_return",
+    "person_withdrawal_clears_open_detail_and_navigation",
+    "people_hidden_on_connection_loss_and_revalidated_on_return",
+    "published_service_subtypes_arabic_search_state_and_empty_reset",
+    "agency_booth_search_and_published_event_status_filter",
+    "real_ratio_signed_comparison_ordered_trend_timeline_and_scalar_fallback",
+    "native_cover_video_controls_error_fallback_favicon_and_dark_logo",
+    "offer_windows_match_home_section_and_direct_detail",
+    "authoritative_result_omission_clears_previous_numbers",
+    "result_transport_failure_clears_previous_numbers_and_recovers",
+    "publication_mismatch_disables_old_poll_preserves_answer_and_reload_route",
+    "authored_only_rts_tech_with_honest_empty_state",
+    "authored_only_easy_finance_with_honest_empty_state",
+    "authored_only_tharawat_finance_with_honest_empty_state"
+  ],
+  "passed": 15,
+  "page_errors": [],
+  "external_requests": [],
+  "screenshots": [
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/person-detail-mobile.png",
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/services-filter-mobile.png",
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/published-facts-desktop.png",
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/poll-version-change-open-detail.png",
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/empty-rts_tech-mobile.png",
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/empty-easy_finance-mobile.png",
+    "/home/antigravity/ahmed73ali737-boop/Plus-x/qa/public-discovery/empty-tharawat_finance-mobile.png"
+  ],
+  "dark_surface_contrast": [
+    {
+      "template": "rts_tech",
+      "selector": ".expo-rts-stage h1",
+      "text": "جهة الاكتشاف التجريبية",
+      "minimum_ratio": 13.546000152437882
+    },
+    {
+      "template": "rts_tech",
+      "selector": ".exhibition-closing p",
+      "text": "اختر القدرة الأقرب لاحتياجك، شارك رأيك، واترك إشارة واضحة للخطوة التالية.",
+      "minimum_ratio": 8.732891340990193
+    },
+    {
+      "template": "rts_tech",
+      "selector": ".exhibition-footer p, .exhibition-footer small, .exhibition-footer .text-btn",
+      "text": "مساحة معرض حيّة للاستكشاف والتفاعل.",
+      "minimum_ratio": 12.279419466907711
+    },
+    {
+      "template": "rts_tech",
+      "selector": ".exhibition-footer p, .exhibition-footer small, .exhibition-footer .text-btn",
+      "text": "Powered by إيفنتنا · Live Experience Platform",
+      "minimum_ratio": 12.279419466907711
+    },
+    {
+      "template": "rts_tech",
+      "selector": ".exhibition-footer p, .exhibition-footer small, .exhibition-footer .text-btn",
+      "text": "الخصوصية والموافقة",
+      "minimum_ratio": 16.393547118938823
+    },
+    {
+      "template": "rts_tech",
+      "selector": ".exhibition-footer p, .exhibition-footer small, .exhibition-footer .text-btn",
+      "text": "إيفنتنا · Live Experience & Insights Platform",
+      "minimum_ratio": 12.279419466907711
+    },
+    {
+      "template": "easy_finance",
+      "selector": ".expo-easy-phone .expo-empty p",
+      "text": "لم تُنشر خدمات في هذه الصفحة بعد.",
+      "minimum_ratio": 7.152217288657369
+    },
+    {
+      "template": "easy_finance",
+      "selector": ".exhibition-closing p",
+      "text": "جرّب الخدمة التي تهمك، صوّت، أو اترك لنا ما تريد أن يصبح أبسط.",
+      "minimum_ratio": 8.630041908613853
+    },
+    {
+      "template": "tharawat_finance",
+      "selector": ".expo-tharawat-stage h1",
+      "text": "جهة الاكتشاف التجريبية",
+      "minimum_ratio": 9.641763099401537
+    },
+    {
+      "template": "tharawat_finance",
+      "selector": ".exhibition-closing p",
+      "text": "استكشف المسار الأقرب لك وشاركنا ما يستحق أن نراه من زاوية مختلفة.",
+      "minimum_ratio": 10.903540294171746
+    }
+  ],
+  "limitations": [
+    "service workers blocked",
+    "no provider or production calls",
+    "result omission and failure are explicit response fault injections"
+  ]
+}

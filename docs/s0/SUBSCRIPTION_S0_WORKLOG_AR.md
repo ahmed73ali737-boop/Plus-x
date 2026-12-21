@@ -397,6 +397,17 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
   - `browser_question_roundtrip` (**24/24 نوع سؤال** محفوظة في قاعدة البيانات دون أخطاء).
 - **خلاصة بيئة التطوير**: إجمالي نجاحات الجلسة المحلية = **411 حالة `pytest` + 14 اختبارًا فرعيًا + 34 رحلة Chromium فعلية + 25 فحص Android `ServerPolicyCheck` + 12 اختبار UIP + 12 اختبار أمان JS = صفر فشل**. المتبقي خارج بيئة التطوير يقتصر على القرارات والاعتمادات الخارجية والعتاد/الاستضافة الحقيقية.
 
+## 21 ديسمبر 2026 — إغلاق رسائل الشهادات والبيانات التعريفية وأداة التشخيص وتغطية 60/60 اختبار متصفح
+
+- سحب `5849a6e` (`tools/portfolio/simulate.py` و`docs/portfolio/01_Plus-x_AR.html`) والتأكد من نجاح `python3 tools/portfolio/simulate.py --check` (`PASS Plus-x renew`).
+- **تغطية رسائل الخطأ العربية**: إضافة **88 رسالة عربية جديدة** لجميع رموز `CERTIFICATE_*` (33) و`METADATA_*` (55) المتبقية في `web/ui.mjs`؛ ارتفعت التغطية الفعلية إلى **665 / 876 = 75.9%** (بإجمالي **197 رسالة عربية** أُضيفت خلال الجلسة)، ورُفع `web/sw.js` إلى `px-shell-v114`.
+- **أداة التشخيص المحلية**: إضافة `tools/portfolio/dev_diagnostics.py` (مكتبة قياسية فقط دون شبكة) للتحقق الفوري من اكتمال كاش Service Worker (`90/90`)، تغطية الأخطاء العربية، `openapi.generated.json` (`400` مسار)، ملخص الجاهزية، ومحاكي `simulate.py --check`.
+- **نتائج الـ 26 اختبار Chromium المتبقية**: **24 نجاحًا إضافيًا (الإجمالي التراكمي 58 / 60 اختبار Chromium ناجحًا فعليًا)** — بينها `browser_guest_flow` (**26/26**) و`browser_public_discovery` (**15/15**) و`browser_gap_closure_admin` و`browser_tenant_channel_costs` و`browser_tenant_workflows` و`browser_tenants` و`browser_link_planner` و`browser_media_adoption` و`browser_organization_scope` و`browser_phone_accounts` و`browser_account_approval` و`browser_account_settings_expanded` و`browser_admin_p1` و`browser_analytics_history` و`browser_app_entry` و`browser_backup_planner` و`browser_bridge_modules` و`browser_certificate_storage` و`browser_components` و`browser_continuation_journeys` و`browser_control_contract`.
+- **حالتان خارج مسار التشغيل المباشر (ليستا أعطال منتج)**:
+  1. `tests/browser_windows03.py`: يطلب التشغيل عبر `tests/run_ui_bridge.py` بقاعدة QA معزولة.
+  2. `tests/browser_functional_workflows.py`: يبحث عن حقل `البريد الإلكتروني` مباشرة قبل النقر على زر `استخدام البريد للحسابات القديمة` (بعد اعتماد الدخول برقم الهاتف كافتراضي في `web/admin.mjs:578`).
+
+
 
 
 

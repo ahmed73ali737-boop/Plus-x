@@ -1,0 +1,595 @@
+{
+  "status": "passed",
+  "roles": [
+    "platform",
+    "organizer",
+    "agency"
+  ],
+  "totals": {
+    "surfaces": 72,
+    "buttons": 2530,
+    "fields": 635,
+    "links": 224
+  },
+  "surfaces": [
+    {
+      "role": "platform",
+      "tab": "نظرة عامة",
+      "buttons": 45,
+      "fields": 1,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الهوية والقالب",
+      "buttons": 44,
+      "fields": 31,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "السياسة وإثبات الموافقة",
+      "buttons": 34,
+      "fields": 14,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "أقسام الصفحة",
+      "buttons": 32,
+      "fields": 51,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "المؤسسات والمشاركات",
+      "buttons": 86,
+      "fields": 7,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الفعالية والخدمات",
+      "buttons": 40,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "ترتيب التجربة",
+      "buttons": 33,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "إدخال الأسئلة",
+      "buttons": 37,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "التصويت",
+      "buttons": 33,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "التقييم والملاحظات",
+      "buttons": 40,
+      "fields": 5,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الإعلانات والعروض",
+      "buttons": 34,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الحملات ومراجعة العرض",
+      "buttons": 34,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الحقائق والأرقام",
+      "buttons": 33,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "Excel / CSV",
+      "buttons": 32,
+      "fields": 4,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "النتائج والتقارير",
+      "buttons": 38,
+      "fields": 22,
+      "links": 5,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "معاينة الصفحة",
+      "buttons": 31,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الأجهزة والطرفيات",
+      "buttons": 32,
+      "fields": 6,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الحسابات",
+      "buttons": 35,
+      "fields": 3,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "طلبات الحسابات",
+      "buttons": 32,
+      "fields": 4,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "السجل والتدقيق",
+      "buttons": 31,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "دليل الباقات",
+      "buttons": 33,
+      "fields": 28,
+      "links": 1,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "سياسة غير المشتركين",
+      "buttons": 31,
+      "fields": 14,
+      "links": 1,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الأسئلة الشائعة",
+      "buttons": 35,
+      "fields": 2,
+      "links": 1,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "إعداد ملكية الموارد",
+      "buttons": 32,
+      "fields": 3,
+      "links": 1,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "استعادة ملكية المساحات",
+      "buttons": 31,
+      "fields": 2,
+      "links": 1,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "مزود الرسائل",
+      "buttons": 33,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "platform",
+      "tab": "الإعدادات والإشعارات",
+      "buttons": 42,
+      "fields": 14,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "نظرة عامة",
+      "buttons": 43,
+      "fields": 1,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الهوية والقالب",
+      "buttons": 42,
+      "fields": 32,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "السياسة وإثبات الموافقة",
+      "buttons": 32,
+      "fields": 14,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "أقسام الصفحة",
+      "buttons": 30,
+      "fields": 51,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "المؤسسات والمشاركات",
+      "buttons": 75,
+      "fields": 10,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الزوار و QR",
+      "buttons": 34,
+      "fields": 13,
+      "links": 6,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الدعوات وتأكيد الحضور",
+      "buttons": 35,
+      "fields": 4,
+      "links": 5,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الشهادات",
+      "buttons": 41,
+      "fields": 51,
+      "links": 1,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "اللجان والصلاحيات",
+      "buttons": 31,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الفعالية والخدمات",
+      "buttons": 44,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "ترتيب التجربة",
+      "buttons": 43,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "إدخال الأسئلة",
+      "buttons": 48,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "التصويت",
+      "buttons": 31,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "التقييم والملاحظات",
+      "buttons": 38,
+      "fields": 5,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الإعلانات والعروض",
+      "buttons": 32,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الحملات ومراجعة العرض",
+      "buttons": 32,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الحقائق والأرقام",
+      "buttons": 33,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "Excel / CSV",
+      "buttons": 30,
+      "fields": 4,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "النتائج والتقارير",
+      "buttons": 36,
+      "fields": 22,
+      "links": 5,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "معاينة الصفحة",
+      "buttons": 29,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الأجهزة والطرفيات",
+      "buttons": 30,
+      "fields": 6,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الحسابات",
+      "buttons": 33,
+      "fields": 3,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "طلبات الحسابات",
+      "buttons": 30,
+      "fields": 4,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "السجل والتدقيق",
+      "buttons": 29,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "organizer",
+      "tab": "الإعدادات والإشعارات",
+      "buttons": 38,
+      "fields": 10,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "نظرة عامة",
+      "buttons": 37,
+      "fields": 1,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الهوية والقالب",
+      "buttons": 37,
+      "fields": 31,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "السياسة وإثبات الموافقة",
+      "buttons": 27,
+      "fields": 14,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "أقسام الصفحة",
+      "buttons": 25,
+      "fields": 51,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "المؤسسات والمشاركات",
+      "buttons": 28,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الفعالية والخدمات",
+      "buttons": 39,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "ترتيب التجربة",
+      "buttons": 46,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "إدخال الأسئلة",
+      "buttons": 45,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "التصويت",
+      "buttons": 28,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "التقييم والملاحظات",
+      "buttons": 33,
+      "fields": 5,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الإعلانات والعروض",
+      "buttons": 31,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الحملات ومراجعة العرض",
+      "buttons": 27,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الحقائق والأرقام",
+      "buttons": 28,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "Excel / CSV",
+      "buttons": 25,
+      "fields": 4,
+      "links": 4,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "النتائج والتقارير",
+      "buttons": 31,
+      "fields": 22,
+      "links": 5,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "معاينة الصفحة",
+      "buttons": 24,
+      "fields": 2,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الأجهزة والطرفيات",
+      "buttons": 25,
+      "fields": 6,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "طلبات الحسابات",
+      "buttons": 25,
+      "fields": 4,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "السجل والتدقيق",
+      "buttons": 24,
+      "fields": 1,
+      "links": 3,
+      "failures": []
+    },
+    {
+      "role": "agency",
+      "tab": "الإعدادات والإشعارات",
+      "buttons": 33,
+      "fields": 10,
+      "links": 4,
+      "failures": []
+    }
+  ],
+  "page_errors": [],
+  "contract": "every visible admin control has an accessible name; every visible button is click/submit wired; every visible link has a non-javascript href",
+  "note": "Destructive actions are wiring-checked here and are functionally covered by their dedicated API/browser journeys where applicable."
+}

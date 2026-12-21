@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "browser": "159.0.8154.6",
+  "checks": [
+    "profile_editor_updates_reusable_organization",
+    "late_workspace_response_does_not_replace_newer_selection",
+    "person_editor_changes_name_and_withdraws_public_visibility",
+    "fact_editor_publishes_explicit_signed_series",
+    "filtered_report_and_aggregate_csv_keep_private_fields_out_of_export",
+    "failed_refresh_marks_stale_and_clears_private_rows_until_recovery"
+  ],
+  "network": "local application only; one explicitly simulated refresh failure",
+  "provider_acceptance": false
+}

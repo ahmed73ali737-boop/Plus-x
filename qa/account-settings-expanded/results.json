@@ -1,0 +1,95 @@
+{
+  "source": "native HTTP + Chromium + disposable SQLite",
+  "cases": [
+    {
+      "name": "guest_theme_text_motion_and_local_persistence",
+      "status": "passed"
+    },
+    {
+      "name": "guest_high_contrast_persists_and_respects_light_and_dark_appearance",
+      "status": "passed"
+    },
+    {
+      "name": "system_theme_tracks_device_color_scheme",
+      "status": "passed"
+    },
+    {
+      "name": "corrupt_local_preferences_do_not_break_entry",
+      "status": "passed"
+    },
+    {
+      "name": "guest_setting_save_remains_local_without_network",
+      "status": "passed"
+    },
+    {
+      "name": "organization_creation_opens_first_party_owner_request",
+      "status": "passed"
+    },
+    {
+      "name": "signed_in_account_can_search_its_private_security_history",
+      "status": "passed"
+    },
+    {
+      "name": "private_history_network_retry_arabic_iso_date_and_expired_session",
+      "status": "passed"
+    },
+    {
+      "name": "account_settings_saved_server_side_and_survive_reload",
+      "status": "passed"
+    },
+    {
+      "name": "network_failure_preserves_accessibility_and_does_not_open_guest_settings",
+      "status": "passed"
+    },
+    {
+      "name": "non_platform_inbox_has_no_sender_form_and_defaults_are_isolated",
+      "status": "passed"
+    },
+    {
+      "name": "platform_send_renders_recipient_content_as_text_only",
+      "status": "passed"
+    },
+    {
+      "name": "unread_badge_updates_on_visibility_and_read_receipt_clears_it",
+      "status": "passed"
+    },
+    {
+      "name": "send_to_unknown_account_reports_failure_without_creating_message",
+      "status": "passed"
+    },
+    {
+      "name": "disable_badge_keeps_durable_inbox_and_manual_refresh",
+      "status": "passed"
+    },
+    {
+      "name": "account_save_network_failure_preserves_confirmed_preferences",
+      "status": "passed"
+    },
+    {
+      "name": "failed_initial_read_cannot_overwrite_saved_preferences",
+      "status": "passed"
+    },
+    {
+      "name": "inbox_network_failure_has_retry_and_recovers",
+      "status": "passed"
+    },
+    {
+      "name": "settings_and_inbox_fit_390px_account_view",
+      "status": "passed"
+    },
+    {
+      "name": "revoke_other_sessions_from_settings_keeps_current_and_other_accounts",
+      "status": "passed"
+    },
+    {
+      "name": "signed_out_guest_on_same_browser_uses_own_preferences",
+      "status": "passed"
+    },
+    {
+      "name": "no_uncaught_browser_page_errors",
+      "status": "passed"
+    }
+  ],
+  "page_errors": [],
+  "status": "passed"
+}

@@ -1,0 +1,13 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "scope": "Chromium HTTP, not physical Android",
+  "checks": [
+    "mobile_390_no_horizontal_overflow",
+    "reported_apk_withdrawn_and_web_alternative_visible",
+    "anonymous_request_stays_pending_without_admin_access",
+    "guest_and_registered_routes_reach_canonical_surfaces",
+    "desktop_download_copy_stays_in_its_column"
+  ],
+  "browser_version": "159.0.8154.6"
+}

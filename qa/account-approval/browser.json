@@ -1,0 +1,22 @@
+{
+  "status": "passed",
+  "backend": "SQLite",
+  "checks": [
+    "single_initial_admin_invites_candidate_who_applies_and_is_explicitly_approved_before_login",
+    "organization_owner_ui_review_and_applicant_self_password_setup",
+    "scanner_native_admin_surface_and_bounded_authority",
+    "reception_native_admin_surface_and_bounded_authority",
+    "committee_supervisor_native_admin_surface_and_bounded_authority",
+    "analyst_native_admin_surface_and_bounded_authority",
+    "auditor_native_admin_surface_and_bounded_authority",
+    "event_manager_native_admin_surface_and_bounded_authority",
+    "standalone_organization_owner_has_real_workspace_without_event_or_page",
+    "rejection_requires_reason_and_applicant_sees_decision_without_access"
+  ],
+  "limitations": [
+    "Synthetic identities only",
+    "No external delivery or physical device certification"
+  ],
+  "browser_version": "159.0.8154.6",
+  "page_errors": []
+}

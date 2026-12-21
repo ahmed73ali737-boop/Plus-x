@@ -3,17 +3,21 @@
   "network_used": false,
   "not_e2e": true,
   "not_offline_storage_test": true,
-  "passed": 9,
+  "passed": 13,
   "checks": [
     "platform_directory_component",
     "agency_ten_sections_component",
+    "tharawat_exhibition_component",
+    "easy_exhibition_component",
+    "rts_exhibition_component",
     "choice_control_interaction_component",
     "progressive_welcome_skip_component",
     "mobile_component_no_horizontal_overflow",
     "agency_admin_scoped_fixture_component",
     "manual_question_editor_component",
     "import_controls_component",
-    "metric_definitions_component"
+    "metric_definitions_component",
+    "organizer_event_permissions_captured_read_component"
   ],
   "page_errors": []
 }
