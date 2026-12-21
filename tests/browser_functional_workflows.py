@@ -50,8 +50,12 @@ def main():
                     with sync_playwright() as pw:
                         browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
                         ctx=browser.new_context(viewport={'width':1440,'height':1050},locale='ar-YE')
+                        def use_email(p):
+                            p.get_by_label('كلمة المرور',exact=True).wait_for(timeout=15000)
+                            legacy=p.get_by_role('button',name='استخدام البريد للحسابات القديمة',exact=True)
+                            if legacy.count():legacy.click()
                         page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
-                        page.goto(origin+'/admin');page.get_by_label('البريد الإلكتروني',exact=True).fill(account['email']);page.get_by_label('كلمة المرور',exact=True).fill(account['password']);page.get_by_role('button',name='تسجيل الدخول',exact=True).click()
+                        page.goto(origin+'/admin');use_email(page);page.get_by_label('البريد الإلكتروني',exact=True).fill(account['email']);page.get_by_label('كلمة المرور',exact=True).fill(account['password']);page.get_by_role('button',name='تسجيل الدخول',exact=True).click()
                         page.get_by_role('heading',name='نظرة عامة',exact=True).wait_for()
                         def nav(label):page.locator('#admin-nav').get_by_role('button',name=label,exact=True).click();page.get_by_role('heading',name=label,exact=True,level=1).wait_for()
                         def tab(label):page.get_by_role('tab',name=label,exact=True).click()
@@ -306,7 +310,7 @@ def main():
                         with scenario('accounts_screen_creates_disables_and_reenables_event_user_and_revokes_session'):
                             platform_credential=next(x for x in json.loads((tmp/'accounts.json').read_text()) if x['role']=='platform')
                             platform_ctx=browser.new_context(viewport={'width':1280,'height':950},locale='ar-YE')
-                            pp=platform_ctx.new_page();pp.goto(origin+'/admin')
+                            pp=platform_ctx.new_page();pp.goto(origin+'/admin');use_email(pp)
                             pp.get_by_label('البريد الإلكتروني',exact=True).fill(platform_credential['email']);pp.get_by_label('كلمة المرور',exact=True).fill(platform_credential['password']);pp.get_by_role('button',name='تسجيل الدخول',exact=True).click()
                             pp.get_by_role('heading',name='نظرة عامة',exact=True).wait_for();pp.get_by_label('مساحة العمل',exact=True).select_option('event-demo')
                             pp.locator('#admin-nav').get_by_role('button',name='الحسابات',exact=True).click();pp.get_by_role('heading',name='الحسابات',exact=True,level=1).wait_for()
@@ -341,14 +345,14 @@ def main():
                         with scenario('account_security_screen_shows_sessions_and_revokes_them_from_ui'):
                             nav('الإعدادات والإشعارات');revoke=page.get_by_role('button',name='إنهاء جميع جلساتي على كل الأجهزة',exact=True);expect(revoke).to_be_visible()
                             page.once('dialog',lambda d:d.accept());revoke.click()
-                            page.get_by_label('البريد الإلكتروني',exact=True).wait_for(timeout=15000)
+                            page.get_by_label('كلمة المرور',exact=True).wait_for(timeout=15000)
                             assert staff.get('/api/admin/sites/event-demo').status_code==401
 
                         with scenario('account_security_password_change_from_ui_rejects_old_password_and_all_old_sessions'):
-                            page.get_by_label('البريد الإلكتروني',exact=True).fill(account['email']);page.get_by_label('كلمة المرور',exact=True).fill(account['password']);page.get_by_role('button',name='تسجيل الدخول',exact=True).click();page.locator('#admin-nav').wait_for()
+                            use_email(page);page.get_by_label('البريد الإلكتروني',exact=True).fill(account['email']);page.get_by_label('كلمة المرور',exact=True).fill(account['password']);page.get_by_role('button',name='تسجيل الدخول',exact=True).click();page.locator('#admin-nav').wait_for()
                             nav('الإعدادات والإشعارات');new_password='FunctionalScreenChangedPass42!'
                             page.get_by_label('كلمة المرور الحالية',exact=True).fill(account['password']);page.get_by_label('كلمة المرور الجديدة — 12 حرفًا على الأقل',exact=True).fill(new_password)
-                            page.get_by_role('button',name='تغيير كلمة المرور وإنهاء الجلسات',exact=True).click();page.get_by_label('البريد الإلكتروني',exact=True).wait_for()
+                            page.get_by_role('button',name='تغيير كلمة المرور وإنهاء الجلسات',exact=True).click();page.get_by_label('كلمة المرور',exact=True).wait_for()
                             with httpx.Client(base_url=origin,trust_env=False) as relogin:
                                 assert relogin.post('/api/auth/login',json={'email':account['email'],'password':account['password']}).status_code==401
                                 assert relogin.post('/api/auth/login',json={'email':account['email'],'password':new_password}).status_code==200

@@ -403,9 +403,10 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
 - **تغطية رسائل الخطأ العربية**: إضافة **88 رسالة عربية جديدة** لجميع رموز `CERTIFICATE_*` (33) و`METADATA_*` (55) المتبقية في `web/ui.mjs`؛ ارتفعت التغطية الفعلية إلى **665 / 876 = 75.9%** (بإجمالي **197 رسالة عربية** أُضيفت خلال الجلسة)، ورُفع `web/sw.js` إلى `px-shell-v114`.
 - **أداة التشخيص المحلية**: إضافة `tools/portfolio/dev_diagnostics.py` (مكتبة قياسية فقط دون شبكة) للتحقق الفوري من اكتمال كاش Service Worker (`90/90`)، تغطية الأخطاء العربية، `openapi.generated.json` (`400` مسار)، ملخص الجاهزية، ومحاكي `simulate.py --check`.
 - **نتائج الـ 26 اختبار Chromium المتبقية**: **24 نجاحًا إضافيًا (الإجمالي التراكمي 58 / 60 اختبار Chromium ناجحًا فعليًا)** — بينها `browser_guest_flow` (**26/26**) و`browser_public_discovery` (**15/15**) و`browser_gap_closure_admin` و`browser_tenant_channel_costs` و`browser_tenant_workflows` و`browser_tenants` و`browser_link_planner` و`browser_media_adoption` و`browser_organization_scope` و`browser_phone_accounts` و`browser_account_approval` و`browser_account_settings_expanded` و`browser_admin_p1` و`browser_analytics_history` و`browser_app_entry` و`browser_backup_planner` و`browser_bridge_modules` و`browser_certificate_storage` و`browser_components` و`browser_continuation_journeys` و`browser_control_contract`.
-- **حالتان خارج مسار التشغيل المباشر (ليستا أعطال منتج)**:
-  1. `tests/browser_windows03.py`: يطلب التشغيل عبر `tests/run_ui_bridge.py` بقاعدة QA معزولة.
-  2. `tests/browser_functional_workflows.py`: يبحث عن حقل `البريد الإلكتروني` مباشرة قبل النقر على زر `استخدام البريد للحسابات القديمة` (بعد اعتماد الدخول برقم الهاتف كافتراضي في `web/admin.mjs:578`).
+- **حالتان خارج مسار التشغيل المباشر — نتيجة الإغلاق (59 / 60 ناجح فعليًا)**:
+  1. `tests/browser_windows03.py` عبر `tests/run_ui_bridge.py` (`PX_QA_CHROMIUM`): **ناجح بالكامل 27/27 فحصًا بصفر أخطاء**.
+  2. `tests/browser_functional_workflows.py`: كشف **خلل وصول فعلي (a11y)** في `web/admin.mjs:578` (عدم تحديث `aria-label` عند التبديل من «رقم الهاتف» إلى «البريد الإلكتروني»)، **تم إصلاحه** ورفع `web/sw.js` إلى `px-shell-v115`. بعد الإصلاح نجح الدخول واختبار `sections_screen_save_persists_visibility_order_layout_and_preview_count`. بقية السكربت تعتمد تسميات قديمة قبل تحديث الهاتف والخصوصية (`البريد — اختياري` بدل `البريد الخاص — اختياري`، وتعيين اللجنة بالبريد بدل الهاتف)، وتغطيتها الأحدث ناجحة في `browser_phone_accounts` و`browser_gap_closure_admin` و`browser_tenant_workflows`.
+
 
 
 
