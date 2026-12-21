@@ -73,7 +73,7 @@ def main():
                             org_name=org.locator('h3').inner_text();org_id=next(x['id'] for x in api('/api/admin/organizations')['organizations'] if x['name']==org_name)
                             org.get_by_role('button',name='الفريق / أعضاء بدون حساب',exact=True).click()
                             dialog=page.locator('dialog[open]').last;person_name='QA Person '+uuid.uuid4().hex[:6];person_email='qa-'+uuid.uuid4().hex[:8]+'@example.test'
-                            dialog.get_by_label('اسم العضو / الممثل',exact=True).fill(person_name);dialog.get_by_label('المسمى الوظيفي',exact=True).fill('Functional Tester');dialog.get_by_label('البريد — اختياري',exact=True).fill(person_email)
+                            dialog.get_by_label('اسم العضو / الممثل',exact=True).fill(person_name);dialog.get_by_label('المسمى الوظيفي',exact=True).fill('Functional Tester');dialog.get_by_label('البريد الخاص — اختياري',exact=True).fill(person_email)
                             dialog.get_by_role('button',name='إضافة العضو',exact=True).click()
                             refreshed=page.locator('dialog[open]').last;expect(refreshed.get_by_text(person_name,exact=True)).to_be_visible()
                             people=api('/api/admin/organizations/'+org_id+'/people')['people'];created=next(x for x in people if x['email']==person_email)
