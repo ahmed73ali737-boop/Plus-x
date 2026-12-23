@@ -77,8 +77,8 @@ function reviewCopy(url,row,money){
       const range=period?'window-'+period.opening_sequence+'-':'';
       if(!compare)download('tax-draft-'+revision+'-'+range+cut+'.json',bytes);
       result.replaceChildren(h('p',{},note),
-        period?movementView(period,money):null,
-        balance?h('p',{},'حتى الحركة '+cut+' من '+latest+' · المتبقي '+money(balance.remaining_gross_minor)+' · الضريبة المتبقية '+money(balance.remaining_tax_minor)):null,
+        ...(period?[movementView(period,money)]:[]),
+        ...(balance?[h('p',{},'حتى الحركة '+cut+' من '+latest+' · المتبقي '+money(balance.remaining_gross_minor)+' · الضريبة المتبقية '+money(balance.remaining_tax_minor))]:[]),
         h('p',{},'SHA-256 ',h('bdi',{dir:'ltr'},sha256)));
     }catch(e){
       result.textContent=e.status===409?'تعذّر مطابقة السجل. راجع رقم الحركة وحالة المساحة.':'تعذّر تجهيز النسخة أو قراءة الملف.';

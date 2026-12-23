@@ -27,12 +27,12 @@ function render(body,data){
     h('h3',{},'متطلبات قبل بحث المحو'),h('ul',{},data.blockers.map(code=>h('li',{},blockers[code]||code))),
     h('p',{class:'muted'},'لا يمكن استنتاج أن البيانات قابلة للحذف من انتهاء مدة الاحتفاظ وحده.'),
     h('h3',{},'السجلات حسب المعاملة'),
-    data.retention_classes?h('p',{},'مدد الفئات بالأيام · إصدار '+data.retention_classes.revision+
+    ...(data.retention_classes?[h('p',{},'مدد الفئات بالأيام · إصدار '+data.retention_classes.revision+
       ' · محادثات '+data.retention_classes.values.chat_days+' · وسائط '+data.retention_classes.values.media_days+
       ' · دعم '+data.retention_classes.values.support_days+' · صادرات جديدة '+data.retention_classes.values.export_days+
       ' · الحد الأدنى للإغلاق '+Math.max(data.retention_policy?.values.minimum_days||1,data.retention_classes.values.chat_days,
-        data.retention_classes.values.media_days,data.retention_classes.values.support_days)):null,
-    data.retention_policy?h('p',{},'الحد الأدنى للإغلاق بالأيام '+data.retention_policy.values.minimum_days+' · إصدار '+data.retention_policy.revision):null,
+        data.retention_classes.values.media_days,data.retention_classes.values.support_days))]:[]),
+    ...(data.retention_policy?[h('p',{},'الحد الأدنى للإغلاق بالأيام '+data.retention_policy.values.minimum_days+' · إصدار '+data.retention_policy.revision)]:[]),
     h('p',{},Object.entries(treatments).map(([key,label])=>label+' '+counts[key].toLocaleString('ar-YE')).join(' · ')));
   const search=field('بحث في فئات الاحتفاظ','search');
   const treatment=selectField('معاملة السجلات',[['','الكل'],...Object.entries(treatments)],'');

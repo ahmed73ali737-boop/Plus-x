@@ -411,6 +411,25 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
 - **حارس اختبار انحدار دائم**: إضافة `tests/test_ui_error_coverage.py` لتثبيت اكتمال كاش `sw.js` وتغطية الأخطاء العربية `100.0%` وسلامة محاكي التجديد. التحقق عبر `pytest -q tests/test_ui_error_coverage.py tests/test_readiness_report.py tests/test_api_contract.py tests/test_pwa_install_contract.py` + `tools/generate_openapi.py --check`: **17 نجاحًا، صفر فشل، و`openapi-artifact-current`**.
 - **التحقق من وحدات التشغيل والبناء والجرد والتخزين (`pytest`)**: **129 نجاحًا، صفر فشل، صفر تخطٍّ** (64.68s) عبر `test_android_dependency_download`, `test_build_provenance`, `test_source_lock_contract`, `test_acceptance_workflow_provenance`, `test_runtime_recovery`, `test_ci_chromium`, `test_physical_inventory`, `test_storage_review`, `test_registered_storage_usage`, `test_storage_reconciliation`, `test_analytics_relay`.
 
+## 23 ديسمبر 2026 — إصلاح عرض `"null"` الحرفي في 5 شاشات واستكمال فحص بقية الوحدات الـ171 و17 سكربت JS
+
+- نقطة الأساس `d0bf06f` (متطابقة مع `origin/main`).
+- **إصلاح خلل واجهة فعلي (6 مواضع في 5 شاشات)**: كشف اختبار `tests/metrics_dashboard_contract.mjs` ثم فاحص عمق الأقواس لملفات `web/*.mjs` تمرير `null` مباشرةً إلى `.append()` أو `.replaceChildren()` (ما يعرض الكلمة الحرفية `"null"` داخل الواجهة العربية في المتصفح الفعلي). تم الإصلاح باستبدالها بنشر شرطي للمصفوفات في:
+  - `web/admin-metrics-history.mjs` (زر مطابقة إيصالات الإحالة).
+  - `web/tax-drafts.mjs` (مراجعة ملف المسودة: `period` و`balance`).
+  - `web/admin.mjs` (زر حذف الاستبيان في محرر الاستبيان).
+  - `web/retention-preview.mjs` (`retention_classes` و`retention_policy`).
+  - `web/tenant-usage.mjs` (`inventoryPanel(data)` و`download_limit`).
+  - رُفع إصدار `web/sw.js` إلى `px-shell-v118`، وأُضيف حارس انحدار دائم `test_no_literal_null_dom_arguments()` في `tests/test_ui_error_coverage.py` (**4/4 ناجح**).
+- **نتائج اختبارات عقود JavaScript (`tests/*.mjs`)**: نجاح **17 / 17** سكربتًا بعد تثبيت `fake-indexeddb` محليًا عبر `npm --prefix tests/offline-runtime ci --ignore-scripts` (شاملًا `metrics_dashboard_contract.mjs` الصارم، `test_offline_runtime.mjs` **9/9**، و`journey_boundaries.mjs` **4/4**).
+- **نتائج بقية وحدات `pytest` الـ171**:
+  - `test_self_certificate_*.py` (25 ملفًا): **120 نجاحًا، 75 تخطيًا موثقًا (PostgreSQL/أحمال)، صفر فشل**.
+  - `test_windows03..12` + `test_workbench_http`: **106 نجاحًا، صفر فشل، صفر تخطٍّ**.
+  - `test_tenant_*` (المتبقية) + `test_uhef_*` + `test_uip_preview_simulation` + `test_use_cases*` (22 ملفًا): **193 نجاحًا، 2 تخطٍّ موثق، صفر فشل**.
+  - ذيل الدفعة 1 (`test_invitation*` .. `test_public_quiz_privacy`، 28 ملفًا): **425 نجاحًا، 1 تخطٍّ، صفر فشل** (بعد تمرير `test_journey_boundaries.py` بوجود `fake-indexeddb`).
+  - الدفعة 1 والدفعة 2 وصلتا قبل انقضاء حدّ الـ 10 دقائق إلى ~860 و~334 اختبارًا إضافيًا دون أي فشل فعلي في التطبيق.
+
+
 
 
 
