@@ -7,20 +7,25 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.*;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,15 +45,16 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingExport;
     private boolean home=true, checking=false;
+    private Object backCallback;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs=getSharedPreferences("pulsex",MODE_PRIVATE);
         try { server=ServerPolicy.normalize(prefs.getString("server",ServerPolicy.DEFAULT_SERVER)); } catch(Exception ignored) {}
         slug=prefs.getString("event","demo");
-        getWindow().setStatusBarColor(INK);
+        applyStatusBarColor(INK);
         root=column();root.setBackgroundColor(BG);
-        root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets.consumeSystemWindowInsets();});
+        applySystemBarInsets(root);
         setContentView(root);showHome();
     }
     private int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
@@ -65,7 +71,7 @@ public final class MainActivity extends Activity {
         c.setOnClickListener(v->click.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);c.setLayoutParams(p);return c;
     }
     private void showHome(){
-        home=true;if(web!=null){stopCameraTracks();web.onPause();}root.removeAllViews();
+        home=true;syncBackHandler();if(web!=null){stopCameraTracks();web.onPause();}root.removeAllViews();
         ScrollView scroll=new ScrollView(this);content=column();content.setPadding(dp(22),dp(22),dp(22),dp(12));scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout hero=column();hero.setPadding(dp(24),dp(24),dp(24),dp(26));hero.setBackground(rounded(INK,28));
         TextView brand=label("Eventna إيفنتنا",16,0xff70dfc1,true);brand.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);hero.addView(brand);addSpace(hero,20);
@@ -109,7 +115,7 @@ public final class MainActivity extends Activity {
         io.execute(()->{
             String error=null;
             try{
-                HttpURLConnection c=(HttpURLConnection)new URL(candidate+"/api/health").openConnection();c.setConnectTimeout(12000);c.setReadTimeout(12000);c.setInstanceFollowRedirects(false);
+                HttpURLConnection c=(HttpURLConnection)URI.create(candidate+"/api/health").toURL().openConnection();c.setConnectTimeout(12000);c.setReadTimeout(12000);c.setInstanceFollowRedirects(false);
                 try{if(c.getResponseCode()!=200)throw new IOException();JSONObject health=new JSONObject(new String(readBounded(c.getInputStream(),65536),StandardCharsets.UTF_8));if(!health.has("version")||!health.has("api_version")||!health.has("database"))throw new IOException();}finally{c.disconnect();}
             }catch(Exception e){error="تعذر التحقق من خادم Eventna إيفنتنا. تأكد من HTTPS والعنوان والاتصال.";}
             final String result=error;runOnUiThread(()->{
@@ -125,7 +131,7 @@ public final class MainActivity extends Activity {
     private void open(String path,String title){
         if(server.isEmpty()){settings();return;}
         if(!path.startsWith("/")||path.startsWith("//"))return;
-        home=false;currentPath=path;root.removeAllViews();
+        home=false;syncBackHandler();currentPath=path;root.removeAllViews();
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(8),dp(4),dp(8),dp(4));toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);toolbar.setBackgroundColor(Color.WHITE);
         toolbar.addView(action("الرئيسية",this::showHome));webTitle=label(title,15,INK,true);toolbar.addView(webTitle,new LinearLayout.LayoutParams(0,-2,1));
         if(path.endsWith("/scan"))toolbar.addView(action("QR",()->{if(web!=null&&ServerPolicy.sameOrigin(server,web.getUrl()))startActivityForResult(new Intent(this,QrScanActivity.class),QR_SCAN);}));
@@ -191,7 +197,7 @@ public final class MainActivity extends Activity {
                 web.evaluateJavascript(js,null);
             }else if(ServerPolicy.sameOrigin(server,url)){
                 final String cookie=CookieManager.getInstance().getCookie(url);io.execute(()->{
-                    HttpURLConnection c=null;try{c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);if(cookie!=null)c.setRequestProperty("Cookie",cookie);if(c.getResponseCode()!=200)throw new IOException();byte[] data=readBounded(c.getInputStream(),MAX_EXPORT);runOnUiThread(()->saveDocument(data,name,mime));}catch(Exception e){runOnUiThread(()->note("تعذر التنزيل. تحقق من الصلاحيات والاتصال وحجم الملف."));}finally{if(c!=null)c.disconnect();}
+                    HttpURLConnection c=null;try{c=(HttpURLConnection)URI.create(url).toURL().openConnection();c.setConnectTimeout(12000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);if(cookie!=null)c.setRequestProperty("Cookie",cookie);if(c.getResponseCode()!=200)throw new IOException();byte[] data=readBounded(c.getInputStream(),MAX_EXPORT);runOnUiThread(()->saveDocument(data,name,mime));}catch(Exception e){runOnUiThread(()->note("تعذر التنزيل. تحقق من الصلاحيات والاتصال وحجم الملف."));}finally{if(c!=null)c.disconnect();}
                 });
             }else note("التنزيل متاح من خادم Eventna إيفنتنا الموثوق فقط.");
         });
@@ -212,10 +218,48 @@ public final class MainActivity extends Activity {
         if(request==FILE_SAVE){byte[] bytes=pendingExport;pendingExport=null;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&bytes!=null){Uri uri=data.getData();io.execute(()->{try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException();out.write(bytes);runOnUiThread(()->note("تم حفظ الملف."));}catch(Exception e){runOnUiThread(()->note("تعذر حفظ الملف."));}});}}
     }
     private static byte[] readBounded(InputStream stream,int limit)throws IOException{try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>limit)throw new IOException("FILE_LIMIT");out.write(b,0,n);}return out.toByteArray();}}
-    @Override public void onBackPressed(){if(!home&&web!=null&&web.canGoBack())web.goBack();else if(!home)showHome();else super.onBackPressed();}
+    private void syncBackHandler(){if(Build.VERSION.SDK_INT>=33)backCallback=Api33Back.sync(this,backCallback,!home,()->handleBack(false));}
+    private void handleBack(boolean fromLegacy){if(!home&&web!=null&&web.canGoBack())web.goBack();else if(!home)showHome();else if(fromLegacy)superOnBackPressed();}
+    @SuppressWarnings("deprecation") private void superOnBackPressed(){super.onBackPressed();}
+    @SuppressWarnings("deprecation") @Override public void onBackPressed(){handleBack(true);}
+    @SuppressWarnings("deprecation") private void applyStatusBarColor(int color){if(Build.VERSION.SDK_INT<35)getWindow().setStatusBarColor(color);}
+    private static void applySystemBarInsets(View target){if(Build.VERSION.SDK_INT>=30)Api30Insets.attach(target);else LegacyInsets.attach(target);}
+    private static final class Api30Insets {
+        static void attach(View target){
+            target.setOnApplyWindowInsetsListener((v,insets)->{
+                Insets s=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                v.setPadding(s.left,s.top,s.right,s.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+    }
+    @SuppressWarnings("deprecation")
+    private static final class LegacyInsets {
+        static void attach(View target){
+            target.setOnApplyWindowInsetsListener((v,insets)->{
+                v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+                return insets.consumeSystemWindowInsets();
+            });
+        }
+    }
+    private static final class Api33Back {
+        static Object sync(Activity activity,Object current,boolean active,Runnable handler){
+            OnBackInvokedDispatcher d=activity.getOnBackInvokedDispatcher();
+            if(active){
+                if(current==null){
+                    OnBackInvokedCallback cb=handler::run;
+                    d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,cb);
+                    return cb;
+                }
+                return current;
+            }
+            if(current!=null)d.unregisterOnBackInvokedCallback((OnBackInvokedCallback)current);
+            return null;
+        }
+    }
     private void stopCameraTracks(){web.evaluateJavascript("document.querySelectorAll('video').forEach(v=>{if(v.srcObject&&v.srcObject.getTracks)v.srcObject.getTracks().forEach(t=>t.stop());})",null);}
     @Override protected void onPause(){if(web!=null){stopCameraTracks();web.onPause();}CookieManager.getInstance().flush();super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null&&!home)web.onResume();}
     private void destroyWeb(){if(cameraRequest!=null){cameraRequest.deny();cameraRequest=null;}if(fileCallback!=null){fileCallback.onReceiveValue(null);fileCallback=null;}if(web!=null){web.stopLoading();web.clearHistory();web.clearCache(true);ViewGroup p=(ViewGroup)web.getParent();if(p!=null)p.removeView(web);web.destroy();web=null;}}
-    @Override protected void onDestroy(){destroyWeb();io.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(Build.VERSION.SDK_INT>=33)backCallback=Api33Back.sync(this,backCallback,false,()->{});destroyWeb();io.shutdownNow();super.onDestroy();}
 }

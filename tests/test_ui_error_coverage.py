@@ -96,3 +96,86 @@ def test_service_worker_and_html_assets_complete():
     assert not uncached_css, f"Uncached CSS files in sw.js: {uncached_css}"
 
 
+def _relative_luminance(hex_color: str) -> float:
+    h = hex_color.lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    rgb = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast_ratio(fg: str, bg: str) -> float:
+    l1, l2 = _relative_luminance(fg), _relative_luminance(bg)
+    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+
+def test_wcag_aa_light_surface_tokens():
+    from pathlib import Path
+    import re
+
+    design = Path("web/design.css").read_text(encoding="utf-8")
+    inv = Path("web/invitations.css").read_text(encoding="utf-8")
+    cert = Path("web/self-certificates.css").read_text(encoding="utf-8")
+
+    checks = [
+        (design, r"\.float-card small\{[^}]*color:(#[0-9a-fA-F]{6})", "#fcfefd"),
+        (design, r"\.breadcrumb\{[^}]*color:(#[0-9a-fA-F]{6})", "#f6f9f8"),
+        (design, r"\.role-badge\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (design, r"\.section-edit code\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (inv, r"--inv-muted:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (inv, r"\.inv-table th\{[^}]*color:(#[0-9a-fA-F]{6})", "#f4f8f9"),
+        (inv, r"\.inv-phone\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (inv, r"\.inv-privacy-note\{[^}]*color:(#[0-9a-fA-F]{6})", "#f2f6f7"),
+        (inv, r"\.inv-table td:before\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (inv, r"\.inv-event-meta dt\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (inv, r"\.inv-event-timezone\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (cert, r"\.selfcert-tab\{[^}]*color:(#[0-9a-fA-F]{6})", "#f3f6f7"),
+        (cert, r"\.selfcert-stat small\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (cert, r"\.selfcert-link-label\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (cert, r"\.selfcert-privacy\{[^}]*color:(#[0-9a-fA-F]{6})", "#f3f6f7"),
+    ]
+    for css_src, pattern, bg in checks:
+        m = re.search(pattern, css_src)
+        assert m, f"Selector pattern not found: {pattern}"
+        ratio = _contrast_ratio(m.group(1), bg)
+        assert ratio >= 4.5, f"{pattern} color {m.group(1)} on {bg} contrast {ratio:.2f} < 4.5"
+
+
+def test_android_java_modern_apis_and_zero_lint_warnings():
+    from pathlib import Path
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+
+    main_java = Path("android/app/src/main/java/com/pulsex/app/MainActivity.java").read_text(encoding="utf-8")
+    qr_java = Path("android/app/src/main/java/com/pulsex/app/QrScanActivity.java").read_text(encoding="utf-8")
+
+    assert "new URL(" not in main_java
+    assert "URI.create(" in main_java
+    assert "OnBackInvokedDispatcher" in main_java
+    assert "WindowInsets.Type.displayCutout()" in main_java
+    assert "WindowInsets.Type.displayCutout()" in qr_java
+
+    android_home = Path(os.environ.get("ANDROID_HOME", "/opt/android-sdk"))
+    platform_jar = android_home / "platforms" / "android-35" / "android.jar"
+    lambda_jar = android_home / "build-tools" / "35.0.0" / "core-lambda-stubs.jar"
+    zxing_jar = Path("android/app/build/manual/zxing-core-3.5.3.jar")
+    generated_dir = Path("android/app/build/manual/generated")
+    if shutil.which("javac") and platform_jar.is_file() and lambda_jar.is_file() and zxing_jar.is_file() and generated_dir.is_dir():
+        java_files = sorted(str(p) for p in Path("android/app/src/main/java").rglob("*.java"))
+        java_files += sorted(str(p) for p in generated_dir.rglob("*.java"))
+        with tempfile.TemporaryDirectory(prefix="px-javac-") as td:
+            subprocess.run(
+                [
+                    "javac", "-Xlint:all,-options", "-Werror", "-encoding", "UTF-8",
+                    "-source", "8", "-target", "8",
+                    "-bootclasspath", f"{platform_jar}{os.pathsep}{lambda_jar}",
+                    "-cp", str(zxing_jar), "-d", td, *java_files,
+                ],
+                check=True,
+            )
+
+
+
