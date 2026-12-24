@@ -160,16 +160,21 @@ export function renderCampaigns({host,current,user,isActive=()=>true,onOpenAds})
     const name=field('اسم الحملة الداخلي','text',records[0].title.slice(0,160),{required:true,maxlength:160});
     const sources=Object.fromEntries(Object.entries(SOURCES).map(([key,label])=>[key,check(label,true)]));
     const status=h('div',{class:'notice small',role:'status','aria-live':'polite'});
+    const createBtn=h('button',{type:'submit',class:'btn'},'إنشاء مسودة الحملة');
     const form=h('form',{class:'campaign-form'},record.node,name.node,h('fieldset',{},h('legend',{},'مصادر العرض في هذه الصفحة'),Object.values(sources).map(item=>item.node)),
-      h('p',{class:'notice small'},'بعد الربط، لن يعود هذا الرمز إلى العرض العام غير المراجع. تنشر الحملة صورتها المعتمدة عند الجدولة فقط.'),status,h('button',{type:'submit',class:'btn'},'إنشاء مسودة الحملة'));
+      h('p',{class:'notice small'},'بعد الربط، لن يعود هذا الرمز إلى العرض العام غير المراجع. تنشر الحملة صورتها المعتمدة عند الجدولة فقط.'),status,createBtn);
     record.input.addEventListener('change',()=>{name.input.value=records.find(item=>item.code===record.input.value).title.slice(0,160);});
     const dialog=modal('إنشاء حملة محلية',form,true);
+    let creating=false;
     form.addEventListener('submit',async event=>{
-      event.preventDefault();if(!form.reportValidity())return;
+      event.preventDefault();if(creating||!form.reportValidity())return;
       const chosen=Object.keys(sources).filter(key=>sources[key].input.checked);
       if(!chosen.length){status.textContent=ERRORS.AD_CAMPAIGN_TARGETING_INVALID;return;}
-      const result=await mutate(null,'create',{revision:0,site_revision:listData.site_revision,record_code:record.input.value,name:name.input.value,sources:chosen},status);
-      if(result)dialog.close();
+      creating=true;createBtn.disabled=true;
+      try{
+        const result=await mutate(null,'create',{revision:0,site_revision:listData.site_revision,record_code:record.input.value,name:name.input.value,sources:chosen},status);
+        if(result)dialog.close();
+      }finally{creating=false;createBtn.disabled=false;}
     });
   }
 
@@ -199,24 +204,28 @@ export function renderCampaigns({host,current,user,isActive=()=>true,onOpenAds})
         start:field('بداية العرض — توقيت جهازك','datetime-local',isoToLocalInput(original.start)),
         end:field('نهاية العرض — توقيت جهازك','datetime-local',isoToLocalInput(original.end))};
       const enabled=check('المادة مفعّلة',original.enabled),sources=Object.fromEntries(Object.entries(SOURCES).map(([key,label])=>[key,check(label,campaign.draft.sources.includes(key))]));
+      const saveBtn=h('button',{type:'submit',class:'btn'},'حفظ مسودة الحملة');
       const draftPreview=h('div'),form=h('form',{class:'card campaign-form'},h('h3',{},'تحرير مسودة الحملة'),
         h('p',{class:'muted small'},'هذه نسخة الحملة من المادة المرتبطة. تغييرها لا يبدّل مسودة الموقع أو أي صورة معتمدة سابقة.'),fields.name.node,fields.title.node,fields.body.node,
         h('div',{class:'grid two'},fields.tag.node,fields.url.node,fields.format.node,fields.placement.node,fields.start.node,fields.end.node,fields.order.node,fields.media_type.node),
         fields.media.node,uploadControl(fields.media,fields.media_type,()=>markDirty()),enabled.node,
         h('fieldset',{},h('legend',{},'مصادر العرض — لا تُستخدم بيانات أشخاص للاستهداف'),Object.values(sources).map(item=>item.node)),
         h('p',{class:'muted small'},'الفترة تشمل البداية وتستثني النهاية. يلزم تاريخان قبل التقديم، وبحد أقصى ٣٦٦ يومًا. الصور والفيديوهات المعتمدة تُرفع إلى الموقع.'),
-        h('button',{type:'submit',class:'btn'},'حفظ مسودة الحملة'),draftPreview);
+        saveBtn,draftPreview);
       function rawCreative(){return {...original,...Object.fromEntries(['title','body','tag','url','media','format','placement','media_type'].map(key=>[key,fields[key].input.value])),order:Number(fields.order.input.value),enabled:enabled.input.checked,start:localInputToISO(fields.start.input.value),end:localInputToISO(fields.end.input.value)};}
       function markDirty(){dirty=true;status.textContent='لديك تغييرات غير محفوظة. احفظ المسودة قبل تقديمها أو تنفيذ إجراء على الحملة.';for(const item of actionBar.querySelectorAll('button'))item.disabled=true;draftPreview.replaceChildren(previewCreative({...original,title:fields.title.input.value,body:fields.body.input.value,tag:fields.tag.input.value,media:fields.media.input.value,media_type:fields.media_type.input.value,format:fields.format.input.value,url:fields.url.input.value}));}
       form.addEventListener('input',markDirty);form.addEventListener('change',markDirty);
+      let saving=false;
       form.addEventListener('submit',async event=>{
-        event.preventDefault();if(!form.reportValidity())return;
+        event.preventDefault();if(saving||!form.reportValidity())return;
+        saving=true;saveBtn.disabled=true;
         try{
           const record=rawCreative(),chosen=Object.keys(sources).filter(key=>sources[key].input.checked);
           if(!chosen.length)throw new Error('AD_CAMPAIGN_TARGETING_INVALID');
           if(record.start&&record.end&&Date.parse(record.start)>=Date.parse(record.end))throw new Error('AD_CAMPAIGN_WINDOW_INVALID');
           await mutate(id,'save',{revision:campaign.revision,name:fields.name.input.value,creative:record,sources:chosen},status);
         }catch(error){showFailure(status,error);}
+        finally{saving=false;saveBtn.disabled=false;}
       });
       draftPreview.append(previewCreative(original));detail.append(form);
     }
@@ -245,14 +254,19 @@ export function renderCampaigns({host,current,user,isActive=()=>true,onOpenAds})
     const reason=['reject','revoke','pause','end','revise','archive'].includes(action)?selectField('سبب الإجراء',[['','اختر السبب'],...Object.entries(REASONS)],action==='end'?'completed':''):null;
     if(reason)form.append(reason.node);
     const reviewed=action==='approve'?check('راجعت المادة وإعداداتها وأعتمد هذه الصورة المحفوظة.'):null;if(reviewed)form.append(reviewed.node);
-    form.append(h('div',{class:'actions'},h('button',{type:'submit',class:'btn'},ACTIONS[action])));
+    const actBtn=h('button',{type:'submit',class:'btn'},ACTIONS[action]);
+    form.append(h('div',{class:'actions'},actBtn));
     const dialog=modal(ACTIONS[action]+' · '+campaign.name,form,true);
+    let acting=false;
     form.addEventListener('submit',async event=>{
-      event.preventDefault();
+      event.preventDefault();if(acting)return;
       if(reviewed&&!reviewed.input.checked){status.textContent='أكد مراجعتك للمادة قبل اعتمادها.';return;}
       if(['reject','revoke'].includes(action)&&!reason.input.value){status.textContent=ERRORS.AD_CAMPAIGN_REASON_REQUIRED;return;}
-      const result=await mutate(campaign.id,action,{revision:campaign.revision,...(reason?{reason_code:reason.input.value}:{})},status);
-      if(result)dialog.close();
+      acting=true;actBtn.disabled=true;
+      try{
+        const result=await mutate(campaign.id,action,{revision:campaign.revision,...(reason?{reason_code:reason.input.value}:{})},status);
+        if(result)dialog.close();
+      }finally{acting=false;actBtn.disabled=false;}
     });
   }
 

@@ -217,5 +217,29 @@ def test_all_browser_qa_scripts_honor_px_chromium_executable():
         assert has_top_os, f"{script} missing top-level import os"
 
 
+def test_admin_forms_guard_against_double_submit():
+    from pathlib import Path
+
+    admin = Path("web/admin.mjs").read_text(encoding="utf-8")
+    campaigns = Path("web/admin-campaigns.mjs").read_text(encoding="utf-8")
+
+    for guard in (
+        "savingTheme=true;saveThemeBtn.disabled=true",
+        "savingSurvey=true;saveSurveyBtn.disabled=true",
+        "savingQuestion=true;saveQuestionBtn.disabled=true",
+        "savingPoll=true;savePollBtn.disabled=true",
+        "savingRecord=true;saveRecordBtn.disabled=true",
+    ):
+        assert guard in admin, f"Missing double-submit guard in web/admin.mjs: {guard}"
+
+    for guard in (
+        "creating=true;createBtn.disabled=true",
+        "saving=true;saveBtn.disabled=true",
+        "acting=true;actBtn.disabled=true",
+    ):
+        assert guard in campaigns, f"Missing double-submit guard in web/admin-campaigns.mjs: {guard}"
+
+
+
 
 
