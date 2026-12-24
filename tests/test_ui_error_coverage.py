@@ -78,3 +78,21 @@ def test_web_modules_static_safety_and_a11y_basics():
                 findings.append(f"{path.name}: target=_blank missing noopener")
     assert not findings, findings
 
+
+def test_service_worker_and_html_assets_complete():
+    from pathlib import Path
+    import re
+
+    web = Path("web")
+    sw = (web / "sw.js").read_text(encoding="utf-8")
+    html = (web / "index.html").read_text(encoding="utf-8")
+
+    missing_html = [a for a in re.findall(r'(?:href|src)="/assets/([^"]+)"', html) if not (web / a).is_file()]
+    missing_sw = [a for a in re.findall(r"'/assets/([^']+)'", sw) if not (web / a).is_file()]
+    uncached_css = [p.name for p in sorted(web.glob("*.css")) if p.name not in sw]
+
+    assert not missing_html, f"Missing HTML assets: {missing_html}"
+    assert not missing_sw, f"Missing SW assets: {missing_sw}"
+    assert not uncached_css, f"Uncached CSS files in sw.js: {uncached_css}"
+
+
