@@ -9,7 +9,7 @@
     "surfaces": 72,
     "buttons": 2530,
     "fields": 635,
-    "links": 224
+    "links": 222
   },
   "surfaces": [
     {
@@ -545,7 +545,7 @@
       "tab": "النتائج والتقارير",
       "buttons": 31,
       "fields": 22,
-      "links": 5,
+      "links": 3,
       "failures": []
     },
     {

@@ -134,6 +134,16 @@ def test_wcag_aa_light_surface_tokens():
         (cert, r"\.selfcert-stat small\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
         (cert, r"\.selfcert-link-label\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
         (cert, r"\.selfcert-privacy\{[^}]*color:(#[0-9a-fA-F]{6})", "#f3f6f7"),
+        (Path("web/style.css").read_text(encoding="utf-8"), r"--muted:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (Path("web/style.css").read_text(encoding="utf-8"), r"\.pilot-note\{[^}]*color:(#[0-9a-fA-F]{6})", "#eef6e0"),
+        (Path("web/exhibition-easy.css").read_text(encoding="utf-8"), r"\.expo-easy-feature p\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (Path("web/exhibition-easy.css").read_text(encoding="utf-8"), r"\.expo-easy-open\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (Path("web/exhibition-easy.css").read_text(encoding="utf-8"), r"\.expo-easy-feature-num\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (Path("web/exhibition-rts.css").read_text(encoding="utf-8"), r"\.expo-rts-cap small\{[^}]*color:(#[0-9a-fA-F]{6})", "#eef3f8"),
+        (Path("web/exhibition-rts.css").read_text(encoding="utf-8"), r"\.expo-rts-cap>span\{[^}]*color:(#[0-9a-fA-F]{6})", "#eef3f8"),
+        (Path("web/exhibition-tharawat.css").read_text(encoding="utf-8"), r"\.expo-tharawat-index\{[^}]*color:(#[0-9a-fA-F]{6})", "#fcfbf8"),
+        (Path("web/exhibition-tharawat.css").read_text(encoding="utf-8"), r"\.expo-tharawat-salon-head small\{[^}]*color:(#[0-9a-fA-F]{6})", "#fbf9f4"),
+        (Path("web/exhibition-tharawat.css").read_text(encoding="utf-8"), r"\.expo-tharawat-service p\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
     ]
     for css_src, pattern, bg in checks:
         m = re.search(pattern, css_src)

@@ -68,7 +68,10 @@ try:
         raise RuntimeError("Exhibition browser QA server startup timeout")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
+        launch_kwargs = {"args": ["--no-sandbox", "--disable-dev-shm-usage"]}
+        if os.environ.get("PX_CHROMIUM_EXECUTABLE"):
+            launch_kwargs["executable_path"] = os.environ["PX_CHROMIUM_EXECUTABLE"]
+        browser = p.chromium.launch(**launch_kwargs)
         context = browser.new_context(viewport={"width": 1440, "height": 1050}, locale="ar-YE")
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
