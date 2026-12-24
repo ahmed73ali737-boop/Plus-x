@@ -2,6 +2,7 @@
 This suite deliberately uses captured fixtures. Native HTTP journeys live in the
 separate browser suites; these component checks are not offline or deployment validation.
 """
+import os
 from pathlib import Path
 from browser_bridge_modules import admin_dependencies
 import json,re,base64,sys
@@ -60,7 +61,7 @@ public="const Public=(()=>{const{newRequestKey,h,root,api,field,selectField,chec
 admin="const Admin=(()=>{const{newRequestKey,h,root,api,field,selectField,check,button,modal,toast,brand,labels,types,setCSRF,msg,isoToLocalInput,localInputToISO}=UI;const{icon}=Icons;const backup=async()=>{throw Error('Read-only')};"+admin_dependencies(code)+code('admin.mjs')+";return{adminPage};})();window.PXAdmin=Admin;"
 checks=[];errors=[]
 with sync_playwright() as p:
-    browser=p.chromium.launch(args=['--no-sandbox'])
+    browser=p.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1440,'height':1000});page.on('pageerror',lambda e:errors.append(str(e)))
     def setup(modules):
         page.goto('about:blank')

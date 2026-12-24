@@ -1,4 +1,5 @@
 """Real Chromium acceptance of internal inbox, policy and plan-selection screens."""
+import os
 import json
 import tempfile
 from pathlib import Path
@@ -13,7 +14,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='px-workflows-browser-') as folder:
             with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
-                browser=pw.chromium.launch(args=['--no-sandbox'])
+                browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
                 accounts=json.loads((Path(folder)/'accounts.json').read_text())
                 contexts=[]
                 for cred in accounts[:3]:

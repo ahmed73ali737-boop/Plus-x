@@ -1,4 +1,5 @@
 """Native browser support conversation on a disposable loopback server and SQLite."""
+import os
 import json
 import tempfile
 from pathlib import Path
@@ -16,7 +17,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='px-support-browser-') as folder:
             with running_server(Path(folder)) as (base,_), sync_playwright() as pw:
-                browser=pw.chromium.launch(args=['--no-sandbox'])
+                browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
                 report['chromium']=browser.version
                 accounts=json.loads((Path(folder)/'accounts.json').read_text())
                 def signed(cred):

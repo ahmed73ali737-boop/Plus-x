@@ -141,6 +141,13 @@ def test_wcag_aa_light_surface_tokens():
         (Path("web/exhibition-easy.css").read_text(encoding="utf-8"), r"\.expo-easy-feature-num\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
         (Path("web/exhibition-rts.css").read_text(encoding="utf-8"), r"\.expo-rts-cap small\{[^}]*color:(#[0-9a-fA-F]{6})", "#eef3f8"),
         (Path("web/exhibition-rts.css").read_text(encoding="utf-8"), r"\.expo-rts-cap>span\{[^}]*color:(#[0-9a-fA-F]{6})", "#eef3f8"),
+        (design, r"\.star-choice\.selected\{[^}]*color:(#[0-9a-fA-F]{6})", "#fff7df"),
+        (design, r"\.scan-result\.empty::before\{[^}]*color:(#[0-9a-fA-F]{6})", "#eef3f1"),
+        (design, r"\.scan-result\.success::before\{[^}]*color:(#[0-9a-fA-F]{6})", "#dff5e9"),
+        (inv, r"\.inv-public \.eyebrow\{[^}]*color:(#[0-9a-fA-F]{6})", "#f2f6f7"),
+        (inv, r"\.inv-symbol\{[^}]*color:(#[0-9a-fA-F]{6})", "#f7ede6"),
+        (Path("web/exhibition-easy.css").read_text(encoding="utf-8"), r"\.expo-easy-quick-icon\{[^}]*background:(#[0-9a-fA-F]{6})", "#ffffff"),
+        (Path("web/exhibition-easy.css").read_text(encoding="utf-8"), r"easy_finance\] \.brand-exhibition-topbar \.brandmark\{[^}]*background:(#[0-9a-fA-F]{6})", "#ffffff"),
         (Path("web/exhibition-tharawat.css").read_text(encoding="utf-8"), r"\.expo-tharawat-index\{[^}]*color:(#[0-9a-fA-F]{6})", "#fcfbf8"),
         (Path("web/exhibition-tharawat.css").read_text(encoding="utf-8"), r"\.expo-tharawat-salon-head small\{[^}]*color:(#[0-9a-fA-F]{6})", "#fbf9f4"),
         (Path("web/exhibition-tharawat.css").read_text(encoding="utf-8"), r"\.expo-tharawat-service p\{[^}]*color:(#[0-9a-fA-F]{6})", "#ffffff"),
@@ -186,6 +193,29 @@ def test_android_java_modern_apis_and_zero_lint_warnings():
                 ],
                 check=True,
             )
+
+
+def test_all_browser_qa_scripts_honor_px_chromium_executable():
+    import ast
+    from pathlib import Path
+
+    scripts = sorted(Path("tests").glob("browser_*.py"))
+    assert len(scripts) >= 59
+    for script in scripts:
+        src = script.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(script))
+        if "chromium.launch" not in src:
+            continue
+        assert "PX_CHROMIUM_EXECUTABLE" in src, f"{script} missing PX_CHROMIUM_EXECUTABLE"
+        has_top_os = any(
+            isinstance(node, ast.Import) and any(alias.name == "os" for alias in node.names)
+            for node in tree.body
+        ) or any(
+            isinstance(node, ast.Try) and "import os" in (ast.get_source_segment(src, node) or "")
+            for node in tree.body
+        )
+        assert has_top_os, f"{script} missing top-level import os"
+
 
 
 

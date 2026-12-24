@@ -1,4 +1,5 @@
 """Arabic mobile cancellation schedule/withdraw/immediate, real browser and API."""
+import os
 import json,tempfile
 from datetime import datetime,timezone
 from pathlib import Path
@@ -10,7 +11,7 @@ from test_admission_http_ack import running_server
 def main():
     with tempfile.TemporaryDirectory(prefix='plusx-cancel-next-browser-') as folder:
         with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
             accounts=json.loads((Path(folder)/'accounts.json').read_text());sessions=[]
             for account in accounts[:2]:
                 ctx=browser.new_context(base_url=base,viewport={'width':390,'height':844})

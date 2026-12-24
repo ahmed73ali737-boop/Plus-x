@@ -1,4 +1,5 @@
 """Real Chromium journey for local definition publication and private records."""
+import os
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +13,7 @@ def main():
     errors = []
     with TemporaryDirectory() as folder, running_server(Path(folder)) as (base, _), sync_playwright() as pw:
         accounts = json.loads((Path(folder) / 'accounts.json').read_text())
-        browser = pw.chromium.launch(args=['--no-sandbox', '--disable-dev-shm-usage'])
+        browser = pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox', '--disable-dev-shm-usage'])
 
         def signed(role):
             context = browser.new_context(base_url=base, viewport={'width': 390, 'height': 844}, locale='ar-YE')

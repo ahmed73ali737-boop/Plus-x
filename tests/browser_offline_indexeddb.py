@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import json,re
 from playwright.sync_api import sync_playwright
@@ -7,7 +8,7 @@ try:
     source=(ROOT/'web/offline.mjs').read_text(encoding='utf-8')
     source=re.sub(r"^import .*?;\s*$",'',source,flags=re.M).replace('export ','')
     with sync_playwright() as p:
-        browser=p.chromium.launch(args=['--no-sandbox'])
+        browser=p.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
         report['chromium_version']=browser.version
         report['browser_source']='Playwright-managed Chromium'
         page=browser.new_page()

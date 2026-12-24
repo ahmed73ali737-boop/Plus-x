@@ -13,7 +13,7 @@ def main():
     with TemporaryDirectory(prefix='px-public-plans-') as directory:
         temp = Path(directory)
         with running_server(temp) as (origin, _), sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
+            browser = pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
             guest = browser.new_context(locale='ar', viewport={'width':375,'height':812})
             page = guest.new_page()
             page.goto(origin+'/plans')

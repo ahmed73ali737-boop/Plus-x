@@ -1,4 +1,5 @@
 """Suspend/resume through real UI with lost acknowledgement and retained read access."""
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -10,7 +11,7 @@ from test_admission_http_ack import running_server
 def main():
     with tempfile.TemporaryDirectory() as folder:
         with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+            browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox','--disable-dev-shm-usage'])
             try:
                 creds=json.loads((Path(folder)/'accounts.json').read_text())
                 def signed(cred):

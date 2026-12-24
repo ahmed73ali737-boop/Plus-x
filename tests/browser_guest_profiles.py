@@ -1,4 +1,5 @@
 """Two event directories and CSV exports keep the same person's profiles separate."""
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -10,7 +11,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         temp=Path(folder)
         with running_server(temp) as (base,_),sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+            browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox','--disable-dev-shm-usage'])
             try:
                 context=browser.new_context(base_url=base)
                 credentials=json.loads((temp/'accounts.json').read_text())[0]

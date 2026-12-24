@@ -1,4 +1,5 @@
 """Real owner dashboard and platform directory, including revoked refresh."""
+import os
 import json,tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -9,7 +10,7 @@ from test_admission_http_ack import running_server
 def main():
     with tempfile.TemporaryDirectory(prefix='px-overview-browser-') as folder:
         with running_server(Path(folder)) as (base,_),sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
             accounts=json.loads((Path(folder)/'accounts.json').read_text())
             sessions=[]
             for credential in accounts[:3]:

@@ -1,4 +1,5 @@
 """Local file round trip with no server, network or active policy."""
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -20,7 +21,7 @@ def main():
         html=base/'page.html'
         run(html)
         assert root.name not in html.read_text(encoding='utf-8')
-        browser=pw.chromium.launch(args=['--no-sandbox'])
+        browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
         page=browser.new_page(viewport=dict(width=360,height=820),offline=True)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))

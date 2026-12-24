@@ -1,4 +1,5 @@
 """Native HTTP/Chromium certificate journey; executed in the guest CI job."""
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -13,7 +14,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='certificate-browser-') as folder:
             temp=Path(folder)
             with running_server(temp) as (base,staff), sync_playwright() as pw:
-                browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+                browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox','--disable-dev-shm-usage'])
                 context=browser.new_context(viewport={'width':1440,'height':1000},locale='ar-YE',timezone_id='Asia/Aden',accept_downloads=True)
                 page=context.new_page();errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 admin=next(x for x in json.loads((temp/'accounts.json').read_text()) if x['email']=='admin@pulsex.test')

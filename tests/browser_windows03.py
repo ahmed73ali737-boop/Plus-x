@@ -1,4 +1,5 @@
 """Chromium DOM + real backend HTTP through an explicit Python bridge.
+import os
 Native browser network, native browser cookies, service workers and IndexedDB are NOT tested.
 This bridge deliberately replaces browser transport. Storage below is a test double.
 """
@@ -39,7 +40,7 @@ def mark(name):
     checks.append(name);print('PASS',name,flush=True)
 
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path=os.environ.get('PX_QA_CHROMIUM') or shutil.which('chromium'),args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser=p.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or os.environ.get('PX_QA_CHROMIUM') or shutil.which('chromium'),args=['--no-sandbox','--disable-dev-shm-usage'])
     page=browser.new_page(viewport={'width':1440,'height':1000});page.on('pageerror',lambda e:errors.append(str(e)))
     client=httpx.Client(base_url=URL,timeout=20,trust_env=False)
     def bridge(req):

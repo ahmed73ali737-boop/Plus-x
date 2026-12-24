@@ -43,7 +43,7 @@ def run():
                         time.sleep(.1)
                 else: raise RuntimeError("QA server startup timeout")
                 with sync_playwright() as playwright:
-                    executable = os.environ.get("PULSEX_TEST_CHROMIUM_PATH")
+                    executable = os.environ.get("PX_CHROMIUM_EXECUTABLE") or os.environ.get("PULSEX_TEST_CHROMIUM_PATH")
                     options = {"args": ["--no-sandbox", "--disable-dev-shm-usage"]}
                     if executable: options["executable_path"] = executable
                     browser = playwright.chromium.launch(**options)

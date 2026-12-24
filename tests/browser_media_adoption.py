@@ -1,4 +1,5 @@
 """Mobile component with live isolated API, draft and public media directory."""
+import os
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -12,7 +13,7 @@ from test_admission_http_ack import running_server
 
 def main():
     with TemporaryDirectory() as folder, running_server(Path(folder)) as (base,_), sync_playwright() as pw:
-        browser=pw.chromium.launch(args=['--no-sandbox'])
+        browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
         accounts=json.loads((Path(folder)/'accounts.json').read_text())
         contexts=[]
         for account in accounts[:2]:

@@ -1,4 +1,5 @@
 """Real browser journeys on a loopback server with disposable accounts and SQLite."""
+import os
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -185,7 +186,7 @@ def main():
     with TemporaryDirectory() as directory, sync_playwright() as pw:
         temp = Path(directory)
         with running_server(temp) as (base, _):
-            browser = pw.chromium.launch(args=['--no-sandbox', '--disable-dev-shm-usage'])
+            browser = pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox', '--disable-dev-shm-usage'])
             try:
                 accounts = json.loads((temp / 'accounts.json').read_text())
                 admin_context, _ = login(browser, base, accounts[0])

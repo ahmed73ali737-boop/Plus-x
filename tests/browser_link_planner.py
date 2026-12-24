@@ -1,4 +1,5 @@
 """Offline Arabic hardlink allocation with a round trip to the inventory reader."""
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -33,7 +34,7 @@ def main():
         assert 'private-a' not in html.read_text(encoding='utf-8')
         run(root/'private-b/out',ok=False)
         run(html,ok=False)
-        browser = pw.chromium.launch(args=['--no-sandbox'])
+        browser = pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
         page = browser.new_page(viewport=dict(width=360,height=820),offline=True)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))

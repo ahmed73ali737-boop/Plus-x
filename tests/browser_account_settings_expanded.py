@@ -1,4 +1,5 @@
 """Native Chromium settings/inbox scenarios with real isolated HTTP storage.
+import os
 
 Only named network-failure scenarios intercept transport; account APIs remain real.
 """
@@ -29,7 +30,7 @@ def main():
                 accounts=json.loads((temp/'accounts.json').read_text())
                 admin=next(a for a in accounts if a['role']=='platform')
                 recipient=next(a for a in accounts if a['role']=='organizer')
-                browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
+                browser=pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
                 try:
                     guest=browser.new_context(viewport={'width':390,'height':844},locale='ar-YE',color_scheme='light')
                     page=guest.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
@@ -158,6 +159,7 @@ def main():
                         ap.locator('.preferences-launcher').click()
                         expect(ap.get_by_role('dialog').get_by_label('المظهر',exact=True)).to_have_value('dark')
                         ap.get_by_role('button',name='إغلاق الإعدادات',exact=True).click()
+                        expect(ap.get_by_role('dialog')).to_have_count(0)
                     with scenario('non_platform_inbox_has_no_sender_form_and_defaults_are_isolated'):
                         expect(rp.get_by_label('تباين عالٍ')).not_to_be_checked()
                         assert rp.get_by_label('رقم الهاتف أو بريد حساب قديم',exact=True).count()==0

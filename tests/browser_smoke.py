@@ -96,7 +96,7 @@ try:
         return heading
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
+        browser = p.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=["--no-sandbox", "--disable-dev-shm-usage"])
         context = browser.new_context(viewport={"width": 1440, "height": 1000}, locale="ar-YE")
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))

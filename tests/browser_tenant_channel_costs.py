@@ -1,4 +1,5 @@
 """Real Chromium + real bounded loopback relay; synthetic data, no external provider."""
+import os
 import re,json,socket,tempfile,threading,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -37,7 +38,7 @@ def main():
                         time.sleep(.1)
                     else:raise RuntimeError('server not ready')
                 with sync_playwright() as pw:
-                    browser=pw.chromium.launch(args=['--no-sandbox']);contexts=[]
+                    browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox']);contexts=[]
                     for cred in app.state.seed_credentials[1:3]:
                         ctx=browser.new_context(base_url=base,viewport={'width':390,'height':844})
                         response=ctx.request.post('/api/auth/login',data=cred);assert response.ok

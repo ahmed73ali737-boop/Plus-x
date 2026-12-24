@@ -21,7 +21,7 @@ def main():
             uid=session.post('/api/auth/login',json=account).json()['user']['id']
         routes=json.dumps([dict(site_id='platform',owner_id=uid,directory=str(folder))])
         with patch.dict(os.environ,{'PX_ANALYTICS_LOCAL_ROUTES':routes}), running_server(root) as (url,_), sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=os.environ.get("PX_CHROMIUM_EXECUTABLE") or None, args=['--no-sandbox'])
             context,user=login(browser,url,account)
             assert user['id']==uid
             api='/api/admin/sites/platform/metrics'

@@ -12,7 +12,7 @@ def main():
     with TemporaryDirectory(prefix='px-catalog-') as directory:
         temp = Path(directory)
         with running_server(temp) as (origin, _), sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
+            browser = pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
             accounts = json.loads((temp/'accounts.json').read_text())
             def open_role(role):
                 account = next(a for a in accounts if a['role'] == role)

@@ -137,7 +137,7 @@ def main():
             assert PRIVATE_EMAIL not in serialized and PRIVATE_PHONE not in serialized and HIDDEN_NAME not in serialized
             mark('safe_public_people_projection_with_upcoming_archive_event')
 
-            executable = os.environ.get('CHROMIUM_PATH') or os.environ.get('PX_QA_CHROMIUM') or shutil.which('chromium')
+            executable = os.environ.get('PX_CHROMIUM_EXECUTABLE') or os.environ.get('CHROMIUM_PATH') or os.environ.get('PX_QA_CHROMIUM') or shutil.which('chromium')
             browser = playwright.chromium.launch(executable_path=executable, args=['--no-sandbox', '--disable-dev-shm-usage'])
             context = browser.new_context(locale='ar', timezone_id='America/Los_Angeles',
                                           viewport={'width': 390, 'height': 844}, service_workers='block')

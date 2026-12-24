@@ -48,9 +48,11 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
     card.replaceChildren(h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,contrast.node,motion.node,enabled.node,save,state);
   }
   await loadPreferences();
+  if(!host.isConnected)return;
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
   const sessionStatus=h('p',{role:'status'});
   await tenantContextPanel(host);
+  if(!host.isConnected)return;
   host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),revokeOtherSessionsButton(sessionStatus),securityHistoryButton(),sessionStatus));
   const inbox=h('section',{class:'card preference-card','aria-label':'صندوق الإشعارات'});host.append(inbox);
   async function refresh(){
@@ -64,6 +66,7 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
     }
   }
   try{await refresh();}catch{inbox.append(h('p',{role:'alert'},'تعذر تحميل الرسائل. تحقق من الاتصال.'),button('إعادة المحاولة',refresh));}
+  if(!host.isConnected)return;
   if(user?.role==='platform'){
     const email=h('input',{type:'text',inputmode:'tel',required:true,maxlength:200,autocomplete:'off'}),title=h('input',{required:true,maxlength:160}),body=h('textarea',{required:true,maxlength:2000,rows:4});
     const output=h('p',{role:'status','aria-live':'polite'}),send=h('button',{type:'submit',class:'btn'},'إرسال إلى صندوق الحساب');
