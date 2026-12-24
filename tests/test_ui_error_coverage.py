@@ -296,6 +296,19 @@ def test_pillow_cve_2026_137940_mitigated_and_tiff_rejected():
         image_data("data:image/png;base64," + base64.b64encode(tiff_bytes).decode())
 
 
+def test_browser_scripts_write_generated_evidence_under_qa_not_tracked_artifacts():
+    """Browser QA scripts must not overwrite tracked artifacts/ bytes (breaks CI provenance)."""
+    from pathlib import Path
+
+    for path in sorted(Path("tests").glob("browser_*.py")):
+        src = path.read_text(encoding="utf-8")
+        assert "artifacts/" not in src, f"{path} writes to tracked artifacts/ instead of qa/"
+
+    workflow = Path(".github/workflows/guest-qr-ci.yml").read_text(encoding="utf-8")
+    assert "qa/account-settings/" in workflow
+    assert "artifacts/account-settings/" not in workflow
+
+
 
 
 

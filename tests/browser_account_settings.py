@@ -1,5 +1,4 @@
 """Native HTTP browser journey: preferences, admin delivery and recipient inbox."""
-import os
 import json, os, socket, tempfile, threading, time
 from pathlib import Path
 import uvicorn
@@ -17,7 +16,7 @@ def run():
         try:
             with socket.create_connection(('127.0.0.1',4387),timeout=.1):break
         except OSError:time.sleep(.05)
-    evidence=Path('artifacts/account-settings');evidence.mkdir(parents=True,exist_ok=True)
+    evidence=Path('qa/account-settings');evidence.mkdir(parents=True,exist_ok=True)
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or os.environ.get('CHROMIUM_EXECUTABLE') or None,args=['--no-sandbox'])
