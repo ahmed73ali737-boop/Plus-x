@@ -54,3 +54,27 @@ if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 """
     proc = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_web_modules_static_safety_and_a11y_basics():
+    from pathlib import Path
+    import re
+
+    findings = []
+    for path in sorted(Path("web").glob("*.mjs")):
+        src = path.read_text(encoding="utf-8")
+        for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML"):
+            if sink in src:
+                findings.append(f"{path.name}: forbidden {sink}")
+        for match in re.finditer(r"h\(\s*['\"]button['\"]\s*,\s*\{([^}]*)\}", src):
+            if "type" not in match.group(1):
+                findings.append(f"{path.name}: button missing type -> {match.group(0)[:50]}")
+        for match in re.finditer(r"h\(\s*['\"]img['\"]\s*,\s*\{([^}]*)\}", src):
+            if "alt" not in match.group(1):
+                findings.append(f"{path.name}: img missing alt -> {match.group(0)[:50]}")
+        for match in re.finditer(r"target\s*:\s*['\"]_blank['\"]", src):
+            window = src[max(0, match.start() - 40):match.end() + 80]
+            if "noopener" not in window:
+                findings.append(f"{path.name}: target=_blank missing noopener")
+    assert not findings, findings
+

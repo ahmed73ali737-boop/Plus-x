@@ -429,13 +429,23 @@ PostgreSQL: 296 نجاحًا و10 إخفاقات في المحاولة الأو�
   - ذيل الدفعة 1 (`test_invitation*` .. `test_public_quiz_privacy`، 28 ملفًا): **425 نجاحًا، 1 تخطٍّ، صفر فشل** (بعد تمرير `test_journey_boundaries.py` بوجود `fake-indexeddb`).
   - الدفعة 1 والدفعة 2 وصلتا قبل انقضاء حدّ الـ 10 دقائق إلى ~860 و~334 اختبارًا إضافيًا دون أي فشل فعلي في التطبيق.
 
+## 24 ديسمبر 2026 — إغلاق اختبار المتصفح الـ60/60، وفحوص Android/QR، وقبول PostgreSQL 16 المحلي وأدلة الأداء
 
-
-
-
-
-
-
-
-
-
+- نقطة الأساس `5d5ba5c` (متطابقة مع `origin/main`).
+- **تحديث واجتياز آخر اختبار متصفح (`60 / 60` Chromium ناجح فعليًا)**: تحديث `tests/browser_functional_workflows.py` ليتوافق مع التدفق الإنتاجي الحالي (النافذة المتداخلة `+ إضافة عضو بدون حساب`، اعتماد الطلبات عبر المشرف المستقل و`tracking_token`، التكليف والإنشاء بالهاتف أولًا، موافقة الإشعار المؤرخ عند التسجيل الفوري، وتأكيد كلمة المرور)؛ النتيجة **42 / 42 سيناريو ناجحًا بصفر أخطاء JS**، وحُدّث `qa/functional-workflows/results.json`.
+- **حارس اختبار انحدار دائم إضافي**:
+  - إصلاح عزل `tests/test_self_certificate_limits.py` عبر استدعاء `install_sql_persistence()` عند تشغيله منفردًا.
+  - إضافة `test_web_modules_static_safety_and_a11y_basics()` في `tests/test_ui_error_coverage.py` (5/5 ناجح).
+- **فحوص Android وQR وبناء APK المعاينة**:
+  - نجاح `android/tests/ServerPolicyCheck.java` (**25 / 25**) و`android/tests/QrDecoderCheck.java` بعد تثبيت `libzxing-core-java` و`libzxing-javase-java` محليًا (دورة تشفير/فك QR ورفض الصورة الفارغة، دون عتاد كاميرا).
+  - نجاح بناء حزمة المعاينة `tools/build_android_apk.py` باستخدام Android SDK 35 وJDK 21 والتحقق من بصمة `com.google.zxing:core:3.5.3` والتوقيع التجريبي ولائحة الأذونات (`android/app/build/` مستثنى في `.gitignore`).
+- **قبول PostgreSQL 16.16 المحلي والترحيلات 001–090**:
+  - تشغيل خادم `PostgreSQL 16.16` محليًا وتنفيذ:
+    - `tests/postgres_native_acceptance.py`: **29 / 29 ناجح** (شاملًا `001`–`090` وتطابق البصمات وتزامن التسجيل والبوابة).
+    - `tests/postgres_invitations_acceptance.py`: **24 / 24 ناجح**.
+    - `tests/postgres_upgrade_rehearsal.py`: **ناجح** (ترحيل، حقن فشل وتراجع DDL، `pg_dump`/`pg_restore`، وتطابق البصمات).
+    - `tests/postgres_mixed_load.py` (40 زائرًا / 4 عمال): **ناجح** (`0.0` نسبة خطأ، `ledger_matches=true`).
+    - `tests/postgres_capacity_smoke.py`: **ناجح** (`1000` قراءة + `1000` كتابة مجمّعة بصفر أخطاء).
+    - اختبارات `CERTIFICATE_TEST_POSTGRES=true` على `test_self_certificate_*` (غير المعزولة بـ Landlock): **9 ناجحة، صفر فشل** (و16 تخطيًا لأن الحاوية لا توفر `Landlock ABI3+/libseccomp`).
+- **فحوص القبول والحمل المحلية الإضافية**:
+  - `tests/ux_contract_w08..w10.py` (**3/3**)، `tests/http_smoke.py` (**7/7** + 1000 إرسال)، `tests/native_acceptance.py` (**32/32**)، `tests/invitations_native_acceptance.py` (**21/21**)، `tests/security_hardening.py` (**13/13**)، `tests/sdk_native_smoke.py` (**15/15**)، `tests/analytics_inbox_capacity.py` (**1000/1000**)، `tests/guest_capacity_smoke.py` (**1000** ضيف/دخول)، `tests/exhibition_scale_smoke.py` (**70** جهة / 700 طلب بصفر أخطاء)، و`tests/test_ui_error_coverage.py` + `test_readiness_report` + `test_api_contract` + `test_pwa_install_contract` (**18/18** مع `generate_openapi.py --check` و`dev_diagnostics.py`).

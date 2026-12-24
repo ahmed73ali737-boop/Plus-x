@@ -12,6 +12,8 @@ from app.self_certificates_db import rate_buckets
 
 
 def _assert_shared_bucket(url):
+    from app.infrastructure.persistence import install_sql_persistence
+    install_sql_persistence()
     timeout_option = 'timeout' if url.startswith('sqlite:') else 'connect_timeout'
     engines = [create_engine(url, connect_args={timeout_option: 20}) for _ in range(2)]
     # A one-hour window keeps every consume in this test inside the same bucket.

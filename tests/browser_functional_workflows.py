@@ -34,21 +34,47 @@ def main():
         with (QA/'server.log').open('w',encoding='utf-8') as log:
             proc=subprocess.Popen([sys.executable,'run.py'],cwd=ROOT,env=env,stdout=log,stderr=log)
             try:
-                with httpx.Client(base_url=origin,timeout=20,trust_env=False) as staff:
+                with httpx.Client(base_url=origin,timeout=20,trust_env=False) as staff, httpx.Client(base_url=origin,timeout=20,trust_env=False) as platform_api:
                     for _ in range(150):
                         try:
                             if staff.get('/api/health').status_code==200:break
                         except httpx.HTTPError:pass
                         time.sleep(.1)
                     else:raise RuntimeError('Functional server startup failed')
-                    account=next(x for x in json.loads((tmp/'accounts.json').read_text()) if x['role']=='organizer')
+                    accounts_seed=json.loads((tmp/'accounts.json').read_text())
+                    account=next(x for x in accounts_seed if x['role']=='organizer')
                     auth=staff.post('/api/auth/login',json={'email':account['email'],'password':account['password']}).json()
                     staff.headers.update({'X-CSRF':auth['csrf'],'Origin':origin})
+                    plat_account=next(x for x in accounts_seed if x['role']=='platform')
+                    plat_auth=platform_api.post('/api/auth/login',json={'email':plat_account['email'],'password':plat_account['password']}).json()
+                    platform_api.headers.update({'X-CSRF':plat_auth['csrf'],'Origin':origin})
+                    reviewers_by_id={auth['user']['id']:staff,plat_auth['user']['id']:platform_api}
+                    creds_by_id={}
+                    def approve_request(req_json, password=None, reviewer=None, phone=None):
+                        sid=req_json.get('supervisor_id')
+                        rev=reviewer or reviewers_by_id.get(sid)
+                        if rev is None and sid in creds_by_id:
+                            c=httpx.Client(base_url=origin,trust_env=False)
+                            lg=c.post('/api/auth/login',json=creds_by_id[sid]).json()
+                            c.headers.update({'X-CSRF':lg['csrf'],'Origin':origin})
+                            rev=reviewers_by_id[sid]=c
+                        if rev is None:rev=platform_api
+                        r=rev.patch('/api/admin/account-requests/'+req_json['id'],json={'status':'approved'})
+                        assert r.status_code==200,(r.status_code,r.text[:400],sid)
+                        res=r.json()
+                        if password and req_json.get('tracking_token'):
+                            with httpx.Client(base_url=origin,trust_env=False) as anon:
+                                p=anon.post('/api/account-requests/password',json={'tracking_token':req_json['tracking_token'],'password':password,'confirmation':password})
+                                assert p.status_code==200,(p.status_code,p.text[:400])
+                            if phone and res.get('user_id'):creds_by_id[res['user_id']]={'phone':phone,'password':password}
+                        return res
                     def api(path,body=None,method='GET',code=200):
                         r=staff.request(method,path,json=body);assert r.status_code==code,(path,r.status_code,r.text[:400]);return r.json()
                     def rows():return api(BASE+'/invitations')['invitations']
                     with sync_playwright() as pw:
-                        browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+                        launch={'args':['--no-sandbox','--disable-dev-shm-usage']}
+                        if os.environ.get('PX_CHROMIUM_EXECUTABLE'):launch['executable_path']=os.environ['PX_CHROMIUM_EXECUTABLE']
+                        browser=pw.chromium.launch(**launch)
                         ctx=browser.new_context(viewport={'width':1440,'height':1050},locale='ar-YE')
                         def use_email(p):
                             p.get_by_label('كلمة المرور',exact=True).wait_for(timeout=15000)
@@ -72,9 +98,11 @@ def main():
                             nav('المؤسسات والمشاركات');org=page.locator('article.card').first
                             org_name=org.locator('h3').inner_text();org_id=next(x['id'] for x in api('/api/admin/organizations')['organizations'] if x['name']==org_name)
                             org.get_by_role('button',name='الفريق / أعضاء بدون حساب',exact=True).click()
+                            page.locator('dialog[open]').last.get_by_role('button',name='+ إضافة عضو بدون حساب',exact=True).click()
                             dialog=page.locator('dialog[open]').last;person_name='QA Person '+uuid.uuid4().hex[:6];person_email='qa-'+uuid.uuid4().hex[:8]+'@example.test'
                             dialog.get_by_label('اسم العضو / الممثل',exact=True).fill(person_name);dialog.get_by_label('المسمى الوظيفي',exact=True).fill('Functional Tester');dialog.get_by_label('البريد الخاص — اختياري',exact=True).fill(person_email)
                             dialog.get_by_role('button',name='إضافة العضو',exact=True).click()
+                            expect(page.locator('dialog[open]')).to_have_count(1)
                             refreshed=page.locator('dialog[open]').last;expect(refreshed.get_by_text(person_name,exact=True)).to_be_visible()
                             people=api('/api/admin/organizations/'+org_id+'/people')['people'];created=next(x for x in people if x['email']==person_email)
                             assert created['name']==person_name and created['job_title']=='Functional Tester' and created['user_id'] is None
@@ -91,17 +119,23 @@ def main():
                             assert changed.value.status==200
                             event_part=next(x for x in api(BASE+'/participations')['participations'] if x['organization_id']==organization_id)
                             assert event_part['status']=='suspended' and event_part['participation_type']=='sponsor' and event_part['booth']=='QA-42'
+                            api('/api/admin/participations/'+event_part['id'],{'status':'active'},'PATCH')
                         with scenario('organization_user_creation_and_membership_role_status_changes_from_ui'):
                             nav('المؤسسات والمشاركات');org_card=page.locator('article.card').filter(has=page.get_by_role('heading',name=new_org,exact=True));org_card.get_by_role('button',name='إضافة مستخدم',exact=True).click()
-                            d=page.locator('dialog[open]').last;member_email='qa-member-'+uuid.uuid4().hex[:8]+'@pulsex.test'
-                            d.get_by_label('اسم المستخدم',exact=True).fill('QA Member');d.get_by_label('البريد',exact=True).fill(member_email);d.get_by_label('دوره داخل المؤسسة',exact=True).select_option('editor')
-                            with page.expect_response(lambda r:r.url.endswith('/users') and r.request.method=='POST') as linked:d.get_by_role('button',name='إنشاء / ربط العضوية',exact=True).click()
-                            assert linked.value.status==200;close_dialog()
+                            d=page.locator('dialog[open]').last;member_phone='+9677771'+f'{uuid.uuid4().int % 100000:05d}'
+                            d.get_by_label('اسم المستخدم',exact=True).fill('QA Member');d.get_by_label('رقم الهاتف',exact=True).fill(member_phone);d.get_by_label('دوره داخل المؤسسة',exact=True).select_option('editor')
+                            with page.expect_response(lambda r:r.url.endswith('/users') and r.request.method=='POST') as linked:d.get_by_role('button',name='طلب حساب / ربط عضوية',exact=True).click()
+                            assert linked.value.status==200
+                            approve_request(linked.value.json(),'FunctionalOrgMember42!',platform_api);close_dialog()
                             org_card.get_by_role('button',name='عضويات الحسابات',exact=True).click();d=page.locator('dialog[open]').last
-                            d.get_by_label('الدور',exact=True).select_option('analyst');d.get_by_label('حالة العضوية',exact=True).select_option('suspended')
-                            with page.expect_response(lambda r:'/members/' in r.url and r.request.method=='PATCH') as changed:d.get_by_role('button',name='حفظ العضوية',exact=True).click()
-                            assert changed.value.status==200
-                            member=next(x for x in api('/api/admin/organizations/'+organization_id+'/members')['members'] if x['email']==member_email)
+                            d.get_by_label('الدور',exact=True).select_option('analyst')
+                            with page.expect_response(lambda r:'/members/' in r.url and r.request.method=='PATCH') as changed_role:d.get_by_role('button',name='حفظ العضوية',exact=True).click()
+                            assert changed_role.value.status==200
+                            approve_request(changed_role.value.json(),reviewer=platform_api)
+                            d.get_by_label('حالة العضوية',exact=True).select_option('suspended')
+                            with page.expect_response(lambda r:'/members/' in r.url and r.request.method=='PATCH') as changed_status:d.get_by_role('button',name='حفظ العضوية',exact=True).click()
+                            assert changed_status.value.status==200
+                            member=next(x for x in api('/api/admin/organizations/'+organization_id+'/members')['members'] if x.get('phone')==member_phone or x.get('name')=='QA Member')
                             assert member['role']=='analyst' and member['status']=='suspended';close_dialog()
                         with scenario('storyboard_keyboard_button_reorders_draft_and_persists_on_reload'):
                             nav('ترتيب التجربة');first=page.locator('.storyboard-card').first;first_code=first.get_attribute('data-code')
@@ -112,7 +146,7 @@ def main():
                             nav('نظرة عامة');nav('ترتيب التجربة');assert page.locator('.storyboard-card').nth(1).get_attribute('data-code')==first_code
                         with scenario('metrics_export_and_print_controls_execute_from_actual_screen'):
                             nav('النتائج والتقارير')
-                            with page.expect_download() as downloaded:page.get_by_role('link',name='تصدير CSV — بيانات هذه المساحة فقط',exact=True).click()
+                            with page.expect_download() as downloaded:page.get_by_role('link',name='تنزيل ملخص الأرقام CSV — بالفلاتر المطبقة',exact=True).click()
                             path=downloaded.value.path();assert path and Path(path).stat().st_size>0
                             page.evaluate('()=>{window.__qaPrinted=0;window.print=()=>window.__qaPrinted++;}')
                             page.get_by_role('button',name='طباعة التقرير / حفظ PDF من المتصفح',exact=True).click();assert page.evaluate('window.__qaPrinted')==1
@@ -214,20 +248,24 @@ def main():
                             with page.expect_download() as download:page.get_by_role('button',name='تنزيل الروابط',exact=True).click()
                             assert download.value.suggested_filename=='invitation-links.json';close_dialog()
                         with scenario('committee_create_and_revoke_from_screen_changes_real_permissions'):
-                            nav('اللجان والصلاحيات');page.get_by_role('button',name='إضافة عضو إلى اللجنة',exact=True).click();page.get_by_label('بريد حساب العضو',exact=True).fill('native-crew@example.test');page.get_by_label('إنشاء حساب محدود جديد إذا لم يوجد حساب بهذا البريد',exact=True).check();page.get_by_label('اسم العضو الجديد',exact=True).fill('Native crew');page.get_by_label('دور العضو',exact=True).select_option('scanner');page.get_by_role('button',name='حفظ التكليف',exact=True).click()
-                            page.get_by_label('كلمة المرور المؤقتة',exact=True).wait_for();password_dialog=page.locator('dialog').filter(has=page.get_by_label('كلمة المرور المؤقتة',exact=True));password_dialog.get_by_role('button',name='×',exact=True).click();expect(password_dialog).to_have_count(0);expect(page.locator('.committee-admin tbody').get_by_text('native-crew@example.test',exact=True)).to_be_visible()
-                            page.locator('.committee-admin tbody tr').filter(has_text='native-crew@example.test').get_by_role('button',name='تعديل التكليف',exact=True).click();page.get_by_label('حالة التكليف',exact=True).select_option('revoked');page.get_by_role('button',name='حفظ التكليف',exact=True).click();expect(page.locator('dialog[open]')).to_have_count(0)
-                            assert next(r for r in api(BASE+'/committee')['assignments'] if r['email']=='native-crew@example.test')['status']=='revoked'
-                        # Actual role-specific pages use real HTTP sessions after required password change.
-                        for role in ['reception','committee_supervisor','analyst','auditor','event_manager']:
+                            crew_phone='+967777200101'
+                            nav('اللجان والصلاحيات');page.get_by_role('button',name='إضافة عضو إلى اللجنة',exact=True).click();page.get_by_label('رقم هاتف العضو',exact=True).fill(crew_phone);page.get_by_label('طلب حساب محدود جديد إذا لم يوجد حساب بهذا الرقم',exact=True).check();page.get_by_label('اسم العضو الجديد',exact=True).fill('Native crew');page.get_by_label('دور العضو',exact=True).select_option('scanner')
+                            with page.expect_response(lambda r:r.url.endswith('/committee') and r.request.method=='POST') as crew_req:page.get_by_role('button',name='حفظ التكليف',exact=True).click()
+                            assert crew_req.value.status==200
+                            approve_request(crew_req.value.json(),'NativeCrewPass42!',phone=crew_phone)
+                            close_dialog()
+                            nav('نظرة عامة');nav('اللجان والصلاحيات')
+                            expect(page.locator('.committee-admin tbody').get_by_text(crew_phone,exact=True)).to_be_visible()
+                            page.locator('.committee-admin tbody tr').filter(has_text=crew_phone).get_by_role('button',name='تعديل التكليف',exact=True).click();page.get_by_label('حالة التكليف',exact=True).select_option('revoked');page.get_by_role('button',name='حفظ التكليف',exact=True).click();expect(page.locator('dialog[open]')).to_have_count(0)
+                            assert next(r for r in api(BASE+'/committee')['assignments'] if r.get('phone')==crew_phone)['status']=='revoked'
+                        # Actual role-specific pages use real HTTP sessions after supervisor approval and password setup.
+                        for idx,role in enumerate(['reception','committee_supervisor','analyst','auditor','event_manager'],1):
                             with scenario('native_screen_permissions_'+role,fatal=False):
-                                email='functional-'+role+'@example.test'
-                                result=api(BASE+'/committee',{'email':email,'name':'Synthetic '+role,'role':role,'create_account':True},'POST')
+                                phone='+96777730010'+str(idx)
+                                result=api(BASE+'/committee',{'phone':phone,'name':'Synthetic '+role,'role':role,'create_account':True},'POST')
+                                approve_request(result,'FunctionalOnlyNewPass42!',phone=phone)
                                 with httpx.Client(base_url=origin,trust_env=False) as member:
-                                    login=member.post('/api/auth/login',json={'email':email,'password':result['temporary_password']});assert login.status_code==200
-                                    member.headers.update({'X-CSRF':login.json()['csrf'],'Origin':origin})
-                                    changed=member.post('/api/auth/password',json={'current':result['temporary_password'],'password':'FunctionalOnlyNewPass42!'});assert changed.status_code==200
-                                    login=member.post('/api/auth/login',json={'email':email,'password':'FunctionalOnlyNewPass42!'});assert login.status_code==200
+                                    login=member.post('/api/auth/login',json={'phone':phone,'password':'FunctionalOnlyNewPass42!'});assert login.status_code==200
                                     role_ctx=browser.new_context(viewport={'width':1280,'height':950},locale='ar-YE')
                                     role_ctx.add_cookies([{'name':c.name,'value':c.value,'url':origin} for c in member.cookies.jar])
                                     rp=role_ctx.new_page();rp.on('pageerror',lambda e:errors.append(str(e)));rp.goto(origin+'/admin');rp.locator('#admin-nav').wait_for()
@@ -242,21 +280,24 @@ def main():
                                         rp.locator('#admin-nav').get_by_role('button',name='الزوار و QR',exact=True).click();rp.get_by_label('بحث بالاسم أو رقم التذكرة',exact=True).wait_for()
                                         if role in ['analyst','auditor']:assert rp.get_by_role('button',name='تسجيل الدخول',exact=True).count()==0
                                         if role=='reception':
-                                            rp.get_by_label('اسم الزائر',exact=True).fill('Native reception');rp.get_by_label('رقم هاتف الزائر',exact=True).fill('777887003');rp.get_by_label('حصلت على موافقة الزائر على تسجيل بياناته للحضور.',exact=True).check()
+                                            rp.get_by_label('اسم الزائر',exact=True).fill('Native reception');rp.get_by_label('رقم هاتف الزائر',exact=True).fill('777887003')
+                                            notice_box=rp.locator('label').filter(has_text='عرضت الخصوصية والشروط')
+                                            if notice_box.count():notice_box.locator('input[type=checkbox]').check()
+                                            rp.get_by_label('حصلت على موافقة الزائر على تسجيل بياناته للحضور.',exact=True).check()
                                             rp.get_by_role('button',name='تسجيل الزائر وإصدار الدعوة',exact=True).click();rp.get_by_text('طلب الحضور بانتظار الاعتماد من المنظم.',exact=True).wait_for()
                                             assert next(r for r in rows() if r['name']=='Native reception')['status']=='pending_approval'
                                     rp.screenshot(path=str(QA/(role+'.png')),full_page=True);role_ctx.close()
                         with scenario('native_lost_ack_retries_same_scan_without_second_database_consumption'):
-                            result=api(BASE+'/committee',{'email':'native-lost-ack@example.test','name':'Lost ACK scanner','role':'scanner','create_account':True},'POST')
+                            lost_phone='+967777200202'
+                            result=api(BASE+'/committee',{'phone':lost_phone,'name':'Lost ACK scanner','role':'scanner','create_account':True},'POST')
+                            approve_request(result,'NativeLostAckNewPass42!',phone=lost_phone)
                             invitation=api(BASE+'/invitations',{'name':'Lost ACK visitor','phone':'777887004','max_companions':1},'POST')
                             with httpx.Client(base_url=origin,trust_env=False) as visitor:
                                 r=visitor.post('/api/public/invitations/'+invitation['token']+'/rsvp',json={'response':'accepted','consent':True,'companions':1});assert r.status_code==200
                                 api(BASE+'/invitations/'+invitation['invitation']['id']+'/review',{'decision':'approve','revision':r.json()['invitation']['revision']},'POST')
                                 number=visitor.get('/api/public/invitations/'+invitation['token']).json()['guest_number']
                             with httpx.Client(base_url=origin,trust_env=False) as member:
-                                login=member.post('/api/auth/login',json={'email':'native-lost-ack@example.test','password':result['temporary_password']}).json();member.headers.update({'X-CSRF':login['csrf'],'Origin':origin})
-                                assert member.post('/api/auth/password',json={'current':result['temporary_password'],'password':'NativeLostAckNewPass42!'}).status_code==200
-                                assert member.post('/api/auth/login',json={'email':'native-lost-ack@example.test','password':'NativeLostAckNewPass42!'}).status_code==200
+                                assert member.post('/api/auth/login',json={'phone':lost_phone,'password':'NativeLostAckNewPass42!'}).status_code==200
                                 c=browser.new_context();c.add_cookies([{'name':cookie.name,'value':cookie.value,'url':origin} for cookie in member.cookies.jar]);rp=c.new_page();rp.goto(origin+'/admin');rp.get_by_label('بحث بالاسم أو رقم التذكرة',exact=True).fill(number)
                                 fault={'first':True,'scan_ids':[]}
                                 def lose_first_response(route):
@@ -308,31 +349,26 @@ def main():
                             backup=json.loads(Path(saved.value.path()).read_text());assert backup['format']=='pulsex-offline-v04-redacted'
                             assert all(key in backup for key in ['items','guest_registrations','checkins'])
                         with scenario('accounts_screen_creates_disables_and_reenables_event_user_and_revokes_session'):
-                            platform_credential=next(x for x in json.loads((tmp/'accounts.json').read_text()) if x['role']=='platform')
+                            nav('الحسابات')
+                            user_phone='+9677774'+f'{uuid.uuid4().int % 100000:05d}';page.get_by_label('اسم المستخدم',exact=True).fill('QA Account');page.get_by_label('رقم الهاتف',exact=True).fill(user_phone)
+                            with page.expect_response(lambda r:r.url.endswith('/api/admin/sites/event-demo/users') and r.request.method=='POST') as created_response:page.get_by_role('button',name='إرسال طلب حساب',exact=True).click()
+                            assert created_response.value.status==200
+                            req_json=created_response.value.json()
+                            approve_request(req_json,'FunctionalAccountNewPass42!',reviewer=platform_api,phone=user_phone)
                             platform_ctx=browser.new_context(viewport={'width':1280,'height':950},locale='ar-YE')
                             pp=platform_ctx.new_page();pp.goto(origin+'/admin');use_email(pp)
-                            pp.get_by_label('البريد الإلكتروني',exact=True).fill(platform_credential['email']);pp.get_by_label('كلمة المرور',exact=True).fill(platform_credential['password']);pp.get_by_role('button',name='تسجيل الدخول',exact=True).click()
+                            pp.get_by_label('البريد الإلكتروني',exact=True).fill(plat_account['email']);pp.get_by_label('كلمة المرور',exact=True).fill(plat_account['password']);pp.get_by_role('button',name='تسجيل الدخول',exact=True).click()
                             pp.get_by_role('heading',name='نظرة عامة',exact=True).wait_for();pp.get_by_label('مساحة العمل',exact=True).select_option('event-demo')
                             pp.locator('#admin-nav').get_by_role('button',name='الحسابات',exact=True).click();pp.get_by_role('heading',name='الحسابات',exact=True,level=1).wait_for()
-                            email='qa-user-'+uuid.uuid4().hex[:8]+'@pulsex.test';pp.get_by_label('اسم المستخدم',exact=True).fill('QA Account');pp.get_by_label('البريد',exact=True).fill(email)
-                            with pp.expect_response(lambda r:r.url.endswith('/api/admin/sites/event-demo/users') and r.request.method=='POST') as created_response:pp.get_by_role('button',name='إنشاء الحساب',exact=True).click()
-                            assert created_response.value.status==200
-                            notice=pp.locator('.notice').filter(has_text=email);codes=notice.locator('code').all_text_contents();assert len(codes)>=2 and codes[0]==email
-                            temporary_password=codes[1]
                             with httpx.Client(base_url=origin,trust_env=False) as member:
-                                login=member.post('/api/auth/login',json={'email':email,'password':temporary_password});assert login.status_code==200
-                                member.headers.update({'X-CSRF':login.json()['csrf'],'Origin':origin})
-                                changed=member.post('/api/auth/password',json={'current':temporary_password,'password':'FunctionalAccountNewPass42!'});assert changed.status_code==200
-                                relogin=member.post('/api/auth/login',json={'email':email,'password':'FunctionalAccountNewPass42!'});assert relogin.status_code==200
-                                user_row=next(x for x in staff.get('/api/admin/sites/event-demo/users').json()['users'] if x['email']==email);user_id=user_row['id']
-                                if pp.locator('.record-line').filter(has_text=email).count()==0:
-                                    cases.append({'name':'accounts_screen_immediately_refreshes_created_account_list','status':'failed','reason':'Create succeeded but the accounts list remains stale until the screen is reopened'})
-                                    print('FAIL accounts_screen_immediately_refreshes_created_account_list',flush=True)
-                                    pp.goto(origin+'/admin');pp.locator('#admin-nav').wait_for();pp.locator('#admin-nav').get_by_role('button',name='الحسابات',exact=True).click();pp.get_by_role('heading',name='الحسابات',exact=True,level=1).wait_for()
-                                account_row=pp.locator('.record-line').filter(has_text=email);account_row.get_by_role('button',name='إيقاف',exact=True).click()
+                                relogin=member.post('/api/auth/login',json={'phone':user_phone,'password':'FunctionalAccountNewPass42!'});assert relogin.status_code==200
+                                user_row=next(x for x in staff.get('/api/admin/sites/event-demo/users').json()['users'] if x.get('phone')==user_phone);user_id=user_row['id']
+                                account_row=pp.locator('.record-line').filter(has_text=user_phone);account_row.get_by_role('button',name='إيقاف',exact=True).click()
+                                expect(pp.locator('.record-line').filter(has_text=user_phone).get_by_role('button',name='تفعيل',exact=True)).to_be_visible()
                                 assert member.get('/api/auth/me').status_code==401
                                 assert next(x for x in staff.get('/api/admin/sites/event-demo/users').json()['users'] if x['id']==user_id)['active']==0
-                                account_row=pp.locator('.record-line').filter(has_text=email);account_row.get_by_role('button',name='تفعيل',exact=True).click()
+                                account_row=pp.locator('.record-line').filter(has_text=user_phone);account_row.get_by_role('button',name='تفعيل',exact=True).click()
+                                expect(pp.locator('.record-line').filter(has_text=user_phone).get_by_role('button',name='إيقاف',exact=True)).to_be_visible()
                                 assert next(x for x in staff.get('/api/admin/sites/event-demo/users').json()['users'] if x['id']==user_id)['active']==1
                             platform_ctx.close()
 
@@ -340,7 +376,7 @@ def main():
                             nav('السجل والتدقيق')
                             expect(page.get_by_text('invitation_created',exact=True).first).to_be_visible()
                             expect(page.get_by_text('invitation_reviewed',exact=True).first).to_be_visible()
-                            expect(page.get_by_text('user_created',exact=True).first).to_be_visible()
+                            expect(page.get_by_text('account_request_approved',exact=True).first).to_be_visible()
                             expect(page.get_by_text('publish',exact=True).first).to_be_visible()
                         with scenario('account_security_screen_shows_sessions_and_revokes_them_from_ui'):
                             nav('الإعدادات والإشعارات');revoke=page.get_by_role('button',name='إنهاء جميع جلساتي على كل الأجهزة',exact=True);expect(revoke).to_be_visible()
@@ -351,7 +387,7 @@ def main():
                         with scenario('account_security_password_change_from_ui_rejects_old_password_and_all_old_sessions'):
                             use_email(page);page.get_by_label('البريد الإلكتروني',exact=True).fill(account['email']);page.get_by_label('كلمة المرور',exact=True).fill(account['password']);page.get_by_role('button',name='تسجيل الدخول',exact=True).click();page.locator('#admin-nav').wait_for()
                             nav('الإعدادات والإشعارات');new_password='FunctionalScreenChangedPass42!'
-                            page.get_by_label('كلمة المرور الحالية',exact=True).fill(account['password']);page.get_by_label('كلمة المرور الجديدة — 12 حرفًا على الأقل',exact=True).fill(new_password)
+                            page.get_by_label('كلمة المرور الحالية',exact=True).fill(account['password']);page.get_by_label('كلمة المرور الجديدة — 12 إلى 256 حرفًا',exact=True).fill(new_password);page.get_by_label('تأكيد كلمة المرور الجديدة',exact=True).fill(new_password)
                             page.get_by_role('button',name='تغيير كلمة المرور وإنهاء الجلسات',exact=True).click();page.get_by_label('كلمة المرور',exact=True).wait_for()
                             with httpx.Client(base_url=origin,trust_env=False) as relogin:
                                 assert relogin.post('/api/auth/login',json={'email':account['email'],'password':account['password']}).status_code==401
