@@ -76,7 +76,7 @@ def composite_branding(image, manifest):
     bbox=draw.textbbox((0,0),manifest['label'],font=font)
     rules.require_label_fits(bbox[2]-bbox[0], r['width'], manifest['padding'])
     draw.text((r['x']+manifest['padding']-bbox[0],r['y']+manifest['padding']-bbox[1]),manifest['label'],font=font,fill='#202020')
-    with Image.open(BytesIO(verified_bytes(logo_path(manifest['logo_sha256']),manifest['logo_sha256'],'BRANDING_ASSET_UNAVAILABLE'))) as logo:
+    with Image.open(BytesIO(verified_bytes(logo_path(manifest['logo_sha256']),manifest['logo_sha256'],'BRANDING_ASSET_UNAVAILABLE')), formats=('PNG',)) as logo:
         resized=logo.convert('RGBA').resize((logo_rect['width'],logo_rect['height']),Image.Resampling.LANCZOS)
         result.alpha_composite(resized,(logo_rect['x'],logo_rect['y']))
     return result

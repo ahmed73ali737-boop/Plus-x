@@ -34,7 +34,7 @@ def test_editor_width_fit_scroll_zoom_and_original_geometry(browser_server,tmp_p
     folder=evidence(tmp_path,'editor-'+kind+'-'+str(size[0]));checks=[];errors=[]
     out=BytesIO();Image.new('RGB',size,'white').save(out,format=kind,resolution=150)
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+        browser=pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
         context=browser.new_context(viewport={'width':1366,'height':768},locale='ar-YE')
         auth=context.request.post(browser_server+'/api/auth/login',data={'email':'self-a@example.test','password':PASSWORD});assert auth.status==200
         headers={'Origin':browser_server,'X-CSRF':auth.json()['csrf']}
@@ -138,7 +138,7 @@ def public_fixture(page,base,value):
 def test_participant_header_and_share_text_absence_on_all_fallbacks(browser_server,tmp_path):
     folder=evidence(tmp_path,'participant');text='نص ثابت مصطنع للمشاركة 🔖 عربي English';checks=[];errors=[]
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+        browser=pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
         context=browser.new_context(viewport={'width':390,'height':844},accept_downloads=True,service_workers='block')
         page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
         page.add_init_script("""window.__shares=[];window.__opens=[];window.__clipboard=0;
@@ -201,7 +201,7 @@ def test_participant_header_and_share_text_absence_on_all_fallbacks(browser_serv
 def test_long_text_single_preparation_rejection_and_invalid_header(browser_server,tmp_path):
     folder=evidence(tmp_path,'edge-cases');text='نص طويل ثابت 🔖 '*150
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+        browser=pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
         context=browser.new_context(viewport={'width':390,'height':844},service_workers='block');page=context.new_page()
         page.add_init_script("""window.__shares=[];window.__opens=[];window.__downloads=0;window.__pending=[];
         const original=window.fetch;window.fetch=(url,init)=>{if(String(url).includes('/api/public/self-certificates/receive/synthetic-private-capability/download')){window.__downloads++;return new Promise(resolve=>window.__pending.push(()=>resolve(original(url,init))));}return original(url,init);};

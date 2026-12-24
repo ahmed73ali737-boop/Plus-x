@@ -20,7 +20,7 @@ def validate_payload(data, media_type):
         else:
             signature=b'\x89PNG\r\n\x1a\n' if media_type=='image/png' else b'\xff\xd8\xff'
             if not data.startswith(signature): raise ValueError()
-            with Image.open(io.BytesIO(data)) as im:
+            with Image.open(io.BytesIO(data), formats=('PNG', 'JPEG')) as im:
                 if im.format != {'image/png':'PNG','image/jpeg':'JPEG'}[media_type] or im.width*im.height>16_000_000:
                     raise ValueError()
                 im.verify()

@@ -65,7 +65,7 @@ def image_data(raw):
     require_image_reference(raw)
     try:
         data = base64.b64decode(raw.split(',', 1)[1], validate=True)
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=('PNG', 'JPEG')) as im:
             require_image_within_limits(im.format, im.width, im.height)
             im.load()
             result = io.BytesIO()
@@ -88,7 +88,7 @@ def render(row, verification_url, output_format='PNG'):
     draw = ImageDraw.Draw(page)
 
     def paint_image(uri, x, y, w, h):
-        with Image.open(io.BytesIO(base64.b64decode(uri.split(',', 1)[1]))) as im:
+        with Image.open(io.BytesIO(base64.b64decode(uri.split(',', 1)[1])), formats=('PNG', 'JPEG')) as im:
             resized = im.convert('RGBA').resize((round(w*scale), round(h*scale)), Image.Resampling.LANCZOS)
             page.paste(resized, (round(x*scale), round(y*scale)), resized)
 

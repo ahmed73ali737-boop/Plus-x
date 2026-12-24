@@ -1,5 +1,4 @@
 """Native Chromium settings/inbox scenarios with real isolated HTTP storage.
-import os
 
 Only named network-failure scenarios intercept transport; account APIs remain real.
 """

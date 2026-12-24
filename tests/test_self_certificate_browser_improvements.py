@@ -75,7 +75,7 @@ def test_editor_admin_participant_and_prepared_share(browser_server,tmp_path):
             time.sleep(.05)
         raise AssertionError('Synthetic browser race did not reach expected state')
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+        browser=pw.chromium.launch(executable_path=os.environ.get('PX_CHROMIUM_EXECUTABLE') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
         context=browser.new_context(viewport={'width':1366,'height':768},locale='ar-YE',timezone_id='Asia/Aden',accept_downloads=True)
         auth=context.request.post(base+'/api/auth/login',data={'email':'self-a@example.test','password':PASSWORD})
         assert auth.status==200

@@ -29,7 +29,7 @@ def encode(image, fmt, **options):
 
 def raster(data, kind):
     try:
-        with Image.open(BytesIO(data)) as probe:
+        with Image.open(BytesIO(data), formats=('PNG', 'JPEG')) as probe:
             if probe.format not in ('PNG','JPEG') or (kind=='stamp' and probe.format!='PNG'):
                 raise AssetError('STAMP_PNG_REQUIRED' if kind=='stamp' else 'BACKGROUND_TYPE_INVALID')
             fmt=probe.format
@@ -37,7 +37,7 @@ def raster(data, kind):
             if getattr(probe,'n_frames',1)!=1:
                 raise AssetError('ANIMATED_IMAGE_UNSUPPORTED')
             probe.verify()
-        with Image.open(BytesIO(data)) as source:
+        with Image.open(BytesIO(data), formats=('PNG', 'JPEG')) as source:
             source.load()
             original_size=source.size
             image=ImageOps.exif_transpose(source)

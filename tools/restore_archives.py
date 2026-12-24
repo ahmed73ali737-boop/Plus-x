@@ -159,14 +159,14 @@ class ArchiveReview:
             self._charge('members')
             decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
 
-            def blocks():
+            def blocks(current_decoder=decoder):
                 nonlocal data
-                while not decoder.eof:
+                while not current_decoder.eof:
                     if not data:
                         raise Pending('truncated_gzip')
-                    yield decoder.decompress(data, CHUNK)
-                    if not decoder.eof:
-                        data = decoder.unconsumed_tail or read_chunk()
+                    yield current_decoder.decompress(data, CHUNK)
+                    if not current_decoder.eof:
+                        data = current_decoder.unconsumed_tail or read_chunk()
             self._member(blocks())
             data = decoder.unused_data or read_chunk()
         if remaining:

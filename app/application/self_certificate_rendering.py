@@ -53,7 +53,7 @@ def fit_name(value,config,saved_fonts,brand,renderer_version=VERSION):
 
 def render(revision,background,stamp,layout):
     layout_rules.require_renderable_revision(revision['schema_version'],revision['renderer_version'],SUPPORTED_VERSIONS)
-    with Image.open(BytesIO(background)) as source:
+    with Image.open(BytesIO(background), formats=('PNG',)) as source:
         source.load();image=source.convert('RGBA')
     layout_rules.require_pixel_budget(image.width,image.height)
     brand=revision['branding_manifest']
@@ -66,7 +66,7 @@ def render(revision,background,stamp,layout):
         draw.text((cursor,baseline),text,font=font,fill=config['color'],anchor='ls')
         cursor+=draw.textlength(text,font=font)
     if stamp is not None:
-        with Image.open(BytesIO(stamp)) as seal:
+        with Image.open(BytesIO(stamp), formats=('PNG',)) as seal:
             seal.load()
             size,origin=layout_rules.stamp_placement(config['stamp_rect'],seal.width,seal.height)
             resized=seal.convert('RGBA').resize(size,Image.Resampling.LANCZOS)

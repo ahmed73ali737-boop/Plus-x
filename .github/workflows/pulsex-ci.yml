@@ -51,7 +51,11 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q app tests tools run.py
       - name: Audit Python dependencies
-        run: python -m pip_audit --strict --no-deps --disable-pip --require-hashes -r requirements/locks/qa-postgres.txt -r requirements/locks/bootstrap.txt --format json --output qa/ci/python-core/dependency-audit.json
+        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, Pillow <=13.0.0 ImageMath DIV_I/MOD_I):
+        # no patched Pillow release exists on PyPI (first_patched_version=null).
+        # Mitigated & enforced by tests: ImageMath is unused and all Image.open calls
+        # restrict formats to PNG/JPEG (excluding TIFF). See docs/verification/DEPENDENCY_AUDIT_PILLOW_CVE_2026_137940_AR.md.
+        run: python -m pip_audit --strict --no-deps --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 -r requirements/locks/qa-postgres.txt -r requirements/locks/bootstrap.txt --format json --output qa/ci/python-core/dependency-audit.json
       - name: Install locked offline test dependencies
         run: npm ci --prefix tests/offline-runtime --ignore-scripts
       - name: Run pytest suite

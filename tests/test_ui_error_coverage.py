@@ -52,7 +52,7 @@ for (const name of readdirSync('web').filter(f => f.endsWith('.mjs')).sort()) {
 }
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 """
-    proc = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    proc = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8")
     assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
@@ -215,6 +215,8 @@ def test_all_browser_qa_scripts_honor_px_chromium_executable():
             for node in tree.body
         )
         assert has_top_os, f"{script} missing top-level import os"
+        doc = ast.get_docstring(tree) or ""
+        assert "import os" not in doc, f"{script} docstring polluted with import os"
 
 
 def test_admin_forms_guard_against_double_submit():
@@ -238,6 +240,61 @@ def test_admin_forms_guard_against_double_submit():
         "acting=true;actBtn.disabled=true",
     ):
         assert guard in campaigns, f"Missing double-submit guard in web/admin-campaigns.mjs: {guard}"
+
+
+def test_pillow_cve_2026_137940_mitigated_and_tiff_rejected():
+    """Verify CVE-2026-137940 (Pillow ImageMath mode-I TIFF DIV_I/MOD_I) is unreachable."""
+    import ast
+    import base64
+    from io import BytesIO
+    from pathlib import Path
+    import pytest
+    from PIL import Image
+    from app.application.certificate_rendering import image_data
+    from app.application.self_certificate_asset_worker import AssetError, raster
+    from app.domain.errors import InvalidInput
+    from app.infrastructure.tenant_chat_artifacts import validate_payload
+
+    for root in (Path("app"), Path("tools")):
+        for path in sorted(root.rglob("*.py")):
+            src = path.read_text(encoding="utf-8")
+            assert "ImageMath" not in src, f"Forbidden PIL.ImageMath reference in {path}"
+
+    open_calls = 0
+    for path in sorted(Path("app").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "open"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "Image"
+            ):
+                open_calls += 1
+                fmt_kw = next((kw for kw in node.keywords if kw.arg == "formats"), None)
+                assert fmt_kw is not None, f"{path}:{node.lineno} Image.open missing formats allowlist"
+                formats = ast.literal_eval(fmt_kw.value)
+                assert set(formats) <= {"PNG", "JPEG"}, f"{path}:{node.lineno} disallowed formats {formats}"
+    assert open_calls >= 9
+
+    # Build a mode-I TIFF carrying INT32_MIN (the CVE-2026-137940 trigger input)
+    # and prove all image entry points reject it.
+    buf = BytesIO()
+    img = Image.new("I", (2, 2))
+    img.putpixel((0, 0), -2147483648)
+    img.save(buf, format="TIFF")
+    tiff_bytes = buf.getvalue()
+
+    with pytest.raises(AssetError):
+        raster(tiff_bytes, "background")
+    with pytest.raises(AssetError):
+        raster(tiff_bytes, "stamp")
+    with pytest.raises(InvalidInput):
+        validate_payload(tiff_bytes, "image/png")
+    with pytest.raises(InvalidInput):
+        image_data("data:image/png;base64," + base64.b64encode(tiff_bytes).decode())
+
 
 
 

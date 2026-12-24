@@ -92,12 +92,12 @@ def audit(snapshot):
         try:
             if p.suffix in SUFFIXES:
                 root = ET.fromstring(body.lstrip('\ufeff'))
-                def walk(element, inherited=False):
+                def walk(element, inherited=False, current_path=path):
                     conditional = inherited or bool(element.get('Condition'))
                     if element.tag.split('}')[-1] == 'ProjectReference':
-                        reference(path, element.get('Include'), 'dotnet', conditional)
+                        reference(current_path, element.get('Include'), 'dotnet', conditional)
                     for child in element:
-                        walk(child, conditional)
+                        walk(child, conditional, current_path)
                 walk(root)
             elif p.name == 'package.json':
                 data = json.loads(body)
@@ -153,7 +153,7 @@ def audit(snapshot):
                         reference(path, match[1].strip(), 'python')
             elif p.name == '.gitmodules' and body.strip():
                 add('SUBMODULE_CONFIGURATION_REQUIRES_REVIEW', path)
-        except (ValueError, TypeError, AttributeError, ET.ParseError) as error:
+        except (ValueError, TypeError, AttributeError, ET.ParseError):
             add('METADATA_PARSE_FAILED', path, 'error')
     if not contents:
         add('NO_SUPPORTED_METADATA', '<repository>')

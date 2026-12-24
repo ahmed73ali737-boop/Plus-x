@@ -62,7 +62,6 @@ def install_analytics_history_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx)
             output = history.snapshot_csv(tx, user, sid, ident)
-        name = 'pulsex-alert-window.csv' if 'minimum_bps' in request.query_params else 'pulsex-alert-receipts.csv'
         return Response('\ufeff' + output, media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': 'attachment; filename="pulsex-metrics-snapshot.csv"'})
 

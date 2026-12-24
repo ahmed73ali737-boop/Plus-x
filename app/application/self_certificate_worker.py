@@ -118,7 +118,7 @@ def process_one(engine,store,key_factory,job=None):
             request,revision,background,stamp=generation_inputs(tx,job)
         image=render_isolated(store,revision,background,stamp,request['layout'])
         final_stored=store.put(image)
-        with Image.open(BytesIO(image)) as original:
+        with Image.open(BytesIO(image), formats=('PNG',)) as original:
             width,height=original.size
             original.thumbnail((480,480),Image.Resampling.LANCZOS)
             thumb=BytesIO();original.save(thumb,format='PNG');thumb_size=original.size

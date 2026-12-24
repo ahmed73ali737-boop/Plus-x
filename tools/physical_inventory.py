@@ -71,7 +71,7 @@ def reconcile(entries, *, inspect_file=None, inspect_link=None):
 
 def _scan(scopes, manifest=False, inspect_file=None, inspect_link=None):
     paths = []
-    for tid, category, root in scopes:
+    for _tid, category, root in scopes:
         if category not in CATEGORIES or not root.is_dir() or redirected(root.lstat()):
             raise ValueError('invalid inventory scope')
         path = root.resolve()
@@ -87,8 +87,8 @@ def _scan(scopes, manifest=False, inspect_file=None, inspect_link=None):
         categories.add(category)
         info = dict(files=0, logical_bytes=0, allocated_unique_bytes=0, hardlink_aliases=0,
                     excluded=0, read_errors=0)
-        def error(_):
-            info['read_errors'] += 1
+        def error(_, current=info):
+            current['read_errors'] += 1
         for folder, dirs, files in os.walk(root, followlinks=False, onerror=error):
             for name in dirs + files:
                 try:

@@ -71,6 +71,7 @@ def check_simulator():
         [sys.executable, str(ROOT / "tools/portfolio/simulate.py"), "--check"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=30,
         cwd=ROOT,
     )

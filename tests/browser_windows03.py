@@ -1,5 +1,4 @@
 """Chromium DOM + real backend HTTP through an explicit Python bridge.
-import os
 Native browser network, native browser cookies, service workers and IndexedDB are NOT tested.
 This bridge deliberately replaces browser transport. Storage below is a test double.
 """
