@@ -388,3 +388,147 @@ def test_tenant_chat_websocket_auth_and_live_broadcast(tmp_path):
 
         live = ws.receive_json()
         assert live['type'] == 'message' and live['room_id'] == rid
+
+
+def test_role_dept_workflow_enforcement_capabilities_retention_and_python_sdk(tmp_path):
+    import socket
+    import threading
+    import time
+    import uvicorn
+    from sdk.python.pulsex_sdk.client import PulseXClient
+
+    app = create_app('sqlite:///' + (tmp_path / 'enforced.sqlite').as_posix(), origin='http://testserver', seed_demo=False)
+    env = _setup_tenant_and_members(app)
+    tid = env['tid']
+    owner_u, oc, oh = env['owner']
+    m1_u, mc1, mh1 = env['m1']
+    m2_u, mc2, mh2 = env['m2']
+    base = f'/api/account/tenants/{tid}/metadata'
+
+    # Create departments & custom business roles
+    fin_dept = oc.post(f'/api/account/tenants/{tid}/departments', json={
+        'code': 'fin', 'name_ar': 'المالية', 'name_en': 'Finance',
+    }, headers=oh).json()['department']
+    tech_dept = oc.post(f'/api/account/tenants/{tid}/departments', json={
+        'code': 'tech', 'name_ar': 'التقنية', 'name_en': 'Tech',
+    }, headers=oh).json()['department']
+
+    fin_role = oc.post(f'/api/account/tenants/{tid}/business-roles', json={
+        'code': 'fin_approver', 'name_ar': 'معتمد مالي', 'name_en': 'Finance Approver',
+        'department_id': fin_dept['id'],
+        'capabilities': ['records.approve', 'workflows.escalate'],
+    }, headers=oh).json()['role']
+    attach_role = oc.post(f'/api/account/tenants/{tid}/business-roles', json={
+        'code': 'tech_archivist', 'name_ar': 'أمين مرفقات تقنية', 'name_en': 'Tech Archivist',
+        'department_id': tech_dept['id'],
+        'capabilities': ['records.attachments'],
+    }, headers=oh).json()['role']
+
+    # Assign fin_role to m1 (in fin_dept) and attach_role to m2 (in tech_dept)
+    assert oc.post(f'/api/account/tenants/{tid}/business-roles/{fin_role["id"]}/assignments', json={
+        'user_id': m1_u['id'], 'department_id': fin_dept['id'],
+    }, headers=oh).status_code == 200
+    assert oc.post(f'/api/account/tenants/{tid}/business-roles/{attach_role["id"]}/assignments', json={
+        'user_id': m2_u['id'], 'department_id': tech_dept['id'],
+    }, headers=oh).status_code == 200
+
+    # Publish schema where regular members can read, NOT update (so only owner or records.attachments cap can attach)
+    schema = _sample_schema()
+    schema['access']['update'] = ['owner']
+    defn = _publish_definition(env, schema)
+    rec = oc.post(base + '/records', json={
+        'definition_id': defn['id'], 'values': {'title': 'طلب صرف', 'unit_price': '500.00', 'qty': 2, 'category': 'ops'},
+        'request_key': 'rk_' + uuid4().hex,
+    }, headers=oh).json()['record']
+
+    # m1 lacks records.attachments -> forbidden (403); m2 holds records.attachments -> allowed (200)!
+    m1_att = mc1.post(f'{base}/records/{rec["id"]}/attachments?filename=nope.txt&content_type=text/plain', content=b'no', headers=mh1)
+    assert m1_att.status_code == 403
+    m2_att_list = mc2.get(f'{base}/records/{rec["id"]}/attachments')
+    assert m2_att_list.status_code == 200 and m2_att_list.json()['can_upload'] is True
+    m2_att = mc2.post(f'{base}/records/{rec["id"]}/attachments?filename=spec.txt&content_type=text/plain', content=b'technical spec', headers=mh2)
+    assert m2_att.status_code == 200, m2_att.text
+
+    # Create parallel workflow policy requiring fin_role + fin_dept on branch 1, and tech_dept on branch 2
+    pol_res = oc.post(f'{base}/definitions/{defn["id"]}/workflow-policies', json={
+        'transition_key': 'approve_order',
+        'mode': 'parallel_branches',
+        'sla_hours': 24,
+        'escalate_to_role_id': fin_role['id'],
+        'branches': [
+            {'key': 'finance', 'label_ar': 'الموافقة المالية', 'min_approvals': 1, 'role_id': fin_role['id'], 'department_id': fin_dept['id']},
+            {'key': 'technical', 'label_ar': 'الموافقة التقنية', 'min_approvals': 1, 'department_id': tech_dept['id']},
+        ],
+    }, headers=oh)
+    assert pol_res.status_code == 200, pol_res.text
+    pol_id = pol_res.json()['policy']['id']
+
+    # Start workflow run
+    run = oc.post(f'{base}/records/{rec["id"]}/workflows', json={'policy_id': pol_id, 'reason': 'اختبار الأدوار'}, headers=oh).json()['run']
+    run_id = run['id']
+
+    # Verify branch role/dept enforcement: m2 cannot vote on finance branch -> 403 METADATA_WORKFLOW_ROLE_REQUIRED
+    bad_vote = mc2.post(f'{base}/workflows/{run_id}/vote', json={'branch_key': 'finance', 'decision': 'approve'}, headers=mh2)
+    assert bad_vote.status_code == 403 and bad_vote.json()['detail'] == 'METADATA_WORKFLOW_ROLE_REQUIRED'
+
+    # m1 cannot vote on technical branch -> 403 METADATA_WORKFLOW_ROLE_REQUIRED
+    bad_vote2 = mc1.post(f'{base}/workflows/{run_id}/vote', json={'branch_key': 'technical', 'decision': 'approve'}, headers=mh1)
+    assert bad_vote2.status_code == 403 and bad_vote2.json()['detail'] == 'METADATA_WORKFLOW_ROLE_REQUIRED'
+
+    # m1 holds workflows.escalate capability -> can_escalate is True & can trigger escalation; m2 cannot!
+    m1_inbox = mc1.get(base + '/workflows/inbox').json()
+    m2_inbox = mc2.get(base + '/workflows/inbox').json()
+    assert m1_inbox['can_escalate'] is True and m2_inbox['can_escalate'] is False
+    assert mc2.post(f'{base}/workflows/process-escalations?run_id={run_id}', headers=mh2).status_code == 403
+    esc_m1 = mc1.post(f'{base}/workflows/process-escalations?run_id={run_id}', headers=mh1)
+    assert esc_m1.status_code == 200 and esc_m1.json()['escalated_count'] == 1
+
+    # Eligible voters approve their respective branches -> run approves & transitions record!
+    assert mc1.post(f'{base}/workflows/{run_id}/vote', json={'branch_key': 'finance', 'decision': 'approve'}, headers=mh1).status_code == 200
+    v2 = mc2.post(f'{base}/workflows/{run_id}/vote', json={'branch_key': 'technical', 'decision': 'approve'}, headers=mh2)
+    assert v2.status_code == 200 and v2.json()['run']['status'] == 'approved' and v2.json()['transition_applied'] is True
+
+    # Retention preview includes all 9 new 091 tables and attachment bytes!
+    ret = oc.get(f'/api/account/tenants/{tid}/closure/retention-preview')
+    assert ret.status_code == 200, ret.text
+    inv = ret.json()['inventory']
+    counts = {c['category']: c['records'] for c in inv['categories']}
+    assert counts['tenant_departments'] == 2
+    assert counts['tenant_business_roles'] == 2
+    assert counts['tenant_business_role_assignments'] == 2
+    assert counts['metadata_record_attachments'] == 1
+    assert counts['metadata_workflow_policies'] == 1
+    assert counts['metadata_workflow_runs'] == 1
+    assert counts['metadata_workflow_votes'] == 2
+    assert 'metadata_schema_migrations' in counts and 'metadata_computed_fields' in counts
+    assert inv['registered_metadata_attachment_bytes'] == len(b'technical spec')
+
+    # Live Python SDK round-trip against real local server
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    origin = f'http://127.0.0.1:{port}'
+    app2 = create_app('sqlite:///' + (tmp_path / 'enforced.sqlite').as_posix(), origin=origin, seed_demo=False)
+    server = uvicorn.Server(uvicorn.Config(app2, host='127.0.0.1', port=port, log_level='error'))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        sdk = PulseXClient(origin)
+        for _ in range(50):
+            try:
+                if sdk.health().get('status') == 'ok':
+                    break
+            except Exception:
+                time.sleep(0.05)
+        sdk.login(owner_u['email'], owner_u['password'])
+        assert len(sdk.tenant_departments(tid)['departments']) == 2
+        assert sdk.my_business_roles(tid)['owner'] is True
+        assert len(sdk.list_workflow_policies(tid, defn['id'])['policies']) == 1
+        att_up = sdk.upload_record_attachment(tid, rec['id'], 'sdk.txt', 'text/plain', b'hello sdk')
+        att_id = att_up['attachment']['id']
+        assert sdk.download_record_attachment(tid, rec['id'], att_id) == b'hello sdk'
+        assert sdk.delete_record_attachment(tid, rec['id'], att_id)['deleted'] is True
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)

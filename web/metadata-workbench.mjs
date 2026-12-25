@@ -11,14 +11,28 @@ const has=(definition,operation)=>Boolean(definition?.operations?.includes(opera
 
 export async function renderMetadataWorkbench(root,tenantId){
  ensureStyles();
- const base=apiBase(tenantId),panel=h('section',{class:'metadata-workbench',dir:'rtl'}),status=statusNode(),tabs=h('nav',{class:'metadata-tabs',role:'tablist','aria-label':'أقسام مساحة التعريفات'}),content=h('div',{id:'metadata-workbench-panel',class:'metadata-workbench-content',role:'tabpanel'});
+ const base=apiBase(tenantId),panel=h('section',{class:'metadata-workbench',dir:'rtl'}),status=statusNode(),roleBanner=h('div',{class:'metadata-chip-row',hidden:true,'aria-label':'أدوارك وأقسامك داخل المساحة'}),tabs=h('nav',{class:'metadata-tabs',role:'tablist','aria-label':'أقسام مساحة التعريفات'}),content=h('div',{id:'metadata-workbench-panel',class:'metadata-workbench-content',role:'tabpanel'});
  let disposed=false,generation=0,tab='definitions',catalog=null,templates=[],child=null,currentDefinition=null;
  const overlays=new Set();
  const active=()=>!disposed&&panel.isConnected;
  const confirmLeave=()=>!child?.dirty||window.confirm('لديك تعديلات غير محفوظة. هل تريد الانتقال دون حفظها؟');
  const disposeChild=()=>{for(const close of [...overlays])close();child?.dispose?.();child=null;};
  function trackOverlay(dialog,editor){let closed=false;const close=()=>{if(closed)return;closed=true;overlays.delete(close);editor.dispose();if(dialog.open)dialog.close();dialog.remove();};overlays.add(close);dialog.addEventListener('close',close,{once:true});}
- panel.append(h('a',{href:'/account/tenants/'+encodeURIComponent(tenantId)},'العودة إلى المساحة'),h('h1',{},'التعريفات والسجلات والإجراءات'),h('p',{class:'notice'},'صمّم نماذج أعمال محلية وسير مراجعتها داخل المساحة. هذه السجلات لا تنشئ حسابات دخول أو أدوار منصة أو فواتير أو تحصيلًا أو تفعيل أجهزة، ولا ترسل إلى أنظمة أخرى.'),tabs,status,content);root.replaceChildren(panel);
+ panel.append(h('a',{href:'/account/tenants/'+encodeURIComponent(tenantId)},'العودة إلى المساحة'),h('h1',{},'التعريفات والسجلات والإجراءات'),h('p',{class:'notice'},'صمّم نماذج أعمال محلية وسير مراجعتها داخل المساحة. هذه السجلات لا تنشئ حسابات دخول أو أدوار منصة أو فواتير أو تحصيلًا أو تفعيل أجهزة، ولا ترسل إلى أنظمة أخرى.'),roleBanner,tabs,status,content);root.replaceChildren(panel);
+ async function loadMyBusinessRoles(){
+  try{
+   const mine=await api('/api/account/tenants/'+encodeURIComponent(tenantId)+'/business-roles/me');
+   if(!active())return;
+   const roles=mine.roles||[];
+   const chips=[];
+   if(mine.owner)chips.push(h('span',{class:'pill'},'مالك المساحة'));
+   for(const r of roles)chips.push(h('span',{class:'pill'},r.name_ar+(r.department_name_ar?' · '+r.department_name_ar:'')));
+   if(!chips.length)chips.push(h('span',{class:'muted small'},'عضو مساحة عمل (دون دور مخصص مسند حاليًا)'));
+   roleBanner.replaceChildren(h('span',{class:'muted small'},'سياقك التنظيمي: '),...chips);
+   roleBanner.hidden=false;
+  }catch{roleBanner.hidden=true;}
+ }
+ void loadMyBusinessRoles();
  const WORKBENCH_TABS=[['definitions','التعريفات والمراجعات'],['records','السجلات والإجراءات'],['computed','الحقول المحسوبة والتجميعات'],['workflows','الموافقات المتوازية والتصعيد'],['migrations','ترحيل الإصدارات'],['departments','الأقسام والأدوار المخصصة']];
  function drawTabs(){tabs.replaceChildren(...WORKBENCH_TABS.map(([key,label])=>{const control=localButton(label,async()=>{if(key===tab||!confirmLeave())return;disposeChild();currentDefinition=null;tab=key;generation++;drawTabs();await loadCatalog();},'metadata-tab');control.id='metadata-tab-'+key;control.setAttribute('role','tab');control.setAttribute('aria-controls',content.id);control.setAttribute('aria-selected',String(tab===key));control.tabIndex=tab===key?0:-1;control.classList.toggle('is-active',tab===key);control.addEventListener('keydown',event=>{const choices=[...tabs.querySelectorAll('[role="tab"]')],index=choices.indexOf(control),target=event.key==='ArrowLeft'?(index+1)%choices.length:event.key==='ArrowRight'?(index+choices.length-1)%choices.length:event.key==='Home'?0:event.key==='End'?choices.length-1:null;if(target!==null){event.preventDefault();choices[target].focus();}});return control;}));content.setAttribute('aria-labelledby','metadata-tab-'+tab);}
  function denial(error){if(error.status===401||error.status===403){generation++;disposeChild();catalog=null;templates=[];currentDefinition=null;content.replaceChildren(empty('توقف عرض بيانات مساحة العمل بسبب تغير الحساب أو الصلاحية.'),localButton('تحميل الصلاحيات الحالية',()=>loadCatalog()));feedback(status,errorText(error),true);return true;}return false;}

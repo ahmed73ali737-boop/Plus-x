@@ -34,6 +34,7 @@ APP_ROUTES = [
     ("class:'error-page'", 'app.error'),
 ]
 EXTRA = {'account.metadata_workbench': ("path[1]==='workbench'", 'tenants.mjs'),
+         'account.departments_roles': ("path[1]==='departments-roles'", 'tenants.mjs'),
          'account.owner_recovery': ("path[1]==='owner-recovery'", 'tenants.mjs'),
          'account.billing': ("path[1]==='billing'", 'tenants.mjs'),
          'account.billing_party': ("path[1]==='billing-party'", 'tenants.mjs'),

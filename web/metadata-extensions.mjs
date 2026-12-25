@@ -328,9 +328,14 @@ export function renderParallelWorkflowsTab({host,base,definitions=[],canManage=f
       defSel.input.addEventListener('change',()=>{selectedDef=defSel.input.value;void loadPolicies();});
       box.append(defSel.node);
       for(const p of data.policies||[]){
+        const branchSummary=(p.branches||[]).map(b=>{
+          const tags=[b.role_name_ar?'دور: '+b.role_name_ar:'',b.department_name_ar?'قسم: '+b.department_name_ar:''].filter(Boolean);
+          return b.label_ar+(tags.length?' ('+tags.join(' · ')+')':'');
+        }).join('، ');
+        const escTarget=p.escalate_to_user_name||p.escalate_to_role_name_ar||'المالك';
         box.append(h('article',{class:'metadata-version'},
           h('h4',{},'انتقال: '+p.transition_key+' · '+(WF_MODE_LABELS[p.mode]||p.mode)),
-          h('p',{class:'muted small'},'الموافقات المطلوبة: '+p.min_approvals+' · مهلة SLA: '+p.sla_hours+' ساعة · الفروع: '+(p.branches||[]).map(b=>b.label_ar).join('، ')),
+          h('p',{class:'muted small'},'الموافقات المطلوبة: '+p.min_approvals+' · مهلة SLA: '+p.sla_hours+' ساعة · التصعيد إلى: '+escTarget+' · الفروع: '+branchSummary),
           ...(data.can_manage?[localButton('إيقاف السياسة',async()=>{
             try{await api(base+'/definitions/'+encodeURIComponent(selectedDef)+'/workflow-policies/'+encodeURIComponent(p.id),undefined,'DELETE');await loadPolicies();}
             catch(err){feedback(status,errorText(err),true);}
@@ -338,24 +343,64 @@ export function renderParallelWorkflowsTab({host,base,definitions=[],canManage=f
         ));
       }
       if(data.can_manage&&(data.transitions||[]).length){
+        const roleOpts=[['','أي عضو مخول'],...(data.roles||[]).map(r=>[r.id,r.name_ar+' ('+r.code+')'])];
+        const deptOpts=[['','أي قسم'],...(data.departments||[]).map(d=>[d.id,d.name_ar+' ('+d.code+')'])];
+        const memberOpts=[['','المالك الافتراضي'],...(data.members||[]).map(m=>[m.user_id,m.name])];
         const trSel=selectField('الانتقال المستهدف',(data.transitions||[]).map(t=>[t.key,text(t.label,t.key)+' ('+t.key+')']),data.transitions[0].key);
         const modeSel=selectField('نمط الموافقة',Object.entries(WF_MODE_LABELS),'quorum');
         const minF=field('الحد الأدنى للموافقات','number','2',{required:true,min:1,max:20,step:1});
         const slaF=field('مهلة التصعيد SLA (بالساعات)','number','24',{required:true,min:1,max:720,step:1});
-        const branchesF=field('فروع الموافقة المتوازية (اسم فرع في كل سطر عند اختيار فروع متوازية)','textarea','المراجعة المالية\nالمراجعة الفنية',{rows:3});
+        const escUserSel=selectField('تصعيد SLA إلى عضو (اختياري)',memberOpts,'');
+        const escRoleSel=selectField('أو تصعيد SLA إلى دور مخصص (اختياري)',[['','بدون دور تصعيد'],...(data.roles||[]).map(r=>[r.id,r.name_ar])],'');
+        const branchBox=h('div',{class:'metadata-card'},h('h4',{},'تخصيص الفروع المتوازية حسب الأقسام والأدوار المخصصة'));
+        const branchRows=[];
+        const branchList=h('div');
+        function addBranchRow(defaultLabel=''){
+          const lblF=field('اسم الفرع','text',defaultLabel,{maxlength:120});
+          const rSel=selectField('الدور المخصص المطلوب',roleOpts,'');
+          const dSel=selectField('القسم المرتبط',deptOpts,'');
+          const row={lblF,rSel,dSel,node:null};
+          const rmBtn=localButton('حذف الفرع',()=>{
+            if(branchRows.length<=2)return;
+            const i=branchRows.indexOf(row);
+            if(i>=0){branchRows.splice(i,1);row.node.remove();}
+          },'text-btn danger');
+          row.node=h('div',{class:'metadata-grid'},lblF.node,rSel.node,dSel.node,rmBtn);
+          branchRows.push(row);
+          branchList.append(row.node);
+        }
+        addBranchRow('المراجعة المالية');
+        addBranchRow('المراجعة الفنية');
+        branchBox.append(branchList,localButton('+ إضافة فرع موافقة',()=>{if(branchRows.length<8)addBranchRow('فرع '+(branchRows.length+1));},'btn secondary small'));
+        const syncBranchVisibility=()=>{branchBox.hidden=modeSel.input.value!=='parallel_branches';};
+        modeSel.input.addEventListener('change',syncBranchVisibility);
+        syncBranchVisibility();
         const submit=h('button',{type:'submit',class:'btn'},'حفظ سياسة الموافقات المتوازية');
-        const form=h('form',{class:'metadata-ext-form'},h('h4',{},'إضافة سياسة موافقات متوازية'),h('div',{class:'metadata-grid'},trSel.node,modeSel.node,minF.node,slaF.node),branchesF.node,submit);
+        const form=h('form',{class:'metadata-ext-form'},
+          h('h4',{},'إضافة سياسة موافقات متوازية'),
+          h('div',{class:'metadata-grid'},trSel.node,modeSel.node,minF.node,slaF.node,escUserSel.node,escRoleSel.node),
+          branchBox,submit
+        );
         let busy=false;
         form.addEventListener('submit',async e=>{
           e.preventDefault();if(busy||!form.reportValidity())return;
           const mode=modeSel.input.value;
-          const rawLines=branchesF.input.value.split('\n').map(s=>s.trim()).filter(Boolean);
-          const branches=mode==='parallel_branches'?rawLines.map((lbl,i)=>({key:'branch_'+(i+1),label_ar:lbl,min_approvals:1})):[];
+          const branches=mode==='parallel_branches'
+            ?branchRows.map((row,i)=>({
+              key:'branch_'+(i+1),
+              label_ar:(row.lblF.input.value||'').trim()||('فرع '+(i+1)),
+              min_approvals:1,
+              role_id:row.rSel.input.value||null,
+              department_id:row.dSel.input.value||null,
+            }))
+            :[];
           busy=true;submit.disabled=true;
           try{
             await api(base+'/definitions/'+encodeURIComponent(selectedDef)+'/workflow-policies',{
               transition_key:trSel.input.value,mode,min_approvals:Number(minF.input.value||2),
-              sla_hours:Number(slaF.input.value||24),branches
+              sla_hours:Number(slaF.input.value||24),branches,
+              escalate_to_user_id:escUserSel.input.value||null,
+              escalate_to_role_id:escRoleSel.input.value||null,
             });
             feedback(status,'تم حفظ سياسة الموافقات المتوازية بنجاح.');
             await loadPolicies();
@@ -380,17 +425,22 @@ function renderRunCard(run,base,statusEl,onRefresh){
     h('h4',{},(run.record_number?'سجل '+run.record_number+' · ':'')+run.transition_key+' · '+(WF_STATUS_LABELS[run.status]||run.status)+(run.overdue?' ⚠ متأخر':'')),
     h('p',{class:'muted small'},(WF_MODE_LABELS[run.mode]||run.mode)+' · الموافقات: '+run.approvals_count+'/'+run.required_approvals+' · الرفض: '+run.rejections_count+' · المهلة: '+when(run.due_at)),
     ...(run.reason?[h('p',{},'سبب الطلب: '+run.reason)]:[]),
-    ...(run.escalated_at?[h('p',{class:'notice'},'تم التصعيد بتاريخ '+when(run.escalated_at)+' إلى: '+(run.escalated_to||'المالك'))]:[])
+    ...(run.escalated_at?[h('p',{class:'notice'},'تم التصعيد بتاريخ '+when(run.escalated_at)+' إلى: '+(run.escalated_to_label||run.escalated_to||'المالك'))]:[])
   );
   if((run.branch_progress||[]).length){
     const ul=h('ul',{class:'metadata-ext-list'});
     for(const b of run.branch_progress){
-      ul.append(h('li',{},h('strong',{},b.label_ar+': '),b.approvals+'/'+b.min_approvals+' موافقة'+(b.rejections?' · '+b.rejections+' رفض':'')));
+      const reqs=[b.role_name_ar?'الدور: '+b.role_name_ar:'',b.department_name_ar?'القسم: '+b.department_name_ar:''].filter(Boolean);
+      const reqSuffix=reqs.length?' · ['+reqs.join(' / ')+']':'';
+      const eligTag=b.eligible_to_vote===false?' · (غير مؤهل لهذا الفرع)':'';
+      ul.append(h('li',{},h('strong',{},b.label_ar+': '),b.approvals+'/'+b.min_approvals+' موافقة'+(b.rejections?' · '+b.rejections+' رفض':'')+reqSuffix+eligTag));
     }
     card.append(ul);
   }
   if(run.can_vote){
-    const branches=run.branch_progress||[{key:'main',label_ar:'الموافقة الرئيسية'}];
+    const allBranches=run.branch_progress||[{key:'main',label_ar:'الموافقة الرئيسية',eligible_to_vote:true}];
+    const eligibleBranches=allBranches.filter(b=>b.eligible_to_vote!==false);
+    const branches=eligibleBranches.length?eligibleBranches:allBranches;
     const bSel=selectField('الفرع',branches.map(b=>[b.key,b.label_ar]),branches[0].key);
     const dSel=selectField('القرار',[['approve','موافقة'],['reject','رفض']],'approve');
     const rIn=field('ملاحظة / سبب القرار','text','',{maxlength:500});
@@ -410,6 +460,8 @@ function renderRunCard(run,base,statusEl,onRefresh){
       finally{busy=false;if(send.isConnected)send.disabled=false;}
     });
     card.append(vForm);
+  }else if(run.status==='open'||run.status==='escalated'){
+    card.append(h('p',{class:'muted small'},'لا توجد فروع مؤهلة لتصويتك على هذا المسار (يتطلب دورًا مخصصًا أو قسمًا محددًا أو مراجعًا مستقلًا عن المنشئ).'));
   }
   if(run.can_cancel){
     card.append(localButton('إلغاء المسار',async()=>{

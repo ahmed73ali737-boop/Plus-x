@@ -44,6 +44,15 @@ SCOPED = (
     ('metadata_record_events', 'px_metadata_record_events', 'preserve_evidence'),
     ('metadata_record_pending', 'px_metadata_record_pending', 'preserve_evidence'),
     ('metadata_record_receipts', 'px_metadata_record_receipts', 'preserve_evidence'),
+    ('tenant_departments', 'px_tenant_departments', 'review_required'),
+    ('tenant_business_roles', 'px_tenant_business_roles', 'preserve_evidence'),
+    ('tenant_business_role_assignments', 'px_tenant_business_role_assignments', 'preserve_evidence'),
+    ('metadata_record_attachments', 'px_metadata_record_attachments', 'review_required'),
+    ('metadata_schema_migrations', 'px_metadata_schema_migrations', 'preserve_evidence'),
+    ('metadata_computed_fields', 'px_metadata_computed_fields', 'preserve_evidence'),
+    ('metadata_workflow_policies', 'px_metadata_workflow_policies', 'preserve_evidence'),
+    ('metadata_workflow_runs', 'px_metadata_workflow_runs', 'preserve_evidence'),
+    ('metadata_workflow_votes', 'px_metadata_workflow_votes', 'preserve_evidence'),
     ('chat_rooms', 'px_tenant_chat_rooms', 'review_required'),
     ('event_chat_archives', 'px_tenant_chat_event_archives', 'review_required'),
     ('event_chat_links', 'px_tenant_chat_event_rooms', 'review_required'),
@@ -119,7 +128,15 @@ def inventory(tx, tenant_id):
                               'public_registration_requested')), 'preserve_evidence')
     active = select(func.count()).select_from(jobs).where(jobs.c.tenant_id == tenant_id,
                           jobs.c.state.in_(('queued', 'running'))).scalar_subquery()
-    statement = select(*(expr.label(key) for key, expr in aggregates.items()), active.label('active_export_jobs'))
+    att_table = metadata.tables['px_metadata_record_attachments']
+    att_bytes = select(func.coalesce(func.sum(att_table.c.size_bytes), 0)).select_from(att_table).where(
+        att_table.c.tenant_id == tenant_id, att_table.c.deleted_at.is_(None),
+    ).scalar_subquery()
+    statement = select(
+        *(expr.label(key) for key, expr in aggregates.items()),
+        active.label('active_export_jobs'),
+        att_bytes.label('registered_metadata_attachment_bytes'),
+    )
     counts = tx.execute(statement).mappings().one()
     result = [dict(category=key, treatment=treatment, records=counts[key]) for key, treatment in treatments.items()]
     # Reuse the same registered-byte definition shown by the usage screen. This
@@ -127,7 +144,9 @@ def inventory(tx, tenant_id):
     from app.infrastructure.persistence.tenant_usage_repository import SqlTenantUsage
     storage = SqlTenantUsage().storage_inventory(tx, tenant_id)
     return {'categories': result, 'registered_chat_bytes': storage['chat_files'],
-            'registered_export_bytes': storage['audit_exports'], 'registered_storage': storage,
+            'registered_export_bytes': storage['audit_exports'],
+            'registered_metadata_attachment_bytes': int(counts['registered_metadata_attachment_bytes'] or 0),
+            'registered_storage': storage,
             'active_export_jobs': counts['active_export_jobs'],
             'physical_files_examined': False, 'backups_examined': False,
             'unknown_scopes': ['backups', 'unattributed_legacy_media', 'unmapped_platform_analytics',

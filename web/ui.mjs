@@ -307,7 +307,8 @@ Object.assign(messages, {
   METADATA_VALUES_INVALID:'قيم الحقول المرسلة غير صالحة.',
   METADATA_VALUE_INVALID:'إحدى القيم المدخلة غير صالحة.',
   METADATA_VERSION_LIMIT:'بلغ عدد إصدارات التعريف الحد الأقصى.',
-  METADATA_VERSION_NOT_FOUND:'الإصدار المطلوب غير موجود.'
+  METADATA_VERSION_NOT_FOUND:'الإصدار المطلوب غير موجود.',
+  METADATA_WORKFLOW_ROLE_REQUIRED:'التصويت على هذا الفرع يتطلب إسناد الدور المخصص أو القسم المرتبط به.'
 });
 Object.assign(messages, {
   ACCESS_CONTROL_INVALID:'إعداد صلاحيات الوصول غير صالح.',

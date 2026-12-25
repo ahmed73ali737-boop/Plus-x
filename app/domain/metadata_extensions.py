@@ -260,10 +260,11 @@ def validate_attachment_meta(filename: str, content_type: str, size_bytes: int,
     }
 
 
-def require_attachment_write_allowed(can_update: bool, is_owner: bool, archived: bool) -> None:
+def require_attachment_write_allowed(can_update: bool, is_owner: bool, archived: bool,
+                                     has_attach_cap: bool = False) -> None:
     if archived:
         fail('METADATA_STATE_READ_ONLY', Conflict)
-    if not (can_update or is_owner):
+    if not (can_update or is_owner or has_attach_cap):
         fail('METADATA_FORBIDDEN', Forbidden)
 
 
@@ -506,3 +507,33 @@ def require_no_open_workflow(has_open: bool) -> None:
 def require_computed_limit(count: int) -> None:
     if count >= 24:
         fail('METADATA_SCHEMA_LIMIT', Conflict)
+
+
+def branch_vote_eligible(branch: dict, is_owner: bool, user_role_ids: set[str],
+                         user_dept_ids: set[str],
+                         role_dept_pairs: set[tuple[str, str | None]]) -> bool:
+    if is_owner:
+        return True
+    req_role = branch.get('role_id')
+    req_dept = branch.get('department_id')
+    if req_role and req_dept:
+        return (req_role, req_dept) in role_dept_pairs or (
+            req_role in user_role_ids and req_dept in user_dept_ids
+        )
+    if req_role:
+        return req_role in user_role_ids
+    if req_dept:
+        return req_dept in user_dept_ids
+    return True
+
+
+def require_branch_vote_eligible(branch: dict, is_owner: bool, user_role_ids: set[str],
+                                 user_dept_ids: set[str],
+                                 role_dept_pairs: set[tuple[str, str | None]]) -> None:
+    if not branch_vote_eligible(branch, is_owner, user_role_ids, user_dept_ids, role_dept_pairs):
+        fail('METADATA_WORKFLOW_ROLE_REQUIRED', Forbidden)
+
+
+def require_escalation_allowed(is_owner: bool, effective_caps: set[str]) -> None:
+    if not (is_owner or 'workflows.escalate' in effective_caps):
+        fail('METADATA_FORBIDDEN', Forbidden)

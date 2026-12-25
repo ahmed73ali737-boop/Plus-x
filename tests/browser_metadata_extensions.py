@@ -117,8 +117,10 @@ def run() -> None:
             checks.append('departments_mobile_390_no_overflow')
             page.set_viewport_size({'width': 1366, 'height': 960})
 
-            # 3. Metadata Workbench shows all 6 tabs and opens each without errors
+            # 3. Metadata Workbench shows organizational context banner and all 6 tabs interactive
             page.goto(f'{origin}/account/tenants/{tid}/workbench')
+            page.get_by_text('سياقك التنظيمي:').wait_for()
+            checks.append('workbench_role_context_banner_visible')
             for tab_name in (
                 'التعريفات والمراجعات',
                 'السجلات والإجراءات',

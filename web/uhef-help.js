@@ -38,6 +38,7 @@
     if (path.startsWith('/account/tenants/') && path.endsWith('/channel-operations')) return 'account.channels';
     if (path.startsWith('/account/tenants/') && path.endsWith('/owner-recovery')) return 'account.owner_recovery';
     if (path.startsWith('/account/tenants/') && path.endsWith('/workbench')) return 'account.metadata_workbench';
+    if (path.startsWith('/account/tenants/') && path.endsWith('/departments-roles')) return 'account.departments_roles';
     if (path.startsWith('/account/tenants/') && path.endsWith('/chat')) return 'account.chat';
     if (path === '/plans') return 'public.plans';
     if (path.startsWith('/account/tenants/') && path.endsWith('/service-settings')) return 'account.service_settings';

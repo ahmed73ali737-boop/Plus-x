@@ -13,6 +13,7 @@ const cases = [
   ['/account/tenants/example/billing-party','account.billing_party'],
   ['/account/tenants/example/exports','account.exports'],
   ['/account/tenants/example/owner-recovery','account.owner_recovery'],
+  ['/account/tenants/example/departments-roles','account.departments_roles'],
   ['/help','public.faq'], ['/account/tenants/example/faqs','account.faq'], ['/account/tenants/example/channel-operations','account.channels'], ['/account/tenants/example/chat','account.chat'],
   ['/', 'public.platform'], ['/anything', 'public.platform'], ['/e/demo', 'public.event'], ['/e/demo/p/agency-01', 'public.agency'],
   ['/e/demo/guest', 'guest.register'], ['/e/demo/guest/G-1234', 'guest.pass'], ['/e/demo/scan', 'gate.scan'], ['/e/demo/register', 'invite.register'],

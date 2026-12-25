@@ -51,6 +51,36 @@ def _definition_with_version(tx, tenant_id: str, definition_id: str, version: in
     return definition, ver_row['schema']
 
 
+def _user_business_context(tx, tenant_id: str, user_id: str) -> dict:
+    assignments = persistence.metadata_extensions.list_role_assignments(tx, tenant_id, user_id=user_id)
+    roles_by_id = {r['id']: r for r in persistence.metadata_extensions.list_business_roles(tx, tenant_id) if r['active']}
+    depts_by_id = {d['id']: d for d in persistence.metadata_extensions.list_departments(tx, tenant_id) if d['active']}
+    role_ids: set[str] = set()
+    dept_ids: set[str] = {d['id'] for d in depts_by_id.values() if d.get('head_user_id') == user_id}
+    role_dept_pairs: set[tuple[str, str | None]] = set()
+    capabilities: set[str] = set()
+    for a in assignments:
+        role = roles_by_id.get(a['role_id'])
+        if not role:
+            continue
+        role_ids.add(role['id'])
+        capabilities.update(role.get('capabilities') or [])
+        did = a.get('department_id') or role.get('department_id')
+        if did and did in depts_by_id:
+            dept_ids.add(did)
+            role_dept_pairs.add((role['id'], did))
+        else:
+            role_dept_pairs.add((role['id'], None))
+    return {
+        'role_ids': role_ids,
+        'dept_ids': dept_ids,
+        'role_dept_pairs': role_dept_pairs,
+        'capabilities': capabilities,
+        'roles_by_id': roles_by_id,
+        'depts_by_id': depts_by_id,
+    }
+
+
 # =====================================================================
 # R04: Departments & Custom Business Roles (Tenant-scoped, preserves B02)
 # =====================================================================
@@ -296,12 +326,17 @@ def my_business_roles(tx, user, tenant_id: str) -> dict:
 
 def list_attachments(tx, user, tenant_id: str, record_id: str) -> dict:
     # Reuse record detail access gate so unauthorized viewers never see attachment metadata.
+    ctx = metadata_access.context(tx, user, tenant_id)
     detail = records_service.detail(tx, user, tenant_id, record_id)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
     rows = persistence.metadata_extensions.list_attachments(tx, tenant_id, record_id)
     used_bytes = persistence.metadata_extensions.tenant_attachments_bytes(tx, tenant_id)
+    can_write = bool((detail.get('permissions') or {}).get('update')) or bool(ctx['owner']) or (
+        'records.attachments' in uctx['capabilities']
+    )
     return {
         'attachments': [{k: v for k, v in r.items() if k != 'storage_key'} for r in rows],
-        'can_upload': bool((detail.get('permissions') or {}).get('update')) and not detail['record'].get('archived'),
+        'can_upload': can_write and not detail['record'].get('archived'),
         'tenant_attachments_bytes': used_bytes,
         'max_file_bytes': rules.MAX_ATTACHMENT_BYTES,
         'max_per_record': rules.MAX_ATTACHMENTS_PER_RECORD,
@@ -314,7 +349,11 @@ def upload_attachment(tx, user, tenant_id: str, record_id: str, filename: str, c
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
     detail = records_service.detail(tx, user, tenant_id, record_id)
     perms = detail.get('permissions') or {}
-    rules.require_attachment_write_allowed(bool(perms.get('update')), bool(ctx['owner']), bool(detail['record'].get('archived')))
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    rules.require_attachment_write_allowed(
+        bool(perms.get('update')), bool(ctx['owner']), bool(detail['record'].get('archived')),
+        has_attach_cap='records.attachments' in uctx['capabilities'],
+    )
     existing = persistence.metadata_extensions.list_attachments(tx, ctx['tenant_id'], record_id)
     meta = rules.validate_attachment_meta(filename, content_type, len(data), field_key, len(existing))
     storage_key = store.write(data)
@@ -354,7 +393,11 @@ def delete_attachment(tx, user, tenant_id: str, record_id: str, attachment_id: s
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
     detail = records_service.detail(tx, user, tenant_id, record_id)
     perms = detail.get('permissions') or {}
-    rules.require_attachment_write_allowed(bool(perms.get('update')), bool(ctx['owner']), bool(detail['record'].get('archived')))
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    rules.require_attachment_write_allowed(
+        bool(perms.get('update')), bool(ctx['owner']), bool(detail['record'].get('archived')),
+        has_attach_cap='records.attachments' in uctx['capabilities'],
+    )
     row = rules.require_found(
         persistence.metadata_extensions.get_attachment(tx, ctx['tenant_id'], record_id, attachment_id),
         'METADATA_ATTACHMENT_NOT_FOUND',
@@ -710,9 +753,35 @@ def list_workflow_policies(tx, user, tenant_id: str, definition_id: str) -> dict
     ctx = metadata_access.context(tx, user, tenant_id)
     _definition, schema = _definition_with_version(tx, ctx['tenant_id'], definition_id)
     policies = persistence.metadata_extensions.list_workflow_policies(tx, ctx['tenant_id'], definition_id)
+    roles = [r for r in persistence.metadata_extensions.list_business_roles(tx, ctx['tenant_id']) if r['active']]
+    depts = [d for d in persistence.metadata_extensions.list_departments(tx, ctx['tenant_id']) if d['active']]
+    members = _active_members(tx, ctx['tenant_id'])
+    roles_map = {r['id']: r for r in roles}
+    depts_map = {d['id']: d for d in depts}
+    members_map = {m['user_id']: m for m in members}
+    enriched_policies = []
+    for p in policies:
+        branches = [
+            {
+                **b,
+                'role_name_ar': (roles_map.get(b.get('role_id')) or {}).get('name_ar'),
+                'department_name_ar': (depts_map.get(b.get('department_id')) or {}).get('name_ar'),
+            }
+            for b in (p.get('branches') or [])
+        ]
+        enriched_policies.append({
+            **p,
+            'active': bool(p['active']),
+            'branches': branches,
+            'escalate_to_user_name': (members_map.get(p.get('escalate_to_user_id')) or {}).get('name'),
+            'escalate_to_role_name_ar': (roles_map.get(p.get('escalate_to_role_id')) or {}).get('name_ar'),
+        })
     return {
-        'policies': [{**p, 'active': bool(p['active'])} for p in policies],
+        'policies': enriched_policies,
         'transitions': [{'key': t['key'], 'label': t['label'], 'from': t['from'], 'to': t['to']} for t in schema.get('transitions', [])],
+        'roles': [{'id': r['id'], 'code': r['code'], 'name_ar': r['name_ar']} for r in roles],
+        'departments': [{'id': d['id'], 'code': d['code'], 'name_ar': d['name_ar']} for d in depts],
+        'members': [{'user_id': m['user_id'], 'name': m['name'], 'role': m['role']} for m in members],
         'can_manage': bool(ctx['owner']),
     }
 
@@ -725,11 +794,19 @@ def create_workflow_policy(tx, user, tenant_id: str, definition_id: str, body: d
     spec = rules.validate_workflow_policy(body, schema, len(existing))
     member_ids = {m['user_id'] for m in _active_members(tx, ctx['tenant_id'])}
     rules.require_active_member(spec['escalate_to_user_id'], member_ids)
+    depts_by_id = {d['id']: d for d in persistence.metadata_extensions.list_departments(tx, ctx['tenant_id'])}
     if spec['escalate_to_role_id']:
         rules.require_found(
             persistence.metadata_extensions.get_business_role(tx, ctx['tenant_id'], spec['escalate_to_role_id']),
             'TENANT_BUSINESS_ROLE_NOT_FOUND',
         )
+    for b in spec['branches']:
+        if b.get('role_id'):
+            rules.require_found(
+                persistence.metadata_extensions.get_business_role(tx, ctx['tenant_id'], b['role_id']),
+                'TENANT_BUSINESS_ROLE_NOT_FOUND',
+            )
+        rules.require_department_exists(b.get('department_id'), depts_by_id)
     at = now()
     row = {
         'id': _uid('mwfp'),
@@ -763,15 +840,26 @@ def delete_workflow_policy(tx, user, tenant_id: str, definition_id: str, policy_
     return {'deleted': True, 'policy_id': policy_id}
 
 
-def _enrich_run(tx, tenant_id: str, run: dict, actor_id: str, is_owner: bool, members_map: dict[str, dict]) -> dict:
+def _enrich_run(tx, tenant_id: str, run: dict, actor_id: str, is_owner: bool,
+                members_map: dict[str, dict], uctx: dict | None = None) -> dict:
     votes = persistence.metadata_extensions.list_workflow_votes(tx, tenant_id, run['id'])
+    if uctx is None:
+        uctx = _user_business_context(tx, tenant_id, actor_id)
+    roles_map = uctx['roles_by_id']
+    depts_map = uctx['depts_by_id']
     cur_now = now()
     overdue = run['status'] == 'open' and rules.is_overdue(run['due_at'], cur_now)
     branch_progress = []
     for b in run.get('branches') or []:
         bvotes = [v for v in votes if v['branch_key'] == b['key']]
+        eligible = rules.branch_vote_eligible(
+            b, is_owner, uctx['role_ids'], uctx['dept_ids'], uctx['role_dept_pairs'],
+        )
         branch_progress.append({
             **b,
+            'role_name_ar': (roles_map.get(b.get('role_id')) or {}).get('name_ar'),
+            'department_name_ar': (depts_map.get(b.get('department_id')) or {}).get('name_ar'),
+            'eligible_to_vote': eligible,
             'approvals': sum(1 for v in bvotes if v['decision'] == 'approve'),
             'rejections': sum(1 for v in bvotes if v['decision'] == 'reject'),
             'voters': [
@@ -785,12 +873,18 @@ def _enrich_run(tx, tenant_id: str, run: dict, actor_id: str, is_owner: bool, me
                 for v in bvotes
             ],
         })
-    can_vote = run['status'] in ('open', 'escalated') and actor_id != run['initiator_id']
+    any_eligible = any(bp['eligible_to_vote'] for bp in branch_progress) if branch_progress else True
+    can_vote = run['status'] in ('open', 'escalated') and actor_id != run['initiator_id'] and any_eligible
     can_cancel = run['status'] in ('open', 'escalated') and (is_owner or actor_id == run['initiator_id'])
+    esc_target = run.get('escalated_to')
+    esc_label = None
+    if esc_target:
+        esc_label = (members_map.get(esc_target) or {}).get('name') or (roles_map.get(esc_target) or {}).get('name_ar') or esc_target
     return {
         **run,
         'overdue': overdue,
         'initiator_name': (members_map.get(run['initiator_id']) or {}).get('name', run['initiator_id']),
+        'escalated_to_label': esc_label,
         'branch_progress': branch_progress,
         'votes_count': len(votes),
         'can_vote': can_vote,
@@ -805,10 +899,11 @@ def list_record_workflows(tx, user, tenant_id: str, record_id: str) -> dict:
     policies = persistence.metadata_extensions.list_workflow_policies(tx, ctx['tenant_id'], rec['definition_id'])
     runs = persistence.metadata_extensions.list_workflow_runs(tx, ctx['tenant_id'], record_id=record_id)
     members_map = {m['user_id']: m for m in _active_members(tx, ctx['tenant_id'])}
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
     return {
         'record_id': record_id,
         'policies': [{**p, 'active': bool(p['active'])} for p in policies],
-        'runs': [_enrich_run(tx, ctx['tenant_id'], r, ctx['actor_id'], bool(ctx['owner']), members_map) for r in runs],
+        'runs': [_enrich_run(tx, ctx['tenant_id'], r, ctx['actor_id'], bool(ctx['owner']), members_map, uctx) for r in runs],
     }
 
 
@@ -846,7 +941,8 @@ def start_workflow_run(tx, user, tenant_id: str, record_id: str, body: dict) -> 
         'run_id': run['id'], 'record_id': rec['id'], 'policy_id': policy['id'], 'mode': policy['mode'],
     })
     members_map = {m['user_id']: m for m in _active_members(tx, ctx['tenant_id'])}
-    return {'run': _enrich_run(tx, ctx['tenant_id'], run, ctx['actor_id'], bool(ctx['owner']), members_map)}
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    return {'run': _enrich_run(tx, ctx['tenant_id'], run, ctx['actor_id'], bool(ctx['owner']), members_map, uctx)}
 
 
 def vote_workflow_run(tx, user, tenant_id: str, run_id: str, body: dict) -> dict:
@@ -856,6 +952,11 @@ def vote_workflow_run(tx, user, tenant_id: str, run_id: str, body: dict) -> dict
     records_service.detail(tx, user, tenant_id, run['record_id'])
     existing_votes = persistence.metadata_extensions.list_workflow_votes(tx, ctx['tenant_id'], run_id)
     vote_spec = rules.validate_workflow_vote(body, run, ctx['actor_id'], existing_votes)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    target_branch = next((b for b in (run.get('branches') or []) if b['key'] == vote_spec['branch_key']), {'key': vote_spec['branch_key']})
+    rules.require_branch_vote_eligible(
+        target_branch, bool(ctx['owner']), uctx['role_ids'], uctx['dept_ids'], uctx['role_dept_pairs'],
+    )
     at = now()
     vote_row = {
         'id': _uid('mwfv'),
@@ -922,7 +1023,7 @@ def vote_workflow_run(tx, user, tenant_id: str, run_id: str, body: dict) -> dict
     })
     members_map = {m['user_id']: m for m in _active_members(tx, ctx['tenant_id'])}
     return {
-        'run': _enrich_run(tx, ctx['tenant_id'], updated_run, ctx['actor_id'], bool(ctx['owner']), members_map),
+        'run': _enrich_run(tx, ctx['tenant_id'], updated_run, ctx['actor_id'], bool(ctx['owner']), members_map, uctx),
         'transition_applied': transition_applied,
     }
 
@@ -943,7 +1044,8 @@ def cancel_workflow_run(tx, user, tenant_id: str, run_id: str, body: dict) -> di
 
 def process_workflow_escalations(tx, user, tenant_id: str, *, force_run_id: str | None = None) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
-    rules.require_owner(ctx)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    rules.require_escalation_allowed(bool(ctx['owner']), uctx['capabilities'])
     cur_now = now()
     open_runs = persistence.metadata_extensions.list_workflow_runs(tx, ctx['tenant_id'], statuses=('open',))
     escalated = []
@@ -970,18 +1072,20 @@ def workflow_inbox(tx, user, tenant_id: str) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id)
     runs = persistence.metadata_extensions.list_workflow_runs(tx, ctx['tenant_id'], statuses=('open', 'escalated'))
     members_map = {m['user_id']: m for m in _active_members(tx, ctx['tenant_id'])}
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
     items = []
     for run in runs:
         try:
             detail = records_service.detail(tx, user, tenant_id, run['record_id'])
         except Exception:
             continue
-        enriched = _enrich_run(tx, ctx['tenant_id'], run, ctx['actor_id'], bool(ctx['owner']), members_map)
+        enriched = _enrich_run(tx, ctx['tenant_id'], run, ctx['actor_id'], bool(ctx['owner']), members_map, uctx)
         enriched['record_title'] = detail['record'].get('title')
         enriched['record_number'] = detail['record'].get('display_number') or detail['record'].get('number')
         items.append(enriched)
     return {
         'runs': items,
         'overdue_count': sum(1 for item in items if item['overdue']),
-        'can_escalate': bool(ctx['owner']),
+        'can_escalate': bool(ctx['owner']) or ('workflows.escalate' in uctx['capabilities']),
+        'my_capabilities': sorted(uctx['capabilities']),
     }
