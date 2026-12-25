@@ -9,6 +9,7 @@ from __future__ import annotations
 def install_sql_persistence() -> None:
     from app.infrastructure.persistence.metadata_definition_repository import SqlMetadataDefinitions
     from app.infrastructure.persistence.metadata_record_repository import SqlMetadataRecords
+    from app.infrastructure.persistence.metadata_extension_repository import SqlMetadataExtensions
     from app.infrastructure.persistence.analytics_history_repository import SqlAnalyticsHistory
     from app.infrastructure.persistence.ad_campaign_repository import SqlAdCampaignRepository
     from app.infrastructure.persistence.unsubscribed_policy_repository import SqlUnsubscribedPolicy
@@ -56,6 +57,7 @@ def install_sql_persistence() -> None:
     persistence.install(
         metadata_definitions=SqlMetadataDefinitions(),
         metadata_records=SqlMetadataRecords(),
+        metadata_extensions=SqlMetadataExtensions(),
         analytics_history=SqlAnalyticsHistory(),
         ad_campaigns=SqlAdCampaignRepository(),
         unsubscribed_policy=SqlUnsubscribedPolicy(),

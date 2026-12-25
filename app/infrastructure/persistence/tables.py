@@ -354,6 +354,7 @@ from app.infrastructure.persistence import registered_storage_tables as _registe
 from app.infrastructure.persistence import tenant_owner_recovery_tables as _tenant_owner_recovery_tables
 from app.infrastructure.persistence import metadata_definition_tables as _metadata_definition_tables
 from app.infrastructure.persistence import metadata_record_tables as _metadata_record_tables
+from app.infrastructure.persistence import metadata_extension_tables as _metadata_extension_tables
 
 # Pseudonymous pair receipts contain neither pass values nor personal profiles.
 guest_link_choices = Table('px_guest_link_choices', metadata,

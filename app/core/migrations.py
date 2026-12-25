@@ -97,6 +97,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/088_settlement_events.sql",
     ROOT / "ops/089_guest_link_scope.sql",
     ROOT / "ops/090_chat_approval_deadlines.sql",
+    ROOT / "ops/091_metadata_extensions.sql",
 
 )
 

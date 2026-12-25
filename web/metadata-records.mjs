@@ -1,8 +1,37 @@
 import {api,field,h,selectField} from './ui.mjs';
 import {conditionMatches,downloadResponse,empty,errorText,feedback,localButton,lockForm,present,refPath,requestKeyFor,statusNode,text,typedControl,valueText,when} from './metadata-common.mjs';
+import {renderRecordAttachmentsPanel,renderRecordComputedCard,renderRecordWorkflowsPanel} from './metadata-extensions.mjs';
 
-const HISTORY={create:'إنشاء السجل',update:'تعديل قيم السجل',assign:'تعيين عضو',comment:'تعليق',archive:'أرشفة السجل',transition:'انتقال حالة',propose:'طلب اعتماد انتقال',approve:'اعتماد انتقال',reject:'رفض طلب انتقال',cancel:'إلغاء طلب انتقال',expire:'انتهاء طلب انتقال'};
+const HISTORY={create:'إنشاء السجل',update:'تعديل قيم السجل',assign:'تعيين عضو',comment:'تعليق',archive:'أرشفة السجل',transition:'انتقال حالة',propose:'طلب اعتماد انتقال',approve:'اعتماد انتقال',reject:'رفض طلب انتقال',cancel:'إلغاء طلب انتقال',expire:'انتهاء طلب انتقال',migrate:'ترحيل إصدار المخطط',migrate_rollback:'تراجع عن ترحيل المخطط'};
 const queryString=filters=>new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(([,value])=>value!==''&&value!==null&&value!==undefined))).toString();
+
+function parseCsvRows(raw,fields){
+ const lines=[];let row=[],cell='',inQuotes=false;
+ const src=raw.replace(/^\uFEFF/,'');
+ for(let i=0;i<src.length;i++){
+  const ch=src[i];
+  if(inQuotes){if(ch==='"'&&src[i+1]==='"'){cell+='"';i++;}else if(ch==='"'){inQuotes=false;}else{cell+=ch;}}
+  else if(ch==='"'){inQuotes=true;}
+  else if(ch===','){row.push(cell);cell='';}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&src[i+1]==='\n')i++;row.push(cell);if(row.some(c=>c.trim()!==''))lines.push(row);row=[];cell='';}
+  else{cell+=ch;}
+ }
+ row.push(cell);if(row.some(c=>c.trim()!==''))lines.push(row);
+ if(lines.length<2)throw new Error('ملف CSV يحتاج صف عناوين وصف بيانات واحد على الأقل.');
+ const headers=lines[0].map(h=>h.trim()),byKey=new Map(fields.map(f=>[f.key,f]));
+ return lines.slice(1).map(cols=>{
+  const obj={};
+  headers.forEach((key,idx)=>{
+   const val=(cols[idx]??'').trim();if(val===''||!byKey.has(key))return;
+   const kind=byKey.get(key).type;
+   if(kind==='integer'){const n=Number(val);if(!Number.isSafeInteger(n))throw new Error('قيمة غير رقمية في العمود '+key);obj[key]=n;}
+   else if(kind==='boolean'){obj[key]=['true','1','yes','نعم'].includes(val.toLowerCase());}
+   else if(kind==='multienum'){obj[key]=val.split('|').map(x=>x.trim()).filter(Boolean);}
+   else{obj[key]=val;}
+  });
+  return obj;
+ });
+}
 
 function valueForm(schema,values,{base,definitionId='',recordId='',creating=false,writableFields=[],isActive,onDirty=()=>{}}){
  const root=h('div',{class:'metadata-record-fields'}),controls=new Map(),dirty=new Set(),current={...values},status=statusNode(),sections=new Map();
@@ -85,13 +114,26 @@ export function renderMetadataRecords({host,base,definitions=[],isActive=()=>tru
  }
  function importView(){
   const generation=++sequence, current=()=>active()&&sequence===generation;
-  const input=h('textarea',{rows:8,dir:'ltr','aria-label':'صفوف السجلات JSON',maxlength:65536});
+  const mode=selectField('صيغة الاستيراد',[['json','JSON (مصفوفة سجلات)'],['csv','CSV (صف عناوين بمفاتيح الحقول)']],'json');
+  const filePicker=h('input',{type:'file',accept:'.json,.csv,text/csv,application/json','aria-label':'رفع ملف JSON أو CSV'});
+  const input=h('textarea',{rows:8,dir:'ltr','aria-label':'صفوف السجلات JSON أو CSV',maxlength:65536});
   const notice=statusNode(),keys=requestKeyFor(),id=filters.definition_id;
+  const writableFields=listData.form.schema.fields.filter(f=>f.writable===true);
   let validated=null;
+  filePicker.addEventListener('change',async()=>{
+   const f=filePicker.files?.[0];if(!f)return;
+   if(f.name.toLowerCase().endsWith('.csv'))mode.input.value='csv';
+   else if(f.name.toLowerCase().endsWith('.json'))mode.input.value='json';
+   input.value=await f.text();recordDirty=true;validated=null;keys.reset();apply.disabled=true;feedback(notice,'تم تحميل الملف: '+f.name+' · اضغط معاينة الاستيراد.');
+  });
   const preview=localButton('معاينة الاستيراد',async()=>{
    validated=null;apply.disabled=true;
    let rows;
-   try{rows=JSON.parse(input.value);}catch{feedback(notice,'راجع صيغة JSON قبل المعاينة.',true);return;}
+   try{
+    const raw=input.value.trim();
+    if(mode.input.value==='csv'||(!raw.startsWith('[')&&raw.includes(','))){rows=parseCsvRows(raw,writableFields);}
+    else{rows=JSON.parse(raw);}
+   }catch(err){feedback(notice,err?.message&&mode.input.value==='csv'?err.message:'راجع صيغة JSON أو CSV قبل المعاينة.',true);return;}
    const body={rows,definition_id:id,request_key:keys.value};
    input.disabled=true;
    try{
@@ -120,10 +162,11 @@ export function renderMetadataRecords({host,base,definitions=[],isActive=()=>tru
   });
   apply.disabled=true;
   input.addEventListener('input',()=>{recordDirty=true;validated=null;keys.reset();apply.disabled=true;feedback(notice,'');});
-  navigation.replaceChildren(backButton(),h('h2',{},'استيراد سجلات'));
+  navigation.replaceChildren(backButton(),h('h2',{},'استيراد سجلات (JSON / CSV)'));
   content.replaceChildren(h('section',{class:'metadata-card'},
-   h('p',{},'ألصق مصفوفة JSON تتضمن من سجل واحد إلى 25 سجلًا. استخدم مفاتيح الحقول وأنواعها الموضحة. تُحفظ الدفعة كاملة أو تُلغى كاملة.'),
-   h('p',{dir:'ltr'},listData.form.schema.fields.filter(f=>f.writable===true).map(f=>f.key+' ('+f.type+')').join(', ')),
+   h('p',{},'ارفع ملف CSV أو JSON أو ألصق من سجل واحد إلى 25 سجلًا باستخدام مفاتيح الحقول الموضحة. تُحفظ الدفعة كاملة أو تُلغى كاملة دون أثر جزئي.'),
+   h('p',{dir:'ltr'},writableFields.map(f=>f.key+' ('+f.type+')').join(', ')),
+   h('div',{class:'metadata-inline-row'},mode.node,filePicker),
    input,notice,h('div',{class:'actions'},preview,apply)));
  }
  function createView(){
@@ -194,7 +237,14 @@ export function renderMetadataRecords({host,base,definitions=[],isActive=()=>tru
  function drawRecord(){
   const data=recordData,record=data.record,permissions=data.permissions||{},state=(data.schema.states||[]).find(item=>item.key===record.state);
   navigation.replaceChildren(backButton(),h('h2',{},(record.display_number||record.number)+' · '+(record.title||'عنوان غير متاح')),h('p',{class:'muted'},'إصدار التعريف '+record.definition_version+' · مراجعة السجل '+record.revision+' · '+(record.archived?'مؤرشف':text(state?.label,record.state))),localButton('تحديث السجل والصلاحيات',async()=>{if(leave())await loadRecord(record.id);}));
-  const parts=[recordValues(data),pendingPanel(data)];if(permissions.update)parts.push(updateForm(data));if(permissions.assign)parts.push(assignmentForm(data));if(!record.archived)parts.push(transitionForm(data));if(permissions.comment)parts.push(commentForm());if(permissions.archive&&!record.archived)parts.push(archiveForm());parts.push(historyPanel(data));
+  const parts=[
+   recordValues(data),
+   renderRecordComputedCard({base,recordId:record.id,isActive:active}),
+   renderRecordAttachmentsPanel({base,recordId:record.id,isActive:active}),
+   renderRecordWorkflowsPanel({base,recordId:record.id,isActive:active,onTransitionApplied:()=>{if(active())void loadRecord(record.id);}}),
+   pendingPanel(data)
+  ];
+  if(permissions.update)parts.push(updateForm(data));if(permissions.assign)parts.push(assignmentForm(data));if(!record.archived)parts.push(transitionForm(data));if(permissions.comment)parts.push(commentForm());if(permissions.archive&&!record.archived)parts.push(archiveForm());parts.push(historyPanel(data));
   content.replaceChildren(...parts.filter(Boolean));feedback(status,'');
  }
  void loadList();

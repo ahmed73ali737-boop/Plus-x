@@ -22,6 +22,7 @@ from app.application.ad_campaign_port import AdCampaignRepository
 from app.application.analytics_history_port import AnalyticsHistoryRepository
 from app.application.metadata_definition_port import MetadataDefinitionRepository
 from app.application.metadata_record_port import MetadataRecordRepository
+from app.application.metadata_extension_port import MetadataExtensionRepository
 from app.domain.gate import GateTransition, GuestPresence
 
 Tx = Any  # an open unit of work; opaque to the application layer
@@ -528,6 +529,7 @@ from app.application.billing_party_port import BillingPartyRepository
 class Persistence:
     metadata_definitions: MetadataDefinitionRepository
     metadata_records: MetadataRecordRepository
+    metadata_extensions: MetadataExtensionRepository
     analytics_history: AnalyticsHistoryRepository
     ad_campaigns: AdCampaignRepository
     unsubscribed_policy: UnsubscribedPolicyRepository

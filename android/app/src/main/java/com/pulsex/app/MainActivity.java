@@ -84,6 +84,8 @@ public final class MainActivity extends Activity {
         content.addView(card("اكتشف الفعاليات","الجهات المشاركة، الخدمات، الاستبيانات والتصويت.",()->open("/","الفعاليات")));
         content.addView(card("بطاقتي ورمز QR","التسجيل في الفعالية والوصول إلى بطاقة الزائر.",()->openEvent("/guest","بطاقة الزائر")));
         content.addView(card("الإدارة والاستوديو","المحتوى، الدعوات وRSVP، الحسابات، التقارير والصلاحيات.",()->open("/admin","Eventna إيفنتنا Studio")));
+        content.addView(card("مساحات العمل والأقسام","التعريفات والسجلات، الأقسام والأدوار المخصصة، الموافقات والمحادثات.",()->open("/account/tenants","مساحات العمل")));
+        content.addView(card("حسابي والإعدادات","الملف الشخصي، الأمان، التفضيلات، الإشعارات والجلسات.",()->open("/account","حسابي")));
         content.addView(card("بوابة الدخول","فحص الجاهزية والتحقق من الزوار عبر جهاز مصرح.",()->openEvent("/scan","بوابة الدخول")));
         content.addView(card("شاشة النتائج","عرض التصويت والنتائج التي وافق المنظم على نشرها.",()->{try{ServerPolicy.eventPath(slug,"");open("/live/"+slug,"شاشة النتائج");}catch(Exception e){note(e.getMessage());}}));
         TextView offline=label("دون اتصال: جهّز صفحات الفعالية والجهاز من داخل التطبيق أولًا. أول اتصال وتسجيل الدخول والمزامنة تحتاج الخادم.",13,MUTED,false);content.addView(offline);addSpace(content,16);

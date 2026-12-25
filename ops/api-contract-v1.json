@@ -150,6 +150,23 @@
   "/api/account/tenants/{tenant_id}/billing/{action}": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/business-roles": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/business-roles/assignments/{assignment_id}": [
+    "delete"
+  ],
+  "/api/account/tenants/{tenant_id}/business-roles/me": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/business-roles/{role_id}": [
+    "delete",
+    "patch"
+  ],
+  "/api/account/tenants/{tenant_id}/business-roles/{role_id}/assignments": [
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/channel-operations": [
     "get"
   ],
@@ -346,6 +363,9 @@
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/search": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/stream": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/chat/rooms/{room_id}/successor": [
     "post"
   ],
@@ -361,6 +381,14 @@
   ],
   "/api/account/tenants/{tenant_id}/closure/retention-preview": [
     "get"
+  ],
+  "/api/account/tenants/{tenant_id}/departments": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/departments/{department_id}": [
+    "delete",
+    "patch"
   ],
   "/api/account/tenants/{tenant_id}/faqs": [
     "get"
@@ -397,7 +425,27 @@
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/archive": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/computed-fields": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/computed-fields/preview": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/computed-fields/{field_id}": [
+    "delete"
+  ],
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/decision": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/migrations": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/migrations/preview": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/migrations/{migration_id}/rollback": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/reviews": [
@@ -418,9 +466,19 @@
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/withdraw": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/workflow-policies": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/workflow-policies/{policy_id}": [
+    "delete"
+  ],
   "/api/account/tenants/{tenant_id}/metadata/records": [
     "get",
     "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records-aggregates": [
+    "get"
   ],
   "/api/account/tenants/{tenant_id}/metadata/records-export": [
     "get"
@@ -447,11 +505,24 @@
   "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/assign": [
     "post"
   ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/attachments": [
+    "get",
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/attachments/{attachment_id}": [
+    "delete"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/attachments/{attachment_id}/download": [
+    "get"
+  ],
   "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/cancel": [
     "post"
   ],
   "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/comments": [
     "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/computed": [
+    "get"
   ],
   "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/decision": [
     "post"
@@ -462,11 +533,27 @@
   "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/history": [
     "get"
   ],
+  "/api/account/tenants/{tenant_id}/metadata/records/{record_id}/workflows": [
+    "get",
+    "post"
+  ],
   "/api/account/tenants/{tenant_id}/metadata/references": [
     "get"
   ],
   "/api/account/tenants/{tenant_id}/metadata/templates": [
     "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/workflows/inbox": [
+    "get"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/workflows/process-escalations": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/workflows/{run_id}/cancel": [
+    "post"
+  ],
+  "/api/account/tenants/{tenant_id}/metadata/workflows/{run_id}/vote": [
+    "post"
   ],
   "/api/account/tenants/{tenant_id}/notifications": [
     "get"

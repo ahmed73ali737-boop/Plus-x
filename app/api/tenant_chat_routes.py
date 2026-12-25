@@ -1,9 +1,14 @@
-from fastapi import Query, Request, Response
+import asyncio
+import json
+from fastapi import Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from app.application import chat_recovery, tenant_chat as chat
 from app.application import tenant_chat_moderation as moderation
 from app.application.tenants import require_tenant_member
+from app.domain.errors import DomainError
 from app.domain.tenants import require_active
+from app.infrastructure.chat_ws_broker import ChatRoomBroker
 
 BASE='/api/account/tenants/{tenant_id}'
 PRIVATE={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
@@ -16,7 +21,9 @@ class RecoveryObjection(BaseModel):
     objected: bool
 
 
-def install_tenant_chat_routes(app, engine, identify):
+def install_tenant_chat_routes(app, engine, identify, broker=None):
+    broker = broker or ChatRoomBroker()
+
     def access(tx, request, tenant_id, write=False):
         user,_=identify(request,tx,write)
         tenant=require_tenant_member(tx,user,tenant_id,lock=True)
@@ -160,7 +167,9 @@ def install_tenant_chat_routes(app, engine, identify):
     def send(tenant_id:str,room_id:str,body:dict,request:Request):
         with engine.begin() as tx:
             tenant,uid=access(tx,request,tenant_id,True)
-            return chat.send(tx,tenant,uid,room_id,body)
+            result = chat.send(tx,tenant,uid,room_id,body)
+        broker.publish(tenant_id, room_id, {'type': 'message', 'room_id': room_id, 'message': result.get('message', result)})
+        return result
 
     @app.put(BASE+'/chat/rooms/{room_id}/read')
     def read(tenant_id:str,room_id:str,body:dict,request:Request):
@@ -307,3 +316,71 @@ def install_tenant_chat_routes(app, engine, identify):
         with engine.begin() as tx:
             user,_=identify(request,tx,True)
             return moderation.change_appeal_consent(tx,user,tenant_id,room_id,message_id,body,report_id)
+
+    @app.get(BASE+'/chat/rooms/{room_id}/stream')
+    async def room_stream(tenant_id: str, room_id: str, request: Request):
+        with engine.begin() as tx:
+            tenant, uid = access(tx, request, tenant_id, False)
+            chat.detail(tx, tenant, uid, room_id, 0, 1, 0)
+
+        async def events():
+            sub = broker.subscribe(tenant_id, room_id)
+            _, queue = sub
+            try:
+                yield 'data: ' + json.dumps({'type': 'connected', 'tenant_id': tenant_id, 'room_id': room_id}) + '\n\n'
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        event = await asyncio.wait_for(queue.get(), timeout=20.0)
+                        yield 'data: ' + json.dumps(event, ensure_ascii=False) + '\n\n'
+                    except asyncio.TimeoutError:
+                        yield ': keepalive\n\n'
+            finally:
+                broker.unsubscribe(tenant_id, room_id, sub)
+
+        return StreamingResponse(events(), media_type='text/event-stream', headers={
+            **PRIVATE,
+            'X-Accel-Buffering': 'no',
+        })
+
+    @app.websocket(BASE+'/chat/rooms/{room_id}/ws')
+    async def room_ws(websocket: WebSocket, tenant_id: str, room_id: str):
+        try:
+            with engine.begin() as tx:
+                tenant, uid = access(tx, websocket, tenant_id, False)
+                chat.detail(tx, tenant, uid, room_id, 0, 1, 0)
+        except DomainError:
+            await websocket.close(code=4403)
+            return
+        except Exception:
+            await websocket.close(code=4401)
+            return
+        await websocket.accept()
+        sub = broker.subscribe(tenant_id, room_id)
+        _, queue = sub
+        await websocket.send_json({'type': 'connected', 'tenant_id': tenant_id, 'room_id': room_id})
+        try:
+            while True:
+                recv_task = asyncio.create_task(websocket.receive_text())
+                send_task = asyncio.create_task(queue.get())
+                done, pending = await asyncio.wait({recv_task, send_task}, timeout=25, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                if not done:
+                    await websocket.send_json({'type': 'ping'})
+                    continue
+                if recv_task in done:
+                    try:
+                        frame = recv_task.result()
+                    except WebSocketDisconnect:
+                        break
+                    if frame == 'ping':
+                        await websocket.send_json({'type': 'pong'})
+                if send_task in done:
+                    event = send_task.result()
+                    await websocket.send_json(event)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            broker.unsubscribe(tenant_id, room_id, sub)

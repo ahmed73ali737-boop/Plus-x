@@ -231,8 +231,17 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     install_tenant_context_routes(app, engine, identify)
     from app.api.metadata_definition_routes import install_metadata_definition_routes
     from app.api.metadata_record_routes import install_metadata_record_routes
+    from app.api.metadata_extension_routes import install_metadata_extension_routes
+    from app.infrastructure.metadata_attachment_store import MetadataAttachmentStore, validate_attachment_bytes
     install_metadata_definition_routes(app, engine, identify)
     install_metadata_record_routes(app, engine, identify)
+    meta_attach_root = Path(os.environ.get('PX_METADATA_ATTACHMENTS_DIR', str(media_dir.parent / 'metadata-attachments-private'))).absolute()
+    for public_root in (media_dir.resolve(), (ROOT / 'web').resolve()):
+        if meta_attach_root.resolve().is_relative_to(public_root):
+            raise ValueError('METADATA_ATTACHMENTS_ROOT_MUST_BE_PRIVATE')
+    install_metadata_extension_routes(
+        app, engine, identify, MetadataAttachmentStore(meta_attach_root), validate_attachment_bytes,
+    )
     install_unsubscribed_policy_routes(app, engine, identify)
     install_ad_campaign_routes(app, engine, identify)
     install_analytics_history_routes(app, engine, identify)
