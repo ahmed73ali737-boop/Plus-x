@@ -87,6 +87,7 @@ def _user_business_context(tx, tenant_id: str, user_id: str) -> dict:
 
 def list_departments(tx, user, tenant_id: str) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
     depts = persistence.metadata_extensions.list_departments(tx, ctx['tenant_id'])
     members = {m['user_id']: m for m in _active_members(tx, ctx['tenant_id'])}
     items = []
@@ -99,14 +100,15 @@ def list_departments(tx, user, tenant_id: str) -> dict:
         })
     return {
         'departments': items,
-        'can_manage': bool(ctx['owner']),
+        'can_manage': bool(ctx['owner']) or ('department.manage' in uctx['capabilities']),
         'members': [{'user_id': m['user_id'], 'name': m['name'], 'role': m['role']} for m in members.values()],
     }
 
 
 def create_department(tx, user, tenant_id: str, body: dict) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
-    rules.require_owner(ctx)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    rules.require_department_manage_allowed(bool(ctx['owner']), uctx['capabilities'])
     existing = persistence.metadata_extensions.list_departments(tx, ctx['tenant_id'])
     spec = rules.validate_department_create(body, len(existing))
     rules.require_unique_code(
@@ -138,7 +140,8 @@ def create_department(tx, user, tenant_id: str, body: dict) -> dict:
 
 def update_department(tx, user, tenant_id: str, dept_id: str, body: dict) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
-    rules.require_owner(ctx)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    rules.require_department_manage_allowed(bool(ctx['owner']), uctx['capabilities'])
     dept = rules.require_found(persistence.metadata_extensions.get_department(tx, ctx['tenant_id'], dept_id), 'TENANT_DEPARTMENT_NOT_FOUND')
     changes = rules.validate_department_update(body)
     all_depts = {d['id']: d for d in persistence.metadata_extensions.list_departments(tx, ctx['tenant_id'])}
@@ -156,7 +159,8 @@ def update_department(tx, user, tenant_id: str, dept_id: str, body: dict) -> dic
 
 def delete_department(tx, user, tenant_id: str, dept_id: str) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
-    rules.require_owner(ctx)
+    uctx = _user_business_context(tx, ctx['tenant_id'], ctx['actor_id'])
+    rules.require_department_manage_allowed(bool(ctx['owner']), uctx['capabilities'])
     rules.require_found(persistence.metadata_extensions.get_department(tx, ctx['tenant_id'], dept_id), 'TENANT_DEPARTMENT_NOT_FOUND')
     persistence.metadata_extensions.delete_department(tx, ctx['tenant_id'], dept_id)
     _audit(tx, ctx['tenant_id'], ctx['actor_id'], 'tenant_department_deleted', {'department_id': dept_id})
@@ -669,6 +673,24 @@ def create_computed_field(tx, user, tenant_id: str, definition_id: str, body: di
     return {'computed_field': {**row, 'active': True, 'references': spec['references']}}
 
 
+def update_computed_field(tx, user, tenant_id: str, definition_id: str, field_id: str, body: dict) -> dict:
+    ctx = metadata_access.context(tx, user, tenant_id, write=True)
+    rules.require_owner(ctx)
+    _definition, schema = _definition_with_version(tx, ctx['tenant_id'], definition_id)
+    item = rules.require_found(
+        persistence.metadata_extensions.get_computed_field(tx, ctx['tenant_id'], definition_id, field_id),
+        'METADATA_COMPUTED_FIELD_NOT_FOUND',
+    )
+    changes = formulas.validate_computed_field_update(body, schema)
+    changes['updated_at'] = now()
+    persistence.metadata_extensions.update_computed_field(tx, ctx['tenant_id'], definition_id, field_id, changes)
+    _audit(tx, ctx['tenant_id'], ctx['actor_id'], 'metadata_computed_field_updated', {
+        'definition_id': definition_id, 'field_id': field_id,
+    })
+    updated = {**item, **changes}
+    return {'computed_field': {**updated, 'active': bool(updated['active'])}}
+
+
 def delete_computed_field(tx, user, tenant_id: str, definition_id: str, field_id: str) -> dict:
     ctx = metadata_access.context(tx, user, tenant_id, write=True)
     rules.require_owner(ctx)
@@ -829,6 +851,41 @@ def create_workflow_policy(tx, user, tenant_id: str, definition_id: str, body: d
         'policy_id': row['id'], 'definition_id': definition_id, 'transition_key': row['transition_key'], 'mode': row['mode'],
     })
     return {'policy': {**row, 'active': True}}
+
+
+def update_workflow_policy(tx, user, tenant_id: str, definition_id: str, policy_id: str, body: dict) -> dict:
+    ctx = metadata_access.context(tx, user, tenant_id, write=True)
+    rules.require_owner(ctx)
+    _definition, _schema = _definition_with_version(tx, ctx['tenant_id'], definition_id)
+    existing = rules.require_found(
+        persistence.metadata_extensions.get_workflow_policy(tx, ctx['tenant_id'], policy_id),
+        'METADATA_WORKFLOW_NOT_FOUND',
+    )
+    changes = rules.validate_workflow_policy_update(body, existing)
+    member_ids = {m['user_id'] for m in _active_members(tx, ctx['tenant_id'])}
+    if 'escalate_to_user_id' in changes:
+        rules.require_active_member(changes['escalate_to_user_id'], member_ids)
+    if changes.get('escalate_to_role_id'):
+        rules.require_found(
+            persistence.metadata_extensions.get_business_role(tx, ctx['tenant_id'], changes['escalate_to_role_id']),
+            'TENANT_BUSINESS_ROLE_NOT_FOUND',
+        )
+    if 'branches' in changes:
+        depts_by_id = {d['id']: d for d in persistence.metadata_extensions.list_departments(tx, ctx['tenant_id'])}
+        for b in changes['branches']:
+            if b.get('role_id'):
+                rules.require_found(
+                    persistence.metadata_extensions.get_business_role(tx, ctx['tenant_id'], b['role_id']),
+                    'TENANT_BUSINESS_ROLE_NOT_FOUND',
+                )
+            rules.require_department_exists(b.get('department_id'), depts_by_id)
+    changes['updated_at'] = now()
+    persistence.metadata_extensions.update_workflow_policy(tx, ctx['tenant_id'], definition_id, policy_id, changes)
+    _audit(tx, ctx['tenant_id'], ctx['actor_id'], 'metadata_workflow_policy_updated', {
+        'policy_id': policy_id, 'definition_id': definition_id,
+    })
+    updated = {**existing, **changes}
+    return {'policy': {**updated, 'active': bool(updated['active'])}}
 
 
 def delete_workflow_policy(tx, user, tenant_id: str, definition_id: str, policy_id: str) -> dict:
@@ -1089,3 +1146,45 @@ def workflow_inbox(tx, user, tenant_id: str) -> dict:
         'can_escalate': bool(ctx['owner']) or ('workflows.escalate' in uctx['capabilities']),
         'my_capabilities': sorted(uctx['capabilities']),
     }
+
+
+def run_workflow_escalation_batch(engine, *, tenant_limit: int = 25, execute: bool = False) -> dict:
+    """Finite per-tenant SLA escalation scan; never runs a background loop or rolls back other tenants."""
+    limit = rules.validate_batch_limit(tenant_limit)
+    cur_now = now()
+    with engine.begin() as tx:
+        tenant_ids = persistence.metadata_extensions.overdue_open_workflow_tenants(tx, cur_now, limit)
+    summary = {
+        'mode': 'execute' if execute else 'dry_run',
+        'checked_tenants': 0,
+        'overdue_runs': 0,
+        'escalated_runs': 0,
+        'errors': 0,
+    }
+    for tid in tenant_ids:
+        try:
+            with engine.begin() as tx:
+                owner = persistence.tenants.lock_owner(tx, tid)
+                closure = persistence.tenant_closure.get(tx, tid)
+                if not owner or owner['state'] != 'active' or (closure and closure['closed_at']):
+                    continue
+                open_runs = persistence.metadata_extensions.list_workflow_runs(tx, tid, statuses=('open',))
+                overdue = [r for r in open_runs if rules.is_overdue(r['due_at'], cur_now)]
+                summary['checked_tenants'] += 1
+                summary['overdue_runs'] += len(overdue)
+                if execute:
+                    for run in overdue:
+                        policy = persistence.metadata_extensions.get_workflow_policy(tx, tid, run['policy_id'])
+                        target = (policy or {}).get('escalate_to_user_id') or (policy or {}).get('escalate_to_role_id') or owner['user_id']
+                        persistence.metadata_extensions.update_workflow_run(tx, tid, run['id'], {
+                            'status': 'escalated',
+                            'escalated_at': cur_now,
+                            'escalated_to': target,
+                        })
+                        _audit(tx, tid, owner['user_id'], 'metadata_workflow_escalated', {
+                            'run_id': run['id'], 'record_id': run['record_id'], 'escalated_to': target,
+                        })
+                        summary['escalated_runs'] += 1
+        except Exception:
+            summary['errors'] += 1
+    return summary

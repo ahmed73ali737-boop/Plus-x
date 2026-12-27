@@ -11,10 +11,16 @@ export async function tenantOverviewPage(main,id){
    const d=await api('/api/account/tenants/'+encodeURIComponent(id)+'/overview'),s=d.subscription;
    const section=(title,...items)=>h('section',{class:'card'},h('h2',{},title),...items);
    const line=(label,value)=>h('p',{},label+': '+value);
+   const ws=d.workspace||{};
    main.replaceChildren(back(),h('h1',{},'لوحة المساحة · '+d.tenant.name),
     h('p',{},'وقت القراءة: '+new Date(d.as_of).toLocaleString('ar')),button('تحديث المؤشرات',load),h('a',{href:base+'/workbench',class:'text-btn'},'التعريفات والسجلات والإجراءات'),
     section('حالة المساحة',line('الحالة',d.closure.closed_at?'مغلقة':d.tenant.state==='active'?'نشطة':'معلقة'),
      line('أعضاء نشطون',d.members.active),line('حسابات غير نشطة مرتبطة',d.members.inactive)),
+    section('الهيكل التنظيمي والتعريفات وسير الموافقات',
+     line('أقسام نشطة',ws.departments??0),line('أدوار مخصصة نشطة',ws.business_roles??0),line('تعيينات أدوار نشطة',ws.role_assignments??0),
+     line('تعريفات أعمال منشورة',ws.published_definitions??0),line('سجلات مرنة نشطة',ws.metadata_records??0),
+     line('مسارات موافقة جارية',ws.open_workflows??0),line('مسارات موافقة متأخرة',ws.overdue_workflows??0),
+     h('div',{class:'actions'},h('a',{href:base+'/departments-roles',class:'text-btn'},'الأقسام والأدوار المخصصة'),h('a',{href:base+'/workbench',class:'text-btn'},'فتح مركز التعريفات'))),
     section('الاشتراك والحصص',line('الاشتراك',statuses[d.effective_status]||d.effective_status),
      s?line('الباقة',s.plan_code+' · إصدار '+s.version):h('p',{},'لا يوجد عقد اشتراك؛ الاستخدام غير مقيد بحصة باقة.'),
      s?accessSummary(d.access):null,

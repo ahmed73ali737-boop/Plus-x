@@ -45,4 +45,12 @@ assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/metadata/workflo
 assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/metadata/workflows/run1/vote') && x.opts.method==='POST'));
 assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/metadata/workflows/process-escalations?run_id=run1') && x.opts.method==='POST'));
 assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/chat/rooms/room1/messages') && x.opts.method==='POST'));
-console.log(JSON.stringify({status:'passed',checks:18}));
+await c.tenantOverview('t1');
+await c.tenantAudit('t1',{action:'tenant_department_created'});
+await c.updateComputedField('t1','def1','cf1',{precision:3});
+await c.updateWorkflowPolicy('t1','def1','pol1',{sla_hours:12});
+assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/overview') && x.opts.method==='GET'));
+assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/audit?action=tenant_department_created') && x.opts.method==='GET'));
+assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/metadata/definitions/def1/computed-fields/cf1') && x.opts.method==='PATCH'));
+assert.ok(calls.some(x=>x.url.endsWith('/api/account/tenants/t1/metadata/definitions/def1/workflow-policies/pol1') && x.opts.method==='PATCH'));
+console.log(JSON.stringify({status:'passed',checks:22}));

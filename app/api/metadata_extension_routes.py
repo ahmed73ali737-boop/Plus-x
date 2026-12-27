@@ -204,6 +204,13 @@ def install_metadata_extension_routes(app, engine, identify, attachment_store, v
             user = metadata_access.request_actor(identify, request, tx, True)
             return ext.preview_computed_field(tx, user, tenant_id, definition_id, body)
 
+    @router.patch('/metadata/definitions/{definition_id}/computed-fields/{field_id}')
+    def metadata_computed_fields_update(tenant_id: str, definition_id: str, field_id: str, body: dict, request: Request, response: Response):
+        response.headers.update(PRIVATE)
+        with engine.begin() as tx:
+            user = metadata_access.request_actor(identify, request, tx, True)
+            return ext.update_computed_field(tx, user, tenant_id, definition_id, field_id, body)
+
     @router.delete('/metadata/definitions/{definition_id}/computed-fields/{field_id}')
     def metadata_computed_fields_delete(tenant_id: str, definition_id: str, field_id: str, request: Request, response: Response):
         response.headers.update(PRIVATE)
@@ -248,6 +255,13 @@ def install_metadata_extension_routes(app, engine, identify, attachment_store, v
         with engine.begin() as tx:
             user = metadata_access.request_actor(identify, request, tx, True)
             return ext.create_workflow_policy(tx, user, tenant_id, definition_id, body)
+
+    @router.patch('/metadata/definitions/{definition_id}/workflow-policies/{policy_id}')
+    def metadata_workflow_policies_update(tenant_id: str, definition_id: str, policy_id: str, body: dict, request: Request, response: Response):
+        response.headers.update(PRIVATE)
+        with engine.begin() as tx:
+            user = metadata_access.request_actor(identify, request, tx, True)
+            return ext.update_workflow_policy(tx, user, tenant_id, definition_id, policy_id, body)
 
     @router.delete('/metadata/definitions/{definition_id}/workflow-policies/{policy_id}')
     def metadata_workflow_policies_delete(tenant_id: str, definition_id: str, policy_id: str, request: Request, response: Response):

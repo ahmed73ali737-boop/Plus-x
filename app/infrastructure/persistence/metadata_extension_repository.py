@@ -181,6 +181,12 @@ class SqlMetadataExtensions:
     def insert_computed_field(self, tx, row: dict) -> None:
         tx.execute(insert(tables.computed_fields).values(**row))
 
+    def update_computed_field(self, tx, tenant_id: str, definition_id: str, field_id: str, values: dict) -> None:
+        t = tables.computed_fields
+        tx.execute(update(t).where(and_(
+            t.c.tenant_id == tenant_id, t.c.definition_id == definition_id, t.c.id == field_id,
+        )).values(**values))
+
     def delete_computed_field(self, tx, tenant_id: str, definition_id: str, field_id: str) -> None:
         t = tables.computed_fields
         tx.execute(delete(t).where(and_(
@@ -200,6 +206,12 @@ class SqlMetadataExtensions:
 
     def insert_workflow_policy(self, tx, row: dict) -> None:
         tx.execute(insert(tables.workflow_policies).values(**row))
+
+    def update_workflow_policy(self, tx, tenant_id: str, definition_id: str, policy_id: str, values: dict) -> None:
+        t = tables.workflow_policies
+        tx.execute(update(t).where(and_(
+            t.c.tenant_id == tenant_id, t.c.definition_id == definition_id, t.c.id == policy_id,
+        )).values(**values))
 
     def delete_workflow_policy(self, tx, tenant_id: str, definition_id: str, policy_id: str) -> None:
         t = tables.workflow_policies
@@ -235,3 +247,23 @@ class SqlMetadataExtensions:
 
     def insert_workflow_vote(self, tx, row: dict) -> None:
         tx.execute(insert(tables.workflow_votes).values(**row))
+
+    def overdue_open_workflow_tenants(self, tx, now_iso: str, limit: int) -> list[str]:
+        from app.infrastructure.persistence.tenant_closure_tables import closures
+        from app.infrastructure.persistence.tenant_tables import tenant_ownerships
+        r = tables.workflow_runs
+        stmt = (
+            select(r.c.tenant_id)
+            .join(tenant_ownerships, tenant_ownerships.c.tenant_id == r.c.tenant_id)
+            .outerjoin(closures, closures.c.tenant_id == r.c.tenant_id)
+            .where(and_(
+                r.c.status == 'open',
+                r.c.due_at <= now_iso,
+                tenant_ownerships.c.state == 'active',
+                closures.c.closed_at.is_(None),
+            ))
+            .group_by(r.c.tenant_id)
+            .order_by(r.c.tenant_id.asc())
+            .limit(limit)
+        )
+        return list(tx.execute(stmt).scalars().all())

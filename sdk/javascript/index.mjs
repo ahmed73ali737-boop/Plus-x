@@ -73,6 +73,11 @@ export class PulseXClient {
   // ---- Tenant Spaces, Departments & Custom Business Roles ----
   tenants() { return this.request('GET', '/api/account/tenants'); }
   createTenant(name, requestKey) { return this.request('POST', '/api/account/tenants', { name, request_key: requestKey }); }
+  tenantOverview(tenantId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/overview`); }
+  tenantAudit(tenantId, params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/audit${qs ? '?' + qs : ''}`);
+  }
   tenantDepartments(tenantId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/departments`); }
   createDepartment(tenantId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/departments`, payload); }
   updateDepartment(tenantId, departmentId, payload) { return this.request('PATCH', `/api/account/tenants/${encodeURIComponent(tenantId)}/departments/${encodeURIComponent(departmentId)}`, payload); }
@@ -102,6 +107,7 @@ export class PulseXClient {
   rollbackSchemaMigration(tenantId, definitionId, migrationId, reason) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/migrations/${encodeURIComponent(migrationId)}/rollback`, { reason }); }
   listComputedFields(tenantId, definitionId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/computed-fields`); }
   createComputedField(tenantId, definitionId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/computed-fields`, payload); }
+  updateComputedField(tenantId, definitionId, fieldId, payload) { return this.request('PATCH', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/computed-fields/${encodeURIComponent(fieldId)}`, payload); }
   previewComputedField(tenantId, definitionId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/computed-fields/preview`, payload); }
   deleteComputedField(tenantId, definitionId, fieldId) { return this.request('DELETE', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/computed-fields/${encodeURIComponent(fieldId)}`); }
   recordComputedValues(tenantId, recordId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/computed`); }
@@ -111,6 +117,7 @@ export class PulseXClient {
   }
   listWorkflowPolicies(tenantId, definitionId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/workflow-policies`); }
   createWorkflowPolicy(tenantId, definitionId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/workflow-policies`, payload); }
+  updateWorkflowPolicy(tenantId, definitionId, policyId, payload) { return this.request('PATCH', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/workflow-policies/${encodeURIComponent(policyId)}`, payload); }
   deleteWorkflowPolicy(tenantId, definitionId, policyId) { return this.request('DELETE', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/workflow-policies/${encodeURIComponent(policyId)}`); }
   listRecordWorkflows(tenantId, recordId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/workflows`); }
   startWorkflowRun(tenantId, recordId, policyId, reason = '') { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/workflows`, { policy_id: policyId, reason }); }

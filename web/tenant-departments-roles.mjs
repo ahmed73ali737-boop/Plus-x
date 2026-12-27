@@ -1,4 +1,4 @@
-import {api,button,check,field,h,msg,selectField} from './ui.mjs';
+import {api,button,check,field,h,modal,msg,selectField} from './ui.mjs';
 
 const CAP_LABELS={
   'records.read':'قراءة السجلات',
@@ -61,7 +61,72 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
     const departments=deptRes.departments||[];
     const members=deptRes.members||[];
     const roles=roleRes.roles||[];
-    const canManage=Boolean(deptRes.can_manage);
+    const canManageDepts=Boolean(deptRes.can_manage);
+    const canManageRoles=Boolean(roleRes.can_manage);
+
+    function openEditDeptModal(d){
+      const arF=field('اسم القسم (عربي)','text',d.name_ar,{required:true,maxlength:120});
+      const enF=field('اسم القسم (English)','text',d.name_en,{required:true,maxlength:120,dir:'ltr'});
+      const parentOpts=[['','قسم رئيسي'],...departments.filter(x=>x.id!==d.id&&x.active).map(x=>[x.id,x.name_ar])];
+      const pSel=selectField('القسم الأب',parentOpts,d.parent_id||'');
+      const hSel=selectField('رئيس القسم',[['','بدون تحديد'],...members.map(m=>[m.user_id,m.name])],d.head_user_id||'');
+      const errP=h('p',{role:'alert',class:'metadata-status is-error'});
+      const saveBtn=h('button',{type:'submit',class:'btn'},'حفظ تعديلات القسم');
+      const mForm=h('form',{class:'metadata-ext-form',dir:'rtl'},arF.node,enF.node,pSel.node,hSel.node,errP,saveBtn);
+      const dlg=modal('تعديل القسم · '+d.name_ar,mForm);
+      let busy=false;
+      mForm.addEventListener('submit',async e=>{
+        e.preventDefault();if(busy||!mForm.reportValidity())return;
+        busy=true;saveBtn.disabled=true;errP.textContent='';
+        try{
+          await api(base+'/departments/'+encodeURIComponent(d.id),{
+            name_ar:arF.input.value.trim(),
+            name_en:enF.input.value.trim(),
+            parent_id:pSel.input.value||null,
+            head_user_id:hSel.input.value||null
+          },'PATCH');
+          dlg.close();
+          setStatus('تم تحديث القسم بنجاح.');
+          await load();
+        }catch(err){errP.textContent=msg(err);}
+        finally{busy=false;if(saveBtn.isConnected)saveBtn.disabled=false;}
+      });
+    }
+
+    function openEditRoleModal(r){
+      const arF=field('اسم الدور (عربي)','text',r.name_ar,{required:true,maxlength:120});
+      const enF=field('اسم الدور (English)','text',r.name_en,{required:true,maxlength:120,dir:'ltr'});
+      const dSel=selectField('القسم المرتبط',[['','على مستوى المساحة'],...departments.filter(x=>x.active).map(x=>[x.id,x.name_ar])],r.department_id||'');
+      const selected=new Set(r.capabilities||[]);
+      const capGroup=h('fieldset',{class:'metadata-options'},h('legend',{},'صلاحيات الدور المحلي'));
+      for(const cap of (roleRes.available_capabilities||Object.keys(CAP_LABELS))){
+        const c=check(CAP_LABELS[cap]||cap,selected.has(cap));
+        c.input.addEventListener('change',()=>{c.input.checked?selected.add(cap):selected.delete(cap);});
+        capGroup.append(c.node);
+      }
+      const errP=h('p',{role:'alert',class:'metadata-status is-error'});
+      const saveBtn=h('button',{type:'submit',class:'btn'},'حفظ تعديلات الدور');
+      const mForm=h('form',{class:'metadata-ext-form',dir:'rtl'},arF.node,enF.node,dSel.node,capGroup,errP,saveBtn);
+      const dlg=modal('تعديل الدور · '+r.name_ar,mForm,true);
+      let busy=false;
+      mForm.addEventListener('submit',async e=>{
+        e.preventDefault();if(busy||!mForm.reportValidity())return;
+        if(!selected.size){errP.textContent='اختر صلاحية واحدة على الأقل.';return;}
+        busy=true;saveBtn.disabled=true;errP.textContent='';
+        try{
+          await api(base+'/business-roles/'+encodeURIComponent(r.id),{
+            name_ar:arF.input.value.trim(),
+            name_en:enF.input.value.trim(),
+            department_id:dSel.input.value||null,
+            capabilities:[...selected]
+          },'PATCH');
+          dlg.close();
+          setStatus('تم تحديث الدور المخصص بنجاح.');
+          await load();
+        }catch(err){errP.textContent=msg(err);}
+        finally{busy=false;if(saveBtn.isConnected)saveBtn.disabled=false;}
+      });
+    }
 
     // 1. My roles & effective capabilities
     const myBox=h('section',{class:'metadata-card'},h('h3',{},'أدواري وأقسامي الحالية'));
@@ -84,10 +149,12 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
     }else{
       const byId=new Map(departments.map(d=>[d.id,d]));
       const tbl=h('table',{class:'metadata-table'},
-        h('thead',{},h('tr',{},h('th',{},'الرمز'),h('th',{},'الاسم'),h('th',{},'القسم الأب'),h('th',{},'رئيس القسم'),h('th',{},'الحالة'),...(canManage?[h('th',{},'إجراءات')]:[]))),
+        h('thead',{},h('tr',{},h('th',{},'الرمز'),h('th',{},'الاسم'),h('th',{},'القسم الأب'),h('th',{},'رئيس القسم'),h('th',{},'الحالة'),...(canManageDepts?[h('th',{},'إجراءات')]:[]))),
         h('tbody',{},...departments.map(d=>{
           const parent=d.parent_id?byId.get(d.parent_id):null;
-          const actions=canManage?[h('td',{},
+          const actions=canManageDepts?[h('td',{},
+            button('تعديل',()=>openEditDeptModal(d),'btn secondary small'),
+            ' ',
             button(d.active?'تعطيل':'تفعيل',async()=>{
               try{await api(base+'/departments/'+encodeURIComponent(d.id),{active:!d.active},'PATCH');await load();}
               catch(err){setStatus(msg(err),true);}
@@ -105,7 +172,7 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
       deptBox.append(h('div',{class:'table-wrap'},tbl));
     }
 
-    if(canManage){
+    if(canManageDepts){
       const dCode=field('رمز القسم (إنجليزي صغير)','text','',{required:true,maxlength:48,pattern:'[a-z][a-z0-9_\\-]{0,47}',dir:'ltr'});
       const dAr=field('اسم القسم (عربي)','text','',{required:true,maxlength:120});
       const dEn=field('اسم القسم (English)','text','',{required:true,maxlength:120,dir:'ltr'});
@@ -149,7 +216,7 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
           for(const a of assigns){
             aList.append(h('li',{},
               h('span',{},a.user_name+(a.department_name_ar?' · '+a.department_name_ar:'')),
-              ...(canManage?[' ',button('سحب الدور',async()=>{
+              ...(canManageRoles?[' ',button('سحب الدور',async()=>{
                 try{await api(base+'/business-roles/assignments/'+encodeURIComponent(a.id),undefined,'DELETE');await load();}
                 catch(err){setStatus(msg(err),true);}
               },'text-btn danger')]:[])
@@ -159,7 +226,7 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
         }else{
           card.append(h('p',{class:'muted small'},'لا يوجد أعضاء معيّنون على هذا الدور.'));
         }
-        if(canManage&&r.active&&members.length){
+        if(canManageRoles&&r.active&&members.length){
           const uSel=selectField('تعيين عضو على الدور',[['','اختر عضوًا'],...members.map(m=>[m.user_id,m.name])],'');
           const depSel=selectField('نطاق القسم (اختياري)',[['','نطاق الدور الافتراضي'],...departments.filter(d=>d.active).map(d=>[d.id,d.name_ar])],r.department_id||'');
           const assignBtn=h('button',{type:'submit',class:'btn secondary small'},'تعيين العضو');
@@ -179,8 +246,9 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
           });
           card.append(aForm);
         }
-        if(canManage){
+        if(canManageRoles){
           card.append(h('div',{class:'actions'},
+            button('تعديل الدور',()=>openEditRoleModal(r),'btn secondary small'),
             button(r.active?'تعطيل الدور':'تفعيل الدور',async()=>{
               try{await api(base+'/business-roles/'+encodeURIComponent(r.id),{active:!r.active},'PATCH');await load();}
               catch(err){setStatus(msg(err),true);}
@@ -196,7 +264,7 @@ export async function renderDepartmentsRolesPanel(host,tenantId,{embedded=false}
       }
     }
 
-    if(canManage){
+    if(canManageRoles){
       const rCode=field('رمز الدور (إنجليزي صغير)','text','',{required:true,maxlength:48,pattern:'[a-z][a-z0-9_\\-]{0,47}',dir:'ltr'});
       const rAr=field('اسم الدور (عربي)','text','',{required:true,maxlength:120});
       const rEn=field('اسم الدور (English)','text','',{required:true,maxlength:120,dir:'ltr'});

@@ -39,4 +39,12 @@ export const tenantAuditActions=Object.freeze({
  ...Object.fromEntries(Object.entries(campaignActions).map(([key,label])=>['ad_campaign_'+key,label])),
  ...Object.fromEntries(Object.entries(metadataRecordActions).map(([key,label])=>['metadata_record_'+key,label])),
  ...Object.fromEntries(Object.entries(metadataDefinitionActions).map(([key,label])=>['metadata_definition_'+key,label])),
+ tenant_department_created:'إنشاء قسم تنظيمي',tenant_department_updated:'تحديث قسم تنظيمي',tenant_department_deleted:'حذف قسم تنظيمي',
+ tenant_business_role_created:'إنشاء دور أعمال مخصص',tenant_business_role_updated:'تحديث دور أعمال مخصص',tenant_business_role_deleted:'حذف دور أعمال مخصص',
+ tenant_business_role_assigned:'إسناد دور مخصص لعضو',tenant_business_role_revoked:'سحب دور مخصص من عضو',
+ metadata_attachment_uploaded:'رفع مرفق خاص لسجل مرن',metadata_attachment_deleted:'حذف مرفق خاص لسجل مرن',
+ metadata_schema_migration_committed:'اعتماد ترحيل إصدار مخطط',metadata_schema_migration_rolled_back:'التراجع عن ترحيل إصدار مخطط',
+ metadata_computed_field_created:'إنشاء حقل محسوب',metadata_computed_field_updated:'تحديث حقل محسوب',metadata_computed_field_deleted:'حذف حقل محسوب',
+ metadata_workflow_policy_created:'إنشاء سياسة موافقات متوازية',metadata_workflow_policy_updated:'تحديث سياسة موافقات متوازية',metadata_workflow_policy_deleted:'إيقاف سياسة موافقات متوازية',
+ metadata_workflow_started:'بدء مسار موافقة متوازية',metadata_workflow_voted:'تسجيل تصويت في مسار موافقة',metadata_workflow_cancelled:'إلغاء مسار موافقة متوازية',metadata_workflow_escalated:'تصعيد مسار موافقة متأخر (SLA)',
 });

@@ -433,7 +433,8 @@
     "post"
   ],
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/computed-fields/{field_id}": [
-    "delete"
+    "delete",
+    "patch"
   ],
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/decision": [
     "post"
@@ -471,7 +472,8 @@
     "post"
   ],
   "/api/account/tenants/{tenant_id}/metadata/definitions/{definition_id}/workflow-policies/{policy_id}": [
-    "delete"
+    "delete",
+    "patch"
   ],
   "/api/account/tenants/{tenant_id}/metadata/records": [
     "get",

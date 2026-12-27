@@ -532,3 +532,131 @@ def test_role_dept_workflow_enforcement_capabilities_retention_and_python_sdk(tm
     finally:
         server.should_exit = True
         thread.join(timeout=5)
+
+
+def test_audit_projection_dept_manage_patch_overview_and_sla_worker(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    from sqlalchemy import update
+    from app.infrastructure.persistence.metadata_extension_tables import workflow_runs
+    from tools.local_schedule import launch
+
+    db_file = tmp_path / 'worker_audit.sqlite'
+    db_url = 'sqlite:///' + db_file.as_posix()
+    app = create_app(db_url, origin='http://testserver', seed_demo=False)
+    env = _setup_tenant_and_members(app)
+    tid = env['tid']
+    owner_u, oc, oh = env['owner']
+    m1_u, mc1, mh1 = env['m1']
+    m2_u, mc2, mh2 = env['m2']
+    base = f'/api/account/tenants/{tid}/metadata'
+
+    # 1. Assign `department.manage` role to m1 -> m1 can create/update/delete departments, NOT business roles!
+    coord_role = oc.post(f'/api/account/tenants/{tid}/business-roles', json={
+        'code': 'org_coord', 'name_ar': 'منسق تنظيمي', 'name_en': 'Org Coordinator',
+        'capabilities': ['department.manage'],
+    }, headers=oh).json()['role']
+    assert oc.post(f'/api/account/tenants/{tid}/business-roles/{coord_role["id"]}/assignments', json={
+        'user_id': m1_u['id'],
+    }, headers=oh).status_code == 200
+
+    assert mc1.get(f'/api/account/tenants/{tid}/departments').json()['can_manage'] is True
+    assert mc2.get(f'/api/account/tenants/{tid}/departments').json()['can_manage'] is False
+    d_created = mc1.post(f'/api/account/tenants/{tid}/departments', json={
+        'code': 'ops_unit', 'name_ar': 'وحدة العمليات', 'name_en': 'Ops Unit',
+    }, headers=mh1)
+    assert d_created.status_code == 200, d_created.text
+    dept_id = d_created.json()['department']['id']
+    assert mc1.patch(f'/api/account/tenants/{tid}/departments/{dept_id}', json={
+        'name_ar': 'إدارة العمليات المحدثة',
+    }, headers=mh1).status_code == 200
+    # m1 still cannot create or assign custom business roles (owner-only prevents privilege escalation)
+    assert mc1.post(f'/api/account/tenants/{tid}/business-roles', json={
+        'code': 'hacker', 'name_ar': 'اختراق', 'name_en': 'Hack', 'capabilities': ['workflows.escalate'],
+    }, headers=mh1).status_code == 403
+
+    # 2. Publish definition, create & PATCH computed field, create & PATCH workflow policy
+    defn = _publish_definition(env, _sample_schema())
+    cf = oc.post(f'{base}/definitions/{defn["id"]}/computed-fields', json={
+        'field_key': 'gross_total', 'label_ar': 'الإجمالي', 'label_en': 'Total',
+        'expression': 'qty * unit_price', 'precision': 2, 'unit': 'YER',
+    }, headers=oh)
+    assert cf.status_code == 200, cf.text
+    cf_id = cf.json()['computed_field']['id']
+    cf_up = oc.patch(f'{base}/definitions/{defn["id"]}/computed-fields/{cf_id}', json={
+        'label_ar': 'الإجمالي مع الضريبة', 'expression': 'round(qty * unit_price * 1.05, 2)', 'precision': 2, 'unit': 'SAR',
+    }, headers=oh)
+    assert cf_up.status_code == 200 and cf_up.json()['computed_field']['unit'] == 'SAR'
+
+    pol = oc.post(f'{base}/definitions/{defn["id"]}/workflow-policies', json={
+        'transition_key': 'approve_order', 'mode': 'quorum', 'min_approvals': 1, 'sla_hours': 24,
+    }, headers=oh)
+    assert pol.status_code == 200, pol.text
+    pol_id = pol.json()['policy']['id']
+    pol_up = oc.patch(f'{base}/definitions/{defn["id"]}/workflow-policies/{pol_id}', json={
+        'sla_hours': 4, 'escalate_to_user_id': m2_u['id'],
+    }, headers=oh)
+    assert pol_up.status_code == 200 and pol_up.json()['policy']['sla_hours'] == 4
+
+    # 3. Create record & start workflow run, force due_at in the past, verify Tenant Overview workspace counts
+    rec = oc.post(base + '/records', json={
+        'definition_id': defn['id'],
+        'values': {'title': 'أمر تشغيل', 'qty': 4, 'unit_price': '100.00', 'category': 'ops'},
+        'request_key': 'rk_' + uuid4().hex,
+    }, headers=oh).json()['record']
+    comp_vals = oc.get(f'{base}/records/{rec["id"]}/computed').json()['computed']
+    assert comp_vals[0]['value'] == '420' and comp_vals[0]['unit'] == 'SAR'
+
+    wfr = oc.post(f'{base}/records/{rec["id"]}/workflows', json={
+        'policy_id': pol_id, 'reason': 'SECRET_FREE_TEXT_REASON',
+    }, headers=oh).json()['run']
+    with app.state.engine.begin() as tx:
+        tx.execute(update(workflow_runs).where(workflow_runs.c.id == wfr['id']).values(due_at='2020-01-01T00:00:00+00:00'))
+
+    ov = oc.get(f'/api/account/tenants/{tid}/overview')
+    assert ov.status_code == 200, ov.text
+    ws = ov.json()['workspace']
+    assert ws == {
+        'departments': 1,
+        'business_roles': 1,
+        'role_assignments': 1,
+        'published_definitions': 1,
+        'metadata_records': 1,
+        'open_workflows': 1,
+        'overdue_workflows': 1,
+    }
+
+    # 4. Run finite CLI worker in dry-run, then via local_schedule.py `workflows` queue!
+    worker_env = {**os.environ, 'DATABASE_URL': db_url, 'PX_APPROVED_SCHEDULE': 'workflows'}
+    dry = subprocess.run(
+        [sys.executable, 'tools/metadata_workflow_escalation_worker.py', '--tenant-limit', '10'],
+        env=worker_env, check=True, capture_output=True, text=True,
+    )
+    dry_json = json.loads(dry.stdout)
+    assert dry_json['mode'] == 'dry_run' and dry_json['overdue_runs'] == 1 and dry_json['escalated_runs'] == 0
+
+    assert launch(worker_env, 'workflows') == 0
+    inbox_after = oc.get(base + '/workflows/inbox').json()['runs']
+    assert inbox_after[0]['status'] == 'escalated' and inbox_after[0]['escalated_to'] == m2_u['id']
+
+    # 5. Public tenant audit view surfaces all new activity types and strips any free-text reason!
+    audit_res = oc.get(f'/api/account/tenants/{tid}/audit?limit=50')
+    assert audit_res.status_code == 200, audit_res.text
+    assert 'SECRET_FREE_TEXT_REASON' not in audit_res.text
+    actions = {e['action'] for e in audit_res.json()['events']}
+    assert {
+        'tenant_business_role_created',
+        'tenant_business_role_assigned',
+        'tenant_department_created',
+        'tenant_department_updated',
+        'metadata_computed_field_created',
+        'metadata_computed_field_updated',
+        'metadata_workflow_policy_created',
+        'metadata_workflow_policy_updated',
+        'metadata_workflow_started',
+        'metadata_workflow_escalated',
+    } <= actions
+    filtered = oc.get(f'/api/account/tenants/{tid}/audit', params={'action': 'metadata_workflow_escalated'})
+    assert filtered.status_code == 200 and len(filtered.json()['events']) == 1

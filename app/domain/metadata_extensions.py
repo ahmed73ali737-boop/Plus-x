@@ -537,3 +537,72 @@ def require_branch_vote_eligible(branch: dict, is_owner: bool, user_role_ids: se
 def require_escalation_allowed(is_owner: bool, effective_caps: set[str]) -> None:
     if not (is_owner or 'workflows.escalate' in effective_caps):
         fail('METADATA_FORBIDDEN', Forbidden)
+
+
+def require_department_manage_allowed(is_owner: bool, effective_caps: set[str]) -> None:
+    if not (is_owner or 'department.manage' in effective_caps):
+        fail('METADATA_FORBIDDEN', Forbidden)
+
+
+def validate_workflow_policy_update(body: dict, existing: dict) -> dict:
+    if not isinstance(body, dict) or not body:
+        fail('METADATA_WORKFLOW_INVALID')
+    allowed = {'mode', 'min_approvals', 'branches', 'sla_hours', 'escalate_to_user_id', 'escalate_to_role_id', 'active'}
+    if set(body) - allowed:
+        fail('METADATA_WORKFLOW_INVALID')
+    mode = body.get('mode', existing['mode'])
+    if mode not in WORKFLOW_MODES:
+        fail('METADATA_WORKFLOW_INVALID')
+    changes: dict = {}
+    if 'mode' in body:
+        changes['mode'] = mode
+    branches = existing.get('branches') or []
+    if 'branches' in body:
+        raw_branches = body['branches']
+        if not isinstance(raw_branches, list) or len(raw_branches) > MAX_WORKFLOW_BRANCHES:
+            fail('METADATA_WORKFLOW_INVALID')
+        parsed_branches = []
+        seen_keys = set()
+        for idx, b in enumerate(raw_branches):
+            if not isinstance(b, dict):
+                fail('METADATA_WORKFLOW_INVALID')
+            bkey = require_code(b.get('key', f'branch_{idx + 1}'), 'METADATA_WORKFLOW_INVALID')
+            if bkey in seen_keys:
+                fail('METADATA_DUPLICATE_KEY')
+            seen_keys.add(bkey)
+            blabel = require_text(b.get('label_ar', bkey), 1, 120, 'METADATA_WORKFLOW_INVALID')
+            bmin = b.get('min_approvals', 1)
+            if type(bmin) is not int or not (1 <= bmin <= 10):
+                fail('METADATA_WORKFLOW_INVALID')
+            role_id = optional_id(b.get('role_id'), 'METADATA_WORKFLOW_INVALID')
+            dept_id = optional_id(b.get('department_id'), 'METADATA_WORKFLOW_INVALID')
+            parsed_branches.append({'key': bkey, 'label_ar': blabel, 'min_approvals': bmin, 'role_id': role_id, 'department_id': dept_id})
+        branches = parsed_branches or [{'key': 'main', 'label_ar': 'الموافقة الرئيسية', 'min_approvals': 1, 'role_id': None, 'department_id': None}]
+        changes['branches'] = branches
+    if mode == 'parallel_branches' and len(branches) < 2:
+        fail('METADATA_WORKFLOW_BRANCHES_REQUIRED')
+    if 'min_approvals' in body or mode == 'parallel_branches':
+        min_approvals = sum(b['min_approvals'] for b in branches) if mode == 'parallel_branches' else body.get('min_approvals', existing['min_approvals'])
+        if type(min_approvals) is not int or not (1 <= min_approvals <= 20):
+            fail('METADATA_WORKFLOW_INVALID')
+        changes['min_approvals'] = min_approvals
+    if 'sla_hours' in body:
+        sla_hours = body['sla_hours']
+        if type(sla_hours) is not int or not (1 <= sla_hours <= 720):
+            fail('METADATA_WORKFLOW_INVALID')
+        changes['sla_hours'] = sla_hours
+    if 'escalate_to_user_id' in body:
+        changes['escalate_to_user_id'] = optional_id(body['escalate_to_user_id'], 'METADATA_WORKFLOW_INVALID')
+    if 'escalate_to_role_id' in body:
+        changes['escalate_to_role_id'] = optional_id(body['escalate_to_role_id'], 'METADATA_WORKFLOW_INVALID')
+    if 'active' in body:
+        if type(body['active']) is not bool:
+            fail('METADATA_WORKFLOW_INVALID')
+        changes['active'] = 1 if body['active'] else 0
+    return changes
+
+
+def validate_batch_limit(tenant_limit: int) -> int:
+    if type(tenant_limit) is not int or not (1 <= tenant_limit <= 100):
+        fail('METADATA_WORKFLOW_INVALID')
+    return tenant_limit

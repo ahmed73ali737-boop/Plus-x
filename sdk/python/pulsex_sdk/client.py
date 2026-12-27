@@ -173,6 +173,14 @@ class PulseXClient:
     def create_tenant(self, name: str, request_key: str):
         return self._request('POST', '/api/account/tenants', {'name': name, 'request_key': request_key})
 
+    def tenant_overview(self, tenant_id: str):
+        return self._request('GET', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/overview')
+
+    def tenant_audit(self, tenant_id: str, **params):
+        clean = {k: v for k, v in params.items() if v is not None}
+        qs = f'?{urllib.parse.urlencode(clean)}' if clean else ''
+        return self._request('GET', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/audit{qs}')
+
     def tenant_departments(self, tenant_id: str):
         return self._request('GET', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/departments')
 
@@ -273,6 +281,9 @@ class PulseXClient:
     def create_computed_field(self, tenant_id: str, definition_id: str, payload: dict):
         return self._request('POST', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/metadata/definitions/{urllib.parse.quote(definition_id)}/computed-fields', payload)
 
+    def update_computed_field(self, tenant_id: str, definition_id: str, field_id: str, payload: dict):
+        return self._request('PATCH', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/metadata/definitions/{urllib.parse.quote(definition_id)}/computed-fields/{urllib.parse.quote(field_id)}', payload)
+
     def preview_computed_field(self, tenant_id: str, definition_id: str, payload: dict):
         return self._request('POST', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/metadata/definitions/{urllib.parse.quote(definition_id)}/computed-fields/preview', payload)
 
@@ -299,6 +310,9 @@ class PulseXClient:
 
     def create_workflow_policy(self, tenant_id: str, definition_id: str, payload: dict):
         return self._request('POST', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/metadata/definitions/{urllib.parse.quote(definition_id)}/workflow-policies', payload)
+
+    def update_workflow_policy(self, tenant_id: str, definition_id: str, policy_id: str, payload: dict):
+        return self._request('PATCH', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/metadata/definitions/{urllib.parse.quote(definition_id)}/workflow-policies/{urllib.parse.quote(policy_id)}', payload)
 
     def delete_workflow_policy(self, tenant_id: str, definition_id: str, policy_id: str):
         return self._request('DELETE', f'/api/account/tenants/{urllib.parse.quote(tenant_id)}/metadata/definitions/{urllib.parse.quote(definition_id)}/workflow-policies/{urllib.parse.quote(policy_id)}')

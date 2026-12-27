@@ -83,6 +83,28 @@ DETAILS = {
     'tenant_support_replied': ('tenant_id', 'ticket_id', 'message_id'),
     'tenant_support_triaged': ('tenant_id', 'ticket_id', 'revision'),
     'tenant_support_rated': ('tenant_id', 'ticket_id', 'revision', 'score'),
+    'tenant_department_created': ('tenant_id', 'department_id', 'code'),
+    'tenant_department_updated': ('tenant_id', 'department_id'),
+    'tenant_department_deleted': ('tenant_id', 'department_id'),
+    'tenant_business_role_created': ('tenant_id', 'role_id', 'code'),
+    'tenant_business_role_updated': ('tenant_id', 'role_id'),
+    'tenant_business_role_deleted': ('tenant_id', 'role_id'),
+    'tenant_business_role_assigned': ('tenant_id', 'role_id', 'user_id'),
+    'tenant_business_role_revoked': ('tenant_id', 'assignment_id', 'role_id', 'user_id'),
+    'metadata_attachment_uploaded': ('tenant_id', 'record_id', 'attachment_id', 'size_bytes'),
+    'metadata_attachment_deleted': ('tenant_id', 'record_id', 'attachment_id'),
+    'metadata_schema_migration_committed': ('tenant_id', 'migration_id', 'definition_id', 'from_version', 'to_version', 'migrated_count'),
+    'metadata_schema_migration_rolled_back': ('tenant_id', 'migration_id', 'definition_id'),
+    'metadata_computed_field_created': ('tenant_id', 'definition_id', 'field_key'),
+    'metadata_computed_field_updated': ('tenant_id', 'definition_id', 'field_id'),
+    'metadata_computed_field_deleted': ('tenant_id', 'definition_id', 'field_id'),
+    'metadata_workflow_policy_created': ('tenant_id', 'policy_id', 'definition_id', 'transition_key', 'mode'),
+    'metadata_workflow_policy_updated': ('tenant_id', 'policy_id', 'definition_id'),
+    'metadata_workflow_policy_deleted': ('tenant_id', 'policy_id', 'definition_id'),
+    'metadata_workflow_started': ('tenant_id', 'run_id', 'record_id', 'policy_id', 'mode'),
+    'metadata_workflow_voted': ('tenant_id', 'run_id', 'branch_key', 'decision', 'status', 'transition_applied'),
+    'metadata_workflow_cancelled': ('tenant_id', 'run_id'),
+    'metadata_workflow_escalated': ('tenant_id', 'run_id', 'record_id', 'escalated_to'),
 }
 
 
@@ -101,13 +123,14 @@ def safe_details(action, details):
         value = details.get(key)
         if key == 'kind':
             valid = value in ('complaint', 'suggestion', 'request')
-        elif key == 'complete':
+        elif key in ('complete', 'transition_applied'):
             valid = type(value) is bool
         elif key in ('previous_days', 'retention_days'):
             valid = type(value) is int and 1 <= value <= 36500
         elif action == 'tenant_tax_review_prepared' and key in ('sequence', 'opening_sequence'):
             valid = type(value) is int and 0 <= value <= 200
-        elif key in ('revision', 'version', 'score', 'archive_revision', 'rows', 'sequence'):
+        elif key in ('revision', 'version', 'score', 'archive_revision', 'rows', 'sequence',
+                     'size_bytes', 'from_version', 'to_version', 'migrated_count'):
             valid = type(value) is int and 1 <= value <= (5 if key == 'score' else 2147483647)
         else:
             # IDs are opaque bounded identifiers, never nested arbitrary payloads.

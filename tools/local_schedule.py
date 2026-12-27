@@ -30,6 +30,11 @@ def launch(env, queue, execute=subprocess.run):
         worker = 'analytics_schedule_worker.py'
         common = ['--summary']
         max_pages = 100
+    elif queue == 'workflows':
+        streams = [('workflows', [])]
+        worker = 'metadata_workflow_escalation_worker.py'
+        common = []
+        max_pages = 10
     else:
         return 2
     # Validate the complete configuration before starting either billing stream.
@@ -60,5 +65,5 @@ def launch(env, queue, execute=subprocess.run):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
-    parser.add_argument('--execute',required=True,choices=('billing','analytics','receipts'))
+    parser.add_argument('--execute',required=True,choices=('billing','analytics','receipts','workflows'))
     sys.exit(launch(os.environ, parser.parse_args().execute))

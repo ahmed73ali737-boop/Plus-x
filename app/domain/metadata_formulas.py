@@ -214,6 +214,51 @@ def validate_computed_field_input(body: dict, schema: dict, existing_keys: set[s
     }
 
 
+def validate_computed_field_update(body: dict, schema: dict) -> dict:
+    if not isinstance(body, dict) or not body:
+        fail('METADATA_FORMULA_INVALID')
+    allowed = {'label_ar', 'label_en', 'expression', 'precision', 'unit', 'active'}
+    if set(body) - allowed:
+        fail('METADATA_FORMULA_INVALID')
+    changes = {}
+    if 'label_ar' in body:
+        label_ar = str(body['label_ar']).strip() if isinstance(body['label_ar'], str) else ''
+        if not (1 <= len(label_ar) <= 120):
+            fail('METADATA_LABEL_INVALID')
+        changes['label_ar'] = label_ar
+    if 'label_en' in body:
+        label_en = str(body['label_en']).strip() if isinstance(body['label_en'], str) else ''
+        if not (1 <= len(label_en) <= 120):
+            fail('METADATA_LABEL_INVALID')
+        changes['label_en'] = label_en
+    if 'expression' in body:
+        if not isinstance(body['expression'], str):
+            fail('METADATA_FORMULA_INVALID')
+        expression = body['expression'].strip()
+        _, refs = parse_formula(expression)
+        numeric_keys = {f['key'] for f in schema.get('fields', []) if f.get('type') in ('integer', 'decimal')}
+        if not refs or not refs <= numeric_keys:
+            fail('METADATA_FORMULA_FIELD_INVALID')
+        changes['expression'] = expression
+    if 'precision' in body:
+        precision = body['precision']
+        if type(precision) is not int or not (0 <= precision <= 6):
+            fail('METADATA_FORMULA_INVALID')
+        changes['precision'] = precision
+    if 'unit' in body:
+        if not isinstance(body['unit'], str):
+            fail('METADATA_FORMULA_INVALID')
+        unit = body['unit'].strip()
+        if not UNIT_RE.fullmatch(unit):
+            fail('METADATA_FORMULA_INVALID')
+        changes['unit'] = unit
+    if 'active' in body:
+        if type(body['active']) is not bool:
+            fail('METADATA_FORMULA_INVALID')
+        changes['active'] = 1 if body['active'] else 0
+    return changes
+
+
 def evaluate_record_computed(computed_defs: list[dict], values: dict, readable_fields: set[str]) -> list[dict]:
     """Evaluate only computed fields whose referenced operands are all readable."""
     results = []
