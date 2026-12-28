@@ -1,0 +1,103 @@
+/* ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ */
+body{--brand:#6640cc}
+*{box-sizing:border-box}html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.85 "Segoe UI",Tahoma,Arial,sans-serif;--ink:#132038;--bg:#fafbff;--surface:white;--accent:var(--brand);--edge:color-mix(in srgb,var(--accent) 16%,var(--bg));--muted:color-mix(in srgb,var(--ink) 72%,var(--bg));--radius:22px}
+body[data-mode=night]{color-scheme:dark;--ink:#eef5ff;--bg:#091121;--surface:#101d31;--accent:color-mix(in srgb,var(--brand) 48%,white);--edge:#2a3952}
+body[data-mode=paper]{--surface:#fffaf0;--bg:#f6efdf;--ink:#39271b;--accent:#834321;--radius:3px}
+a,button,select{font:inherit;text-decoration:none;color:inherit;cursor:pointer}
+a:hover,summary:hover{color:var(--accent)}
+header,footer,section{width:min(90%,1200px);margin:auto}
+header,nav,.brand,.toolbar,.actions,footer,.pill,.controls,.line{display:flex;align-items:center;gap:22px}
+header,footer,.line{justify-content:space-between}
+header{min-height:90px}nav{font-size:15px;font-weight:bold}.brand{font-weight:800;gap:10px;font-size:21px;line-height:1.35}.brand svg{width:42px;height:42px;color:var(--accent);flex:none}
+select,button,.btn{padding:9px 19px;border:1px solid var(--edge);border-radius:calc(var(--radius)*.55);background:var(--surface);font-weight:650;font-size:16px}
+select{font-size:14px;padding:9px}.toolbar{gap:10px}
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:17px;padding:11px 24px}
+.primary{background:var(--brand);border-color:transparent;color:white!important;box-shadow:0 10px 24px color-mix(in srgb,var(--brand) 18%,transparent)}
+.primary:hover{filter:brightness(1.14);transform:translateY(-2px)}
+main{background:radial-gradient(55% 26% at 15% 10%,color-mix(in srgb,var(--accent) 13%,transparent),transparent)}
+.hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:65px 0 77px}
+.hint{display:flex;align-items:center;gap:10px;color:var(--accent);font-size:15px;font-weight:700}.hint:before{content:"";height:3px;width:29px;background:currentColor}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(42px,4.6vw,76px);line-height:1.28;letter-spacing:-1px;margin:16px 0 20px;text-wrap:balance}
+p{color:var(--muted)}.hero p{font-size:20px;max-width:32em}.actions{margin-top:29px;flex-wrap:wrap;gap:12px}
+.visual{isolation:isolate;position:relative;display:grid;place-items:center;aspect-ratio:1.26;background:radial-gradient(circle at 55% 48%,color-mix(in srgb,var(--brand) 55%,#6feeff),var(--brand) 43%,#09142d 100%);border-radius:calc(var(--radius)*1.55);box-shadow:0 30px 70px -36px var(--brand);color:white}
+.visual:before{content:"";position:absolute;inset:0;background:radial-gradient(#ffffff45 1px,transparent 1.5px) 50% 50%/19px 19px;border-radius:inherit;mask-image:linear-gradient(45deg,black,transparent 50%,black)}
+.visual>svg{width:31%;filter:drop-shadow(1px 12px 14px #001d4344);z-index:1}
+.rings{position:absolute;width:56%;aspect-ratio:1;border-radius:50%;border:1px solid #ffffff8c;box-shadow:0 0 0 24px #ffffff10,0 0 0 54px #ffffff0d,inset 0 0 50px #ffffff35}
+.rings:after,.rings:before{content:"";position:absolute;inset:28% -29%;border:1px solid #ffffff70;border-radius:100%;transform:rotate(-27deg)}
+.rings:after{transform:rotate(27deg)}
+.pill{position:absolute;gap:8px;background:#091632cb;padding:7px 16px;border:1px solid #ffffff42;border-radius:30px;font-size:14px;backdrop-filter:blur(14px)}
+.pill:before{content:"";width:7px;height:7px;border-radius:50%;background:#8bffe5;box-shadow:0 0 12px #90ffff}
+.p0{right:5%;top:10%}.p1{left:4%;bottom:18%}.p2{right:8%;bottom:6%}
+.visual b{position:absolute;top:7%;left:6%;font:600 12px Arial;letter-spacing:2px;text-transform:uppercase;max-width:38%}
+.block{padding:52px 0;border-top:1px solid var(--edge)}
+h2{font-size:clamp(26px,3vw,41px);line-height:1.45;margin-bottom:22px}h3{font-size:22px;line-height:1.45}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+article,.box,details{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);padding:26px}
+article span{color:var(--accent);font-weight:700;font-size:16px;display:block;margin-bottom:20px}
+article p,.box p,details p{margin-top:10px}
+.box{padding:4%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:30px}.box p{max-width:48em}
+details{margin:12px 0;padding:17px 25px}summary{cursor:pointer;font-weight:700}
+footer{padding:34px 0;font-size:15px;border-top:1px solid var(--edge)}
+[data-style=editorial] .hero{grid-template-columns:1fr;gap:40px;text-align:center}
+[data-style=editorial] .hero p,[data-style=editorial] .hint,[data-style=editorial] .actions{margin-inline:auto;justify-content:center}
+[data-style=editorial] .hero p{max-width:42em}
+[data-style=editorial] .visual{aspect-ratio:auto;height:265px;overflow:hidden}
+[data-style=editorial] .rings{width:240px}
+[data-style=editorial] .visual>svg{width:128px}
+[data-style=editorial] .p1{left:10%}
+[data-style=editorial] .p2{right:14%}
+[data-style=editorial] .grid{grid-template-columns:1fr}
+[data-style=editorial] article{display:flex;gap:25px;align-items:center;flex-wrap:wrap}
+[data-style=editorial] article>*{margin:0}
+[data-style=studio] .visual{order:-1;border-radius:50% 18% 50% 18%}
+[data-style=studio] .rings{border-radius:28%;transform:rotate(15deg)}
+[data-style=studio] .visual b{display:none}
+[data-style=studio] .p0{right:15%}
+[data-style=studio] article{border-top:4px solid var(--accent)}
+#catalog{margin-top:19px}#catalog a{display:block;padding:12px;border-bottom:1px solid var(--edge);color:var(--accent);font-weight:bold}
+@media(max-width:1000px){header{padding:18px 0;flex-wrap:wrap}nav{order:3;width:100%;justify-content:center}.hero{padding:35px 0 52px}.pill{font-size:12px;padding:4px 10px}.actions .btn{padding:9px 12px}.visual b{font-size:10px}}
+@media(max-width:760px){.hero,.grid,.box{grid-template-columns:1fr;gap:25px}.hero h1{font-size:39px}.hero p{font-size:17px}.visual{width:100%;max-width:500px;margin:auto}.brand{font-size:16px;max-width:53%}.brand svg{width:31px}header{gap:12px}.toolbar{gap:5px}.toolbar a,select{font-size:13px;padding:6px}nav{font-size:14px;gap:16px;flex-wrap:wrap}.block{padding:30px 0}[data-style=studio] .visual{order:1}.pill{font-size:11px}.box{padding:20px}.actions{gap:8px}.btn{font-size:14px}.hero .visual b{letter-spacing:0}.grid{gap:12px}.line{flex-wrap:wrap;gap:5px;margin-bottom:15px}.line h2{margin:0}footer{flex-wrap:wrap}.brand{overflow-wrap:anywhere}}
