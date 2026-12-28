@@ -101,3 +101,37 @@ footer{padding:34px 0;font-size:15px;border-top:1px solid var(--edge)}
 #catalog{margin-top:19px}#catalog a{display:block;padding:12px;border-bottom:1px solid var(--edge);color:var(--accent);font-weight:bold}
 @media(max-width:1000px){header{padding:18px 0;flex-wrap:wrap}nav{order:3;width:100%;justify-content:center}.hero{padding:35px 0 52px}.pill{font-size:12px;padding:4px 10px}.actions .btn{padding:9px 12px}.visual b{font-size:10px}}
 @media(max-width:760px){.hero,.grid,.box{grid-template-columns:1fr;gap:25px}.hero h1{font-size:39px}.hero p{font-size:17px}.visual{width:100%;max-width:500px;margin:auto}.brand{font-size:16px;max-width:53%}.brand svg{width:31px}header{gap:12px}.toolbar{gap:5px}.toolbar a,select{font-size:13px;padding:6px}nav{font-size:14px;gap:16px;flex-wrap:wrap}.block{padding:30px 0}[data-style=studio] .visual{order:1}.pill{font-size:11px}.box{padding:20px}.actions{gap:8px}.btn{font-size:14px}.hero .visual b{letter-spacing:0}.grid{gap:12px}.line{flex-wrap:wrap;gap:5px;margin-bottom:15px}.line h2{margin:0}footer{flex-wrap:wrap}.brand{overflow-wrap:anywhere}}
+
+/* Account and service handoff. Links remain available when scripts are disabled. */
+#service-journey {
+  width: min(92%, 1160px);
+  margin: 2rem auto;
+  padding: clamp(1rem,3vw,2.5rem);
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb,currentColor 19%,transparent);
+  border-radius: 1.25rem;
+  background: linear-gradient(115deg,transparent,color-mix(in srgb,currentColor 5%,transparent));
+  box-sizing: border-box;
+  display: block;
+  text-align: start;
+}
+#service-journey h2 {font-size:clamp(1.3rem,2.6vw,2rem);margin:0 0 .6rem;line-height:1.5}
+#service-journey p {max-width:67ch;line-height:1.95;margin:.4rem 0 1.25rem}
+#service-journey .native-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}
+#service-journey .native-links a {
+  display:flex;justify-content:space-between;align-items:center;
+  padding:.85rem 1rem;min-height:48px;box-sizing:border-box;
+  background:color-mix(in srgb,currentColor 6%,transparent);color:inherit;
+  font-size:1rem;font-weight:650;border-radius:.75rem;text-decoration:none;
+}
+#service-journey a::after {content:"←";margin-inline-start:.5em}
+#service-journey a:is(:hover,:focus-visible) {outline:2px solid currentColor;outline-offset:1px}
+#service-journey input {padding:.65rem;max-width:100%;box-sizing:border-box;font:inherit}
+#service-journey form {margin-bottom:1rem}
+
+#access .box {grid-template-columns:minmax(0,1fr)}
+#catalog {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem}
+#catalog > div {display:flex;flex-direction:column;padding:1rem;gap:.5rem;border:1px solid var(--edge);border-radius:var(--radius);background:var(--bg)}
+#catalog > div a {margin-top:auto;padding-inline:0;border:0}
+#catalog > div strong {font-size:1.15rem}
+#access select {margin-block-start:1rem}
