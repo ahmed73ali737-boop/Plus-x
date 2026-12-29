@@ -29,6 +29,23 @@ export class PulseXClient {
     return data;
   }
 
+  async requestBytes(method, path, body, extraHeaders = {}) {
+    const headers = { ...extraHeaders };
+    if (this.csrf && ['POST','PUT','PATCH','DELETE'].includes(method)) headers['X-CSRF'] = this.csrf;
+    const response = await this.fetchImpl(this.baseUrl + path, {
+      method,
+      headers,
+      credentials: 'include',
+      body,
+    });
+    if (!response.ok) {
+      let detail = 'REQUEST_FAILED';
+      try { const data = await response.json(); detail = data?.detail ?? data; } catch {}
+      throw new PulseXError(response.status, detail);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
   health() { return this.request('GET', '/api/health'); }
   async login(email, password) {
     const data = await this.request('POST', '/api/auth/login', { email, password });
@@ -100,6 +117,19 @@ export class PulseXClient {
   previewMetadataImport(tenantId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/import/preview`, payload); }
   commitMetadataImport(tenantId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/import`, payload); }
   listRecordAttachments(tenantId, recordId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/attachments`); }
+  async uploadRecordAttachment(tenantId, recordId, filename, contentType, data, fieldKey = 'attachment') {
+    const qs = new URLSearchParams({ filename, content_type: contentType, field_key: fieldKey }).toString();
+    const raw = await this.requestBytes(
+      'POST',
+      `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/attachments?${qs}`,
+      data,
+      { 'Content-Type': contentType, Accept: 'application/json' },
+    );
+    return raw.byteLength ? JSON.parse(new TextDecoder().decode(raw)) : null;
+  }
+  downloadRecordAttachment(tenantId, recordId, attachmentId) {
+    return this.requestBytes('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/attachments/${encodeURIComponent(attachmentId)}/download`);
+  }
   deleteRecordAttachment(tenantId, recordId, attachmentId) { return this.request('DELETE', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/records/${encodeURIComponent(recordId)}/attachments/${encodeURIComponent(attachmentId)}`); }
   listSchemaMigrations(tenantId, definitionId) { return this.request('GET', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/migrations`); }
   previewSchemaMigration(tenantId, definitionId, payload) { return this.request('POST', `/api/account/tenants/${encodeURIComponent(tenantId)}/metadata/definitions/${encodeURIComponent(definitionId)}/migrations/preview`, payload); }

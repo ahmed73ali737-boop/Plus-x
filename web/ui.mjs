@@ -365,6 +365,7 @@ Object.assign(messages, {
   INVALID_ANALYTICS_LOCAL_ROUTES:'إعداد المسارات المحلية للتحليلات غير صالح.',
   INVALID_CERTIFICATE_STORAGE_RESERVE:'إعداد السعة المحجوزة لتخزين الشهادات غير صالح.',
   INVALID_PUBLIC_ORIGIN:'عنوان الأصل العام غير صالح.',
+  INVALID_PUBLIC_SITE_ORIGIN:'عنوان أصل الموقع العام غير صالح.',
   INVALID_PUBLIC_PATH_PREFIX:'بادئة المسار العام غير صالحة.',
   INVALID_SELF_CERTIFICATE_RENDER_CONCURRENCY:'حد التوازي لتصيير الشهادات غير صالح.',
   INVALID_SELF_CERTIFICATE_WORKERS:'عدد عمال الشهادات غير صالح.',

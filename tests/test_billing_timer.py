@@ -104,3 +104,43 @@ def test_opt_in_queue_scope_and_timeout(capsys):
     assert len(visited)==2 and '--cancellations' in visited[1]
     assert launch(dict(env,PX_APPROVED_SCHEDULE='analytics'),'analytics',runner)==0
     assert '--summary' in visited[-1] and '--execute' in visited[-1]
+    assert launch(env,'workflows',runner)==2
+    assert launch(dict(env,PX_APPROVED_SCHEDULE='workflows',PX_PAGES='11'),'workflows',runner)==2
+    assert launch(dict(env,PX_APPROVED_SCHEDULE='workflows',PX_PAGES='2',PX_LIMIT='15'),'workflows',runner)==0
+    assert any('metadata_workflow_escalation_worker.py' in part for part in visited[-1])
+    assert '--execute' in visited[-1] and '--limit=15' in visited[-1] and '--pages=2' in visited[-1]
+
+
+def test_workflows_escalation_cli_bounds_and_schedule(system):
+    import json
+    engine = system[0].state.engine
+    db_url = engine.url.render_as_string(hide_password=False)
+    for bad_args in (['--tenant-limit', '0'], ['--tenant-limit', '101'], ['--pages', '11']):
+        bad = subprocess.run(
+            [sys.executable, 'tools/metadata_workflow_escalation_worker.py', *bad_args],
+            env=dict(os.environ, DATABASE_URL=db_url),
+            capture_output=True, text=True, timeout=15,
+        )
+        assert bad.returncode == 2
+    no_db = dict(os.environ)
+    no_db.pop('DATABASE_URL', None)
+    missing = subprocess.run(
+        [sys.executable, 'tools/metadata_workflow_escalation_worker.py'],
+        env=no_db, capture_output=True, text=True, timeout=15,
+    )
+    assert missing.returncode == 2
+    preview_run = subprocess.run(
+        [sys.executable, 'tools/metadata_workflow_escalation_worker.py', '--limit', '10'],
+        env=dict(os.environ, DATABASE_URL=db_url),
+        capture_output=True, text=True, timeout=25,
+    )
+    assert preview_run.returncode == 0, preview_run.stderr
+    assert json.loads(preview_run.stdout)['mode'] == 'dry_run'
+    scheduled = subprocess.run(
+        [sys.executable, 'tools/local_schedule.py', '--execute', 'workflows'],
+        env=dict(os.environ, DATABASE_URL=db_url, PX_APPROVED_SCHEDULE='workflows', PX_LIMIT='10', PX_PAGES='1'),
+        capture_output=True, text=True, timeout=25,
+    )
+    assert scheduled.returncode == 0, scheduled.stderr
+    assert json.loads(scheduled.stdout)['mode'] == 'execute'
+

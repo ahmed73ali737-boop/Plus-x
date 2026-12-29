@@ -44,6 +44,7 @@ class Settings:
     backup_dir: Path
     public_path_prefix: str = ""
     session_idle_seconds: int = SESSION_MAX_SECONDS
+    public_site_origin: str = ""
 
     @property
     def public_base_url(self) -> str:
@@ -68,6 +69,16 @@ def load_settings(*, database_url: str | None = None, origin: str | None = None,
             parsed.username is not None or parsed.password is not None or
             parsed.path not in ("", "/") or parsed.query or parsed.fragment):
         raise ValueError("INVALID_PUBLIC_ORIGIN")
+    raw_site_origin = os.environ.get("PUBLIC_SITE_ORIGIN", "").strip()
+    if raw_site_origin:
+        site_parsed = urlsplit(raw_site_origin)
+        loopback_ok = not prod and site_parsed.scheme == "http" and site_parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (not site_parsed.hostname or site_parsed.username is not None or site_parsed.password is not None
+                or site_parsed.path not in ("", "/") or site_parsed.query or site_parsed.fragment
+                or any(ch.isspace() or ch in '\\<>"\'' for ch in raw_site_origin)
+                or not (site_parsed.scheme == "https" or loopback_ok)):
+            raise ValueError("INVALID_PUBLIC_SITE_ORIGIN")
+        raw_site_origin = raw_site_origin.rstrip("/")
     prefix = os.environ.get("PUBLIC_PATH_PREFIX", "")
     if prefix and not re.fullmatch(r"(?:/[A-Za-z0-9_-]+)+", prefix):
         raise ValueError("INVALID_PUBLIC_PATH_PREFIX")
@@ -83,4 +94,4 @@ def load_settings(*, database_url: str | None = None, origin: str | None = None,
                        1, SESSION_MAX_SECONDS)
     return Settings(environment,prod,db,public_origin.rstrip("/"),seed,
                     os.environ.get("HOST","127.0.0.1"),port,workers,
-                    data,media,creds,backup,prefix,idle)
+                    data,media,creds,backup,prefix,idle,raw_site_origin)

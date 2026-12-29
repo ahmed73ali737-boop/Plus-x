@@ -17,7 +17,7 @@ from pathlib import Path
 
 from app.infrastructure.analytics_relay import AnalyticsRelay
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from tools.production_gate import assert_production_ready
@@ -151,6 +151,7 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
         app,
         settings.public_origin,
         allow_local_loopback_origins=(settings.environment == "local" and not settings.production_mode),
+        public_site_origin=settings.public_site_origin,
     )
 
     app.include_router(create_health_router(engine))
@@ -274,6 +275,10 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
     def sw():
         return FileResponse(ROOT / 'web/sw.js', media_type='application/javascript',
                             headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/'})
+
+    @app.get('/assets/public-site', include_in_schema=False)
+    def public_site_redirect():
+        return RedirectResponse('/assets/public-site/', status_code=307)
 
     @app.get('/assets/public-site/', include_in_schema=False)
     def public_site_home():

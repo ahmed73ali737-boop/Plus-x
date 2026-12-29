@@ -56,3 +56,22 @@ def test_all_precache_assets_resolve_with_correct_module_mime(client):
         assert response.status_code==200,path
         if path.endswith('.mjs'):assert 'javascript' in response.headers['content-type']
     assert '/api/' not in re.search(r'const ASSETS=(.*?);',script).group(1)
+
+
+def test_shell_html_assets_are_all_precached(client):
+    import re
+    html = client.get('/').text
+    script = client.get('/sw.js').text
+    precached = set(re.findall(r"'(/assets/[^']+)'", script))
+    referenced = set(re.findall(r'(?:src|href)="(/assets/[^"]+)"', html))
+    assert referenced, 'expected /assets/ references in index.html'
+    missing = sorted(referenced - precached)
+    assert missing == [], f'index.html references uncached assets: {missing}'
+    for public_asset in (
+        '/assets/public-site/index.html',
+        '/assets/public-site/site.css',
+        '/assets/public-site/site.js',
+        '/assets/public-site/experience.js',
+    ):
+        assert public_asset in precached
+

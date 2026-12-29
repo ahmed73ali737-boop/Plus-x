@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 MAX_REQUEST_BYTES = 7 * 1024 * 1024
 _HOST_RE = re.compile(r"^(?:\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9.-]+)(?::([0-9]{1,5}))?$")
@@ -47,10 +47,23 @@ def _origin_matches(request_origin: str, public_origin: str, allow_local_loopbac
     return requested_port == public_port or requested_port in {2282, 2283}
 
 
-def install_security_middleware(app, public_origin: str, *, allow_local_loopback_origins: bool = False) -> None:
+def install_security_middleware(
+    app,
+    public_origin: str,
+    *,
+    allow_local_loopback_origins: bool = False,
+    public_site_origin: str = "",
+) -> None:
     limits = defaultdict(deque)
     secure = public_origin.startswith("https://")
     app.state.cookie_secure = secure
+
+    def _apply_public_catalog_cors(response, request_origin: str | None) -> None:
+        if not public_site_origin:
+            return
+        response.headers["Vary"] = "Origin"
+        if request_origin == public_site_origin:
+            response.headers["Access-Control-Allow-Origin"] = public_site_origin
 
     def harden(response, path: str):
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -106,6 +119,15 @@ def install_security_middleware(app, public_origin: str, *, allow_local_loopback
             if request_origin and not _origin_matches(request_origin, public_origin, allow_local_loopback_origins):
                 return harden(JSONResponse({"detail": "ORIGIN_FORBIDDEN"}, 403), path)
 
+        if public_site_origin and path == "/api/public/commercial/plans" and request.method == "OPTIONS":
+            preflight = Response(status_code=204)
+            req_origin = request.headers.get("origin")
+            _apply_public_catalog_cors(preflight, req_origin)
+            if req_origin == public_site_origin:
+                preflight.headers["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS"
+                preflight.headers["Access-Control-Max-Age"] = "600"
+            return harden(preflight, path)
+
         if path.startswith("/api/"):
             ip = request.client.host if request.client else "unknown"
             bucket = (
@@ -143,4 +165,6 @@ def install_security_middleware(app, public_origin: str, *, allow_local_loopback
                         del limits[old_key]
 
         response = await call_next(request)
+        if public_site_origin and path == "/api/public/commercial/plans" and request.method in ("GET", "HEAD"):
+            _apply_public_catalog_cors(response, request.headers.get("origin"))
         return harden(response, path)
