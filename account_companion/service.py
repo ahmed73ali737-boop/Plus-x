@@ -120,12 +120,14 @@ def body_text(data, limit):
 
 
 class Companion:
-    def __init__(self, database, origin, auth=verified_gateway, operators=(), model=None, guide=GUIDE):
+    def __init__(self, database, origin, auth=verified_gateway, operators=(), model=None, guide=GUIDE, *, initialize=True):
         self.database, self.origin, self.auth = database, origin, auth
         self.pg = database.startswith(('postgresql://', 'postgres://'))
         self.operators = {(identity(t), identity(u)) for t, u in operators}
         self.guide, self.product = guide, guide['name'][1]
         self.advisor = Advisor(guide, model)
+        if not initialize:
+            return
         with self.transaction() as execute:
             for statement in DDL:
                 if self.pg:

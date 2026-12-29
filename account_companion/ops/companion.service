@@ -1,0 +1,38 @@
+[Unit]
+Description=Account display and support for companion00
+After=network-online.target
+Wants=network-online.target
+StartLimitBurst=3
+StartLimitIntervalSec=180
+
+[Service]
+Type=exec
+User=companion00
+Group=companion00
+WorkingDirectory=/opt/companion00/current
+EnvironmentFile=/etc/companion00/companion.env
+LoadCredential=database:/etc/companion00/database
+LoadCredential=operators:/etc/companion00/operators
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory=companion00
+RuntimeDirectoryMode=0750
+UMask=0007
+ExecStart=/opt/companion00/venv/bin/gunicorn --workers 1 --threads 6 --timeout 90 --graceful-timeout 40 --umask 007 --bind unix:/run/companion00/service.sock --no-control-socket account_companion.production:create_app()
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=55
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
