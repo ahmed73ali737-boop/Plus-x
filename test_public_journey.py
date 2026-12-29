@@ -51,7 +51,7 @@ class PublicJourney(unittest.TestCase):
             self.assertTrue(guide['name'][1].strip())
             self.assertIn('/_companion/v1/client.mjs', script)
             reference = json.loads((BASE / 'account_companion/guide.json').read_text(encoding='utf-8'))
-            for key in ('name', 'topic', 'start', 'links', 'faq'):
+            for key in ('name', 'topic', 'start', 'links', 'faq', 'quick'):
                 self.assertEqual(reference[key], guide[key])
             self.assertEqual(len(guide['links']), len(Page(page).routes))
             for pair in guide['links']:

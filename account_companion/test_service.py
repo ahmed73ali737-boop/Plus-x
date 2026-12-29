@@ -120,3 +120,16 @@ class Accounts(unittest.TestCase):
                 response.read.return_value = json.dumps(source).encode()
                 with self.assertRaises(Failure):
                     native(env)
+
+    def test_exact_guide_and_privacy_answers(self):
+        from .model import Advisor
+        advisor = Advisor(GUIDE, 'unused-for-exact-titles')
+        self.assertTrue(GUIDE['faq'])
+        for index, language in enumerate(('ar', 'en')):
+            result = advisor.answer(GUIDE['quick'][index], language)
+            self.assertEqual(result['target'], 'guide')
+            self.assertEqual(result['answer'], GUIDE['start'][index])
+        self.assertIn('موظفو الدعم', advisor.answer('أين تُحفظ المحادثة؟', 'ar')['answer'])
+        self.assertIn('authorized staff', advisor.answer('Where is the chat saved?', 'en')['answer'])
+        self.assertEqual(advisor.answer('How do I sync my display?', 'en')['target'], 'cloud')
+        self.assertIsNone(advisor.llm)

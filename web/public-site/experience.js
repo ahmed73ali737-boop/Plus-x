@@ -43,8 +43,12 @@
     ],
     [
       "ما البيانات التي تحفظها هذه الصفحة؟",
-      "تُحفظ تفضيلات المظهر ونمط العرض في متصفحك. تخضع العمليات داخل النظام لصلاحيات الحساب وسياسات الجهة المشغّلة."
+      "يحفظ المتصفح المظهر عند توفر التخزين. إذا فعّلت المزامنة، تُحفظ نسخة في حسابك. تبقى أذونات الإشعارات على الجهاز. تخضع العمليات داخل النظام لصلاحيات الحساب وسياسات الجهة المشغّلة."
     ]
+  ],
+  "quick": [
+    "كيف أتابع طلب حساب منظّم الفعالية؟",
+    "How do I track an organizer account request?"
   ]
 };
   const boot = () => {
@@ -242,7 +246,7 @@ section [role=status] p:last-child{margin-bottom:0}
       if (prefs.color !== 'default') rules += `html body{--brand:${hue}!important;--accent:${accent}!important}body :is(a,button,input,select,textarea):focus-visible{outline:3px solid ${accent}!important;outline-offset:3px}body :is(a.btn.primary,button.primary){background:${hue}!important;color:#fff!important}`;
       if (!mode && theme !== 'native') rules += `html body{color-scheme:${dark?'dark':'light'};--bg:${background}!important;--surface:${background}!important;--ink:${text}!important;--text:${text}!important;background-color:${background}!important;color:${text}!important}`;
       stylePage(rules);
-      foot.textContent = durable ? tr('تُحفظ تفضيلات العرض على هذا الجهاز لهذا الموقع.','Display preferences are saved on this device for this site.') : tr('التخزين محظور. تسري التفضيلات في هذه الصفحة فقط.','Storage unavailable. Changes apply to this page only.');
+      foot.textContent = durable ? tr('يُحفظ المظهر محليًا، وفي حسابك عند تفعيل المزامنة.','Display settings are saved locally and to your account if you enable sync.') : tr('التخزين المحلي محظور. لا تبقى نسخة على الجهاز.','Local storage unavailable. No copy is kept on this device.');
     }
     const set = (k,v) => {
       prefs[k] = v;
@@ -518,7 +522,9 @@ section [role=status] p:last-child{margin-bottom:0}
         [tr('كيف أغيّر الخط والمظهر؟','How do I change the appearance?'),tr('افتح الإعدادات واختر الخط والحجم والمظهر واللون. يمكنك ربط المظهر بتفضيل الجهاز.','Open Settings to change the typeface, size, theme and accent or follow the device.'),tr('الوان ثيم لون خط حجم مود ليلي داكن لغة','mode font size theme color dark language'),'settings'],
         [tr('كيف أوقف إشعارات هذا الموقع؟','How do I silence this site?'),tr('افتح الإشعارات وأوقف التنبيهات المطلوبة. لا تتغير رسائل حسابك أو رموز التحقق.','Open Alerts and disable the events you want to silence. Account notices and verification codes are unaffected.'),tr('تنبيه اشعار تنبيهات اشعارات','notifications alert'),'alerts'],
         [tr('كيف أنقل مظهر الدليل لجهاز آخر؟','How do I move my display to another device?'),tr('افتح نقل الإعدادات ونزّل الملف. افتح الملف من اللوحة نفسها في الجهاز الآخر، وراجع المعاينة ثم اختر التطبيق.','Open Transfer and download the file. On the other device, preview that file in Transfer and choose Apply.'),tr('نقل استيراد تصدير نسخه حفظ','transfer import export backup save'),'transfer'],
-        [tr('أين تُحفظ المحادثة؟','Where is the chat saved?'),tr('تعمل المحادثة داخل الصفحة فقط. امسحها بزر المسح أو أعد تحميل الصفحة. لا تُدخل بيانات شخصية.','The chat runs in this page only. Clear it or reload the page. Never enter personal details.'),tr('الخصوصية بيانات تخزين شات','privacy data storage chat')],
+        [pick(product.quick),intro,'',0],
+        [tr('كيف أزامن المظهر مع حسابي؟','How do I sync my display?'),tr('بعد الدخول افتح الحساب والدعم ثم المزامنة. اختر حفظ مظهر هذا الجهاز أو تطبيق النسخة المحفوظة. تنتهي المزامنة عند إعادة تحميل الصفحة. أعد القراءة عند تعارض النسخ.','Sign in and open Account and support, then Sync. Save this display or apply the saved copy. Sync ends on reload. Read the saved copy again if versions conflict.'),tr('مزامنة سحابة جهاز','cloud sync device'),'cloud'],
+        [tr('أين تُحفظ المحادثة؟','Where is the chat saved?'),tr('يبقى شات الدليل في الصفحة حتى تمسحه أو تعيد تحميلها. يعالج خادم النظام سؤال المساعد دون حفظه. تُحفظ رسائل الدعم في حسابك ويطّلع عليها موظفو الدعم المخوّلون.','Guide chat stays on the page until you clear it or reload. The server processes assistant questions without saving them. Support messages are saved to your account and visible to authorized staff.'),tr('الخصوصية بيانات تخزين شات','privacy data storage chat'),'cloud'],
         ...(!journey || prefs.language==='en' ? [] : product.faq)
       ];
     }

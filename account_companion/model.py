@@ -20,6 +20,9 @@ class Advisor:
         g = self.guide
         if language == 'ar':
             return [
+                (g['quick'][0], g['start'][0], 'guide'),
+                ('أين تُحفظ المحادثة؟', 'يبقى شات الدليل في الصفحة حتى تمسحه أو تعيد تحميلها. يعالج خادم النظام سؤال المساعد دون حفظه. تُحفظ رسائل الدعم في حسابك ويطّلع عليها موظفو الدعم المخوّلون.', 'cloud'),
+                ('كيف أزامن المظهر مع حسابي؟', 'بعد الدخول افتح الحساب والدعم ثم المزامنة. اختر حفظ مظهر هذا الجهاز أو تطبيق النسخة المحفوظة. تنتهي المزامنة عند إعادة تحميل الصفحة. أعد القراءة عند تعارض النسخ.', 'cloud'),
                 ('تغيير حجم النص ونوع الخط والمظهر والثيم واللون واللغة',
                  'افتح الإعدادات، ثم اختر نوع الخط وحجم النص والمظهر ولون التمييز. يمكنك تقليل الحركة من اللوحة نفسها.', 'settings'),
                 ('نقل ومزامنة إعدادات العرض بين الأجهزة وحفظها بحسابي',
@@ -31,6 +34,9 @@ class Advisor:
                 (g['topic'][0]+' البدء التسجيل حساب دخول الاشتراك تفعيل الباقات دفع',g['start'][0],'guide'),
                 *((q,a,'faq') for q,a in g['faq'])]
         return [
+            (g['quick'][1], g['start'][1], 'guide'),
+            ('Where is the chat saved?', 'Guide chat stays on the page until you clear it or reload. The server processes assistant questions without saving them. Support messages are saved to your account and visible to authorized staff.', 'cloud'),
+            ('How do I sync my display?', 'Sign in and open Account and support, then Sync. Save this display or apply the saved copy. Sync ends on reload. Read the saved copy again if versions conflict.', 'cloud'),
             ('Font size text color appearance theme language','Open Settings to adjust font, size, theme, accent and motion.', 'settings'),
             ('Sync display preferences between devices','Open Account and support. Read the saved copy, then apply it or save your current display.', 'cloud'),
             ('Notifications and alerts','Open Alerts to control site and connection notices.', 'alerts'),
@@ -43,6 +49,10 @@ class Advisor:
             raise RuntimeError('Local model not configured')
         query = words(text)
         docs = self.documents(language)
+        # Exact FAQ titles can be answered without queuing for inference.
+        for title, answer, target in docs:
+            if text.strip().casefold() == title.casefold():
+                return dict(answer=answer, source=title, target=target)
         def score(doc):
             return 3*len(words(doc[0]) & query) + len(words(doc[1]) & query)
         choices = sorted(docs, key=score, reverse=True)[:4]
