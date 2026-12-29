@@ -1,0 +1,16 @@
+# Place in the app HTTPS server. Use a different private socket per installation.
+location ^~ /_companion/v1/ {
+    client_max_body_size 8k;
+    proxy_pass http://unix:/run/account-companion/service.sock;
+    proxy_set_header Host $host;
+    proxy_set_header X-Verified-Subject "";
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_cache off;
+    proxy_read_timeout 40s;
+    # Only for COMPANION_AUTH=gateway replace the empty X-Verified-Subject above
+    # with the lines below. The internal auth location must validate the existing
+    # application login, active tenant and user status for every request.
+    # auth_request /_internal/verify-active-member;
+    # auth_request_set $verified_subject $upstream_http_x_verified_subject;
+    # proxy_set_header X-Verified-Subject $verified_subject;
+}

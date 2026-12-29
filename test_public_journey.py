@@ -49,6 +49,10 @@ class PublicJourney(unittest.TestCase):
             script = (output / 'experience.js').read_text(encoding='utf-8')
             guide = json.JSONDecoder().raw_decode(script.split('const product = ', 1)[1])[0]
             self.assertTrue(guide['name'][1].strip())
+            self.assertIn('/_companion/v1/client.mjs', script)
+            reference = json.loads((BASE / 'account_companion/guide.json').read_text(encoding='utf-8'))
+            for key in ('name', 'topic', 'start', 'links', 'faq'):
+                self.assertEqual(reference[key], guide[key])
             self.assertEqual(len(guide['links']), len(Page(page).routes))
             for pair in guide['links']:
                 self.assertEqual(len(pair), 2)

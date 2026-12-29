@@ -131,15 +131,19 @@
     }
     const stylePanel = sheet(root), stylePage = sheet(document);
     const night = matchMedia('(prefers-color-scheme: dark)');
-    const labels = {settings:['الإعدادات','Settings'], guide:['دليل الاستخدام','Roadmap'], faq:['المساعدة','Help'], chat:['شات المساعد','Assistant chat'], alerts:['الإشعارات','Alerts'], transfer:['نقل الإعدادات','Transfer']};
+    const labels = {settings:['الإعدادات','Settings'], guide:['دليل الاستخدام','Roadmap'], faq:['المساعدة','Help'], chat:['شات المساعد','Assistant chat'], alerts:['الإشعارات','Alerts'], transfer:['نقل الإعدادات','Transfer'],cloud:['الحساب والدعم','Account & support']};
     const original = journey ? [...journey.querySelectorAll('h2,p,a')].map(el=>[el,el.textContent]) : [];
     const originalDir = journey?.dir;
     let current = 'settings', messages = [], events = [], timeout;
     const save = () => {
+      companion?.changed();
       try { localStorage.setItem(key, JSON.stringify(prefs)); durable = true; }
       catch { durable = false; }
     };
-    const css = `:host{all:initial;direction:inherit;line-height:1.6;--line:color-mix(in srgb,var(--text) 16%,var(--bg));--tint:color-mix(in srgb,var(--a) 9%,var(--bg))}
+    const css = `.cloud-actions{display:flex;gap:8px;flex-wrap:wrap;margin-block:0 12px}
+.cloud-actions button{flex:1 1 auto}
+section [hidden]{display:none!important}
+:host{all:initial;direction:inherit;line-height:1.6;--line:color-mix(in srgb,var(--text) 16%,var(--bg));--tint:color-mix(in srgb,var(--a) 9%,var(--bg))}
 *{box-sizing:border-box}
 button,select,input{font:inherit;line-height:1.45;min-width:0;min-height:42px;padding:.5em .8em;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--bg)}
 button,select,summary,input[type=checkbox]{cursor:pointer}
@@ -359,6 +363,40 @@ section [role=status] p:last-child{margin-bottom:0}
       }
       block.append(read,status,write);
     }
+    let companion, connection;
+    function cloud() {
+      const host=node('div',tr('فتح خدمات الحساب…','Opening account services…'));
+      view.append(host);
+      const live=()=>host.isConnected && panel.open && current==='cloud';
+      if (!connection) {
+        connection=import('/_companion/v1/client.mjs').then(module=>{
+          companion=module.connect({
+            tr,node,button,show,snapshot,valid:isDisplay,product:product.name[1],
+            apply(data){
+              if(!isDisplay(data))return;
+              Object.assign(prefs,data);
+              restoreMode();
+              save();apply();
+              if(panel.open && current==='settings') render();
+            },
+            notify(text) {
+              const target=panel.open?foot:toast;
+              target.textContent=text;
+              clearTimeout(timeout);
+              timeout=setTimeout(()=>{toast.textContent='';apply();},4500);
+            }
+          });
+          return companion;
+        });
+      }
+      connection.then(client=>{if(live())return client.mount(host,live);}).catch(()=>{
+        connection=null;
+        if(live())host.replaceChildren(
+          node('p',tr('خدمة الحساب غير متاحة على هذا العنوان. يمكنك متابعة العمل محليًا أو فتح النظام بعد تسجيل الدخول.','Account services are unavailable at this address. Continue locally or open the signed-in app.')),
+          button(tr('نقل الإعدادات','Transfer settings'),()=>show('transfer')),
+          button(tr('فتح دليل النظام','Open roadmap'),()=>show('guide')));
+      });
+    }
     function transfer() {
       if (!journey) {
         let api;
@@ -535,6 +573,7 @@ section [role=status] p:last-child{margin-bottom:0}
       return best.score ? best : {a:tr('لم أجد إجابة موثوقة. جرّب اسم الخدمة أو افتح دليل الاستخدام.','No reliable match. Try a service name or open the roadmap.'),target:'guide'};
     }
     function chat() {
+      view.append(button(tr('المساعد الذكي ومحادثة الدعم','AI assistant and support chat'),()=>show('cloud'),'primary'));
       view.append(node('h3',tr('محادثة مع مساعد الدليل','Chat with the guide')),node('p',tr('أبحث في دليل هذا النظام محليًا. لا أقرأ حسابك ولا أنفّذ معاملات. لا تشارك كلمات المرور أو بيانات الدفع.','I search this guide locally. I cannot read accounts or make transactions. Never share passwords or payment details.')));
       nativeLink(/(?:^#\/?|\/)(chat|messages|inbox|support|discuss)\/?$/i,'فتح المحادثات أو الدعم داخل الحساب','Open account chat or support');
       const log = node('div',null,'log');
@@ -630,7 +669,7 @@ section [role=status] p:last-child{margin-bottom:0}
       }
       view.replaceChildren();
       view.onchange=null;
-      ({settings,guide,faq,chat,alerts,transfer})[current]();
+      ({settings,guide,faq,chat,alerts,transfer,cloud})[current]();
       view.scrollTop=0;
       if (focus) view.querySelector('[name="'+focus+'"]')?.focus();
     }
@@ -654,6 +693,7 @@ section [role=status] p:last-child{margin-bottom:0}
       view.querySelector('input')?.focus();
     });
     panel.addEventListener('close',()=>{
+      if (current==='cloud' && !panel.open) view.replaceChildren();
       if (!panel.open && !document.querySelector('dialog[open]') &&
           (document.activeElement===document.body || document.activeElement===mount)) {
         (returnTo?.isConnected && returnTo!==document.body ? returnTo : launcher).focus();
