@@ -275,6 +275,10 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
         return FileResponse(ROOT / 'web/sw.js', media_type='application/javascript',
                             headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/'})
 
+    @app.get('/assets/public-site/', include_in_schema=False)
+    def public_site_home():
+        return FileResponse(ROOT / 'web/public-site/index.html', headers={'Cache-Control':'no-cache'})
+
     app.mount('/assets', StaticFiles(directory=ROOT / 'web'), name='assets')
 
     @app.get('/{path:path}')

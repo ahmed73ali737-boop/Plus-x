@@ -39,6 +39,19 @@ class Page(HTMLParser):
 
 
 class PublicJourney(unittest.TestCase):
+    def test_experience(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            runpy.run_path(str(BUILD))['build']('https://app.example.org', output)
+            page = (output / 'index.html').read_text(encoding='utf-8')
+            self.assertEqual(page.count('src="experience.js"'), 1)
+            script = (output / 'experience.js').read_text(encoding='utf-8')
+            for token in ('language', 'theme', 'font', 'size', 'alerts', 'chat', 'guide', 'faq'):
+                self.assertIn(token, script)
+            for forbidden in ('innerHTML', 'fetch(', 'sendBeacon(', 'XMLHttpRequest'):
+                self.assertNotIn(forbidden, script)
+            self.assertIn('/assets/public-site/experience.js', (BASE / 'web/index.html').read_text(encoding='utf-8'))
+
     def test_build(self):
         module = runpy.run_path(str(BUILD))
         with tempfile.TemporaryDirectory() as directory:
