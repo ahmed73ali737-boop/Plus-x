@@ -1,6 +1,7 @@
 """Run with python3 test_public_journey.py. Does not provision accounts or spend money."""
 from html.parser import HTMLParser
 from pathlib import Path
+import json
 import runpy
 import tempfile
 import unittest
@@ -46,7 +47,15 @@ class PublicJourney(unittest.TestCase):
             page = (output / 'index.html').read_text(encoding='utf-8')
             self.assertEqual(page.count('src="experience.js"'), 1)
             script = (output / 'experience.js').read_text(encoding='utf-8')
-            for token in ('language', 'theme', 'font', 'size', 'alerts', 'chat', 'guide', 'faq'):
+            guide = json.JSONDecoder().raw_decode(script.split('const product = ', 1)[1])[0]
+            self.assertTrue(guide['name'][1].strip())
+            self.assertEqual(len(guide['links']), len(Page(page).routes))
+            for pair in guide['links']:
+                self.assertEqual(len(pair), 2)
+                self.assertTrue(all(isinstance(text, str) and text.strip() for text in pair))
+            self.assertIn('data-mode="' + script.split("const siteDefault = '", 1)[1].split("'")[0] + '"', page)
+            for token in ('language', 'theme', 'font', 'size', 'alerts', 'chat', 'guide', 'faq',
+                          'transfer', 'display:connect', 'display-v1', 'isDisplay', 'storage', 'aria-keyshortcuts'):
                 self.assertIn(token, script)
             for forbidden in ('innerHTML', 'fetch(', 'sendBeacon(', 'XMLHttpRequest'):
                 self.assertNotIn(forbidden, script)

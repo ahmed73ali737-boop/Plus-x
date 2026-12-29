@@ -1,4 +1,4 @@
-// Local guide. No account data, network calls, credential storage or HTML interpolation.
+// Local guide. Optional account commands use the native session adapter. No credential storage.
 (() => {
   'use strict';
   const product = {
@@ -51,8 +51,9 @@
     if (document.getElementById('product-experience')) return;
     const journey = document.getElementById('service-journey');
     const links = journey ? [...journey.querySelectorAll('a')] : [];
-    const mode = journey && document.querySelector('select#mode');
-    const siteDefault = mode?.value;
+    // Never dispatch changes to an account form with a similarly named field.
+    const mode = journey && document.body.dataset.product && document.querySelector('select#mode');
+    const siteDefault = 'night';
     const english = new Map([
       ['الخصائص','Features'], ['الباقات والاشتراك','Plans and access'], ['الأخبار','News'],
       ['الأسئلة الشائعة','FAQ'], ['دخول','Sign in'], ['تسجيل الدخول','Sign in'], ['أخبار المنتج','Product news'],
@@ -72,13 +73,22 @@
     const valid = {language:['ar','en'], font:Object.keys(fonts), size:['90','100','110','120','135'], theme:['native','system','day','night','paper'], color:Object.keys(colors)};
     const prefs = {...base};
     let durable = true;
-    try {
-      const stored = JSON.parse(localStorage.getItem(key) || '{}');
-      for (const [k,v] of Object.entries(stored || {})) {
-        if (!Object.hasOwn(base,k)) continue;
-        if (valid[k] ? valid[k].includes(v) : typeof v === 'boolean') prefs[k] = v;
+    function readLocal() {
+      let stored;
+      try { stored=JSON.parse(localStorage.getItem(key) || '{}'); }
+      catch { durable=false; return; }
+      if (!stored || typeof stored!=='object' || Array.isArray(stored)) return;
+      const next={...base};
+      for (const k of Object.keys(base)) {
+        if (!Object.hasOwn(stored,k)) continue;
+        if (valid[k] ? !valid[k].includes(stored[k]) : typeof stored[k]!=='boolean') return;
+        next[k]=stored[k];
       }
-    } catch { durable = false; }
+      durable=true;
+      Object.assign(prefs,next);
+      return true;
+    }
+    readLocal();
     const tr = (ar,en) => prefs.language === 'en' ? en : ar;
     const pick = pair => tr(...pair);
     const node = (tag, text, cls) => {
@@ -121,7 +131,7 @@
     }
     const stylePanel = sheet(root), stylePage = sheet(document);
     const night = matchMedia('(prefers-color-scheme: dark)');
-    const labels = {settings:['الإعدادات','Settings'], guide:['دليل الاستخدام','Roadmap'], faq:['المساعدة','Help'], chat:['شات المساعد','Assistant chat'], alerts:['الإشعارات','Alerts']};
+    const labels = {settings:['الإعدادات','Settings'], guide:['دليل الاستخدام','Roadmap'], faq:['المساعدة','Help'], chat:['شات المساعد','Assistant chat'], alerts:['الإشعارات','Alerts'], transfer:['نقل الإعدادات','Transfer']};
     const original = journey ? [...journey.querySelectorAll('h2,p,a')].map(el=>[el,el.textContent]) : [];
     const originalDir = journey?.dir;
     let current = 'settings', messages = [], events = [], timeout;
@@ -173,6 +183,16 @@ form{margin:12px 0}
 @media(max-width:600px){.launcher{left:10px;bottom:calc(11px + env(safe-area-inset-bottom));font-size:0;width:44px;height:44px;padding:0}.launcher::after{content:"⚙";font:23px/1 system-ui}input,select{font-size:16px}header{padding-block:8px 2px}nav{padding:5px 10px}section{padding:14px}footer{padding:8px 12px}}
 @media(max-height:520px){dialog[open]{display:block}section{overflow:visible}.log{max-height:140px}}
 @media print{.launcher,.toast,dialog[open]{display:none}}
+.file{align-items:stretch;flex-direction:column;gap:6px;margin:14px 0}
+input[type=file]{padding:6px;font-size:.86em}
+input::file-selector-button,kbd{font:inherit;color:var(--a);border-radius:8px;padding:.24em .6em;border:1px solid var(--line);background:var(--tint)}
+input::file-selector-button{cursor:pointer}
+kbd{direction:ltr;display:inline-block;font-size:.9em;white-space:nowrap}
+.hint,.matches{color:var(--a);font-size:.8em;margin:1em 0 0}
+.account{border-bottom:1px solid var(--line);margin-bottom:1em;padding-bottom:1em}
+section [role=status]:not(:empty){border-inline-start:3px solid var(--a);padding:10px 12px;margin:12px 0;background:var(--tint);border-radius:10px;font-size:.92em}
+section [role=status] p{margin-top:0}
+section [role=status] p:last-child{margin-bottom:0}
 `;
     function apply() {
       const theme = prefs.theme === 'system' ? (night.matches ? 'night':'day') : prefs.theme;
@@ -221,10 +241,7 @@ form{margin:12px 0}
     }
     const set = (k,v) => {
       prefs[k] = v;
-      if (k==='theme' && v==='native' && mode) {
-        mode.value=siteDefault;
-        mode.dispatchEvent(new Event('change',{bubbles:true}));
-      }
+      if (k==='theme') restoreMode();
       save();
       apply();
       if (k === 'language') render(k);
@@ -249,21 +266,157 @@ form{margin:12px 0}
       label.append(input);
       view.append(label);
     }
+    const choices = {
+      font:{default:['خط النظام الأصلي','Original'],sans:['تاهوما','Tahoma'],serif:['نسخي / مزخرف','Serif'],system:['خط الجهاز','Device']},
+      theme:{native:['مظهر التطبيق','Application'],system:['حسب الجهاز','Device'],day:['فاتح','Light'],night:['داكن','Dark'],paper:['ورقي','Paper']},
+      color:{default:['الأصلي','Original'],teal:['فيروزي','Teal'],blue:['أزرق','Blue'],plum:['بنفسجي','Plum'],clay:['طيني','Clay']},
+    };
+    // Share only appearance. Device alert permissions, chat and account data stay out.
+    const displayFields = [...Object.keys(valid), 'motion'];
+    const snapshot = () => Object.fromEntries(displayFields.map(k=>[k,prefs[k]]));
+    function isDisplay(data) {
+      return data && typeof data === 'object' && !Array.isArray(data) &&
+        Object.keys(data).length === displayFields.length &&
+        displayFields.every(k=>Object.hasOwn(data,k) &&
+          (k==='motion' ? typeof data[k]==='boolean' : valid[k].includes(data[k])));
+    }
+    function applyDisplay(data) {
+      if (!isDisplay(data)) return;
+      Object.assign(prefs,data);
+      restoreMode();
+      save();
+      apply();
+      show('settings');
+    }
+    function restoreMode() {
+      if (mode && prefs.theme==='native' && siteDefault && mode.value!==siteDefault) {
+        mode.value=siteDefault;
+        mode.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    }
+    function exportDisplay() {
+      const file = {format:'display-v1',product:product.name[1],display:snapshot()};
+      const blob = new Blob([JSON.stringify(file,null,2)],{type:'application/json'});
+      const href = URL.createObjectURL(blob);
+      const link = node('a');
+      link.download = 'display-settings.json';
+      link.href = href;
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(href),30000);
+    }
+    function preview(target,data,active=()=>true) {
+      const summary = node('p',[
+        data.language==='ar'?'العربية':'English', data.size+'%',
+        ...['font','theme','color'].map(k=>pick(choices[k][data[k]])),
+        data.motion ? tr('حركة مخفّضة','Reduced motion') : tr('حركة عادية','Normal motion')
+      ].join(' · '));
+      const accept = button(tr('تطبيق على هذا الجهاز','Apply on this device'),()=>{
+        if (active()) applyDisplay(data);
+        else target.replaceChildren(node('p',tr('تغيّر الحساب. أعد فتح اللوحة.','Account changed. Reopen this panel.')));
+      },'primary');
+      accept.dataset.action='apply';
+      target.append(summary,accept);
+    }
+    function accountControls(api) {
+      const block = node('div',null,'account');
+      block.append(node('h3',tr('إعدادات حسابي','My account settings')));
+      view.append(block);
+      if (api.open) {
+        block.append(button(tr('فتح إعدادات الحساب','Open account settings'),()=>{
+          panel.close();
+          api.open();
+        }));
+        return;
+      }
+      const status = node('div');
+      status.setAttribute('role','status');
+      const read = button(tr('قراءة نسخة الحساب','Read account copy'),()=>request(false));
+      const write = button(tr('حفظ المظهر الحالي في حسابي','Save current display to account'),()=>request(true));
+      read.dataset.action='read';
+      write.dataset.action='save';
+      write.disabled=true;
+      let revision;
+      async function request(push) {
+        if (read.disabled || (push && write.disabled)) return;
+        read.disabled=write.disabled=true;
+        status.textContent=tr('جارٍ الاتصال…','Connecting…');
+        try {
+          const result = await (push ? api.save(snapshot(),revision) : api.read());
+          if (!status.isConnected || !panel.open) return;
+          if (!Number.isSafeInteger(result.revision) || result.revision<0 ||
+              (result.revision===0 ? result.display!==null || push : !isDisplay(result.display))) throw Error();
+          revision=result.revision;
+          status.replaceChildren(node('p',push ? tr('حُفظت النسخة في حسابك.','Saved to your account.') :
+            revision ? tr('المظهر المحفوظ في حسابك','Saved account display') :
+            tr('لا توجد نسخة محفوظة بعد.','No saved display yet.')));
+          if (result.display) preview(status,result.display,api.active);
+          write.disabled=false;
+        } catch (error) {
+          status.textContent=error.status===409 ?
+            tr('تغيّرت النسخة على جهاز آخر. اقرأها مجددًا قبل الحفظ.','Another device updated this copy. Read it again before saving.') :
+            tr('تعذّر الاتصال بحسابك. تحقق من الشبكة وتسجيل الدخول.','Account unavailable. Check your connection and sign-in.');
+        } finally { read.disabled=false; }
+      }
+      block.append(read,status,write);
+    }
+    function transfer() {
+      if (!journey) {
+        let api;
+        document.dispatchEvent(new CustomEvent('display:connect',{detail:value=>{ api=value; }}));
+        if (api) accountControls(api);
+        else nativeLink(/(?:^#\/?|\/)(account|settings|preferences)\/?$/i,'إعدادات التطبيق','App settings');
+      } else {
+        const settingsLink=document.querySelector('header a[href="#settings"]');
+        if (settingsLink && settingsLink.getClientRects().length) {
+          const link=node('a',tr('إعدادات الموقع والحساب','Site and account settings'),'route');
+          link.href='#settings';
+          link.onclick=()=>panel.close();
+          view.append(link);
+        }
+      }
+      view.append(node('h3',tr('نقل إعدادات العرض','Transfer display settings')),
+        node('p',tr('احفظ ملفًا لفتحه في هذا النظام على جهاز آخر. يتضمن لغة الدليل والخط وحجمه والمظهر واللون والحركة فقط.','Save a file for this system on another device. Only the guide language, font, size, theme, accent and motion are included.')));
+      const download = button(tr('تنزيل ملف الإعدادات','Download settings'),exportDisplay);
+      download.dataset.action='export';
+      const label = node('label',tr('معاينة ملف من جهازك','Preview a file from this device'),'file');
+      const input = node('input');
+      input.type='file';
+      input.accept='.json,application/json';
+      const status = node('div');
+      status.setAttribute('role','status');
+      label.append(input);
+      input.onchange=async()=>{
+        status.replaceChildren();
+        const file=input.files[0];
+        if (!file) return;
+        input.disabled=true;
+        try {
+          if (file.size>4096) throw Error();
+          const data=JSON.parse(await file.text());
+          if (data.format!=='display-v1' || data.product!==product.name[1] ||
+              Object.keys(data).length!==3 || !isDisplay(data.display)) throw Error();
+          preview(status,data.display);
+        } catch {
+          status.textContent=tr('اختر ملف إعدادات صالحًا لهذا النظام بحجم لا يتجاوز ٤ كيلوبايت.','Choose a valid settings file for this system up to 4 KB.');
+        } finally { input.disabled=false; input.value=''; }
+      };
+      view.append(download,label,status);
+    }
     function settings() {
       select('language','لغة الدليل والمساعد','Guide and assistant language',{ar:['العربية','العربية'],en:['English','English']});
-      select('font','نوع الخط','Typeface',{default:['خط النظام الأصلي','Original'],sans:['تاهوما','Tahoma'],serif:['نسخي / مزخرف','Serif'],system:['خط الجهاز','Device']});
+      select('font','نوع الخط','Typeface',choices.font);
       select('size','حجم النص','Text size',Object.fromEntries(valid.size.map(x=>[x,[x+'%',x+'%']])));
-      select('theme','المظهر','Appearance',{native:['مظهر التطبيق','Application'],system:['حسب الجهاز','Device'],day:['فاتح','Light'],night:['داكن','Dark'],paper:['ورقي','Paper']});
-      select('color','لون التمييز','Accent',{default:['الأصلي','Original'],teal:['فيروزي','Teal'],blue:['أزرق','Blue'],plum:['بنفسجي','Plum'],clay:['طيني','Clay']});
+      select('theme','المظهر','Appearance',choices.theme);
+      select('color','لون التمييز','Accent',choices.color);
       toggle('motion','تقليل الحركة','Reduce motion');
       view.append(button(tr('استعادة الإعدادات الأصلية','Restore defaults'),()=>{
         Object.assign(prefs,base);
-        if (mode && siteDefault) {
-          mode.value=siteDefault;
-          mode.dispatchEvent(new Event('change',{bubbles:true}));
-        }
+        restoreMode();
         save();apply();render('language');
       }));
+      const hint=node('p',tr('اختصار دليل الاستخدام','Roadmap shortcut'),'hint');
+      hint.append(' ',node('kbd','Alt + Shift + K'));
+      view.append(hint);
     }
     function route(i) {
       const source = links[i];
@@ -287,13 +440,35 @@ form{margin:12px 0}
     }
     function guide() {
       view.append(node('h3',pick(product.topic)),node('p',pick(product.start)));
-      const list = node('ol');
-      for (const [i,pair] of product.links.entries()) {
-        const row = node('li');
-        row.append(route(i) || node('strong',pick(pair)));
-        list.append(row);
+      const search = node('input');
+      search.type='search';
+      search.placeholder=tr('ابحث عن خدمة أو خطوة…','Find a service or step…');
+      search.setAttribute('aria-label',search.placeholder);
+      const list=node('ol'), count=node('p',null,'matches');
+      count.setAttribute('role','status');
+      function update() {
+        list.replaceChildren();
+        const terms = normalize(search.value).split(' ');
+        for (const [i,pair] of product.links.entries()) {
+          const text = normalize(pair.join(' '));
+          if (!terms.every(term=>text.includes(term))) continue;
+          const row = node('li');
+          row.value=i+1;
+          row.append(route(i) || node('strong',pick(pair)));
+          list.append(row);
+        }
+        count.textContent=list.childElementCount ?
+          tr('المحطات المطابقة','Matching steps')+' · '+list.childElementCount :
+          tr('لم نجد هذه الخدمة. جرّب كلمة أقصر أو اسأل المساعد.','No step found. Try a shorter word or ask the assistant.');
       }
-      view.append(list,node('p',tr('اختر المحطة المناسبة لدورك. قد يتطلب فتح الخدمة تسجيل الدخول أو موافقة الجهة.','Choose a task for your role. Sign-in or organization approval may be required.')));
+      search.oninput=update;
+      view.append(search,count,list);
+      update();
+      view.append(node('p',tr('اختر المحطة المناسبة لدورك. قد يتطلب فتح الخدمة تسجيل الدخول أو موافقة الجهة.','Choose a task for your role. Sign-in or organization approval may be required.')));
+      if (!journey) {
+        nativeLink(/(?:^#\/?|\/)(profile|account|settings|preferences)\/?$/i,'إعدادات حسابي','Account settings');
+        nativeLink(/(?:^#\/?|\/)(help|faqs|support)\/?$/i,'دعم مساحة العمل','Workspace support');
+      }
       view.append(button(tr('اسأل المساعد عن الخطوات','Ask about the steps'),()=>show('chat'),'primary'));
     }
     function topics() {
@@ -303,6 +478,7 @@ form{margin:12px 0}
         ...product.links.map((pair,i)=>[pick(pair),intro,'',i]),
         [tr('كيف أغيّر الخط والمظهر؟','How do I change the appearance?'),tr('افتح الإعدادات واختر الخط والحجم والمظهر واللون. يمكنك ربط المظهر بتفضيل الجهاز.','Open Settings to change the typeface, size, theme and accent or follow the device.'),tr('الوان ثيم لون خط حجم مود ليلي داكن لغة','mode font size theme color dark language'),'settings'],
         [tr('كيف أوقف إشعارات هذا الموقع؟','How do I silence this site?'),tr('افتح الإشعارات وأوقف التنبيهات المطلوبة. لا تتغير رسائل حسابك أو رموز التحقق.','Open Alerts and disable the events you want to silence. Account notices and verification codes are unaffected.'),tr('تنبيه اشعار تنبيهات اشعارات','notifications alert'),'alerts'],
+        [tr('كيف أنقل مظهر الدليل لجهاز آخر؟','How do I move my display to another device?'),tr('افتح نقل الإعدادات ونزّل الملف. افتح الملف من اللوحة نفسها في الجهاز الآخر، وراجع المعاينة ثم اختر التطبيق.','Open Transfer and download the file. On the other device, preview that file in Transfer and choose Apply.'),tr('نقل استيراد تصدير نسخه حفظ','transfer import export backup save'),'transfer'],
         [tr('أين تُحفظ المحادثة؟','Where is the chat saved?'),tr('تعمل المحادثة داخل الصفحة فقط. امسحها بزر المسح أو أعد تحميل الصفحة. لا تُدخل بيانات شخصية.','The chat runs in this page only. Clear it or reload the page. Never enter personal details.'),tr('الخصوصية بيانات تخزين شات','privacy data storage chat')],
         ...(!journey || prefs.language==='en' ? [] : product.faq)
       ];
@@ -454,7 +630,7 @@ form{margin:12px 0}
       }
       view.replaceChildren();
       view.onchange=null;
-      ({settings,guide,faq,chat,alerts})[current]();
+      ({settings,guide,faq,chat,alerts,transfer})[current]();
       view.scrollTop=0;
       if (focus) view.querySelector('[name="'+focus+'"]')?.focus();
     }
@@ -464,7 +640,44 @@ form{margin:12px 0}
       if (!panel.open) panel.showModal();
       tabs.querySelector('[aria-pressed=true]').focus();
     }
-    panel.addEventListener('close',()=>launcher.focus());
+    launcher.setAttribute('aria-keyshortcuts','Alt+Shift+K');
+    let returnTo;
+    window.addEventListener('keydown',e=>{
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey ||
+          !e.altKey || !e.shiftKey || e.code!=='KeyK' || panel.open ||
+          document.querySelector('dialog[open], [aria-modal=true]:not([hidden])')) return;
+      const el=e.composedPath()[0];
+      if (el?.isContentEditable || el?.closest?.('input,textarea,select,[role=textbox]')) return;
+      e.preventDefault();
+      returnTo=document.activeElement;
+      show('guide');
+      view.querySelector('input')?.focus();
+    });
+    panel.addEventListener('close',()=>{
+      if (!panel.open && !document.querySelector('dialog[open]') &&
+          (document.activeElement===document.body || document.activeElement===mount)) {
+        (returnTo?.isConnected && returnTo!==document.body ? returnTo : launcher).focus();
+      }
+      returnTo=null;
+    });
+    window.addEventListener('storage',e=>{
+      if ((e.key!==null && e.key!==key) || !readLocal()) return;
+      const field=root.activeElement?.name;
+      const draft=view.querySelector('input:not([type]),input[type=search]');
+      const text=draft?.value;
+      const focused=draft && root.activeElement===draft;
+      restoreMode();
+      apply();
+      if (panel.open) {
+        render(field);
+        const replacement=view.querySelector('input:not([type]),input[type=search]');
+        if (replacement && text) {
+          replacement.value=text;
+          replacement.dispatchEvent(new Event('input'));
+        }
+        if (focused) replacement?.focus();
+      }
+    });
     mode?.addEventListener('change',e=>{
       if (e.isTrusted && ['night','day','paper'].includes(mode.value)) set('theme',mode.value);
     });

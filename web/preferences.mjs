@@ -90,6 +90,9 @@ export function installPreferences(){
     if(dialog.isConnected)await preferencePanel(host,{authenticated:!!user,user});
   },'btn secondary preferences-launcher');
   document.body.append(launcher);
+  document.addEventListener('display:connect', event=>{
+    if(typeof event.detail==='function')event.detail({open:()=>launcher.click()});
+  });
   let owner=null;
   async function refreshBadge(){
     if(document.hidden)return;
