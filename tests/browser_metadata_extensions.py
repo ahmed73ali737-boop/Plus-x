@@ -117,6 +117,26 @@ def run() -> None:
             checks.append('departments_mobile_390_no_overflow')
             page.set_viewport_size({'width': 1366, 'height': 960})
 
+            # 2b. Edit department through the modal (PATCH) and see the refreshed tree
+            page.get_by_role('button', name='تعديل', exact=True).first.click()
+            dialog = page.locator('dialog[open]')
+            dialog.get_by_label('اسم القسم (عربي)').fill('العمليات الميدانية')
+            dialog.get_by_role('button', name='حفظ تعديلات القسم').click()
+            page.get_by_text('العمليات الميدانية / Operations').wait_for()
+            checks.append('department_edited_in_modal')
+
+            # 2c. Overview workspace card counts the department and role
+            page.goto(f'{origin}/account/tenants/{tid}/overview')
+            page.get_by_role('heading', name='الهيكل التنظيمي والتعريفات وسير الموافقات').wait_for()
+            page.get_by_text('أقسام نشطة: 1', exact=True).wait_for()
+            page.get_by_text('أدوار مخصصة نشطة: 1', exact=True).wait_for()
+            checks.append('overview_workspace_card_counts')
+
+            # 2d. Tenant activity shows the Arabic label for the department edit
+            page.goto(f'{origin}/account/tenants/{tid}/audit')
+            page.get_by_role('heading', name='تحديث قسم تنظيمي').first.wait_for()
+            checks.append('audit_department_update_label')
+
             # 3. Metadata Workbench shows organizational context banner and all 6 tabs interactive
             page.goto(f'{origin}/account/tenants/{tid}/workbench')
             page.get_by_text('سياقك التنظيمي:').wait_for()

@@ -45,6 +45,7 @@
 
 - استخدم `tools/tenant_renewal_worker.py --init-state` في قاعدة الاختبار المهيأة قبل تجربة حفظ التقدم. يشغل `python tools/local_schedule.py --execute billing` التجديد والإلغاء المحليين مع الاستئناف، ويستخدم مهلة مستقلة لكل منهما. قد يغير بيانات الاشتراكات المأذون بها. يقرأ `python tools/tenant_renewal_worker.py --health execute` مؤشرات التنفيذ.
 - يعرض `python tools/analytics_schedule_worker.py --limit 25 --pages 4 --summary` ملخصًا دون تنفيذ. يشغّل `python tools/local_schedule.py --execute analytics` القواعد ذات الموافقة السارية فقط. يُثبَّت وقت القطع خلال الجولة، ويُحفظ الموعد التالي مع نتيجة كل قاعدة. تبقى القاعدة التي فشلت معاملتها مستحقة لجولة لاحقة. لا يُحفظ مؤشر الصفحة المنفصل بعد خروج العامل ولا تُرسل تنبيهات خارجية.
+- يعرض `python tools/metadata_workflow_escalation_worker.py --limit 25` معاينة للمسارات المتجاوزة لمهلة سياسة الموافقة دون تنفيذ. يصعّد `python tools/local_schedule.py --execute workflows` المسارات المستحقة فقط باستخدام `/etc/plusx/workflows-execute.env` و`PX_APPROVED_SCHEDULE=workflows`. يُسجَّل كل تصعيد في سجل تدقيق المساحة (`metadata_workflow_escalated`)، ولا يُرسل العامل إشعارات خارجية ولا يغيّر قرار التصويت. حد `PX_PAGES` عشر صفحات.
 - القيم الافتراضية صفحتان و25 عنصرًا و100 ثانية لكل طابور. حدود `PX_PAGES` عشر صفحات للفوترة ومئة للتحليلات، و`PX_LIMIT` مئة و`PX_QUEUE_SECONDS` مئة وخمس ثوانٍ. يتكرر القالب كل خمس دقائق عند تفعيله. تجنب تشغيل المؤقتات المتداخلة على المضيف نفسه. لا يُعد وجود القالب قبولًا على المضيف.
 
 ## الترقية والتراجع

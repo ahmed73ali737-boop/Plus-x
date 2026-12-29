@@ -47,4 +47,7 @@ export const tenantAuditActions=Object.freeze({
  metadata_computed_field_created:'إنشاء حقل محسوب',metadata_computed_field_updated:'تحديث حقل محسوب',metadata_computed_field_deleted:'حذف حقل محسوب',
  metadata_workflow_policy_created:'إنشاء سياسة موافقات متوازية',metadata_workflow_policy_updated:'تحديث سياسة موافقات متوازية',metadata_workflow_policy_deleted:'إيقاف سياسة موافقات متوازية',
  metadata_workflow_started:'بدء مسار موافقة متوازية',metadata_workflow_voted:'تسجيل تصويت في مسار موافقة',metadata_workflow_cancelled:'إلغاء مسار موافقة متوازية',metadata_workflow_escalated:'تصعيد مسار موافقة متأخر (SLA)',
+ tenant_renewal_scheduled:'جدولة تجديد الاشتراك',tenant_renewal_cancelled:'إلغاء جدولة التجديد',tenant_invoice_manually_reconciled:'تسوية فاتورة يدويًا من الإدارة',
+ tenant_support_policy_saved:'تحديث مواعيد الدعم والمهل',tenant_support_automation_saved:'تحديث التصعيد الآلي للدعم',tenant_support_auto_escalated:'تصعيد آلي لطلب دعم متأخر',
+ tenant_chat_event_room_created:'إنشاء غرفة محادثة لفعالية',
 });

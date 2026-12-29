@@ -105,6 +105,14 @@ DETAILS = {
     'metadata_workflow_voted': ('tenant_id', 'run_id', 'branch_key', 'decision', 'status', 'transition_applied'),
     'metadata_workflow_cancelled': ('tenant_id', 'run_id'),
     'metadata_workflow_escalated': ('tenant_id', 'run_id', 'record_id', 'escalated_to'),
+    # Free-text references and amounts never cross into the activity view.
+    'tenant_renewal_scheduled': ('tenant_id', 'renewal_id'),
+    'tenant_renewal_cancelled': ('tenant_id', 'renewal_id'),
+    'tenant_invoice_manually_reconciled': ('tenant_id', 'invoice_id'),
+    'tenant_support_policy_saved': ('tenant_id', 'revision'),
+    'tenant_support_automation_saved': ('tenant_id', 'revision', 'enabled'),
+    'tenant_support_auto_escalated': ('tenant_id', 'ticket_id', 'config_revision'),
+    'tenant_chat_event_room_created': ('tenant_id', 'room_id', 'event_id'),
 }
 
 
@@ -123,14 +131,14 @@ def safe_details(action, details):
         value = details.get(key)
         if key == 'kind':
             valid = value in ('complaint', 'suggestion', 'request')
-        elif key in ('complete', 'transition_applied'):
+        elif key in ('complete', 'transition_applied', 'enabled'):
             valid = type(value) is bool
         elif key in ('previous_days', 'retention_days'):
             valid = type(value) is int and 1 <= value <= 36500
         elif action == 'tenant_tax_review_prepared' and key in ('sequence', 'opening_sequence'):
             valid = type(value) is int and 0 <= value <= 200
         elif key in ('revision', 'version', 'score', 'archive_revision', 'rows', 'sequence',
-                     'size_bytes', 'from_version', 'to_version', 'migrated_count'):
+                     'size_bytes', 'from_version', 'to_version', 'migrated_count', 'config_revision'):
             valid = type(value) is int and 1 <= value <= (5 if key == 'score' else 2147483647)
         else:
             # IDs are opaque bounded identifiers, never nested arbitrary payloads.

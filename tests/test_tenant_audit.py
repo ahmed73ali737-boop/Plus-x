@@ -149,3 +149,27 @@ def test_redacted_bank_and_continuation_counts():
     assert safe_details(action,dict(rows=True,complete='no'))=={}
     assert safe_details('tenant_chat_event_continued',dict(archive_revision=2,source_room_id='hidden',
                         target_room_id='private'))==dict(archive_revision=2)
+
+
+def test_operational_actions_drop_free_text_and_match_catalog():
+    import json
+    import re
+    import subprocess
+    from pathlib import Path
+    from app.domain.tenant_audit import DETAILS, safe_details
+    assert safe_details('tenant_invoice_manually_reconciled', dict(
+        tenant_id='t1', invoice_id='inv_1', reference='private note', amount_minor=500, currency='SAR'
+    )) == dict(tenant_id='t1', invoice_id='inv_1')
+    assert safe_details('tenant_support_automation_saved', dict(tenant_id='t1', revision=2, enabled=True)) == dict(
+        tenant_id='t1', revision=2, enabled=True)
+    assert safe_details('tenant_support_automation_saved', dict(enabled='yes', revision=0)) == {}
+    assert safe_details('tenant_support_auto_escalated', dict(
+        tenant_id='t1', ticket_id='tk_1', config_revision=3, due_at='2026-01-01T00:00:00'
+    )) == dict(tenant_id='t1', ticket_id='tk_1', config_revision=3)
+    assert 'tenant_context_selected' not in DETAILS and 'tenant_chat_reported' not in DETAILS
+    root = Path(__file__).resolve().parents[1]
+    script = "import('./web/tenant-audit-catalog.mjs').then(m=>console.log(JSON.stringify(Object.keys(m.tenantAuditActions))))"
+    out = subprocess.run(['node', '-e', script], cwd=root, capture_output=True, text=True, check=True).stdout
+    labels = set(json.loads(out))
+    assert labels == set(DETAILS), sorted(labels ^ set(DETAILS))
+    assert all(re.fullmatch('[a-z_]+', key) for key in labels)
