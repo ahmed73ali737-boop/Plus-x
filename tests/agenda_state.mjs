@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {readSchedule, writeSchedule, scheduleChanges, updateSlot} from '../web/agenda-state.mjs';
+
+const talk = {code:'talk',timed:true,start:1000,end:2000,title:'العنوان',url:'/invite/secret',speaker:'اسم'};
+const pending = {code:'pending',timed:false,start:Infinity,end:null};
+const sessions = new Map([[talk.code,talk],[pending.code,pending]]);
+const before = readSchedule('["talk","talk","pending","hidden",12]',sessions);
+assert.equal(before.legacy,true);
+assert.deepEqual([...before.saved],[['talk',[1000,2000]],['pending',[null,null]]]);
+const raw = writeSchedule(4,before.saved);
+assert.deepEqual(JSON.parse(raw),{revision:4,entries:[['talk',1000,2000],['pending',null,null]]});
+const {revision,saved} = readSchedule(raw,sessions);
+assert.equal(revision,4);
+assert.deepEqual(scheduleChanges(saved,sessions),{removed:0,changes:[]});
+talk.end=3000;
+assert.deepEqual(scheduleChanges(saved,sessions).changes,[{session:talk,start:1000,end:2000}]);
+updateSlot(saved,talk);
+pending.timed=true; pending.start=5000;
+sessions.delete('talk');
+assert.deepEqual(scheduleChanges(saved,sessions),{removed:1,changes:[{session:pending,start:null,end:null}]});
+assert.throws(()=>readSchedule('{"entries":{}}',sessions));
+assert.throws(()=>readSchedule('{',sessions));
+assert.equal(readSchedule(null,sessions).saved.size,0);
+const malformed={revision:2,entries:[null,[],['a',null,10],['b',10,8],['c','bad',null],['d',9e15,null]]};
+assert.equal(readSchedule(JSON.stringify(malformed),sessions).saved.size,0);
+console.log('PASS legacy choices, minimal storage, rescheduling, newly timed and unavailable sessions, corrupt data');

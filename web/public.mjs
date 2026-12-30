@@ -295,7 +295,7 @@ function agendaLink(){
 }
 function agendaSection(){
   const host=h('div',{class:'event-agenda'},h('p',{role:'status'},'جارٍ تحميل البرنامج…'));
-  const options={event:page.event||page,records:agendaSessions(),shared:preview||kiosk,matchesSearch,isStale:()=>contentStale};
+  const options={event:page.event||page,records:agendaSessions(),shared:preview||kiosk||params.get('operator')==='1',offline:!!page.offline,matchesSearch,isStale:()=>contentStale};
   async function load(){
     try{
       const {renderAgenda}=await import('./event-agenda.mjs');
@@ -434,7 +434,7 @@ function renderRoute(scroll=true){
   if(state.type==='home')renderHome();
   else{
     let title='',content=null,back='';
-    if(state.type==='section'&&state.key==='agenda'&&agendaSessions().length){
+    if(state.type==='section'&&state.key==='agenda'&&page.kind!=='platform'&&validKeys.includes('event')){
       title='برنامج الجلسات';content=agendaSection();back='event';
     }else if(state.type==='section'&&validKeys.includes(state.key)){title=page.kind==='platform'?({events:'الفعاليات والتجارب',about:'عن المنصة',facts:'الحقائق والأرقام',news:'المستجدات والنتائج المنشورة'})[state.key]:enabledSections().find(s=>s.key===state.key).title;content=fullSection(state.key);}
     if(state.type==='item'){

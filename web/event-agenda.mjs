@@ -1,5 +1,6 @@
-/** A visitor's itinerary is a list of public record codes on this device, never a reservation. */
-import {button, download, field, h, selectField} from './ui.mjs';
+/** A visitor's itinerary contains public session codes and times on this device, never a reservation. */
+import {button, download, field, h, modal, selectField} from './ui.mjs';
+import {readSchedule, scheduleChanges, updateSlot, writeSchedule} from './agenda-state.mjs';
 import {icon} from './icons.mjs';
 import {itemLink} from './catalog.mjs';
 import {calendarText, canAddToCalendar} from './event-calendar.mjs';
@@ -54,28 +55,51 @@ function clock(session) {
     'حتى '+hourLabel.format(session.end)+(nextDay?' · '+dayLabel.format(session.end):''))];
 }
 
-export function renderAgenda(host, {event, records, shared, matchesSearch, isStale}) {
+export function renderAgenda(host, {event, records, shared, offline, matchesSearch, isStale}) {
   const sessions = sessionsFor(event,records);
-  const codes = new Set(sessions.map(item => item.code));
-  const storageKey = 'eventna:agenda:v1:'+event.id;
+  const byCode = new Map(sessions.map(s => [s.code,s]));
+  const storageKey = 'eventna:agenda:v2:'+event.id;
+  const legacyKey = 'eventna:agenda:v1:'+event.id;
+  const revision = Number(event.version)||0;
   const days = new Map();
   for (const s of sessions) {
     if (!days.has(s.day)) days.set(s.day, s.timed ? dayLabel.format(s.start) : 'دون موعد محدد');
   }
-  const view = (!shared && views.get(storageKey)) || {query:'',day:'',mine:false,saved:new Set(),temporary:false};
+  const view = (!shared && views.get(storageKey)) || {query:'',day:'',mine:false,saved:new Map(),temporary:false,newer:false};
   if (!shared) views.set(storageKey,view);
   if (!days.has(view.day)) view.day='';
+  function persist(){
+    if (shared || view.temporary || view.newer) return;
+    try {
+      // Remove the old key only after the new format has been stored successfully.
+      if (view.saved.size) localStorage.setItem(storageKey,writeSchedule(revision,view.saved));
+      localStorage.removeItem(legacyKey);
+      if (!view.saved.size) localStorage.removeItem(storageKey);
+    } catch {view.temporary=true;}
+  }
   function readSaved(){
     if (shared || view.temporary) return;
     try {
-      const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      view.saved = new Set(Array.isArray(stored) ? stored.filter(code => codes.has(code)) : []);
+      const stored = readSchedule(localStorage.getItem(storageKey)??localStorage.getItem(legacyKey),byCode);
+      view.newer ||= stored.revision>revision;
+      view.saved=stored.saved;
+      // Do not let stale offline copies advance the baseline or drop missing records.
+      if (!offline && !view.newer && !isStale() && (stored.legacy || (view.saved.size && revision>stored.revision))) persist();
     } catch {view.temporary=true;}
   }
   readSaved();
   function reconcile(){
     if (!host.isConnected) return;
     readSaved();draw();
+  }
+  function canEdit(){
+    readSaved();
+    if (view.newer || isStale()) {
+      draw();
+      feedback.textContent='تغيّر البرنامج. حدّث الصفحة قبل المتابعة.';
+      return false;
+    }
+    return true;
   }
   const all = button('كل الجلسات',()=>selectView(false),'agenda-choice');
   const mine = button('جدولي',()=>selectView(true),'agenda-choice');
@@ -104,17 +128,112 @@ export function renderAgenda(host, {event, records, shared, matchesSearch, isSta
     if (!entries.length) {draw();return;}
     saveFile(entries);
   });
+  const updates=h('section',{class:'agenda-updates','aria-label':'تغييرات جدولي'});
+  const refresh=button('تحديث البرنامج',()=>location.reload(),'text-btn');
+  const print=button('طباعة جدولي',printSchedule,'btn secondary');
+  const clear=button('مسح جدولي',clearSchedule,'text-btn');
+  const controls=h('div',{class:'agenda-outputs'},print,clear);
   const details = h('p',{class:'muted agenda-details'});
   const timezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   host.replaceChildren(
     h('div',{class:'agenda-head'},
-      h('div',{},h('h2',{},event.config.title),h('p',{},icon('calendar',18),'بتوقيت جهازك ',h('bdi',{dir:'ltr'},timezone))),
+      h('div',{},h('h2',{},event.config.title),h('p',{},icon('calendar',18),'بتوقيت جهازك ',h('bdi',{dir:'ltr'},timezone)),refresh),
       shared?null:h('div',{class:'agenda-views',role:'group','aria-label':'عرض البرنامج'},all,mine)),
     h('div',{class:'agenda-tools',role:'search','aria-label':'تصفية البرنامج'},search.node,day.node,shared?null:reminder.node,reset),
     h('div',{class:'agenda-summary'},status,shared?null:exportSaved),
-    details,notice,feedback,list);
+    shared?null:controls,details,updates,notice,feedback,list);
+  function period(start,end){
+    if (start===null) return 'دون موعد محدد';
+    const time = t => hourLabel.format(t).replace(/ /g,'\u00a0');
+    const date = t => dayLabel.format(t)+'، '+time(t);
+    return date(start)+(end===null?'':' حتى '+(localDay(start)===localDay(end)?time(end):date(end)));
+  }
+  function showChanges(){
+    updates.replaceChildren();updates.hidden=true;
+    if (shared) return;
+    if (view.newer || isStale()){
+      updates.hidden=false;
+      updates.append(h('strong',{},'هناك نسخة أحدث من البرنامج. اتصل بالإنترنت وحدّث الصفحة قبل تعديل جدولك.'));
+      return;
+    }
+    if (offline) return;
+    const {changes,removed}=scheduleChanges(view.saved,byCode);
+    if (!changes.length && !removed) return;
+    updates.hidden=false;
+    const snapshot=writeSchedule(revision,view.saved);
+    const confirm=button('اطّلعت على التغييرات',()=>{
+      if (!canEdit()) return;
+      if (writeSchedule(revision,view.saved)!==snapshot) {draw();return;}
+      for (const code of view.saved.keys()) {
+        const session=byCode.get(code);
+        if (session) updateSlot(view.saved,session);
+        else view.saved.delete(code);
+      }
+      persist();draw();mine.focus();
+      feedback.textContent='رُوجعت المواعيد الحالية. راجع أي نسخة مستوردة في تطبيق التقويم.';
+    },'btn secondary');
+    updates.append(h('h3',{},'تغييرات جدولي'),
+      h('p',{},'يعرض جدولك المواعيد الحالية. راجع التقويم إذا سبق أن استوردت نسخة منه.'),
+      ...changes.map(({session,start,end})=>h('article',{},
+        h('strong',{},session.entry.title),
+        h('p',{},'سابقًا · '+period(start,end)),
+        h('p',{},'الآن · '+period(session.timed?session.start:null,session.end)))),
+      ...(removed?[h('p',{},'جلسات لم تعد متاحة في البرنامج · '+removed+'. أُبعدت من الطباعة والتنزيل.')]:[]),confirm);
+  }
+  function clearSchedule(){
+    if (!canEdit()) return;
+    const snapshot=writeSchedule(revision,view.saved);
+    const cancel=button('رجوع',()=>dialog.close(),'btn secondary');
+    const erase=button('تأكيد المسح',()=>{
+      dialog.close();
+      if (!canEdit()) return;
+      if (snapshot!==writeSchedule(revision,view.saved)) {
+        draw();feedback.textContent='تغيّر جدولك في تبويب آخر. راجعه قبل المسح.';return;
+      }
+      view.saved.clear();
+      try {
+        localStorage.removeItem(legacyKey);localStorage.removeItem(storageKey);
+        view.temporary=false;
+      } catch {view.temporary=true;}
+      view.query=search.input.value='';view.day=day.input.value='';
+      view.mine=false;draw();all.focus();
+      feedback.textContent=view.temporary?'تعذّر تأكيد المسح من تخزين المتصفح.':'مُسح جدول هذه الفعالية من المتصفح.';
+    },'btn');
+    const dialog=modal('مسح جدولي؟',h('div',{class:'agenda-confirm'},
+      h('p',{},'ستُحذف جميع اختيارات هذه الفعالية من المتصفح، بما فيها ما تخفيه الفلاتر. لن تتغير الدعوة أو المواعيد في تقويمك.'),
+      h('div',{class:'actions'},cancel,erase)));
+    cancel.focus();
+  }
+  function printSchedule(){
+    if (!canEdit()) return;
+    const chosen=sessions.filter(s=>view.saved.has(s.code));
+    if (!chosen.length) {draw();return;}
+    const collisions=overlaps(chosen);
+    const paper=h('section',{class:'agenda-paper',dir:'rtl',lang:'ar'},
+      h('header',{},h('div',{},'إيفنتنا · برنامج الزائر'),h('h1',{},event.config.title),
+        h('h2',{},'جدولي · '+chosen.length)),
+      h('p',{},'توقيت الجهاز · ',h('bdi',{dir:'ltr'},timezone),event.config.location?' · '+event.config.location:''),
+      h('p',{},'للاطّلاع فقط. يتطلب الدخول بطاقة صالحة عند اشتراطها.'),
+      offline?h('p',{},'نسخة محفوظة دون اتصال. تحقق من المواعيد عند عودة الاتصال.'):null,
+      chosen.map(s=>h('article',{},h('h3',{},s.entry.title),
+        h('p',{},period(s.timed?s.start:null,s.end)),
+        collisions.has(s.code)?h('strong',{},'موعد متداخل'):null)));
+    // Some mobile browsers return from print() while the preview is still open.
+    const cleanup=()=>{
+      paper.remove();
+      window.removeEventListener('afterprint',cleanup);
+      host.removeEventListener('agenda-close',cleanup);
+      host.removeEventListener('agenda-print',cleanup);
+    };
+    host.dispatchEvent(new Event('agenda-print'));
+    window.addEventListener('afterprint',cleanup);
+    host.addEventListener('agenda-close',cleanup);
+    host.addEventListener('agenda-print',cleanup);
+    document.body.append(paper);
+    try {window.print();} catch (error) {cleanup();throw error;}
+  }
   function saveFile(entries){
-    if (isStale()) {feedback.textContent='تغيّر البرنامج. أعد تحميل الصفحة قبل التصدير.';return;}
+    if (!canEdit()) return;
     download('eventna-agenda.ics',calendarText(entries,new Date(),Number(reminder.input.value)),'text/calendar;charset=utf-8');
     feedback.textContent='بدأ تنزيل ملف التقويم. افتحه لإضافة المواعيد. الملف لا يتحدّث تلقائيًا.'+
       (reminder.input.value!=='0'?' يعتمد ظهور التنبيه على إعدادات تطبيق التقويم.':'');
@@ -123,16 +242,11 @@ export function renderAgenda(host, {event, records, shared, matchesSearch, isSta
     view.mine=mineOnly;readSaved();draw();
   }
   function toggle(session,index){
-    readSaved();
+    if (!canEdit()) return;
     const remove=view.saved.has(session.code);
     if (remove) view.saved.delete(session.code);
-    else view.saved.add(session.code);
-    if (!view.temporary) {
-      try {
-        if (view.saved.size) localStorage.setItem(storageKey,JSON.stringify([...view.saved]));
-        else localStorage.removeItem(storageKey);
-      } catch {view.temporary=true;}
-    }
+    else updateSlot(view.saved,session);
+    persist();
     draw();
     const toggles=list.querySelectorAll('.agenda-toggle');
     const next=toggles[Math.min(index,toggles.length-1)] || all;
@@ -154,9 +268,10 @@ export function renderAgenda(host, {event, records, shared, matchesSearch, isSta
         session.tag?h('span',{class:'tag'},session.tag):null,
         entry.description?h('p',{class:'muted'},entry.description):null,
         conflict?h('strong',{class:'agenda-alert'},'يتداخل الموعد مع جلسة أخرى في جدولك'):null),
-      shared?null:h('div',{class:'agenda-actions'},choose,session.timed?single:null));
+      shared||view.newer||isStale()?null:h('div',{class:'agenda-actions'},choose,session.timed?single:null));
   }
   function draw(){
+    host.dispatchEvent(new Event('agenda-print'));
     feedback.textContent='';
     const saved=sessions.filter(s=>view.saved.has(s.code));
     const collisions=overlaps(saved);
@@ -167,17 +282,22 @@ export function renderAgenda(host, {event, records, shared, matchesSearch, isSta
     mine.setAttribute('aria-pressed',String(view.mine));
     mine.textContent='جدولي ('+saved.length+')';
     reset.hidden=!view.query&&!view.day;
-    exportSaved.hidden=!timed.length;
+    const outdated=view.newer||isStale();
+    exportSaved.hidden=!timed.length||outdated;
+    print.hidden=!saved.length;
+    controls.hidden=outdated||(!view.saved.size&&!view.temporary);
+    showChanges();
     status.textContent='عرض '+matches.length+' من '+(view.mine?saved.length:sessions.length)
       +(collisions.size?' · عدد الجلسات المتداخلة '+collisions.size:'');
     notice.hidden=!collisions.size;
     details.textContent=shared?'البرنامج للعرض فقط في هذا الوضع.':
       (view.temporary?'تعذّر الحفظ على الجهاز. التغييرات مؤقتة حتى إعادة تحميل الصفحة.':'جدولك محفوظ في هذا المتصفح فقط. اختيار الجلسة لا يحجز مقعدًا.')+
+      (offline?' تستخدم نسخة محفوظة. حدّث البرنامج عند عودة الاتصال.':'')+
       (saved.length?' يشمل التنزيل كل اختياراتك المؤرخة ('+timed.length+') حتى المخفية بالفلاتر.':'');
     list.replaceChildren();
     if (!matches.length) {
       const empty=view.mine&&!saved.length;
-      list.append(h('div',{class:'agenda-empty'},h('p',{},empty?'جدولك فارغ. اختر جلساتك من البرنامج.':'لا توجد جلسات مطابقة. غيّر اليوم أو البحث.'),
+      list.append(h('div',{class:'agenda-empty'},h('p',{},!sessions.length?'لا توجد جلسات متاحة حاليًا.':empty?'جدولك فارغ. اختر جلساتك من البرنامج.':'لا توجد جلسات مطابقة. غيّر اليوم أو البحث.'),
         empty?button('عرض كل الجلسات',()=>{selectView(false);all.focus();},'btn secondary'):null));
     }
     let current;
@@ -193,7 +313,7 @@ export function renderAgenda(host, {event, records, shared, matchesSearch, isSta
   day.input.addEventListener('change',()=>{view.day=day.input.value;draw();});
   // Keep a second tab in sync, with cleanup delegated to the route owner.
   if (!shared) {
-    const onChange = event=>{if (event.key===null||event.key===storageKey) reconcile();};
+    const onChange = event=>{if (event.key===null||event.key===storageKey||event.key===legacyKey) reconcile();};
     window.addEventListener('storage',onChange);
     host.addEventListener('agenda-close',()=>window.removeEventListener('storage',onChange),{once:true});
   }

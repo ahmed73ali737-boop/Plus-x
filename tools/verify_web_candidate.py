@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 NODE_TESTS = (
     'sdk_js_test', 'livewall_smoke', 'storyboard_core_smoke', 'storyboard_ui_contract',
-    'session_ui_contract', 'uhef_help_contract', 'event_calendar',
+    'session_ui_contract', 'uhef_help_contract', 'event_calendar', 'agenda_state',
 )
 PYTHON_TESTS = (
     'tests/test_architecture.py', 'tests/test_domain.py', 'tests/test_use_cases.py',
@@ -80,6 +80,7 @@ def main():
             results['pytest'] = 'incomplete'
     check('responsive browser', python, 'tests/browser_interface.py')
     check('event agenda', python, 'tests/browser_event_agenda.py')
+    check('schedule review', python, 'tests/browser_schedule_review.py')
     check('invitation responses', python, 'tests/browser_invitation_responses.py')
     check('gate selection', python, 'tests/browser_gate_selection.py')
     report = {'scope': 'local web working tree only', 'checks': results}
