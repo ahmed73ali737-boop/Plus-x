@@ -1,9 +1,26 @@
 import {api,button,field,h,msg,newRequestKey,selectField,root,brand} from './ui.mjs';
 function cards(items){return items.map(item=>h('details',{class:'card'},h('summary',{},item.question),item.category?h('small',{},item.category):null,h('p',{style:'white-space:pre-wrap;overflow-wrap:anywhere'},item.answer)));}
 async function reader(host,endpoint){
-  const query=field('البحث في الأسئلة','search','',{maxlength:120}),status=h('p',{role:'status'}),list=h('section',{'aria-label':'الأسئلة المنشورة'});
-  async function load(){try{const data=await api(endpoint+(endpoint.includes('?')?'&':'?')+'q='+encodeURIComponent(query.input.value));list.replaceChildren(...cards(data.items));status.textContent=data.items.length?'':'لا توجد أسئلة منشورة مطابقة.';}catch(e){status.textContent=msg(e);}}
-  const form=h('form',{class:'access-form'},query.node,h('button',{type:'submit',class:'btn'},'بحث'),status);form.addEventListener('submit',e=>{e.preventDefault();load();});host.append(form,list);await load();return load;
+  const query=field('البحث في الأسئلة','search','',{maxlength:120,placeholder:'اكتب سؤالك أو كلمة مفتاحية…'});
+  const status=h('p',{role:'status'}),list=h('section',{'aria-label':'الأسئلة المنشورة'});
+  const reset=button('مسح البحث',()=>{query.input.value='';query.input.focus();return load();},'text-btn');
+  let revision=0;
+  async function load(){
+    const request=++revision,value=query.input.value.trim();
+    reset.hidden=!value;
+    list.replaceChildren();
+    status.textContent='جارٍ تحميل الأسئلة…';
+    try{
+      const data=await api(endpoint+(endpoint.includes('?')?'&':'?')+'q='+encodeURIComponent(value));
+      if(request!==revision)return;
+      list.replaceChildren(...cards(data.items));
+      status.textContent=data.items.length?'عدد النتائج: '+data.items.length:
+        value?'لا توجد أسئلة منشورة مطابقة.':'لا توجد أسئلة منشورة حاليًا.';
+    }catch(e){if(request===revision)status.textContent=msg(e);}
+  }
+  const form=h('form',{class:'access-form faq-search',role:'search'},query.node,h('button',{type:'submit',class:'btn'},'بحث'),reset,status);
+  form.addEventListener('submit',e=>{e.preventDefault();load();});
+  host.append(form,list);await load();return load;
 }
 async function editor(host,base,platform,refresh){
   let data=await api(base+(platform?'':'/manage')),items=structuredClone(data.draft),revision=data.revision,key=newRequestKey(),publishKey=newRequestKey(),dirty=false,busy=false;
@@ -52,7 +69,8 @@ export async function platformFaqPage(main){
 }
 export async function publicFaqPage(){
   const id=new URLSearchParams(location.search).get('tenant_id');
-  const main=h('main',{class:'public-main',id:'main-content'},h('h1',{},'الأسئلة الشائعة'));
+  document.title='الأسئلة الشائعة | إيفنتنا';
+  const main=h('main',{class:'public-main faq-main',id:'main-content'},h('h1',{},'الأسئلة الشائعة'));
   root.replaceChildren(h('header',{class:'access-header'},brand(),h('a',{href:'/'},'الرئيسية'),h('a',{href:'/account/tenants'},'مساحات العمل')),main);
   await reader(main,'/api/public/faqs'+(id?'?tenant_id='+encodeURIComponent(id):''));
 }

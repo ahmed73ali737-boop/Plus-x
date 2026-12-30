@@ -569,8 +569,53 @@ Object.assign(messages, {
 export function msg(e){if(e?.message==='DOWNLOAD_DAILY_LIMIT')return 'تجاوز التنزيل السقف اليومي للمساحة. راجع الاستخدام أو انتظر بداية يوم UTC التالي.';if(e?.name==='AbortError')return 'انتهت مهلة الاتصال. تحقق من الشبكة قبل إعادة المحاولة.';if(['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'].includes(e?.message))return 'تعذر الاتصال بالخادم. التسجيل والتحقق وتغيير كلمة المرور تحتاج اتصالًا؛ لم تُحفظ العملية للتنفيذ دون اتصال.';return messages[e?.message||e]||e?.message||String(e);}
 export function toast(t,error=false){const el=h('div',{class:'toast'+(error?' error':'')},t);$('#toasts').append(el);setTimeout(()=>el.remove(),7000);}
 export function button(t,fn,cls='btn'){return h('button',{type:'button',class:cls,onclick:async ev=>{const b=ev.currentTarget;try{b.disabled=true;await fn(ev);}catch(e){toast(msg(e),true);}finally{b.disabled=false;}}},t);}
-export function field(label,type='text',value='',attrs={}){const input=h(type==='textarea'?'textarea':'input',{type:type==='textarea'?undefined:type,value: value??'','aria-label':label,...attrs});const node=h('label',{class:'field'},h('span',{},label),input);return {node,input};}
-export function selectField(label,options,value){const el=h('select',{'aria-label':label});for(const o of options){const pair=Array.isArray(o)?o:[o,o];el.append(h('option',{value:pair[0]},pair[1]));}el.value=value??'';return{node:h('label',{class:'field'},h('span',{},label),el),input:el};}
+// Preserve native validation, including the browser's focus and submission handling.
+let fieldErrorId=0;
+function labelledField(label,input){
+  const node=h('label',{class:'field'},h('span',{},label),input);
+  let error;
+  function clear(){
+    if(!error)return;
+    error.remove();
+    error=null;
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-errormessage');
+  }
+  input.addEventListener('invalid',()=>{
+    if(!input.form||(!error&&(input.hasAttribute('aria-errormessage')||input.hasAttribute('aria-invalid'))))return;
+    const state=input.validity;
+    const message=state.valueMissing?'هذا الحقل مطلوب.':
+      state.tooShort?'الحد الأدنى '+input.minLength+' حرفًا.':
+      state.typeMismatch&&input.type==='email'?'أدخل بريدًا إلكترونيًا صحيحًا.':
+      state.typeMismatch&&input.type==='url'?'أدخل رابطًا كاملًا يتضمن عنوان الموقع.':
+      state.rangeUnderflow?'أقل قيمة مسموحة هي '+input.min+'.':
+      state.rangeOverflow?'أكبر قيمة مسموحة هي '+input.max+'.':input.validationMessage;
+    if(!error){
+      error=h('small',{id:'field-error-'+(++fieldErrorId),class:'field-error'});
+      node.append(error);
+      input.setAttribute('aria-invalid','true');
+      input.setAttribute('aria-errormessage',error.id);
+      input.form.addEventListener('reset',clear,{once:true});
+    }
+    error.textContent=message;
+  });
+  input.addEventListener('input',clear);
+  input.addEventListener('change',clear);
+  return {node,input};
+}
+export function field(label,type='text',value='',attrs={}){
+  const input=h(type==='textarea'?'textarea':'input',{type:type==='textarea'?undefined:type,value:value??'','aria-label':label,...attrs});
+  return labelledField(label,input);
+}
+export function selectField(label,options,value){
+  const input=h('select',{'aria-label':label});
+  for(const option of options){
+    const [key,text]=Array.isArray(option)?option:[option,option];
+    input.append(h('option',{value:key},text));
+  }
+  input.value=value??'';
+  return labelledField(label,input);
+}
 export function check(label,value=false){const el=h('input',{type:'checkbox',checked:value});return{node:h('label',{class:'check'},el,label),input:el};}
 export function modal(title,body,wide=false){const invoker=document.activeElement,id='dialog-'+newRequestKey();const d=h('dialog',{class:wide?'modal wide':'modal','aria-labelledby':id},h('header',{},h('h2',{id},title),button('×',()=>d.close(),'icon-btn')),body);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(invoker?.isConnected)invoker.focus({preventScroll:true});});d.showModal();return d;}
 export function download(name,data,type='application/json'){const a=h('a',{href:URL.createObjectURL(new Blob([data],{type})),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}

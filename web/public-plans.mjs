@@ -39,7 +39,7 @@ export async function publicPlansPage(){
     try{
       const result=await api('/api/public/commercial/plans?limit=20&after='+encodeURIComponent(after));
       cards.append(...result.plans.map(planCard));status.replaceChildren();
-      if(!cards.children.length)status.append(h('p',{},'لا توجد باقات منشورة حاليًا.'));
+      if(!cards.children.length)status.append(h('div',{class:'empty-content'},h('p',{},'لا توجد باقات منشورة حاليًا.'),h('a',{class:'text-btn',href:'/help'},'الأسئلة الشائعة')));
       if(result.next_after)actions.append(button('عرض المزيد من الباقات',()=>load(result.next_after)));
     }catch{
       status.replaceChildren(h('p',{role:'alert'},'تعذر تحميل الباقات. تحقق من الاتصال وأعد المحاولة.'));

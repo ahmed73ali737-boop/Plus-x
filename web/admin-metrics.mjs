@@ -18,7 +18,7 @@ export function renderMetricsDashboard({host,site,sites=[],isActive=()=>true}){
   let disposed=false,requestSequence=0,inFlight=false,query='',lastSuccess=null,timer;
   const openedDetails=new Set();
   const status=h('p',{class:'notice small',role:'status','aria-live':'polite'},'جارٍ تحميل التقرير…');
-  const summary=h('div'),privateRows=h('div'),exports=h('div',{class:'actions'}),historyHost=h('div');
+  const summary=h('div',{class:'metrics-summary'}),privateRows=h('div',{class:'metrics-private'}),exports=h('div',{class:'actions'}),historyHost=h('div');
   const from=field('الاستلام من — توقيت جهازك','datetime-local'),until=field('الاستلام قبل — توقيت جهازك','datetime-local');
   const kind=selectField('نوع البيانات',[['','كل الأنواع']]),source=selectField('مصدر البيانات',[['','كل المصادر']]);
   const bucket=selectField('فترات الرسم حسب UTC',Object.entries(BUCKET_LABELS),'auto');
@@ -29,7 +29,11 @@ export function renderMetricsDashboard({host,site,sites=[],isActive=()=>true}){
   grouping.input.addEventListener('change',updateCohort);updateCohort();
   const filterForm=h('form',{class:'card form-card'},h('h2',{},'نطاق التقرير'),h('div',{class:'grid'},from.node,until.node,kind.node,source.node,bucket.node,comparison.node,grouping.node,cohort.node),h('p',{class:'muted small'},'تعتمد الفترة على وقت وصول البيانات إلى الخادم: البداية مشمولة والنهاية غير مشمولة. الإرسال المتأخر يدخل عند استلامه. المقارنة تحتاج بداية ونهاية محددتين، وتستخدم مدة مساوية تسبق البداية مباشرة.'),h('button',{type:'submit',class:'btn'},'تطبيق الفلاتر'),button('مسح الفلاتر',()=>{from.input.value='';until.input.value='';kind.input.value='';source.input.value='';bucket.input.value='auto';comparison.input.value='none';grouping.input.value='none';cohort.input.value='';updateCohort();query='';return draw(true);},'btn secondary'));
   const refresh=button('تحديث الآن',()=>draw(true),'btn secondary');
-  const container=h('section',{class:'metrics-dashboard'},filterForm,h('div',{class:'actions'},refresh,button('طباعة التقرير / حفظ PDF من المتصفح',()=>window.print(),'btn secondary')),status,exports,summary,privateRows,historyHost);
+  const print=button('طباعة التقرير / حفظ PDF من المتصفح',()=>window.print(),'btn secondary');
+  print.disabled=true;
+  const container=h('section',{class:'metrics-dashboard'},filterForm,
+    h('div',{class:'actions'},refresh,print,h('small',{class:'muted'},'الطباعة تشمل الملخص والفلاتر المطبقة والتفاصيل المفتوحة. تُستبعد معلومات الاتصال والملاحظات الخاصة.')),
+    status,exports,summary,privateRows,historyHost);
   host.append(container);
   const active=()=>!disposed&&container.isConnected&&isActive();
   const title=id=>sites.find(item=>item.id===id)?.title||id;
@@ -67,6 +71,7 @@ export function renderMetricsDashboard({host,site,sites=[],isActive=()=>true}){
     const applied=report.filters||{};
     summary.prepend(h('p',{class:'notice small'},'الفلاتر المطبقة: '+(applied.kind?KIND_LABELS[applied.kind]||applied.kind:'كل الأنواع')+' · '+(applied.source?SOURCE_LABELS[applied.source]||applied.source:'كل المصادر')+' · من '+(applied.received_from?timeLabel(applied.received_from):'بداية السجل')+' إلى ما قبل '+(applied.received_until?timeLabel(applied.received_until):'وقت التقرير')));
     summary.prepend(h('p',{class:'muted small'},'التجميع المطبق: '+(GROUP_LABELS[applied.group_by]||GROUP_LABELS.none)+' · '+(BUCKET_LABELS[applied.bucket]||BUCKET_LABELS.auto)+' · '+(applied.comparison==='previous_period'?'مقارنة الفترة السابقة المتساوية':'دون مقارنة زمنية')));
+    summary.prepend(h('h1',{class:'metrics-print-title'},'إيفنتنا · '+(site.draft?.title||site.title||site.id)));
     if(!Object.values(report.counts||{}).some(value=>value>0))summary.append(h('p',{class:'notice'},'لا توجد سجلات مستلمة تطابق الفلاتر الحالية.'));
     if(Object.keys(report.source_counts||{}).length)summary.append(h('section',{class:'card mini'},h('h3',{},'مصادر السجلات المستلمة'),h('p',{class:'muted small'},'المصدر معلن من العميل؛ لا يثبت جهازًا فعليًا أو شخصًا فريدًا.'),table(['المصدر','عدد السجلات'],Object.entries(report.source_counts).map(([key,count])=>[SOURCE_LABELS[key]||key,count]))));
     if((report.site_visit_breakdown||[]).length)summary.append(h('section',{class:'card'},h('h3',{},'تفصيل الزيارات حسب الصفحة'),h('p',{class:'muted'},'قد يظهر المتصفح نفسه في أكثر من صفحة. لا يُجمع هذا الجدول باعتباره عدد أشخاص.'),table(['الصفحة','جلسات الصفحات','معرّفات المتصفح التقريبية','جلسات الأجهزة المشتركة'],report.site_visit_breakdown.map(row=>[title(row.site_id),row.page_sessions,row.browser_ids_estimate,row.kiosk_sessions]))));
@@ -98,14 +103,14 @@ export function renderMetricsDashboard({host,site,sites=[],isActive=()=>true}){
 
   async function draw(force=false){
     if(!active()||(!force&&(inFlight||document.visibilityState==='hidden')))return;
-    const sequence=++requestSequence,requestedQuery=query;inFlight=true;
+    const sequence=++requestSequence,requestedQuery=query;inFlight=true;print.disabled=true;
     status.textContent=lastSuccess?'جارٍ التحديث… آخر نجاح: '+timeLabel(lastSuccess):'جارٍ تحميل التقرير…';
     privateRows.replaceChildren();exports.replaceChildren();
     history.invalidate();
     try{
       const report=await api('/api/admin/sites/'+encodeURIComponent(site.id)+'/metrics'+(requestedQuery?'?'+requestedQuery:''));
       if(!active()||sequence!==requestSequence)return;
-      lastSuccess=new Date().toISOString();render(report);
+      lastSuccess=new Date().toISOString();render(report);print.disabled=false;
       if(timer===null)timer=setInterval(()=>{void draw();},5000);
       status.textContent='آخر تحديث ناجح: '+timeLabel(lastSuccess)+' · تحديث دوري كل 5 ثوانٍ أثناء عرض الصفحة.';
     }catch(error){

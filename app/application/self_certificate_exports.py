@@ -60,6 +60,36 @@ def safe_csv(value,phone=False):
 def xml_text(value):
     return escape(''.join(c for c in str(value) if c in '\t\n\r' or ord(c)>=32))
 
+# Retain inline text for phone numbers, user-supplied values and identifiers.
+_XLSX_STYLES = """<?xml version="1.0" encoding="UTF-8"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><color rgb="FF16353D"/><name val="Arial"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF086C66"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFECF7F5"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="4">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
+    <xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1"/>
+    </xf>
+    <xf numFmtId="49" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1" applyFill="1">
+      <alignment horizontal="right" vertical="center" wrapText="1"/>
+    </xf>
+  </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>"""
+
 def write_xlsx(path,rows,heartbeat):
     sheet=0;row_number=0;total=0;entry=None;names=[]
     with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED,allowZip64=True) as archive:
@@ -67,26 +97,35 @@ def write_xlsx(path,rows,heartbeat):
             nonlocal sheet,row_number,entry
             sheet+=1;row_number=0;names.append('sheet'+str(sheet)+'.xml')
             entry=archive.open('xl/worksheets/'+names[-1],'w',force_zip64=True)
-            entry.write(b'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="38" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/><col min="4" max="5" width="34" customWidth="1"/><col min="6" max="6" width="32" customWidth="1"/><col min="7" max="7" width="20" customWidth="1"/></cols><sheetData>')
+            entry.write(b'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="38" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/><col min="4" max="5" width="34" customWidth="1"/><col min="6" max="6" width="32" customWidth="1"/><col min="7" max="7" width="20" customWidth="1"/></cols><sheetData>')
         def record(values):
             nonlocal row_number
             row_number+=1
-            content='<row r="'+str(row_number)+'">'
+            style = 1 if row_number == 1 else 2 + row_number % 2
+            height = ' ht="28" customHeight="1"' if row_number == 1 else ''
+            content = f'<row r="{row_number}"{height}>'
             for i,value in enumerate(values):
-                content+='<c r="'+chr(65+i)+str(row_number)+'" t="inlineStr"><is><t xml:space="preserve">'+xml_text(value)+'</t></is></c>'
+                content += (f'<c r="{chr(65+i)}{row_number}" s="{style}" t="inlineStr">'
+                            f'<is><t xml:space="preserve">{xml_text(value)}</t></is></c>')
             entry.write((content+'</row>').encode())
+        def finish():
+            entry.write((f'</sheetData><autoFilter ref="A1:G{row_number}"/>'
+                         '<pageSetup orientation="landscape" paperSize="9"/>'
+                         '</worksheet>').encode())
+            entry.close()
         start();record(HEADERS)
         for values in rows:
             if row_number>MAX_SHEET_ROWS:
-                entry.write(b'</sheetData></worksheet>');entry.close();start();record(HEADERS)
+                finish();start();record(HEADERS)
             record(values);total+=1
             if total%500==0:heartbeat()
-        entry.write(b'</sheetData></worksheet>');entry.close()
+        finish()
         namespace='http://schemas.openxmlformats.org/'
-        archive.writestr('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="'+namespace+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+''.join('<Override PartName="/xl/worksheets/'+name+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for name in names)+'</Types>')
+        archive.writestr('xl/styles.xml', _XLSX_STYLES)
+        archive.writestr('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="'+namespace+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+''.join('<Override PartName="/xl/worksheets/'+name+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for name in names)+'</Types>')
         archive.writestr('_rels/.rels','<Relationships xmlns="'+namespace+'package/2006/relationships"><Relationship Id="rId1" Type="'+namespace+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
         archive.writestr('xl/workbook.xml','<workbook xmlns="'+namespace+'spreadsheetml/2006/main" xmlns:r="'+namespace+'officeDocument/2006/relationships"><sheets>'+''.join('<sheet name="طلبات '+str(i)+'" sheetId="'+str(i)+'" r:id="rId'+str(i)+'"/>' for i in range(1,sheet+1))+'</sheets></workbook>')
-        archive.writestr('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+namespace+'package/2006/relationships">'+''.join('<Relationship Id="rId'+str(i)+'" Type="'+namespace+'officeDocument/2006/relationships/worksheet" Target="worksheets/'+name+'"/>' for i,name in enumerate(names,1))+'</Relationships>')
+        archive.writestr('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+namespace+'package/2006/relationships"><Relationship Id="styles" Type="'+namespace+'officeDocument/2006/relationships/styles" Target="styles.xml"/>'+''.join('<Relationship Id="rId'+str(i)+'" Type="'+namespace+'officeDocument/2006/relationships/worksheet" Target="worksheets/'+name+'"/>' for i,name in enumerate(names,1))+'</Relationships>')
     return total
 
 def claim_export(engine):

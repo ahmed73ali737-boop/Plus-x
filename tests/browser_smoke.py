@@ -64,10 +64,12 @@ try:
         welcome = target.get_by_role("button", name="الدخول دون بيانات", exact=True)
         try:
             welcome.wait_for(state="visible", timeout=3000)
-            welcome.click()
-            target.locator("dialog").wait_for(state="detached", timeout=3000)
         except PlaywrightTimeoutError:
-            pass
+            return  # A prior visit may already have dismissed the optional welcome.
+        welcome.click()
+        # The separate help guide keeps its own closed dialog mounted.
+        target.locator("dialog.modal").wait_for(state="detached", timeout=3000)
+        target.get_by_role("dialog").wait_for(state="hidden", timeout=3000)
 
     def wait_semantic_heading(target, selector, expected):
         heading = target.locator(selector).first
@@ -142,7 +144,7 @@ try:
 
         page.get_by_role("button", name="إدخال الأسئلة", exact=True).click()
         page.get_by_role("button", name="+ سؤال واحد", exact=True).first.click()
-        dialog = page.locator("dialog")
+        dialog = page.get_by_role("dialog")
         dialog.get_by_label("رمز داخلي", exact=True).fill("UI-TIME")
         dialog.get_by_label("نص السؤال", exact=True).fill("ما الوقت الأنسب لزيارتك؟")
         dialog.get_by_label("نوع الإجابة", exact=True).select_option("time")

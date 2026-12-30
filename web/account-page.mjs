@@ -30,11 +30,11 @@ export async function accountPage(){
 
 function signup(main){
   const name=field('الاسم','text','',{required:true,maxlength:160,autocomplete:'name'});
-  const phone=field('رقم الهاتف','tel','',{required:true,maxlength:40,autocomplete:'tel',inputmode:'tel',dir:'ltr',placeholder:'777123456 أو +967777123456'}),pair=passwordPair();
+  const phone=field('رقم الهاتف','tel','',{required:true,maxlength:40,autocomplete:'tel',inputmode:'tel',dir:'ltr',placeholder:'777 123 456'}),pair=passwordPair();
   const status=h('p',{role:'status','aria-live':'polite'}),submit=h('button',{type:'submit',class:'btn'},'إرسال طلب حسابي');
-  const form=h('form',{class:'access-form'},h('span',{class:'eyebrow'},'حسابك في إيفنتنا'),h('h1',{},'ابدأ برقم هاتفك'),h('p',{class:'muted'},'الاسم ورقم الهاتف وكلمة المرور فقط. يراجع المشرف الطلب أولًا. لا حساب ولا دخول قبل الموافقة، ولا تحقق OTP.'),name.node,phone.node,pair.node,status,submit,h('div',{class:'actions'},h('a',{href:'/admin',class:'text-btn'},'لدي حساب · تسجيل الدخول'),h('a',{href:'/',class:'text-btn'},'الاستمرار كضيف')));
+  const form=h('form',{class:'access-form signup-form'},h('span',{class:'eyebrow'},'حسابك في إيفنتنا'),h('h1',{},'ابدأ برقم هاتفك'),h('p',{class:'muted'},'أدخل بياناتك لتقديم الطلب. يمكنك تسجيل الدخول بعد موافقة المشرف، ولا تحتاج إلى رمز تحقق.'),name.node,phone.node,pair.node,status,submit,h('div',{class:'actions'},h('a',{href:'/admin',class:'text-btn'},'لدي حساب · تسجيل الدخول'),h('a',{href:'/',class:'text-btn'},'الاستمرار كضيف')));
   let busy=false,requestKey=newRequestKey();
-  form.addEventListener('input',()=>{requestKey=newRequestKey();});
+  form.addEventListener('input',()=>{requestKey=newRequestKey();if(!busy)status.textContent='';});
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(busy||!form.reportValidity())return;
     busy=true;submit.disabled=true;status.textContent='جارٍ إرسال الطلب…';
@@ -45,7 +45,7 @@ function signup(main){
     }catch(error){status.textContent=msg(error);}
     finally{busy=false;submit.disabled=false;}
   });
-  main.append(form);name.input.focus();
+  main.append(form);name.input.focus({preventScroll:true});
 }
 
 function profile(main,user){

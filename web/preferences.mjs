@@ -89,7 +89,18 @@ export function installPreferences(){
     }
     if(dialog.isConnected)await preferencePanel(host,{authenticated:!!user,user});
   },'btn secondary preferences-launcher');
-  document.body.append(launcher);
+  launcher.title='المظهر والإشعارات';
+  const guide=document.getElementById('product-experience');
+  const tools=h('div',{class:'app-tools',role:'group','aria-label':'أدوات التطبيق'},launcher,guide);
+  // The app replaces its root on sign-in and on guest pass changes.
+  function placeTools(){
+    const host=document.querySelector(
+      '.site-topbar:not(.brand-exhibition-topbar) .topbar-inner,.access-header,.plans-header,.sidebar,.login-art'
+    )||document.body;
+    if(tools.parentElement!==host)host.append(tools);
+  }
+  placeTools();
+  new MutationObserver(placeTools).observe(document.getElementById('app'),{childList:true});
   document.addEventListener('display:connect', event=>{
     if(typeof event.detail==='function')event.detail({open:()=>launcher.click()});
   });
@@ -100,13 +111,15 @@ export function installPreferences(){
       const me=await api('/api/auth/me');
       if(me.user.must_change_password)throw new Error('PASSWORD_CHANGE_REQUIRED');
       if(owner!==me.user.id){config=await api('/api/account/preferences');apply();owner=me.user.id;}
-      if(!config.notifications_enabled){launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');return;}
+      if(!config.notifications_enabled){delete launcher.dataset.unread;launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');return;}
       const result=await api('/api/account/notifications');
       const unread=result.items.filter(item=>!item.read_at).length;
+      if(unread)launcher.dataset.unread=String(unread);else delete launcher.dataset.unread;
       launcher.textContent=unread?'الإشعارات ('+unread+') · الإعدادات':'المظهر والإشعارات';
       launcher.setAttribute('aria-label',unread?'لديك '+unread+' رسالة غير مقروءة. افتح الإعدادات':'المظهر والإشعارات');
     }catch(error){
       if(error.status===401 || error.message==='PASSWORD_CHANGE_REQUIRED'){owner=null;applyGuestPreferences();}
+      delete launcher.dataset.unread;
       launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');}
   }
   refreshBadge();

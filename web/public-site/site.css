@@ -135,3 +135,9 @@ footer{padding:34px 0;font-size:15px;border-top:1px solid var(--edge)}
 #catalog > div a {margin-top:auto;padding-inline:0;border:0}
 #catalog > div strong {font-size:1.15rem}
 #access select {margin-block-start:1rem}
+
+@font-face{font-family:Alexandria;src:url('alexandria.woff2') format('woff2');font-weight:100 900;font-display:swap}
+body[data-product=Eventna]{--brand:#08766f;font-family:Alexandria,"Segoe UI",sans-serif}
+body[data-product=Eventna] .visual{background:#082331 url('conference.webp') 15% center/cover;border-radius:var(--radius);box-shadow:0 12px 36px #001e3126}
+body[data-product=Eventna] .visual::before,body[data-product=Eventna] .visual>*{display:none}
+body[data-product=Eventna] .hero h1{line-height:1.45}

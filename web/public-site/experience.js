@@ -109,8 +109,10 @@
     };
     const mount = node('div');
     mount.id = 'product-experience';
+    if (!journey) mount.classList.add('compact');
     const root = mount.attachShadow({mode:'open'});
     const launcher = button('',()=>show('settings'),'launcher');
+    launcher.setAttribute('part','launcher');
     const panel = node('dialog');
     panel.setAttribute('aria-labelledby','guide-title');
     const head = node('header'), title = node('strong'), tabs = node('nav'), view = node('section'), foot = node('footer');
@@ -118,7 +120,7 @@
     const close = button('×',()=>panel.close(),'close');
     head.append(title,close);
     panel.append(head,tabs,view,foot);
-    const toast = node('div',null,'toast');
+    const toast = node('div',null,'guide-toast');
     toast.setAttribute('role','status');
     root.append(launcher,panel,toast);
     document.body.append(mount);
@@ -155,10 +157,10 @@ button{font-weight:600;font-size:.88em}
 button:disabled{cursor:auto;opacity:.72}
 button:hover:not(:disabled),[aria-pressed=true]{background:var(--tint);color:var(--a);border-color:var(--a)}
 :focus-visible{outline:3px solid var(--a);outline-offset:2px}
-.launcher,.toast{position:fixed;bottom:calc(var(--launcher-b,16px) + env(safe-area-inset-bottom));left:16px;max-width:calc(100vw - 32px);z-index:var(--launcher-z,1500);box-shadow:0 6px 22px #09222f25;border-radius:26px;line-height:1.5;font-size:14px;padding:10px 17px}
+.launcher,.guide-toast{position:fixed;bottom:calc(var(--launcher-b,16px) + env(safe-area-inset-bottom));left:16px;max-width:calc(100vw - 32px);z-index:var(--launcher-z,1500);box-shadow:0 6px 22px #09222f25;border-radius:26px;line-height:1.5;font-size:14px;padding:10px 17px}
 .launcher,.primary{background:var(--hue);color:white;border:1px solid #ffffff80}
-.toast{bottom:calc(var(--toast-b,68px) + env(safe-area-inset-bottom));z-index:1500;background:var(--text);color:var(--bg)}
-.toast:empty,.log:empty,.feed:empty{display:none}
+.guide-toast{bottom:calc(var(--toast-b,68px) + env(safe-area-inset-bottom));z-index:1500;background:var(--text);color:var(--bg)}
+.guide-toast:empty,.log:empty,.feed:empty{display:none}
 dialog{width:min(478px,calc(100vw - 20px));padding:0;max-height:92vh;max-height:92dvh;border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 90px #051f3040;color:var(--text);background:var(--bg);line-height:1.6;overflow:auto}
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:#0e202d78;backdrop-filter:blur(3px)}
@@ -188,9 +190,11 @@ details[open]{padding-bottom:12px}
 .mine{margin-inline-start:auto;width:fit-content;background:var(--hue);color:white}
 .reply button{display:block;margin-top:.5em}
 form{margin:12px 0}
-@media(max-width:600px){.launcher{left:10px;bottom:calc(var(--launcher-mb,11px) + env(safe-area-inset-bottom));font-size:0;width:44px;height:44px;padding:0}.launcher::after{content:"⚙";font:23px/1 system-ui}input,select{font-size:16px}header{padding-block:8px 2px}nav{padding:5px 10px}section{padding:14px}footer{padding:8px 12px}}
+@media(max-width:600px){.launcher{left:10px;bottom:calc(var(--launcher-mb,11px) + env(safe-area-inset-bottom));font-size:0;width:44px;height:44px;padding:0}.launcher::after{content:"⚙︎";font:23px/1 system-ui}input,select{font-size:16px}header{padding-block:8px 2px}nav{padding:5px 10px}section{padding:14px}footer{padding:8px 12px}}
 @media(max-height:520px){dialog[open]{display:block}section{overflow:visible}.log{max-height:140px}}
-@media print{.launcher,.toast,dialog[open]{display:none}}
+:host(.compact) .launcher{width:44px;height:44px;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));padding:0;font-size:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
+:host(.compact) .launcher::after{content:"";width:22px;height:22px;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M3 7h3m6 0h9M3 17h9m6 0h3'/%3E%3Ccircle cx='9' cy='7' r='3'/%3E%3Ccircle cx='15' cy='17' r='3'/%3E%3C/svg%3E")}
+@media print{.launcher,.guide-toast,dialog[open]{display:none}}
 .file{align-items:stretch;flex-direction:column;gap:6px;margin:14px 0}
 input[type=file]{padding:6px;font-size:.86em}
 input::file-selector-button,kbd{font:inherit;color:var(--a);border-radius:8px;padding:.24em .6em;border:1px solid var(--line);background:var(--tint)}
@@ -217,6 +221,7 @@ section [role=status] p:last-child{margin-bottom:0}
       launcher.textContent = tr('⚙  الإعدادات والمساعدة','⚙  Settings & help');
       launcher.setAttribute('aria-haspopup','dialog');
       launcher.setAttribute('aria-label',tr('الإعدادات والمساعدة','Settings and help'));
+      launcher.title = launcher.getAttribute('aria-label');
       for (const [el,ar] of captions) {
         el.lang = prefs.language;
         el.textContent = tr(ar,english.get(ar.trim()));

@@ -24,7 +24,7 @@ def build(url, dest):
     page = page.replace('data-native href="/', 'data-native href="' + prefix + '/')
     page = page.replace('data-catalog="/', 'data-catalog="' + prefix + '/')
     (dest / 'index.html').write_text(page, encoding='utf-8')
-    for name in ['site.css', 'site.js', 'experience.js']:
+    for name in ['site.css', 'site.js', 'experience.js', 'alexandria.woff2', 'LICENSE-Alexandria.txt', 'conference.webp']:
         copyfile(SITE / name, dest / name)
 
 

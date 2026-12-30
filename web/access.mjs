@@ -6,7 +6,7 @@ export async function accessPage(){
   root.replaceChildren();
   const main=h('main',{class:'access-shell',id:'main-content'});
   root.append(h('a',{class:'skip-link',href:'#main-content'},'انتقل إلى المحتوى'),h('header',{class:'access-header'},brand(),h('a',{href:'/',class:'text-btn'},'استكشف الفعاليات')),main);
-  const hero=h('section',{class:'access-hero'},h('span',{class:'access-kicker'},'EVENTNA · LIVE EXPERIENCES'),h('h1',{},'تجربتك تبدأ\nمن هنا.'),h('p',{},'استكشف وشارك كضيف، أو ادخل إلى مساحة جهتك لإدارة الفعاليات والمحتوى.'),h('div',{class:'access-hero-actions'},h('a',{href:'/',class:'btn'},'الاستمرار كضيف'),h('a',{href:'/admin',class:'btn secondary'},'تسجيل الدخول')));
+  const hero=h('section',{class:'access-hero'},h('span',{class:'access-kicker'},'بوابة إيفنتنا'),h('h1',{},'تجربتك تبدأ\nمن هنا.'),h('p',{},'استكشف وشارك كضيف، أو ادخل إلى مساحة جهتك لإدارة الفعاليات والمحتوى.'),h('div',{class:'access-hero-actions'},h('a',{href:'/',class:'btn'},'الاستمرار كضيف'),h('a',{href:'/admin',class:'btn secondary'},'تسجيل الدخول')));
   const choices=h('section',{class:'access-choices','aria-label':'اختر طريقة الاستخدام'},
     h('article',{class:'access-choice'},h('span',{class:'access-number'},'01'),h('h2',{},'أنا زائر'),h('p',{},'تصفح الفعاليات وشارك في الاستبيانات والتصويت دون إنشاء حساب. بطاقة الحضور تخضع لسياسة كل فعالية.'),h('a',{href:'/',class:'text-btn'},'تصفح كضيف ←')),
     h('article',{class:'access-choice'},h('span',{class:'access-number'},'02'),h('h2',{},'لدي حساب'),h('p',{},'ادخل برقم الهاتف وكلمة المرور. الأدوات المتاحة لك يحددها دورك وصلاحياتك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى مساحتي ←')),

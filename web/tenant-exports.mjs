@@ -3,12 +3,15 @@ import {tenantAuditActions} from './tenant-audit-catalog.mjs';
 import {usageError} from './tenant-usage.mjs';
 export async function tenantExportsPage(main,id){
   const base='/api/account/tenants/'+encodeURIComponent(id)+'/audit/exports';
-  const status=h('p',{role:'status'}),rows=h('div'),action=selectField('نوع الحدث — اختياري',[['','جميع الأنشطة'],...Object.entries(tenantAuditActions)]),actor=field('معرّف الفاعل — اختياري');
-  let key=newRequestKey(),busy=false;
+  const status=h('p',{role:'status'}),rows=h('div',{class:'export-jobs'}),action=selectField('نوع الحدث — اختياري',[['','جميع الأنشطة'],...Object.entries(tenantAuditActions)]),actor=field('معرّف الفاعل — اختياري');
+  let key=newRequestKey(),busy=false,receiving=0;
   const refresh=async()=>{
-    if(busy)return;busy=true;
+    if(busy||receiving)return;busy=true;
     try{
-      const data=await api(base);rows.replaceChildren();
+      const data=await api(base);
+      // A scheduled refresh must not detach a link while its download is in flight.
+      if(receiving||!rows.isConnected)return;
+      rows.replaceChildren();
       if(!data.jobs.length)rows.append(h('p',{},'لا توجد مهام تصدير.'));
       for(const job of data.jobs){
         const labels={queued:'في الانتظار',running:'قيد التجهيز',complete:'جاهز',failed:'تعذر التجهيز',cancelled:'ملغى',expired:'منتهي'};
@@ -18,7 +21,8 @@ export async function tenantExportsPage(main,id){
         if(job.state==='complete')row.append(h('p',{},String(job.count)+' حدث · '+String(job.size_bytes)+' بايت'),h('a',{href:base+'/'+encodeURIComponent(job.id)+'/download',class:'btn'},'تنزيل الملف الخاص'));
         if(job.state==='complete'&&job.size_bytes<=32*1024*1024&&globalThis.crypto?.subtle){
           const verified=button('تنزيل مع تأكيد استلام المتصفح',async()=>{
-            verified.disabled=true;
+            receiving++;verified.disabled=true;
+            status.textContent='جارٍ تنزيل الملف والتحقق من استلامه…';
             try{
               const response=await apiFile(base+'/'+encodeURIComponent(job.id)+'/download',undefined,false,'GET',{receipt:true});
               const blob=await response.blob();
@@ -29,7 +33,7 @@ export async function tenantExportsPage(main,id){
               const confirmed=await confirmReceivedBlob('/api/account/tenants/'+encodeURIComponent(id),response,blob);
               status.textContent=confirmed?'تأكد وصول الملف كاملًا إلى المتصفح.':'بدأ التنزيل دون تأكيد استلام مستقل.';
             }catch(e){status.textContent=msg(e);}
-            finally{verified.disabled=false;}
+            finally{receiving--;verified.disabled=false;}
           });
           row.append(verified);
         }

@@ -75,11 +75,13 @@ export async function tenantPage(main){
 
 async function directory(main){
   const result=await api(endpoint);
-  const list=h('section',{class:'access-form'},h('h1',{},'مساحات العمل'));
+  const list=h('section',{class:'access-form workspace-list'},h('h1',{},'مساحات العمل'));
   for(const tenant of result.tenants){
-    list.append(h('p',{},actionLink(tenantLink(tenant.id),tenant.name),' · ',tenant.role==='owner'?'مالك':'عضو',' · ',tenant.state==='suspended'?'معلقة مؤقتًا':'نشطة'));
+    list.append(h('div',{class:'workspace-row'},actionLink(tenantLink(tenant.id),tenant.name),
+      h('span',{class:'muted'},tenant.role==='owner'?'مالك':'عضو'),
+      h('span',{class:tenant.state==='suspended'?'tag suspended':'tag'},tenant.state==='suspended'?'معلقة مؤقتًا':'نشطة')));
   }
-  if(!result.tenants.length)list.append(h('p',{},'لا توجد مساحات مرتبطة بحسابك بعد.'));
+  if(!result.tenants.length)list.append(h('p',{class:'empty-content'},'لا توجد مساحات مرتبطة بحسابك بعد.'));
   const name=field('اسم المساحة','text','',{required:true,maxlength:160});
   const create=h('button',{type:'submit',class:'btn'},'إنشاء مساحة');
   const status=h('p',{role:'status'});
@@ -104,12 +106,25 @@ async function detail(main,id,viewer){
   const url=endpoint+'/'+encodeURIComponent(id);
   const data=await api(url);
   const owner=data.tenant.role==='owner';
-  const overview=h('section',{class:'access-form'},actionLink(base,'جميع المساحات'),h('h1',{},data.tenant.name),
-    h('p',{},owner?'أنت مالك المساحة.':'أنت عضو في المساحة.'),
+  function tools(title,links){
+    return h('section',{class:'workspace-group'},h('h2',{},title),
+      h('div',{},links.map(([route,label])=>actionLink(tenantLink(id)+'/'+route,label))));
+  }
+  const overview=h('section',{class:'access-form workspace-tools'},actionLink(base,'جميع المساحات'),
+    h('h1',{},data.tenant.name),h('span',{class:'tag'},owner?'أنت مالك المساحة.':'أنت عضو في المساحة.'),
     h('p',{},'تدير هنا عضويات المساحة وخدماتها. ربط الموارد القديمة يتطلب خريطة ملكية صريحة وترحيلًا معتمدًا.'),
-    owner?actionLink(tenantLink(id)+'/overview','لوحة المساحة'):null,owner?actionLink(tenantLink(id)+'/support-policy','مواعيد الدعم والتصعيد'):null,owner?actionLink(tenantLink(id)+'/renewal','جدولة التجديد'):null,actionLink(tenantLink(id)+'/notifications','مركز الإشعارات'),actionLink(tenantLink(id)+'/channel-operations','القنوات وموافقة الإشعارات'),actionLink(tenantLink(id)+'/faqs','الأسئلة الشائعة'),actionLink(tenantLink(id)+'/support','دعم المساحة'),actionLink(tenantLink(id)+'/chat','المحادثات والقنوات'),actionLink(tenantLink(id)+'/owner-recovery','استعادة الملكية والاعتراض'));
-  const roster=h('section',{class:'access-form'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
-  overview.append(actionLink(tenantLink(id)+'/workbench','التعريفات والسجلات والإجراءات'),actionLink(tenantLink(id)+'/departments-roles','الأقسام والأدوار المخصصة'));
+    tools('التطبيقات والفريق',[
+      ...(owner?[['overview','لوحة المساحة']]:[]),
+      ['workbench','التعريفات والسجلات والإجراءات'],['departments-roles','الأقسام والأدوار المخصصة']]),
+    tools('التواصل والدعم',[
+      ['notifications','مركز الإشعارات'],['channel-operations','القنوات وموافقة الإشعارات'],
+      ['chat','المحادثات والقنوات'],['faqs','الأسئلة الشائعة'],['support','دعم المساحة'],
+      ...(owner?[['support-policy','مواعيد الدعم والتصعيد']]:[])]),
+    tools('الملكية والخدمات',[
+      ['owner-recovery','استعادة الملكية والاعتراض'],
+      ...(owner?[['service-settings','إعدادات الخدمات والاحتفاظ'],['exports','التصدير الكبير'],
+        ['audit','سجل نشاط المساحة'],['billing','الاشتراك والفواتير'],['renewal','جدولة التجديد']]:[])]));
+  const roster=h('section',{class:'access-form workspace-members'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
   for(const member of data.members){
     const row=h('div',{},h('span',{},member.name+' · '+(member.role==='owner'?'مالك':'عضو')));
     if(member.role!=='owner'){
@@ -128,9 +143,6 @@ async function detail(main,id,viewer){
   await tenantAccessPolicyPanel(main,id);
   if(!owner)return;
   main.append(closurePanel(id,data,()=>detail(main,id,viewer)));
-  overview.append(actionLink(tenantLink(id)+'/service-settings','إعدادات الخدمات والاحتفاظ'));
-  overview.append(actionLink(tenantLink(id)+'/billing','الاشتراك والفواتير'),actionLink(tenantLink(id)+'/exports','التصدير الكبير'));
-  overview.append(actionLink(tenantLink(id)+'/audit','سجل نشاط المساحة'));
   const invitations=h('section',{class:'access-form'},h('h2',{},'دعوات الانضمام'),
     h('p',{},'من يستلم الرابط ويسجّل الدخول يستطيع الانضمام. كل رابط صالح لمرة واحدة لمدة 24 ساعة.'));
   if(data.tenant.state==='active')invitations.append(button('إنشاء رابط دعوة',async()=>{
