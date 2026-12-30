@@ -244,6 +244,7 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             site = require_scope(tx, user, sid)
+            authorize(user, site, 'event.configure')
             records, errors, unknown = parse_import(body)
             return site_admin.preview_import(tx, user, site, records, errors, unknown)
 
@@ -251,6 +252,7 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
     def import_commit(sid: str, iid: str, request: Request):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
+            authorize(user, require_scope(tx, user, sid), 'event.configure')
             return site_admin.commit_import(tx, user, sid, iid)
 
     @app.get('/api/admin/sites/{sid}/metrics')

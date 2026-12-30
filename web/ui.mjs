@@ -566,6 +566,20 @@ Object.assign(messages, {
   TENANT_ROLE_ASSIGNMENT_INVALID:'بيانات تعيين الدور غير صالحة.',
   TENANT_ROLE_ASSIGNMENT_NOT_FOUND:'تعيين الدور المطلوب غير موجود.'
 });
+Object.assign(messages,{
+  SESSION_RESOURCE_INVALID:'اكتب اسمًا واضحًا لا يتجاوز 100 حرف، دون رموز تحكّم أو فواصل عمودية داخل الاسم.',
+  SESSION_SPEAKERS_INVALID:'أدخل حتى 12 اسمًا للمتحدثين.',
+  SESSION_SPEAKER_DUPLICATE:'تكرّر اسم متحدث في الجلسة. ميّز الأسماء المتشابهة بإضافة اسم الجهة.',
+  SESSION_ROOM_BUSY:'القاعة محجوزة لجلسة أخرى في الفترة نفسها.',
+  SESSION_SPEAKER_BUSY:'أحد المتحدثين مرتبط بجلسة أخرى في الفترة نفسها.',
+  SESSION_RESOURCE_TIMES_REQUIRED:'حدّد البداية والنهاية قبل تخصيص قاعة أو متحدث لجلسة مفعّلة.'
+});
+// Same label matching as app/domain/session_resources.py, scoped to this schedule.
+export function sessionResourceKey(value){
+  return String(value||'').normalize('NFKC').trim().replace(/\s+/gu,' ')
+    .replace(/[\u0640\u064b-\u065f\u0670]/gu,'').replace(/[أإآٱ]/gu,'ا').replace(/ى/gu,'ي')
+    .replace(/[٠-٩۰-۹]/gu,c=>String(c.charCodeAt(0)&15)).toLowerCase();
+}
 export function msg(e){if(e?.message==='DOWNLOAD_DAILY_LIMIT')return 'تجاوز التنزيل السقف اليومي للمساحة. راجع الاستخدام أو انتظر بداية يوم UTC التالي.';if(e?.name==='AbortError')return 'انتهت مهلة الاتصال. تحقق من الشبكة قبل إعادة المحاولة.';if(['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'].includes(e?.message))return 'تعذر الاتصال بالخادم. التسجيل والتحقق وتغيير كلمة المرور تحتاج اتصالًا؛ لم تُحفظ العملية للتنفيذ دون اتصال.';return messages[e?.message||e]||e?.message||String(e);}
 export function toast(t,error=false){const el=h('div',{class:'toast'+(error?' error':'')},t);$('#toasts').append(el);setTimeout(()=>el.remove(),7000);}
 export function button(t,fn,cls='btn'){return h('button',{type:'button',class:cls,onclick:async ev=>{const b=ev.currentTarget;try{b.disabled=true;await fn(ev);}catch(e){toast(msg(e),true);}finally{b.disabled=false;}}},t);}

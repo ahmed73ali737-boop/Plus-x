@@ -15,6 +15,7 @@ from app.application.phone_accounts import contact_identity
 from app.application.ports import persistence
 from app.application.publishing import publish_site_version
 from app.domain import DomainError, normalize_config, now, text
+from app.domain.session_resources import SessionConflict
 from app.domain.organizations import (
     may_manage_people,
     may_manage_profile,
@@ -226,6 +227,8 @@ def preview_import(tx, user, site: dict, records: list, errors: list, ignored_sh
     if not errors:
         try:
             normalize_config({**site['draft'], 'records': site['draft']['records'] + records})
+        except SessionConflict as error:
+            errors.append({'sheet': 'Sessions', 'row': 0, 'error': error.code, 'sessions': error.sessions})
         except DomainError as error:
             errors.append({'sheet': '', 'row': 0, 'error': error.code})
     import_id = new_id()

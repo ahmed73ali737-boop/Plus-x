@@ -1,5 +1,5 @@
 /** A visitor's itinerary contains public session codes and times on this device, never a reservation. */
-import {button, download, field, h, modal, selectField} from './ui.mjs';
+import {button, download, field, h, modal, selectField, sessionResourceKey} from './ui.mjs';
 import {readSchedule, scheduleChanges, updateSlot, writeSchedule} from './agenda-state.mjs';
 import {icon} from './icons.mjs';
 import {itemLink} from './catalog.mjs';
@@ -15,15 +15,20 @@ const views = new Map();
 
 function sessionsFor(event, records) {
   return records.map(record => {
+    const room=record.room||'',speakers=record.speakers||[];
+    const people=speakers.length?'المتحدثون · '+speakers.join('، '):'';
     const entry = {
       id: JSON.stringify([location.origin,event.id,record.code]),
       title: record.title, start: record.start, end: record.end,
-      description: record.body, location: event.config.location,
+      description: [people,record.body].filter(Boolean).join('\n'),
+      location: [...new Set([room,event.config.location].filter(Boolean))].join(' · '),
       url: location.origin + '/e/' + encodeURIComponent(event.slug),
     };
     const timed = canAddToCalendar(entry);
     return {
-      code: record.code, tag: record.tag, entry, timed,
+      code: record.code, tag: record.tag, entry, timed, room, speakers, body:record.body,
+      resourceRevision: record.resource_revision, roomKey:sessionResourceKey(room),
+      speakerKeys:speakers.map(sessionResourceKey),
       start: timed ? Date.parse(entry.start) : Infinity,
       end: timed && entry.end ? Date.parse(entry.end) : null,
       day: timed ? localDay(entry.start) : 'pending',
@@ -101,13 +106,28 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
     }
     return true;
   }
+  function resourceFilter(label,any,key,values){
+    const options=new Map();
+    for(const value of values)if(value)options.set(sessionResourceKey(value),value);
+    if(!options.has(view[key]))view[key]='';
+    const control=selectField(label,[['',any],...[...options].sort((a,b)=>a[1].localeCompare(b[1],'ar'))],view[key]);
+    control.input.addEventListener('change',()=>{view[key]=control.input.value;draw();});
+    control.node.hidden=!options.size;
+    return control;
+  }
+  const room=resourceFilter('القاعة','كل القاعات','room',sessions.map(s=>s.room));
+  const speaker=resourceFilter('المتحدث','كل المتحدثين','speaker',sessions.flatMap(s=>s.speakers));
+  function clearFilters(){
+    view.query=search.input.value='';view.day=day.input.value='';
+    view.room=room.input.value='';view.speaker=speaker.input.value='';
+  }
   const all = button('كل الجلسات',()=>selectView(false),'agenda-choice');
   const mine = button('جدولي',()=>selectView(true),'agenda-choice');
   const status = h('p',{class:'agenda-status',role:'status','aria-live':'polite','aria-atomic':'true'});
   const notice = h('div',{class:'agenda-notice'},
     h('span',{},'راجع المواعيد المتداخلة قبل التنزيل.'),
     button('مراجعة التعارضات',()=>{
-      view.query=search.input.value='';view.day=day.input.value='';
+      clearFilters();
       selectView(true);
       list.querySelector('.agenda-alert')?.closest('article')?.querySelector('button')?.focus();
     },'text-btn'));
@@ -116,10 +136,10 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
   ],'0');
   const feedback = h('p',{role:'status',class:'agenda-feedback'});
   const list = h('div',{class:'agenda-list'});
-  const search = field('البحث في الجلسات','search',view.query,{maxlength:120,placeholder:'عنوان الجلسة أو موضوعها',autocomplete:'off'});
+  const search = field('البحث في الجلسات','search',view.query,{maxlength:120,placeholder:'عنوان أو قاعة أو متحدث',autocomplete:'off'});
   const day = selectField('يوم الجلسة',[['','كل الأيام'],...days],view.day);
   const reset = button('مسح الفلاتر',()=>{
-    view.query=search.input.value='';view.day=day.input.value='';
+    clearFilters();
     draw();search.input.focus();
   },'text-btn');
   const exportSaved = button('تنزيل جدولي للتقويم',()=>{
@@ -139,7 +159,7 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
     h('div',{class:'agenda-head'},
       h('div',{},h('h2',{},event.config.title),h('p',{},icon('calendar',18),'بتوقيت جهازك ',h('bdi',{dir:'ltr'},timezone)),refresh),
       shared?null:h('div',{class:'agenda-views',role:'group','aria-label':'عرض البرنامج'},all,mine)),
-    h('div',{class:'agenda-tools',role:'search','aria-label':'تصفية البرنامج'},search.node,day.node,shared?null:reminder.node,reset),
+    h('div',{class:'agenda-tools',role:'search','aria-label':'تصفية البرنامج'},search.node,day.node,room.node,speaker.node,shared?null:reminder.node,reset),
     h('div',{class:'agenda-summary'},status,shared?null:exportSaved),
     shared?null:controls,details,updates,notice,feedback,list);
   function period(start,end){
@@ -174,9 +194,10 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
     },'btn secondary');
     updates.append(h('h3',{},'تغييرات جدولي'),
       h('p',{},'يعرض جدولك المواعيد الحالية. راجع التقويم إذا سبق أن استوردت نسخة منه.'),
-      ...changes.map(({session,start,end})=>h('article',{},
+      ...changes.map(({session,start,end,resourcesChanged})=>h('article',{},
         h('strong',{},session.entry.title),
-        h('p',{},'سابقًا · '+period(start,end)),
+        resourcesChanged?h('p',{},'تغيّرت القاعة أو قائمة المتحدثين. '+([session.room,...session.speakers].filter(Boolean).join(' · ')||'لم يعد هناك تخصيص معلن.')):null,
+        start!==(session.timed?session.start:null)||end!==session.end?h('p',{},'سابقًا · '+period(start,end)):null,
         h('p',{},'الآن · '+period(session.timed?session.start:null,session.end)))),
       ...(removed?[h('p',{},'جلسات لم تعد متاحة في البرنامج · '+removed+'. أُبعدت من الطباعة والتنزيل.')]:[]),confirm);
   }
@@ -195,7 +216,7 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
         localStorage.removeItem(legacyKey);localStorage.removeItem(storageKey);
         view.temporary=false;
       } catch {view.temporary=true;}
-      view.query=search.input.value='';view.day=day.input.value='';
+      clearFilters();
       view.mine=false;draw();all.focus();
       feedback.textContent=view.temporary?'تعذّر تأكيد المسح من تخزين المتصفح.':'مُسح جدول هذه الفعالية من المتصفح.';
     },'btn');
@@ -217,6 +238,7 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
       offline?h('p',{},'نسخة محفوظة دون اتصال. تحقق من المواعيد عند عودة الاتصال.'):null,
       chosen.map(s=>h('article',{},h('h3',{},s.entry.title),
         h('p',{},period(s.timed?s.start:null,s.end)),
+        s.room||s.speakers.length?h('p',{},[s.room,...s.speakers].filter(Boolean).join(' · ')):null,
         collisions.has(s.code)?h('strong',{},'موعد متداخل'):null)));
     // Some mobile browsers return from print() while the preview is still open.
     const cleanup=()=>{
@@ -266,7 +288,10 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
       h('div',{class:'agenda-time'},clock(session)),
       h('div',{class:'agenda-copy'},h('h4',{},h('a',{href:itemLink(event.id,session.code)},entry.title)),
         session.tag?h('span',{class:'tag'},session.tag):null,
-        entry.description?h('p',{class:'muted'},entry.description):null,
+        session.room||session.speakers.length?h('div',{class:'agenda-people'},
+          session.room?h('strong',{},session.room):null,
+          session.speakers.length?h('span',{},session.speakers.join('، ')):null):null,
+        session.body?h('p',{class:'muted'},session.body):null,
         conflict?h('strong',{class:'agenda-alert'},'يتداخل الموعد مع جلسة أخرى في جدولك'):null),
       shared||view.newer||isStale()?null:h('div',{class:'agenda-actions'},choose,session.timed?single:null));
   }
@@ -277,11 +302,12 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
     const collisions=overlaps(saved);
     const timed=saved.filter(s=>s.timed);
     const matches=sessions.filter(s=>(!view.mine||view.saved.has(s.code))&&(!view.day||view.day===s.day)
-      &&matchesSearch([s.entry.title,s.entry.description,s.tag].join(' '),view.query));
+      &&(!view.room||s.roomKey===view.room)&&(!view.speaker||s.speakerKeys.includes(view.speaker))
+      &&matchesSearch([s.entry.title,s.body,s.tag,s.room,...s.speakers].join(' '),view.query));
     all.setAttribute('aria-pressed',String(!view.mine));
     mine.setAttribute('aria-pressed',String(view.mine));
     mine.textContent='جدولي ('+saved.length+')';
-    reset.hidden=!view.query&&!view.day;
+    reset.hidden=!view.query&&!view.day&&!view.room&&!view.speaker;
     const outdated=view.newer||isStale();
     exportSaved.hidden=!timed.length||outdated;
     print.hidden=!saved.length;

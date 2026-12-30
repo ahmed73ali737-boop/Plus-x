@@ -14,6 +14,7 @@ from datetime import date
 from app.domain.access_control import AccessPolicy
 from app.domain.errors import fail
 from app.domain.legal_consent import normalize_policy
+from app.domain.session_resources import check_session_availability, session_fields
 from app.domain.values import CODE, boolean, number, ordered_range, stamp, text, url
 
 KINDS = ('participant', 'sponsor', 'session', 'place', 'fact', 'service', 'question', 'poll',
@@ -233,6 +234,8 @@ def normalize_record(raw) -> dict:
         'subtype': text(raw.get('subtype'), 40),
     }
     ordered_range(record['start'], record['end'], 'DATE_RANGE')
+    if kind == 'session':
+        record.update(session_fields(raw))
     record['placement'] = text(raw.get('placement') or 'offers', 64)
     record['media_type'] = 'video' if raw.get('media_type') == 'video' else 'image'
     if kind == 'ad':
@@ -388,6 +391,7 @@ def normalize_config(raw) -> dict:
     codes = [record['code'] for record in config['records']]
     if len(set(codes)) != len(codes):
         fail('DUPLICATE_CODE')
+    check_session_availability(config['records'])
     _check_branching(config['records'])
     return config
 
@@ -395,6 +399,9 @@ def normalize_config(raw) -> dict:
 def public_config_without_answer_keys(config: dict) -> dict:
     """Anonymous-safe copy: quiz answer keys never leave the server."""
     result = copy.deepcopy(config)
+    if 'records' in result:
+        result['records'] = [item for item in result['records'] if not (
+            isinstance(item, dict) and item.get('kind') == 'session' and not item.get('enabled'))]
     for item in result.get('records', []):
         if isinstance(item, dict) and item.get('kind') == 'question':
             item.pop('correct', None)

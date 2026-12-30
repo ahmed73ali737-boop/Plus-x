@@ -24,3 +24,18 @@ assert.equal(readSchedule(null,sessions).saved.size,0);
 const malformed={revision:2,entries:[null,[],['a',null,10],['b',10,8],['c','bad',null],['d',9e15,null]]};
 assert.equal(readSchedule(JSON.stringify(malformed),sessions).saved.size,0);
 console.log('PASS legacy choices, minimal storage, rescheduling, newly timed and unavailable sessions, corrupt data');
+
+const current={code:'a',start:1,end:2,timed:true,room:'Main',speakers:['Guest'],resourceRevision:'a'.repeat(64)};
+const listing=new Map([['a',current]]);
+const old=readSchedule('{"revision":1,"entries":[["a",1,2]]}',listing).saved;
+assert.equal(scheduleChanges(old,listing).changes[0].resourcesChanged,true);
+updateSlot(old,current);
+const payload=writeSchedule(2,old);
+assert.ok(!payload.includes('Guest')&&!payload.includes('Main'));
+assert.deepEqual(readSchedule(payload,listing).saved,old);
+assert.equal(scheduleChanges(old,listing).changes.length,0);
+current.resourceRevision='b'.repeat(64);
+assert.equal(scheduleChanges(old,listing).changes[0].resourcesChanged,true);
+delete current.resourceRevision;
+assert.equal(scheduleChanges(old,listing).changes[0].resourcesChanged,true);
+console.log('PASS optional change markers, no persisted speaker labels and resource-only revisions');

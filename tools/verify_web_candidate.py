@@ -27,6 +27,9 @@ PYTHON_TESTS = (
     'tests/test_invitations_ui_contract.py', 'tests/test_certificate_spreadsheet.py',
     'tests/test_certificates.py::test_server_exports_and_private_image_snapshot',
     'tests/test_metrics_reporting_privacy.py', 'tests/test_guest_frontend_security.py',
+    'tests/test_session_resources.py', 'tests/test_shared_auth_runtime.py',
+    'tests/test_shared_organizer_authorization.py', 'tests/test_pilot.py::test_each_csv_template_valid',
+    'tests/test_pilot.py::test_xlsx_template_is_valid', 'tests/test_pilot.py::test_import_stale_preview_blocked',
     'tests/test_guest_pass_isolation.py', 'tests/test_invitation_delta_regressions.py',
 )
 
@@ -81,6 +84,7 @@ def main():
     check('responsive browser', python, 'tests/browser_interface.py')
     check('event agenda', python, 'tests/browser_event_agenda.py')
     check('schedule review', python, 'tests/browser_schedule_review.py')
+    check('session resources', python, 'tests/browser_session_resources.py')
     check('invitation responses', python, 'tests/browser_invitation_responses.py')
     check('gate selection', python, 'tests/browser_gate_selection.py')
     report = {'scope': 'local web working tree only', 'checks': results}

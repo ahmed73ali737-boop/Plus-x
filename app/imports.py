@@ -50,8 +50,16 @@ def parse(body):
                 if sheet=='QuestionBank':
                     raw={'kind':'question','code':r.get('external_code'),'title':r.get('text_ar'),'qtype':r.get('type_code'),'required':r.get('required'),'min':r.get('min_value'),'max':r.get('max_value'),'tag':r.get('category'),'order':rowno,'options':options.get(r.get('external_code'),[])}
                 else:
-                    if set(r)-set(COMMON): fail('UNKNOWN_COLUMN:'+','.join(set(r)-set(COMMON)))
+                    allowed = set(COMMON)
+                    if sheet == 'Sessions':
+                        allowed.update(('room', 'speakers'))
+                    if set(r) - allowed:
+                        fail('UNKNOWN_COLUMN:'+','.join(sorted(set(r)-allowed)))
                     raw={**r,'kind':SHEETS[sheet]}
+                    if sheet == 'Sessions' and raw.get('speakers'):
+                        if not isinstance(raw['speakers'], str):
+                            fail('SESSION_SPEAKERS_INVALID')
+                        raw['speakers'] = raw['speakers'].split('|')
                     if raw.get('show_if_code'):raw['show_if']={'code':raw['show_if_code'],'equals':str(raw.get('show_if_equals',''))}
                     if options.get(raw.get('code')):raw['options']=options[raw['code']]
                     if raw.get('enabled')=='': raw['enabled']=True
