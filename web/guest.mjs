@@ -563,7 +563,7 @@ function emptyManifest(eventId,error='MANIFEST_UNAVAILABLE'){return{event_id:eve
 export async function loadManifest(eventId,token){
   if(!eventId||!token)return emptyManifest(eventId,'DEVICE_NOT_PAIRED');
   try{
-    const r=await fetch('/api/device/events/'+encodeURIComponent(eventId)+'/guest-manifest',{credentials:'same-origin',cache:'no-store',headers:{'X-PulseX-Device-Token':token}});
+    const r=await fetch('/api/device/events/'+encodeURIComponent(eventId)+'/guest-manifest',{credentials:'same-origin',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(12000),headers:{'X-PulseX-Device-Token':token}});
     if(!r.ok){await del('guest_manifests',eventId);return emptyManifest(eventId,'MANIFEST_HTTP_'+r.status);}
     let data;
     try{data=await r.json();}catch{await del('guest_manifests',eventId);return emptyManifest(eventId,'MANIFEST_INCOMPLETE');}
@@ -585,7 +585,7 @@ export async function gateContext(slug,token){
   const key='gate-context:'+slug;
   if(!token)return{slug,config:{title:'بوابة الفعالية'},blocked:true,error:'DEVICE_NOT_PAIRED'};
   try{
-    const r=await fetch('/api/device/events/by-slug/'+encodeURIComponent(slug)+'/gate-context',{credentials:'same-origin',cache:'no-store',headers:{'X-PulseX-Device-Token':token}});
+    const r=await fetch('/api/device/events/by-slug/'+encodeURIComponent(slug)+'/gate-context',{credentials:'same-origin',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(12000),headers:{'X-PulseX-Device-Token':token}});
     if(!r.ok){const cached=await get('bundles',key);if(cached?.data?.event_id)await del('guest_manifests',cached.data.event_id);await del('bundles',key);return{slug,config:{title:'بوابة الفعالية'},blocked:true,error:'GATE_CONTEXT_HTTP_'+r.status};}
     const data=await r.json();await put('bundles',{id:key,data,token});return{id:data.event_id,slug,config:{title:data.title||'بوابة الفعالية'}};
   }catch{
@@ -608,7 +608,7 @@ export async function syncCheckins(eventId,token){
     const items=owned.slice(0,100);
     if(!items.length)return{synced:0,pending:held,held};
     try{
-      const r=await fetch('/api/device/events/'+encodeURIComponent(eventId)+'/guest-checkins',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-PulseX-Device-Token':token},body:JSON.stringify({items:items.map(x=>x.payload)})});
+      const r=await fetch('/api/device/events/'+encodeURIComponent(eventId)+'/guest-checkins',{method:'POST',credentials:'same-origin',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(12000),headers:{'Content-Type':'application/json','X-PulseX-Device-Token':token},body:JSON.stringify({items:items.map(x=>x.payload)})});
       if(!r.ok){if([401,403].includes(r.status)){await del('guest_manifests',eventId);return{synced:0,pending:(await pending()).length,error:'MANIFEST_HTTP_'+r.status,authorization_failed:true};}throw new Error('CHECKIN_SYNC_'+r.status);}
       const out=await r.json();let synced=0,rejected=0;
       for(const rc of out.receipts||[]){
@@ -645,7 +645,23 @@ export async function scanPage(slug){
   const checkpoint=selectField('نقطة الوصول',[], '');
   const result=h('div',{class:'scan-result empty',role:'status','aria-live':'polite','aria-atomic':'true'},'بانتظار المسح');
   let currentGuest=null;
-  let showSerial=0;
+  let showSerial=0,editing=false,recording=false;
+  function resetSelection(message){
+    // Editing the search box also invalidates lookups still awaiting the server.
+    showSerial++;
+    currentGuest=null;
+    result.className='scan-result empty';
+    result.replaceChildren(message);
+  }
+  function editSearch(){
+    editing=!!input.input.value.trim();
+    resetSelection(editing?'اضغط بحث أو مفتاح الإدخال لفتح سجل الزائر.':'بانتظار المسح');
+  }
+  const clear=button('مسح بيانات الزائر',()=>{
+    input.input.value='';
+    editSearch();
+    input.input.focus();
+  },'btn secondary');
   const authorizationRevoked=()=>{
     manifest=emptyManifest(page.id,'DEVICE_NOT_PAIRED');currentGuest=null;showSerial++;
     result.className='scan-result denied';result.replaceChildren(h('p',{class:'warning'},'أوقف الخادم تفويض الجهاز. أعد الربط بعد مراجعة المنظم. العمليات المعلقة محفوظة ولم تُحذف.'));
@@ -665,6 +681,7 @@ export async function scanPage(slug){
 
   function reasonText(reason){
     return ({
+      VERIFICATION_TIMEOUT:'لم يصل رد التحقق في الوقت المحدد. أعد المحاولة قبل السماح بالمرور.',
       CHECKPOINT_NOT_FOUND:'نقطة الوصول غير معرفة.',
       CHECKPOINT_DISABLED:'نقطة الوصول موقوفة.',
       CHECKPOINT_WINDOW_CLOSED:'نقطة الوصول خارج وقت السماح.',
@@ -709,13 +726,19 @@ export async function scanPage(slug){
     if(!['registered','active'].includes(g.status||'registered'))return{status:'invalid',reason:'GUEST_NOT_ACTIVE'};
     return{status:'valid'};
   }
+  function presenceLabel(state){
+    return state==='inside'?'داخل الفعالية':state==='outside'?'خارج الفعالية':'غير محددة';
+  }
   async function authoritativeValidate(g){
     const local=localAccess(g);if(local.status!=='valid'||!navigator.onLine||!token)return local;
     try{
-      const r=await fetch('/api/device/events/'+encodeURIComponent(page.id)+'/guests/'+encodeURIComponent(g.guest_number)+'/validate?checkpoint='+encodeURIComponent(checkpoint.input.value)+'&mode='+encodeURIComponent(mode.input.value),{credentials:'same-origin',cache:'no-store',headers:{'X-PulseX-Device-Token':token}});
+      const r=await fetch('/api/device/events/'+encodeURIComponent(page.id)+'/guests/'+encodeURIComponent(g.guest_number)+'/validate?checkpoint='+encodeURIComponent(checkpoint.input.value)+'&mode='+encodeURIComponent(mode.input.value),{credentials:'same-origin',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(12000),headers:{'X-PulseX-Device-Token':token}});
       if(!r.ok){const e=await r.json().catch(()=>({}));if([401,403].includes(r.status)){await del('guest_manifests',page.id);manifest=emptyManifest(page.id,'MANIFEST_HTTP_'+r.status);}return{status:'invalid',reason:e.detail||('HTTP_'+r.status)};}
       return await r.json();
-    }catch{return(manifest.requires_online||g.admission_managed)?{status:'invalid',reason:'ADMISSION_ONLINE_REQUIRED'}:{...local,offline:true};}
+    }catch(error){
+      if(error?.name==='TimeoutError')return{status:'invalid',reason:'VERIFICATION_TIMEOUT'};
+      return(manifest.requires_online||g.admission_managed)?{status:'invalid',reason:'ADMISSION_ONLINE_REQUIRED'}:{...local,offline:true};
+    }
   }
   async function refreshPreflight(){
     const local=await offlineStatus();let persisted=false;try{persisted=await navigator.storage?.persisted?.()||false;}catch{}
@@ -739,9 +762,14 @@ export async function scanPage(slug){
   }
   async function refreshSync(notify=false){
     const out=await syncCheckins(page.id,token);
-    if(out.authorization_failed){manifest=emptyManifest(page.id,out.error);await del('bundles','gate-context:'+slug);}
+    if(out.authorization_failed){authorizationRevoked();await del('bundles','gate-context:'+slug);}
     syncState.textContent=out.held?'معلّق: '+out.pending+' · يحتاج مطابقة الجهاز الأصلي: '+out.held:out.pending?'معلّق: '+out.pending:out.error?'المزامنة تحتاج اتصال':'تمت المزامنة';
-    if(notify)toast(out.pending?'ما زالت '+out.pending+' حركة محفوظة محليًا.':'تمت مزامنة حركات البوابة.');
+    if(notify){
+      if(out.rejected)toast('لم تُعتمد '+out.rejected+' حركة. راجع الحالات المرفوضة.',true);
+      else if(out.pending)toast('ما زالت '+out.pending+' حركة محفوظة محليًا.');
+      else if(out.error||out.offline)toast('تعذّرت المزامنة. راجع اتصال الجهاز وربطه.',true);
+      else toast('تمت مزامنة حركات البوابة.');
+    }
     await refreshPreflight();return out;
   }
   function matchesFor(raw){
@@ -755,14 +783,32 @@ export async function scanPage(slug){
     result.className='scan-result';
     result.replaceChildren(h('h3',{},'وجدت أكثر من زائر'),h('p',{class:'muted'},'اختر السجل الصحيح قبل تنفيذ أي حركة.'),h('div',{class:'scan-match-list'},matches.slice(0,8).map(g=>button((g.name||'زائر')+' · '+g.guest_number,()=>{input.input.value=g.guest_number;show(g.guest_number);},'btn secondary'))));
   }
-  async function findGuest(raw,refresh=true){
+  async function findGuest(raw,serial){
     let matches=matchesFor(raw);
-    if(!matches.length&&navigator.onLine&&token&&refresh){manifest=await loadManifest(page.id,token);refreshCheckpointOptions();await refreshPreflight();matches=matchesFor(raw);}
+    if(!matches.length&&navigator.onLine&&token){
+      const updated=await loadManifest(page.id,token);
+      if(serial!==showSerial)return [];
+      manifest=updated;
+      refreshCheckpointOptions();
+      await refreshPreflight();
+      matches=matchesFor(raw);
+    }
     return matches;
   }
   async function show(raw){
-    const serial=++showSerial;
-    const matches=await findGuest(raw);
+    if(!String(raw||'').trim()){editSearch();return;}
+    editing=false;
+    resetSelection('جارٍ التحقق من سجل الزائر…');
+    const serial=showSerial;
+    try{await lookup(raw,serial);}
+    catch{
+      if(serial!==showSerial)return;
+      resetSelection('تعذر إكمال التحقق. أعد البحث قبل تسجيل أي حركة.');
+      feedback(false);
+    }
+  }
+  async function lookup(raw,serial){
+    const matches=await findGuest(raw,serial);
     if(serial!==showSerial)return;
     if(matches.length>1){currentGuest=null;chooseMatches(matches);feedback(false);return;}
     const g=matches[0];currentGuest=g||null;
@@ -775,11 +821,13 @@ export async function scanPage(slug){
     }
 
     const selectedMode=mode.input.value;
+    const typeKey=g.guest_type||'visitor';
+    const typeLabel=access().guest_types?.find(type=>type.key===typeKey)?.label||(typeKey==='visitor'?'زائر':typeKey);
     const presence=await get('gate_presence',gatePresenceKey(page.id,g.guest_number))||{state:g.presence||'outside',last_direction:g.last_direction||'',last_checkpoint:g.last_checkpoint||''};
     if(serial!==showSerial)return;
     if(selectedMode==='validate'){
       const provisional=validation.offline||manifest.offline||!navigator.onLine;
-      result.className='scan-result '+(provisional?'ready':'success');result.replaceChildren(h('span',{class:'tag status-current'},provisional?'تحقق محلي مؤقت':'البيانات صالحة — لم يُسجل دخول'),h('h2',{},g.name||'زائر'),h('strong',{class:'scan-number'},g.guest_number),h('p',{},[g.organization,g.job_title,g.guest_type].filter(Boolean).join(' · ')),h('p',{class:'muted'},'الحالة الحالية: '+(validation.presence||presence.state||'outside')+' · نقطة الوصول: '+checkpoint.input.value));feedback(!provisional);return;
+      result.className='scan-result '+(provisional?'ready':'success');result.replaceChildren(h('span',{class:'tag status-current'},provisional?'تحقق محلي مؤقت':'البيانات صالحة — لم يُسجل دخول'),h('h2',{},g.name||'زائر'),h('strong',{class:'scan-number'},g.guest_number),h('p',{},[g.organization,g.job_title,typeLabel].filter(Boolean).join(' · ')),h('p',{class:'muted'},'الحالة الحالية: '+presenceLabel(validation.presence||presence.state)+' · نقطة الوصول: '+(checkpoint.input.selectedOptions[0]?.textContent||checkpoint.input.value)));feedback(!provisional);return;
     }
 
     const policy=access();
@@ -787,7 +835,20 @@ export async function scanPage(slug){
     const quantity=field('عدد الأشخاص الداخلين الآن','number','1',{min:1,max:validation.admission?.remaining||51,step:1,inputmode:'numeric'});
     let pendingScanId='';
     const check=button(selectedMode==='exit'?'تسجيل خروج':'تسجيل دخول',async()=>{
-      if(serial!==showSerial)return;
+      if(recording||serial!==showSerial)return;
+      recording=true;
+      const original=check.textContent;
+      const locked=[...tools.querySelectorAll('input,select,button'),quantity.input].filter(control=>!control.disabled);
+      locked.forEach(control=>control.disabled=true);
+      check.textContent='جارٍ تأكيد الحركة…';
+      try{await recordMovement();}
+      finally{
+        recording=false;
+        locked.forEach(control=>control.disabled=false);
+        check.textContent=original;
+      }
+    },'btn');
+    async function recordMovement(){
       const admission=await authoritativeValidate(g);if(serial!==showSerial)return;if(admission.status!=='valid'){toast(reasonText(admission.reason),true);feedback(false);return;}
       const count=managed&&selectedMode==='entry'?Number(quantity.input.value):1;
       if(!Number.isInteger(count)||count<1||count>51||(Number.isFinite(admission.admission?.remaining)&&count>admission.admission.remaining)){toast(reasonText('ADMISSION_QUANTITY_INVALID'),true);return;}
@@ -817,16 +878,27 @@ export async function scanPage(slug){
       if(!receipt||!['accepted','duplicate'].includes(receipt.status)){toast(managed?'الطلب محفوظ وبانتظار تأكيد الخادم. لا تسمح بالدخول بعد؛ استخدم مزامنة الآن للتحقق.':'الحركة محفوظة محليًا ومؤقتة حتى تأكيد الخادم؛ لا يمكن ضمان عدم التكرار بين الأجهزة المنقطعة.',true);feedback(false);return;}
       pendingScanId='';toast('أكد الخادم تسجيل '+label+'.');feedback(true);
       g.presence=selectedMode==='entry'?'inside':'outside';g.last_direction=selectedMode;g.last_checkpoint=point;
-      if(managed){manifest=await loadManifest(page.id,token);await show(g.guest_number);}
-    },'btn');
-    result.className='scan-result ready';result.replaceChildren(...[h('span',{class:'tag'},g.guest_type||'visitor'),h('h2',{},g.name||'زائر'),h('strong',{class:'scan-number'},g.guest_number),h('p',{},[g.organization,g.job_title].filter(Boolean).join(' · ')),h('p',{class:'muted'},'الحالة الحالية: '+presence.state+' · '+(checkpoint.input.selectedOptions[0]?.textContent||checkpoint.input.value)),managed&&selectedMode==='entry'?quantity.node:null,managed&&selectedMode==='entry'?h('p',{class:'notice'},'يلزم تأكيد الخادم لكل دفعة. المتبقي: '+(validation.admission?.remaining??'يحدده الخادم')):null,check].filter(Boolean));
+      if(managed&&serial===showSerial){
+        const updated=await loadManifest(page.id,token);
+        if(serial!==showSerial)return;
+        manifest=updated;
+        await show(g.guest_number);
+      }
+    }
+    result.className='scan-result ready';result.replaceChildren(...[h('span',{class:'tag'},typeLabel),h('h2',{},g.name||'زائر'),h('strong',{class:'scan-number'},g.guest_number),h('p',{},[g.organization,g.job_title].filter(Boolean).join(' · ')),h('p',{class:'muted'},'الحالة الحالية: '+presenceLabel(presence.state)+' · '+(checkpoint.input.selectedOptions[0]?.textContent||checkpoint.input.value)),managed&&selectedMode==='entry'?quantity.node:null,managed&&selectedMode==='entry'?h('p',{class:'notice'},'يلزم تأكيد الخادم لكل دفعة. المتبقي: '+(validation.admission?.remaining??'يحدده الخادم')):null,check].filter(Boolean));
   }
 
-  const tools=h('div',{class:'scanner-tools'},input.node,mode.node,checkpoint.node,button('بحث / فتح',()=>show(input.input.value),'btn secondary'),button('تحديث سجل الزوار',async()=>{manifest=await loadManifest(page.id,token);refreshCheckpointOptions();await refreshPreflight();toast('تم تحديث السجل: '+(manifest.guests||[]).length+' زائر · '+(manifest.manifest_version||'').slice(0,8));},'btn secondary'),button('مزامنة الآن',()=>refreshSync(true),'btn secondary'),syncState);
+  const tools=h('div',{class:'scanner-tools'},input.node,mode.node,checkpoint.node,button('بحث / فتح',()=>show(input.input.value),'btn secondary'),clear,button('تحديث سجل الزوار',async()=>{manifest=await loadManifest(page.id,token);refreshCheckpointOptions();await refreshPreflight();toast('تم تحديث السجل: '+(manifest.guests||[]).length+' زائر · '+(manifest.manifest_version||'').slice(0,8));},'btn secondary'),button('مزامنة الآن',()=>refreshSync(true),'btn secondary'),syncState);
+  input.input.addEventListener('input',editSearch);
   input.input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();show(input.input.value);}});
   // Native Android QR decoding is only another input channel. The same scoped
   // manifest, verification, anti-passback and server confirmation still apply.
-  const nativeScan=e=>{if(typeof e.detail==='string'&&e.detail.length<=4096){input.input.value=e.detail;show(e.detail);}};
+  const nativeScan=e=>{
+    if(typeof e.detail!=='string'||e.detail.length>4096)return;
+    if(recording){toast('انتظر نتيجة الحركة ثم أعد المسح.',true);return;}
+    input.input.value=e.detail;
+    show(e.detail);
+  };
   window.addEventListener('pulsex:native-scan',nativeScan);
   window.addEventListener('beforeunload',()=>window.removeEventListener('pulsex:native-scan',nativeScan),{once:true});
   mode.input.addEventListener('change',()=>currentGuest&&show(currentGuest.guest_number));
@@ -847,8 +919,33 @@ export async function scanPage(slug){
   if('BarcodeDetector'in window&&navigator.mediaDevices?.getUserMedia){
     try{
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});video.srcObject=stream;const detector=new BarcodeDetector({formats:['qr_code']});
-      let busy=false,lastRaw='',lastAt=0;
-      const tick=async()=>{if(busy)return;busy=true;try{for(const code of await detector.detect(video)){if(code.rawValue){const now=Date.now();if(code.rawValue!==lastRaw||now-lastAt>1500){lastRaw=code.rawValue;lastAt=now;input.input.value=code.rawValue;await show(code.rawValue);}break;}}}catch{}finally{busy=false;}};setInterval(tick,650);
+      // A stationary code should not reset a companion count or start a second validation.
+      let busy=false,lastRaw='',emptyFrames=0;
+      const tick=async()=>{
+        if(busy||recording||editing||document.hidden)return;
+        busy=true;
+        const serial=showSerial;
+        try{
+          const codes=await detector.detect(video);
+          if(recording||editing||serial!==showSerial)return;
+          const raw=codes.find(code=>code.rawValue)?.rawValue;
+          if(!raw){
+            if(++emptyFrames>=2)lastRaw='';
+            return;
+          }
+          emptyFrames=0;
+          if(raw===lastRaw)return;
+          lastRaw=raw;
+          input.input.value=raw;
+          await show(raw);
+        }catch{/* A camera frame can be temporarily unavailable. */}
+        finally{busy=false;}
+      };
+      const detectorTimer=setInterval(tick,650);
+      window.addEventListener('beforeunload',()=>{
+        clearInterval(detectorTimer);
+        stream.getTracks().forEach(track=>track.stop());
+      },{once:true});
     }catch{cameraBox.append(h('p',{class:'notice'},'تعذر فتح الكاميرا. استخدم البحث اليدوي أو ماسح QR متصل بالجهاز.'));}
   }else cameraBox.append(h('p',{class:'notice'},'المتصفح لا يدعم مسح QR بالكاميرا مباشرة. استخدم البحث اليدوي أو قارئ QR متصلًا بالجهاز.'));
 }

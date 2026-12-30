@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 NODE_TESTS = (
     'sdk_js_test', 'livewall_smoke', 'storyboard_core_smoke', 'storyboard_ui_contract',
-    'session_ui_contract', 'uhef_help_contract',
+    'session_ui_contract', 'uhef_help_contract', 'event_calendar',
 )
 PYTHON_TESTS = (
     'tests/test_architecture.py', 'tests/test_domain.py', 'tests/test_use_cases.py',
@@ -26,7 +26,8 @@ PYTHON_TESTS = (
     'tests/test_uhef_help.py', 'tests/test_pwa_install_contract.py', 'test_public_journey.py',
     'tests/test_invitations_ui_contract.py', 'tests/test_certificate_spreadsheet.py',
     'tests/test_certificates.py::test_server_exports_and_private_image_snapshot',
-    'tests/test_metrics_reporting_privacy.py',
+    'tests/test_metrics_reporting_privacy.py', 'tests/test_guest_frontend_security.py',
+    'tests/test_guest_pass_isolation.py', 'tests/test_invitation_delta_regressions.py',
 )
 
 
@@ -78,6 +79,9 @@ def main():
         if not cases or any(case.find('skipped') is not None for case in cases):
             results['pytest'] = 'incomplete'
     check('responsive browser', python, 'tests/browser_interface.py')
+    check('event agenda', python, 'tests/browser_event_agenda.py')
+    check('invitation responses', python, 'tests/browser_invitation_responses.py')
+    check('gate selection', python, 'tests/browser_gate_selection.py')
     report = {'scope': 'local web working tree only', 'checks': results}
     (output / 'checks.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     failures = [name for name, state in results.items() if state != 'passed']

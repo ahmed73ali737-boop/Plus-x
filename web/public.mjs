@@ -286,8 +286,29 @@ async function refreshResults(){
   }catch{clearPollResults('النتائج غير متاحة الآن. أُخفيت الأرقام السابقة؛ ستتم إعادة المحاولة عند الاتصال.');}
   finally{resultsBusy=false;}
 }
+function agendaSessions(){
+  if(page.kind==='platform'||!enabledSections().some(section=>section.key==='event'))return [];
+  return recordsOf('session',page.event?.config||page.config);
+}
+function agendaLink(){
+  return h('a',{class:'btn secondary agenda-link',href:sectionLink('agenda')},icon('calendar',18),'برنامج الجلسات');
+}
+function agendaSection(){
+  const host=h('div',{class:'event-agenda'},h('p',{role:'status'},'جارٍ تحميل البرنامج…'));
+  const options={event:page.event||page,records:agendaSessions(),shared:preview||kiosk,matchesSearch,isStale:()=>contentStale};
+  async function load(){
+    try{
+      const {renderAgenda}=await import('./event-agenda.mjs');
+      if(host.isConnected)renderAgenda(host,options);
+    }catch{
+      host.replaceChildren(h('p',{role:'alert'},'تعذّر تحميل البرنامج. تحقق من الاتصال ثم أعد المحاولة.'),button('إعادة المحاولة',load));
+    }
+  }
+  void load();
+  return host;
+}
 function sectionContent(key){const records=page.config.records.filter(publicRecord);const own=k=>records.filter(r=>r.kind===k).sort((a,b)=>a.order-b.order);const ecfg=page.event?.config||page.config;const eid=page.event?.id||page.id;const eventRecords=ecfg.records||[];
-if(key==='event'){const fragment=h('div',{},h('p',{class:'lead'},ecfg.description),h('p',{class:'muted'},ecfg.location));if(ecfg.start)fragment.append(h('p',{class:'tag'},dateText(ecfg.start)+(ecfg.end?' — '+dateText(ecfg.end):'')));fragment.append(h('h3',{},'الجهات المشاركة'),agencyDirectory());for(const[k,label]of[['participant','دليل المشاركين الإضافي'],['sponsor','الرعاة'],['session','البرنامج والأحداث'],['place','المكان والأجنحة'],['news','آخر المستجدات']]){const list=eventRecords.filter(r=>r.kind===k&&publicRecord(r));if(list.length)fragment.append(h('h3',{class:'subheading'},label),h('div',{class:'grid'},list.map(r=>card(r,eid))));}fragment.append(button('تقييم عام للفعالية',()=>feedback(eid+':general',ecfg.title,ecfg.rating_criteria||[]),'btn secondary'));return fragment;}
+if(key==='event'){const fragment=h('div',{},h('p',{class:'lead'},ecfg.description),h('p',{class:'muted'},ecfg.location));if(ecfg.start)fragment.append(h('p',{class:'tag'},dateText(ecfg.start)+(ecfg.end?' — '+dateText(ecfg.end):'')));if(agendaSessions().length)fragment.append(agendaLink());fragment.append(h('h3',{},'الجهات المشاركة'),agencyDirectory());for(const[k,label]of[['participant','دليل المشاركين الإضافي'],['sponsor','الرعاة'],['session','البرنامج والأحداث'],['place','المكان والأجنحة'],['news','آخر المستجدات']]){const list=eventRecords.filter(r=>r.kind===k&&publicRecord(r));if(list.length)fragment.append(h('h3',{class:'subheading'},label),h('div',{class:'grid'},list.map(r=>card(r,eid))));}fragment.append(button('تقييم عام للفعالية',()=>feedback(eid+':general',ecfg.title,ecfg.rating_criteria||[]),'btn secondary'));return fragment;}
 if(key==='facts')return facts(own('fact'));
 if(key==='about')return h('div',{class:'about-block'},h('p',{class:'lead'},page.config.description),coverMedia(page.config));
 if(key==='services'){const items=own('service'),types=new Set(items.map(serviceType));return directory({key,items,label:'دليل الخدمات والمنتجات',searchLabel:'ابحث في الخدمات والمنتجات',searchText:r=>[r.title,r.body,r.tag,serviceLabel(r)].join(' '),filterLabel:'نوع ما يتم عرضه',filterOptions:Object.entries(serviceTypes).filter(([type])=>types.has(type)),filterValue:serviceType,render:r=>card(r),empty:'لا توجد خدمات أو منتجات منشورة حاليًا.'});}
@@ -342,6 +363,7 @@ function previewContent(key){
   if(key==='event'){
     const ecfg=page.event?.config||page.config;const scope=page.event?.id||page.id;
     const body=h('div',{},h('div',{class:'event-summary'},h('div',{},h('span',{class:'tag'},icon('calendar',16),dateText(ecfg.start)),h('h3',{},ecfg.title),h('p',{class:'muted'},snippet(ecfg.description,200))),h('div',{class:'event-stats'},h('strong',{},page.agencies.length),h('span',{},'صفحات جهات متاحة'),Number.isFinite(ecfg.expected_entities)&&ecfg.expected_entities>0?h('small',{class:'muted'},'عدد الجهات المخطط له: '+ecfg.expected_entities):null)),page.agencies.length?previewGrid('event',page.agencies.slice(0,previewLimit('event')).map(agencyCard)):h('p',{class:'muted'},'لا توجد صفحات جهات متاحة في الدليل حاليًا.'),fullLink('event','البحث في دليل الجهات'));
+    if(agendaSessions().length)body.append(agendaLink());
     const shared=(ecfg.records||[]).filter(r=>r.enabled&&['sponsor','session','place'].includes(r.kind)).slice(0,previewLimit('event'));
     if(shared.length)body.append(previewGrid('event',shared.map(r=>browseCard(r,scope))));
     return body;
@@ -384,6 +406,7 @@ function recordDetail(r,scope){
   if(r.kind==='fact')return facts([r]);
   if(r.kind==='ad')return ad(r);
   const content=h('article',{class:'detail-article'},media(r,'detail-media'),h('div',{class:'detail-copy'},recordBadges(r),r.start||r.end?h('p',{class:'muted'},scheduleRange(r.start,r.end)):null,h('p',{class:'lead preserve-lines'},r.body||'لا توجد تفاصيل إضافية منشورة.'),h('div',{class:'actions'},r.url?h('a',{href:r.url,class:'btn',target:'_blank',rel:'noopener noreferrer'},'الموقع أو الرابط المرتبط',icon('arrow',18)):null,['participant','sponsor','session','place','service'].includes(r.kind)?button('قيّم / أضف ملاحظة',()=>feedback(scope+':'+r.code,r.title,page.config.rating_criteria||[]),'btn secondary'):null,shareControl(pathFor(page)+itemLink(scope,r.code),'المادة'))));
+  if(r.kind==='session'&&agendaSessions().length)content.querySelector('.actions').prepend(agendaLink());
   return content;
 }
 function fullSection(key){
@@ -404,13 +427,16 @@ function renderRoute(scroll=true){
       else link.removeAttribute('aria-current');
     }
   }
+  mainHost.querySelector('.event-agenda')?.dispatchEvent(new Event('agenda-close'));
   mainHost.replaceChildren();document.querySelectorAll('.hero,.expo-stage,.expo-home-only,.brand-live').forEach(node=>node.hidden=state.type!=='home');
   if(state.type!=='home')for(const video of document.querySelectorAll('.hero video,.expo-stage video,.expo-home-only video'))video.pause();
   document.querySelectorAll('[data-nav-key]').forEach(a=>a.setAttribute('aria-current',state.type==='section'&&a.dataset.navKey===state.key?'page':'false'));
   if(state.type==='home')renderHome();
   else{
     let title='',content=null,back='';
-    if(state.type==='section'&&validKeys.includes(state.key)){title=page.kind==='platform'?({events:'الفعاليات والتجارب',about:'عن المنصة',facts:'الحقائق والأرقام',news:'المستجدات والنتائج المنشورة'})[state.key]:enabledSections().find(s=>s.key===state.key).title;content=fullSection(state.key);}
+    if(state.type==='section'&&state.key==='agenda'&&agendaSessions().length){
+      title='برنامج الجلسات';content=agendaSection();back='event';
+    }else if(state.type==='section'&&validKeys.includes(state.key)){title=page.kind==='platform'?({events:'الفعاليات والتجارب',about:'عن المنصة',facts:'الحقائق والأرقام',news:'المستجدات والنتائج المنشورة'})[state.key]:enabledSections().find(s=>s.key===state.key).title;content=fullSection(state.key);}
     if(state.type==='item'){
       const item=resolveItem(state.scope,state.code);const key=item?(page.kind==='platform'&&item.kind==='news'?'news':sectionForKind[item.kind]):'';
       if(item&&validKeys.includes(key)){title=item.kind==='question'?'الاستبيان · '+item.form_id:item.title;content=recordDetail(item,state.scope);back=key;}
@@ -423,7 +449,11 @@ function renderRoute(scroll=true){
   refreshResults();
 }
 function publicKeys(){return page.kind==='platform'?[{key:'events',title:'الفعاليات'},{key:'about',title:'عن المنصة'},{key:'facts',title:'الحقائق'},{key:'news',title:'المستجدات'}]:enabledSections();}
-function refreshPublicNav(){if(!publicNav)return;publicNav.replaceChildren(...publicKeys().map(s=>h('a',{href:'#'+s.key,'data-nav-key':s.key},icon(sectionMeta(s.key).icon||'spark',17),s.title)));const state=publicRoute();for(const a of publicNav.querySelectorAll('[data-nav-key]'))a.setAttribute('aria-current',state.type==='section'&&a.dataset.navKey===state.key?'page':'false');}
+function refreshPublicNav(){if(!publicNav)return;publicNav.replaceChildren(...publicKeys().map(s=>h('a',{href:'#'+s.key,'data-nav-key':s.key},icon(sectionMeta(s.key).icon||'spark',17),s.title)));if(agendaSessions().length){
+    const link=h('a',{href:sectionLink('agenda'),'data-nav-key':'agenda'},icon('calendar',17),'برنامج الجلسات');
+    publicNav.querySelector('[data-nav-key="event"]')?.after(link);
+  }
+  const state=publicRoute();for(const a of publicNav.querySelectorAll('[data-nav-key]'))a.setAttribute('aria-current',state.type==='section'&&a.dataset.navKey===state.key?'page':'false');}
 function peopleViewRelevant(){const state=publicRoute();return state.type==='person'||state.type==='section'&&state.key==='people'||state.type==='home'&&peopleWasAvailable;}
 function reconcilePeopleView(){
   refreshPublicNav();const state=publicRoute();

@@ -17,3 +17,14 @@
   .inv-public:has(> .inv-pass) .inv-event-meta { gap: 6px 16px; }
   .inv-public:has(> .inv-pass) .inv-qr { margin: 8px auto; }
 }
+
+/* Review the actual party size and selected dates before sending an RSVP. */
+.inv-public .inv-response-summary {
+  display:grid;gap:4px;padding:14px 16px;border-radius:12px;
+  background:var(--ui-soft,#e6f6f3);color:var(--ui-action,#086c66);
+  font-size:14px;line-height:1.8;overflow-wrap:anywhere;
+}
+.inv-public .inv-response-summary strong {font-size:16px;}
+.inv-admin .inv-days[hidden],.inv-public .inv-days[hidden] {display:none;}
+.inv-public .inv-public-hero:focus-visible {outline:3px solid var(--ui-action,#086c66);outline-offset:4px;}
+.inv-public .inv-form[aria-busy=true] .btn {cursor:wait;}
