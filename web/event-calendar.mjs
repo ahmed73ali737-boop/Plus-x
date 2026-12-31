@@ -88,6 +88,9 @@ export function calendarText(entries, now = new Date(), reminderMinutes = 0, cal
     if (seen.has(data.uid)) throw new RangeError('CALENDAR_DUPLICATE_ID');
     seen.add(data.uid);
     lines.push('BEGIN:VEVENT', 'UID:' + data.uid, 'DTSTAMP:' + stamp, 'DTSTART:' + data.from);
+    if (Number.isSafeInteger(entry.sequence) && entry.sequence >= 0 && entry.sequence <= 2147483647) {
+      lines.push('SEQUENCE:' + entry.sequence);
+    }
     if (data.until) lines.push('DTEND:' + data.until);
     lines.push('SUMMARY:' + text(entry.title));
     const location = text(entry.location), description = text(entry.description), url = eventUrl(entry.url);

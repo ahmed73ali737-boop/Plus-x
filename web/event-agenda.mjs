@@ -2,6 +2,7 @@
 import {button, download, field, h, modal, selectField, sessionResourceKey} from './ui.mjs';
 import {readSchedule, scheduleChanges, updateSlot, writeSchedule, exportChoices, reviewChoices, transferLimit, linkChoices} from './agenda-state.mjs';
 import {icon} from './icons.mjs';
+import {protectAgenda, protectedCopy, protectedFileLimit, requirePassphrase} from './agenda-privacy.mjs';
 import {itemLink} from './catalog.mjs';
 import {calendarText, canAddToCalendar} from './event-calendar.mjs';
 
@@ -18,7 +19,7 @@ function sessionsFor(event, records) {
     const room=record.room||'',speakers=record.speakers||[];
     const people=speakers.length?'المتحدثون · '+speakers.join('، '):'';
     const entry = {
-      id: JSON.stringify([location.origin,event.id,record.code]),
+      id: JSON.stringify([location.origin,event.id,record.code]), sequence:event.version,
       title: record.title, start: record.start, end: record.end,
       description: [people,record.body].filter(Boolean).join('\n'),
       location: [...new Set([room,event.config.location].filter(Boolean))].join(' · '),
@@ -179,18 +180,21 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
     syncPanel.hidden=true;
     feedback.textContent=message;
   }
-  function syncOptions(dialogClose,info){
+  function syncOptions(dialog,info,security){
     if(offline||shared||!window.isSecureContext||typeof window.showDirectoryPicker!=='function'||!crypto.randomUUID)return null;
     if(channel)return h('p',{},'المزامنة نشطة. أوقفها من البرنامج قبل تغيير المجلد.');
     const enable=button('اختيار مجلد ومزامنة الجدول',async()=>{
       if(!canEdit()||view.temporary){info.textContent='يجب إتاحة حفظ الاختيارات على جهازك أولًا.';return;}
+      if(!security.check())return;
       const id=++connection;
       const scope={origin:location.origin,event:event.id,revision};
       const valid=()=>id===connection&&host.isConnected&&!view.newer&&!view.temporary&&!isStale();
       try{
         const folder=await window.showDirectoryPicker({mode:'readwrite'});
-        if(!valid())return;
-        dialogClose();
+        if(!valid()||!dialog.open||!security.check())return;
+        const protection=await security.open();
+        if(!valid()||!dialog.open)return;
+        dialog.close();
         syncPanel.hidden=false;
         syncState.textContent='جارٍ ربط الجدول بالمجلد…';
         const live=await linkChoices(folder,scope,byCode,
@@ -204,12 +208,13 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
           },valid,(error,count)=>{
             if(id!==connection)return;
             if(error){
-              disconnect(error.message==='AGENDA_LINK_EXPIRED'?'توقفت المزامنة. تحقّق من التخزين وحدّث البرنامج.':
+              disconnect(error.message==='AGENDA_LOCKED'?'توقفت المزامنة. راجع عبارة الحماية وسلامة ملفات المجلد.':
+                error.message==='AGENDA_LINK_EXPIRED'?'توقفت المزامنة. تحقّق من التخزين وحدّث البرنامج.':
                 error.message==='AGENDA_NEWER_FILE'?'توقف الربط. حدّث البرنامج إلى أحدث نسخة.':
                 'توقفت المزامنة. راجع أذونات المجلد وملفاته، أو اختر مجلدًا فارغًا خاصًا بك.');return;
             }
-            if(count||!channel)syncState.textContent='المزامنة نشطة أثناء فتح البرنامج'+(count?' · تغيّرت '+count+' من اختياراتك':'');
-          });
+            if(count||!channel)syncState.textContent='المزامنة نشطة أثناء فتح البرنامج'+(protection?' · ملفات مشفّرة':' · ملفات غير مشفّرة')+(count?' · تغيّرت '+count+' من اختياراتك':'');
+          },protection);
         if(valid()&&live)channel=live;
         else{live?.stop();if(id===connection)disconnect();}
       }catch(err){
@@ -218,9 +223,9 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
         info.textContent=note;if(!syncPanel.hidden)disconnect(note);
       }
     },'btn secondary');
-    return h('details',{class:'schedule-extra'},h('summary',{},'مزامنة تلقائية عبر مجلد خاص'),
+    return h('details',{class:'schedule-extra agenda-link-folder'},h('summary',{},'مزامنة تلقائية عبر مجلد خاص'),
       h('p',{},'اختر مجلدًا خاصًا بالمزامنة يصل إليه جهازاك، ثم كرّر الخطوة على الجهاز الآخر. تُطبّق الإضافات والإزالات أثناء فتح البرنامج. عند الربط تسري اختيارات المجلد السابقة.'),
-      h('p',{},'يستطيع كل من يصل إلى المجلد قراءة رموز الجلسات وتغيير اختياراتك. الملفات غير مشفّرة وتبقى بعد الإيقاف. استخدم مجلدًا موثوقًا مخصصًا لك فقط.'),enable);
+      h('p',{},'اختر طريقة الحماية نفسها على الجهازين. يستخدم التشفير مجلدًا منفصلًا. تبقى الملفات القديمة كما هي حتى بعد إيقاف المزامنة.'),enable);
   }
   const details = h('p',{class:'muted agenda-details'});
   const timezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -275,40 +280,111 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
     const scope={origin:location.origin,event:event.id,revision};
     const file=field('ملف الاختيارات من الجهاز الآخر','file','',{accept:'.json,application/json'});
     const info=h('p',{role:'status','aria-atomic':'true'});
-    const error=h('p',{role:'alert'});
+    const error=h('p',{role:'alert',id:'agenda-file-error'});
     const review=h('div',{class:'agenda-review'});
     const cancel=button('رجوع',()=>dialog.close(),'btn secondary');
     const merge=button('إضافة الجلسات المحددة',apply,'btn');
     merge.hidden=true;
-    const save=button('تنزيل ملف الاختيارات',()=>{
-      if (!ready()) return;
+    const method=selectField('حماية النقل والمزامنة',[
+      ['plain','ملف عادي · دون تشفير'],['protected','تشفير بعبارة حماية']
+    ],view.protectedMode?'protected':'plain');
+    const password=field('عبارة الحماية','password','',{maxlength:256,autocomplete:'off',spellcheck:'false',
+      placeholder:'استخدم 12 حرفًا على الأقل', 'aria-describedby':'agenda-pass-help'});
+    const passHelp=h('p',{id:'agenda-pass-help'},'استخدم عبارة فريدة على الجهازين. لا نحفظها ولا يمكننا استعادتها. يظل جدول المتصفح وملف التقويم خارج التشفير.');
+    const retry=button('فتح الملف المشفّر',()=>readFile(),'btn');
+    retry.hidden=true;
+    const privacy=h('div',{class:'agenda-privacy'},method.node,password.node,passHelp,error,retry);
+    const selectedFile=h('bdi',{class:'agenda-filename',dir:'auto'});
+    file.node.classList.add('agenda-file-picker');
+    file.node.append(h('span',{class:'agenda-file-action','aria-hidden':'true'},'اختيار ملف من الجهاز'),selectedFile);
+    function passwordError(message){
+      error.textContent=message;
+      password.input.setAttribute('aria-invalid','true');
+      password.input.setAttribute('aria-errormessage',error.id);
+      password.input.focus();
+    }
+    const security={
+      enabled:()=>method.input.value==='protected',
+      check(){
+        error.textContent='';
+        if(!security.enabled())return true;
+        try{requirePassphrase(password.input.value);return true;}
+        catch(e){
+          passwordError(e.message==='AGENDA_CRYPTO_UNAVAILABLE'?'يتطلب التشفير متصفحًا يدعم اتصالًا آمنًا.':'أدخل عبارة حماية من 12 حرفًا على الأقل دون احتساب الفراغات الطرفية.');
+          return false;
+        }
+      },
+      open:()=>security.enabled()?protectAgenda(scope,password.input.value):null
+    };
+    const save=button('تنزيل ملف الاختيارات',async()=>{
+      if (!ready()||!security.check()) return;
       if (!sessions.some(s=>view.saved.has(s.code))) {
         error.textContent='جدولك فارغ. اختر جلسة قبل تنزيل الملف.';return;
       }
-      download('eventna-selections.json',exportChoices(scope,view.saved,byCode),'application/json;charset=utf-8');
-      info.textContent='بدأ التنزيل. افتح «نقل جدولي» في الفعالية نفسها على جهازك الآخر واختر الملف.';
+      const current=++generation;
+      forgetFile();resetReview();save.disabled=true;
+      const state=writeSchedule(revision,view.saved);
+      try{
+        const raw=exportChoices(scope,view.saved,byCode);
+        const protection=await security.open();
+        const content=protection?await protection.seal(raw,'transfer'):raw;
+        if(current!==generation||!ready())return;
+        if(state!==writeSchedule(revision,view.saved)){
+          error.textContent='تغيّر الجدول أثناء التجهيز. نزّل نسخة جديدة.';return;
+        }
+        download(protection?'eventna-protected.json':'eventna-selections.json',content,'application/json;charset=utf-8');
+        info.textContent=protection?'بدأ تنزيل الملف المشفّر. استخدم العبارة ذاتها على جهازك الآخر.':
+          'بدأ التنزيل. افتح «نقل جدولي» في الفعالية نفسها على جهازك الآخر واختر الملف.';
+      }catch{
+        if(current===generation&&dialog.open)error.textContent='تعذّر تجهيز الملف. راجع إعدادات الحماية وحاول من جديد.';
+      }finally{save.disabled=false;}
     },'btn secondary');
     save.hidden=!sessions.some(s=>view.saved.has(s.code));
-    const help=h('div',{class:'agenda-file-help',id:'agenda-file-help'},
-      h('strong',{},event.config.title),
-      h('p',{},'انقل ملف JSON بين أجهزتك بوسيلة خاصة. الملف غير مشفّر ويحتوي معرّفات الفعالية والجلسات المختارة المتاحة فقط. يبقى الملف على جهازك.'),
-      save);
+    const hint=h('p',{});
+    const help=h('div',{class:'agenda-file-help',id:'agenda-file-help'},h('strong',{},event.config.title),hint,save);
+    function describePrivacy(){
+      const enabled=security.enabled();
+      view.protectedMode=enabled;
+      password.node.hidden=passHelp.hidden=!enabled;
+      if(!enabled)password.input.value='';
+      hint.textContent=enabled?'تُشفّر رموز الجلسات قبل تنزيل الملف أو كتابته في المجلد.':
+        'الملف العادي يكشف معرّفات الفعالية والجلسات لمن يقرأه. اختر التشفير عند النقل عبر مجلد مشترك.';
+    }
+    describePrivacy();
     file.input.setAttribute('aria-describedby',help.id);
-    const dialog=modal('نقل جدولي',h('div',{class:'agenda-transfer'},help,syncOptions(()=>dialog.close(),info),file.node,
+    const dialog=modal('نقل جدولي',h('div',{class:'agenda-transfer'},privacy,help,file.node,
       h('p',{class:'muted'},'راجع الإضافات قبل الدمج. تبقى اختياراتك الحالية كما هي. تُعرض المواعيد بتوقيت جهازك.'),
       offline?h('p',{},'تستخدم نسخة دون اتصال. راجع المواعيد بعد عودة الاتصال.'):null,
-      error,info,review,h('div',{class:'agenda-merge'},merge,cancel)));
+      info,review,h('div',{class:'agenda-merge'},merge,cancel)));
+    const sync=syncOptions(dialog,info,security);
+    if(sync)help.after(sync);
     dialog.querySelector('header button').setAttribute('aria-label','إغلاق نافذة نقل جدولي');
     const close=()=>dialog.close();
     host.addEventListener('agenda-close',close,{once:true});
     dialog.addEventListener('close',()=>host.removeEventListener('agenda-close',close),{once:true});
     let snapshot, selected, generation=0;
+    function forgetFile(){
+      file.input.value='';selectedFile.textContent='';retry.hidden=true;
+    }
+    method.input.addEventListener('change',()=>{
+      ++generation;forgetFile();resetReview();describePrivacy();
+    });
+    password.input.addEventListener('input',()=>{
+      ++generation;resetReview();
+      retry.hidden=!file.input.files.length;
+    });
+    password.input.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!retry.hidden){event.preventDefault();retry.click();}
+    });
+    dialog.addEventListener('close',()=>{++generation;forgetFile();password.input.value='';},{once:true});
     function ready(){
       if (!dialog.open || !host.isConnected) return false;
       if (canEdit()) return true;
       close();return false;
     }
     function resetReview(){
+      password.input.removeAttribute('aria-invalid');
+      password.input.removeAttribute('aria-errormessage');
       review.replaceChildren();merge.hidden=true;
       info.textContent=error.textContent='';
       snapshot=null;selected=null;
@@ -345,32 +421,57 @@ export function renderAgenda(host, {event, records, shared, offline, matchesSear
       merge.hidden=false;
       updateCount();
     }
-    file.input.addEventListener('change',async()=>{
+    file.input.addEventListener('change',readFile);
+    async function readFile(){
       const current=++generation;
+      retry.hidden=true;
       resetReview();
       const source=file.input.files[0];
+      selectedFile.textContent=source?.name||'';
       if (!source) return;
       try {
-        if (source.size>transferLimit) throw new Error('AGENDA_FILE_SIZE');
+        if (source.size>protectedFileLimit) throw new Error('AGENDA_FILE_SIZE');
         info.textContent='جارٍ التحقق من الملف…';
         const bytes=await source.arrayBuffer();
         if (current!==generation || !dialog.open) return;
-        show(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+        if (source.size>transferLimit && !raw.trimStart().startsWith('{'))throw new Error('AGENDA_FILE_SIZE');
+        if(protectedCopy(raw)){
+          if(!security.enabled()){
+            method.input.value='protected';describePrivacy();
+            info.textContent='ملف مشفّر. أدخل عبارة الحماية لفتح الاختيارات.';
+            retry.hidden=false;password.input.focus();return;
+          }
+          if(!security.check()){info.textContent='';retry.hidden=false;return;}
+          const protection=await security.open();
+          const clear=await protection.open(raw,'transfer');
+          if(current===generation&&dialog.open)show(clear);
+        }else{
+          if(security.enabled())throw new Error('AGENDA_PLAIN');
+          show(raw);
+        }
       } catch (e) {
         if (current!==generation || !dialog.open) return;
-        resetReview();file.input.value='';
+        resetReview();
+        if(e.message==='AGENDA_LOCKED'){
+          retry.hidden=false;
+          passwordError('تعذّر فتح الملف. راجع عبارة الحماية والفعالية وسلامة الملف.');
+          return;
+        }
+        forgetFile();
         const messages=new Map([
           ['AGENDA_WRONG_EVENT','ينتمي الملف إلى موقع أو فعالية أخرى. اختر ملف هذه الفعالية.'],
           ['AGENDA_NEWER_FILE','الملف من إصدار أحدث. حدّث البرنامج قبل استيراده.'],
-          ['AGENDA_FILE_SIZE','حجم الملف أكبر من 160 كيلوبايت. اختر ملف الاختيارات الأصلي.']
+          ['AGENDA_PLAIN','هذا ملف عادي. اختر النقل دون تشفير لقراءته.'],
+          ['AGENDA_FILE_SIZE','حجم الملف يتجاوز الحد المسموح. الحد 160 كيلوبايت للملف العادي و224 للمشفّر.']
         ]);
         error.textContent=messages.get(e.message)||'تعذّرت قراءة ملف الاختيارات. اختر ملف JSON صادرًا من «نقل جدولي».';
       }
-    });
+    }
     function apply(){
       if (!selected?.size || !ready()) return;
       if (writeSchedule(revision,view.saved)!==snapshot) {
-        resetReview();file.input.value='';
+        resetReview();forgetFile();
         error.textContent='تغيّر جدولك في تبويب آخر. اختر الملف مرة أخرى لمراجعة الإضافات.';
         file.input.focus();return;
       }

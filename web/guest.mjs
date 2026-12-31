@@ -529,10 +529,16 @@ export async function guestPage(slug,number=''){
   host.append(withdrawWithCode(),lossReference());
   root.append(host);
 }
-export function parseGuestNumber(value){
-  const raw=String(value||'').trim().toUpperCase();
-  if(/^G-[0-9A-F]{30}$/.test(raw))return raw;
-  try{const u=new URL(value,location.origin);if(!['http:','https:'].includes(u.protocol)||u.origin!==location.origin)return '';const m=u.pathname.toUpperCase().match(/^\/E\/[^/]+\/GUEST\/(G-[0-9A-F]{30})\/?$/);if(m)return m[1];}catch{}
+export function parseGuestNumber(value, expectedSlug){
+  const raw=String(value||'').trim();
+  if(/^G-[0-9A-F]{30}$/i.test(raw))return raw.toUpperCase();
+  try{
+    const url=new URL(raw,location.origin);
+    if(!['http:','https:'].includes(url.protocol)||url.origin!==location.origin||
+      url.username||url.password||url.search||url.hash)return '';
+    const match=url.pathname.match(/^\/E\/([^/]+)\/guest\/(G-[0-9A-F]{30})\/?$/i);
+    if(match&&(!expectedSlug||decodeURIComponent(match[1])===expectedSlug))return match[2].toUpperCase();
+  }catch{}
   return '';
 }
 function gatePresenceKey(eventId,guestNumber){return eventId+':'+guestNumber;}
@@ -648,6 +654,9 @@ export async function syncCheckins(eventId,token){
 }
 export async function scanPage(slug){
   const auth=(await get('bundles','device-auth'))?.data||{};const token=auth.token||'';
+  // Only the scanner route needs the decoder. Manual input survives a missing cached module.
+  const cameraAPI=navigator.mediaDevices?.getUserMedia?await import('./qr-scanner.mjs').catch(()=>null):null;
+  const cameraReady=!!cameraAPI?.cameraAvailable();
   const page=await gateContext(slug,token);applyTheme(page);document.body.dataset.surface='gate';document.title='ماسح الزوار | '+page.config.title;activate();
   let manifest=page.blocked?emptyManifest(page.id,page.error):await loadManifest(page.id,token);
   root.replaceChildren(guestHeader(page,slug));const host=h('main',{class:'scanner-shell'});root.append(host);
@@ -683,6 +692,7 @@ export async function scanPage(slug){
   let endCamera=()=>{};
   const authorizationRevoked=()=>{
     endCamera();
+    input.input.value='';editing=false;
     manifest=emptyManifest(page.id,'DEVICE_NOT_PAIRED');currentGuest=null;showSerial++;
     reviewItems=null;renderReview([]);
     result.className='scan-result denied';result.replaceChildren(h('p',{class:'warning'},'أوقف الخادم تفويض الجهاز. أعد الربط بعد مراجعة المنظم. العمليات المعلقة محفوظة ولم تُحذف.'));
@@ -833,7 +843,7 @@ export async function scanPage(slug){
       ['الطابور',pending+' معلّق',pending===0],
       ['للمراجعة',String(rows.length),rows.length===0],
       ['التخزين',persisted?'مستمر':'قد يفرغه المتصفح',persisted],
-      ['الكاميرا','BarcodeDetector'in window?'مدعومة':'ماسح/بحث يدوي',true],
+      ['الكاميرا',cameraReady?('BarcodeDetector'in window?'مدعومة':'قارئ محلي'):'ماسح/بحث يدوي',true],
       ['الشبكة',navigator.onLine?'متصل':'Offline',true],
     ];
     preflight.replaceChildren(...checks.map(([label,value,ok])=>h('div',{class:'preflight-chip'+(ok?' ready':' warning')},h('small',{},label),h('strong',{},value))));if(manifest.cached_at)preflight.append(h('small',{class:'muted preflight-time'},'آخر تجهيز: '+new Date(manifest.cached_at).toLocaleString('ar-YE')));
@@ -868,7 +878,7 @@ export async function scanPage(slug){
     return out;
   }
   function matchesFor(raw){
-    const exact=parseGuestNumber(raw);if(exact)return(manifest.guests||[]).filter(x=>x.guest_number===exact);
+    const exact=parseGuestNumber(raw,slug);if(exact)return(manifest.guests||[]).filter(x=>x.guest_number===exact);
     // Malformed/legacy QR values must never become a fuzzy name search.
     if(/^G-|^P-|https?:|\/guest\//i.test(String(raw||'').trim()))return[];
     const q=String(raw||'').trim().toLowerCase();if(q.length<2)return[];
@@ -995,11 +1005,22 @@ export async function scanPage(slug){
   input.input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();show(input.input.value);}});
   // Native Android QR decoding is only another input channel. The same scoped
   // manifest, verification, anti-passback and server confirmation still apply.
+  async function scanCode(raw){
+    // QR data is a credential, never an instruction to search by visitor name.
+    if(!token||!manifestReadiness(manifest).valid||!checkpoints().length)return;
+    const number=typeof raw==='string'&&raw.length<=4096?parseGuestNumber(raw,slug):'';
+    if(!number){
+      input.input.value='';editing=false;
+      resetSelection('الرمز غير صالح لهذه الفعالية. امسح بطاقة الزائر الخاصة بها.');
+      feedback(false);return;
+    }
+    input.input.value=number;
+    await show(number);
+  }
   const nativeScan=e=>{
     if(typeof e.detail!=='string'||e.detail.length>4096)return;
     if(recording){toast('انتظر نتيجة الحركة ثم أعد المسح.',true);return;}
-    input.input.value=e.detail;
-    show(e.detail);
+    scanCode(e.detail);
   };
   window.addEventListener('pulsex:native-scan',nativeScan);
   window.addEventListener('beforeunload',()=>window.removeEventListener('pulsex:native-scan',nativeScan),{once:true});
@@ -1018,8 +1039,8 @@ export async function scanPage(slug){
   window.addEventListener('beforeunload',()=>{clearInterval(retryTimer);window.removeEventListener('online',reconnect);},{once:true});
   await refreshSync(false);
 
-  if('BarcodeDetector'in window&&navigator.mediaDevices?.getUserMedia){
-    let generation=0,timer,opening=false;
+  if(cameraReady){
+    let generation=0,timer,reader,opening=false;
     const note=h('span',{role:'status',class:'muted small'});
     const control=h('button',{type:'button',class:'btn secondary',onclick:()=>{
       if(opening||video.srcObject)stopCamera();else startCamera();
@@ -1028,6 +1049,7 @@ export async function scanPage(slug){
     cameraBox.before(bar);
     function stopCamera(text='الكاميرا متوقفة. يمكن استخدام البحث اليدوي.'){
       generation++;opening=false;clearInterval(timer);
+      reader?.close();reader=null;
       const previous=video.srcObject;
       video.srcObject=null;
       previous?.getTracks().forEach(track=>track.stop());
@@ -1043,13 +1065,13 @@ export async function scanPage(slug){
       const active=++generation;
       opening=true;control.textContent='إلغاء فتح الكاميرا';note.textContent='بانتظار إذن الكاميرا…';
       try{
-        const detector=new BarcodeDetector({formats:['qr_code']});
         const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
         if(active!==generation||!host.isConnected||!manifestReadiness(manifest).valid){
           stream.getTracks().forEach(track=>track.stop());
           if(active===generation)stopCamera();return;
         }
         opening=false;video.srcObject=stream;cameraBox.hidden=false;
+        const detector=reader=cameraAPI.cameraReader();
         control.textContent='إيقاف الكاميرا';note.textContent='المسح بالكاميرا قيد التشغيل';
         stream.getTracks().forEach(track=>track.addEventListener('ended',()=>{
           if(active===generation)stopCamera('انقطع اتصال الكاميرا. أعد تشغيلها أو استخدم البحث اليدوي.');
@@ -1063,7 +1085,11 @@ export async function scanPage(slug){
           try{
             const codes=await detector.detect(video);
             if(active!==generation||recording||editing||serial!==showSerial)return;
-            const raw=codes.find(code=>code.rawValue)?.rawValue;
+            if(codes.length>1){
+              input.input.value='';resetSelection('اعرض بطاقة واحدة فقط أمام الكاميرا.');
+              lastRaw='';return;
+            }
+            const raw=codes[0]?.rawValue;
             if(!raw){
               if(++emptyFrames>=2)lastRaw='';
               return;
@@ -1071,9 +1097,10 @@ export async function scanPage(slug){
             emptyFrames=0;
             if(raw===lastRaw)return;
             lastRaw=raw;
-            input.input.value=raw;
-            await show(raw);
-          }catch{/* A camera frame can be temporarily unavailable. */}
+            await scanCode(raw);
+          }catch{
+            if(active===generation)stopCamera('تعذّرت قراءة الكاميرا. أعد التشغيل أو استخدم البحث اليدوي.');
+          }
           finally{busy=false;}
         };
         timer=setInterval(()=>{
@@ -1085,6 +1112,9 @@ export async function scanPage(slug){
       }
     }
     window.addEventListener('pagehide',()=>stopCamera());
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden&&(opening||video.srcObject))stopCamera('توقفت الكاميرا عند مغادرة الصفحة. شغّلها عند العودة.');
+    });
     await startCamera();
   }else cameraBox.append(h('p',{class:'notice'},'المتصفح لا يدعم مسح QR بالكاميرا مباشرة. استخدم البحث اليدوي أو قارئ QR متصلًا بالجهاز.'));
 }

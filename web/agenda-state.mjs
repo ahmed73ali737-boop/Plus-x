@@ -98,15 +98,17 @@ export function reviewChoices(raw, scope, saved, sessions) {
 
 // Each open connection writes a new, randomly named file. Never overwrite a peer's
 // snapshot. Per-choice logical clocks avoid depending on the two devices' time zones.
-export async function linkChoices(directory, scope, sessions, read, apply, valid, report) {
+export async function linkChoices(directory, scope, sessions, read, apply, valid, report, protection=null) {
   const namePattern = /^choices-([0-9a-f-]{36})\.json$/;
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(scope.event)) throw new Error('AGENDA_INVALID_SCOPE');
   if(!valid())return null;
-  const folder = await directory.getDirectoryHandle('Eventna-'+scope.event,{create:true});
+  const folderName=protection?await protection.folderName():'Eventna-'+scope.event;
+  if(!valid())return null;
+  const folder = await directory.getDirectoryHandle(folderName,{create:true});
   const writer = crypto.randomUUID();
   const own = new Map(), known = new Map();
   let last, output, interval, active=true, busy=false, queued=false, clock=0;
-  const limit=256*1024;
+  const limit=(protection?352:256)*1024;
   const stop=()=>{active=false;clearInterval(interval);};
   function current(){
     if(active&&!valid()){
@@ -132,7 +134,10 @@ export async function linkChoices(directory, scope, sessions, read, apply, valid
       const file=await handle.getFile();
       if(file.size>limit)throw new Error('AGENDA_FILE_SIZE');
       if(!file.size)continue; // Peer is opening its first writable file.
-      const data=JSON.parse(await file.text());
+      const raw=await file.text();
+      if(!current())return;
+      const data=JSON.parse(protection?await protection.open(raw,'sync:'+id):raw);
+      if(!current())return;
       if(data?.format!=='eventna.live/1'||data.origin!==scope.origin||data.event!==scope.event||
           data.writer!==id||!Number.isSafeInteger(data.revision)||data.revision<0||
           !Array.isArray(data.changes)||data.changes.length>2000)throw new Error('AGENDA_WRONG_EVENT');
@@ -163,17 +168,21 @@ export async function linkChoices(directory, scope, sessions, read, apply, valid
         if(last ? last.has(code)!==checked : checked&&!known.has(code))changes.push([code,checked]);
       }
       if(changes.length){
+        if(clock>=2**48-1)throw new Error('AGENDA_INVALID_TRANSFER');
         const seq=++clock;
         for(const [code,value] of changes){
           put(code,seq,value,writer);
           own.set(code,[code,seq,value]);
         }
-        const content=JSON.stringify({format:'eventna.live/1',origin:scope.origin,event:scope.event,revision:scope.revision,writer,changes:[...own.values()]});
+        const clear=JSON.stringify({format:'eventna.live/1',origin:scope.origin,event:scope.event,revision:scope.revision,writer,changes:[...own.values()]});
+        const content=protection?await protection.seal(clear,'sync:'+writer):clear;
+        if(!current())return;
         if(new TextEncoder().encode(content).length>limit)throw new Error('AGENDA_FILE_SIZE');
         output??=await folder.getFileHandle('choices-'+writer+'.json',{create:true});
         if(!current()){stop();return;}
         const stream=await output.createWritable();
         try{
+          if(!current()){await stream.abort();return;}
           await stream.write(content);
           if(!current()){await stream.abort();stop();return;}
           await stream.close();

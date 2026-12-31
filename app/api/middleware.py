@@ -12,6 +12,20 @@ MAX_REQUEST_BYTES = 7 * 1024 * 1024
 _HOST_RE = re.compile(r"^(?:\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9.-]+)(?::([0-9]{1,5}))?$")
 
 
+def _private_path(path: str) -> bool:
+    # The shell router drops empty path segments. Cover direct and aliased pages.
+    parts = [part for part in path.split("/") if part]
+    if not parts:
+        return False
+    if parts[0] in {"account", "invite", "certificate", "certificates", "admin"}:
+        return True
+    if parts[:2] == ["verify", "certificate"]:
+        return True
+    if len(parts) >= 3 and parts[0] == "e" and parts[2] in {"guest", "scan", "register"}:
+        return True
+    return parts[0] == "api"
+
+
 def _valid_host_header(value: str | None) -> bool:
     """Validate Host as an HTTP authority without ever reconstructing request.url."""
     if not value or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
@@ -68,7 +82,7 @@ def install_security_middleware(
     def harden(response, path: str):
         response.headers["X-Content-Type-Options"] = "nosniff"
         if response.status_code==429:response.headers.setdefault("Retry-After","60")
-        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -80,7 +94,7 @@ def install_security_middleware(
         if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-PulseX-API-Version"] = "1"
-        if path == '/account/recover' or path.startswith(('/certificate/', '/verify/certificate/', '/api/public/certificates/', '/certificates', '/api/self-certificates', '/api/public/self-certificates')):
+        if _private_path(path):
             response.headers['Cache-Control'] = 'no-store'
             response.headers['Referrer-Policy'] = 'no-referrer'
             response.headers['X-Robots-Tag'] = 'noindex, nofollow'

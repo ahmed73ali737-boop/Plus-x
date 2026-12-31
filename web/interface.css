@@ -844,7 +844,11 @@ html:has(.admin-layout) {scroll-behavior:auto;}
   .agenda-paper > article:first-of-type {margin-top:18pt;}
   .agenda-paper article strong {color:#88430b;border:1px solid currentColor;padding:2pt 7pt;border-radius:6pt;font-size:10pt;}
   .agenda-paper article {break-inside:avoid;border-top:1px solid #7d9e9e;padding:12pt 0;}
-  .agenda-paper :is(h1,h2,h3,p) {margin:0 0 4pt;break-after:avoid;}
+  .agenda-paper :is(h1,h2,h3,p) {margin:0 0 4pt;}
+  .agenda-paper > header {break-inside:avoid;break-after:avoid;}
+  .agenda-paper > p,.agenda-paper h3 {break-after:avoid;}
+  /* Permit page breaks between complete sessions, never chain all articles. */
+  .agenda-paper article {break-after:auto;break-before:auto;}
   .agenda-paper h1 {font-size:18pt;}
   .agenda-paper h2 {font-size:15pt;}
   .agenda-paper h3 {font-size:13pt;}
@@ -920,3 +924,28 @@ html:has(.admin-layout) {scroll-behavior:auto;}
 @media print { .agenda-sync-panel {display:none !important;} }
 .scanner-camera-actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-block:12px;}
 .scanner-camera[hidden] {display:none !important;}
+.agenda-privacy {display:grid;gap:12px;min-width:0;}
+.agenda-privacy .field {display:grid;gap:6px;}
+.agenda-privacy :is(select,input) {width:100%;min-height:46px;min-width:0;font-size:16px;}
+.agenda-privacy p,.agenda-link-folder p {color:var(--muted);line-height:1.8;}
+.agenda-link-folder {border-block:1px solid var(--ui-border);padding-block:12px;}
+.agenda-link-folder summary {cursor:pointer;font-weight:650;color:var(--ui-action);padding-block:5px;}
+.agenda-link-folder[open] > * + * {margin-block-start:10px;}
+.scanner-camera-actions [role=status] {flex:1 1 190px;overflow-wrap:anywhere;}
+.agenda-transfer .agenda-file-picker {position:relative;display:grid;gap:8px;min-width:0;cursor:pointer;}
+.agenda-file-picker input[type=file] {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;}
+.agenda-file-action {display:block;padding:12px 16px;text-align:center;font-weight:650;color:var(--ui-action);
+  background:var(--ui-soft);border:1px dashed currentColor;border-radius:12px;}
+.agenda-file-picker:focus-within .agenda-file-action {outline:3px solid var(--ui-action);outline-offset:3px;}
+.agenda-filename {overflow-wrap:anywhere;font-size:14px;}
+.agenda-filename:empty {display:none;}
+/* Top-layer dialogs must follow the available containing block at high zoom. */
+dialog.modal:has(.agenda-transfer) {
+  box-sizing:border-box;
+  inline-size:min(510px,calc(100% - 24px));
+  max-inline-size:calc(100% - 24px);
+  max-block-size:min(85dvh,calc(100% - 32px));
+  margin-block:auto;
+  padding:clamp(12px,2.5vw,22px);
+  overflow:auto;
+}
