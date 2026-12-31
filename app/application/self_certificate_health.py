@@ -106,6 +106,7 @@ class CertificateReadiness:
                 keyring=self.keys()
                 for version in key_versions:keyring.sign('readiness','pinned-resource',version)
             except DomainError:key_ok=False
+        render_required=designing or accepting or pending>0
         resource_ok=True
         resource_code='OK'
         try:
@@ -120,7 +121,9 @@ class CertificateReadiness:
             brand.verified_bytes(brand.LOGO_PATH,brand.LOGO_SHA256,'BRANDING_ASSET_UNAVAILABLE')
             brand.verified_bytes(brand.FONT_PATH,brand.FONT_SHA256,'BRANDING_FONT_UNAVAILABLE')
             from app.application.self_certificate_sandbox import availability
-            if not availability() or importlib.util.find_spec('resource') is None or importlib.util.find_spec('pypdfium2') is None:
+            from app.application.self_certificate_probe import probe as probe_isolation
+            isolated = probe_isolation()['status']=='verified' if render_required else availability()
+            if not isolated or importlib.util.find_spec('resource') is None or importlib.util.find_spec('pypdfium2') is None:
                 raise RuntimeError('CERTIFICATE_ISOLATION_UNAVAILABLE')
         except (OSError,ValueError,KeyError,RuntimeError,DomainError) as error:
             resource_ok=False
@@ -134,7 +137,7 @@ class CertificateReadiness:
             return {'ready':bool(ready),'required':bool(required),'code':code if not ready else 'OK'}
         render_ok=resource_ok and writable
         capabilities={
-            'render':cap(render_ok,designing or accepting or pending>0,resource_code if not resource_ok else storage_code),
+            'render':cap(render_ok,render_required,resource_code if not resource_ok else storage_code),
             'accept_new':cap(accepting and render_ok and worker_ok and key_ok,accepting,
                 'CERTIFICATE_REQUESTS_PAUSED' if not accepting else resource_code if not resource_ok else storage_code if not writable else 'CERTIFICATE_WORKERS_UNAVAILABLE' if not worker_ok else 'CERTIFICATE_KEYS_UNAVAILABLE'),
             'delivery':cap(readable and key_ok,has_history,'CERTIFICATE_KEYS_UNAVAILABLE' if not key_ok else 'CERTIFICATE_STORAGE_UNAVAILABLE'),

@@ -13,13 +13,35 @@ def clean_environment():
         value['PX_SELF_CERTIFICATE_RESOURCE_ROOT']=os.environ['PX_SELF_CERTIFICATE_RESOURCE_ROOT']
     return value
 
+def diagnosis():
+    """ABI discovery alone never establishes that the rules can be applied."""
+    result = {"landlock_abi": None, "libseccomp": False}
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "aarch64"):
+        return {**result, "code": "ISOLATION_PLATFORM_UNSUPPORTED"}
+    try:
+        ctypes.CDLL("libseccomp.so.2")
+        result["libseccomp"] = True
+    except OSError:
+        pass
+    libc = ctypes.CDLL(None, use_errno=True)
+    abi = libc.syscall(444, 0, 0, 1)
+    if abi < 0:
+        code = {
+            errno.ENOSYS: "LANDLOCK_ABSENT_OR_FILTERED",
+            errno.EOPNOTSUPP: "LANDLOCK_DISABLED",
+            errno.EPERM: "LANDLOCK_DENIED",
+            errno.EACCES: "LANDLOCK_DENIED",
+        }.get(ctypes.get_errno(), "LANDLOCK_QUERY_FAILED")
+    else:
+        result["landlock_abi"] = abi
+        code = "LANDLOCK_ABI_TOO_OLD" if abi < 3 else "OK"
+    if code == "OK" and not result["libseccomp"]:
+        code = "LIBSECCOMP_MISSING"
+    return {**result, "code": code}
+
+
 def availability():
-    if os.name!='posix' or platform.machine() not in ('x86_64','aarch64'):
-        return False
-    libc=ctypes.CDLL(None,use_errno=True)
-    try:ctypes.CDLL('libseccomp.so.2')
-    except OSError:return False
-    return libc.syscall(444,0,0,1)>=3
+    return diagnosis()["code"] == "OK"
 
 def confine(extra_files=()):
     if not availability():

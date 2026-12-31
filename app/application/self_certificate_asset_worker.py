@@ -4,6 +4,7 @@ import json
 import math
 import sys
 import warnings
+from app.application.self_certificate_sandbox import IsolationUnavailable, confine
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 MAX_PIXELS = 18_000_000
@@ -124,14 +125,13 @@ def main():
         resource.setrlimit(resource.RLIMIT_AS,(768*1024*1024,768*1024*1024))
         resource.setrlimit(resource.RLIMIT_CPU,(12,12))
         resource.setrlimit(resource.RLIMIT_FSIZE,(80_020_000,80_020_000))
-        from app.application.self_certificate_sandbox import confine
         confine()
         Image.MAX_IMAGE_PIXELS=MAX_PIXELS
         warnings.simplefilter('error',Image.DecompressionBombWarning)
         data=sys.stdin.buffer.read(MAX_BACKGROUND_BYTES+1)
         output,info=convert(data,sys.argv[1])
         sys.stdout.buffer.write(json.dumps(info,separators=(',',':')).encode()+b'\n'+output)
-    except ImportError:
+    except (ImportError, IsolationUnavailable):
         sys.stdout.buffer.write(b'{"error":"ASSET_PROCESS_ISOLATION_UNAVAILABLE"}\n')
     except AssetError as error:
         sys.stdout.buffer.write(json.dumps({'error':str(error)}).encode()+b'\n')

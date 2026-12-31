@@ -1,0 +1,24 @@
+# Local x86_64 QA appliance only. Build ops/Dockerfile first as eventna-isolation-app.
+FROM eventna-isolation-app AS payload
+FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+RUN --mount=type=secret,id=proxy_ca,mode=0444,target=/etc/ssl/certs/ca-certificates.crt \
+    sed -i 's,http://deb.debian.org,https://deb.debian.org,g' /etc/apt/sources.list.d/debian.sources && \
+    apt-get update --error-on=any && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-remove \
+        qemu-system-x86 linux-image-cloud-amd64 busybox-static cpio
+COPY --from=payload /usr/local /guest/usr/local
+COPY --from=payload /usr/lib/x86_64-linux-gnu /guest/usr/lib/x86_64-linux-gnu
+COPY --from=payload /etc/ld.so.cache /guest/etc/ld.so.cache
+COPY --from=payload /app/app /guest/app/app
+COPY --from=payload /app/tools/production_gate.py /guest/app/tools/production_gate.py
+COPY ops/landlock/init /guest/init
+COPY ops/landlock/probe.py /guest/app/acceptance.py
+RUN set -eu; grep -q '^CONFIG_SECURITY_LANDLOCK=y' /boot/config-*; \
+    cp /boot/vmlinuz-* /kernel; chmod 444 /kernel; cd /guest; \
+    mkdir -p dev proc sys bin tmp lib64; cp /bin/busybox bin/busybox; \
+    ln -s usr/lib lib; ln -s /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 lib64/; \
+    chmod 755 init; chmod 644 app/acceptance.py; chmod 1777 tmp; \
+    find . -print0 | cpio --null --create --format=newc > /guest.cpio; \
+    gzip -1 /guest.cpio
+USER 10001:10001
+ENTRYPOINT ["timeout","240","qemu-system-x86_64","-accel","tcg","-cpu","max","-m","1024M","-smp","1","-nographic","-nodefaults","-no-reboot","-monitor","none","-serial","stdio","-nic","none","-kernel","/kernel","-initrd","/guest.cpio.gz","-append","console=ttyS0 rdinit=/init panic=-1 quiet random.trust_cpu=on"]
