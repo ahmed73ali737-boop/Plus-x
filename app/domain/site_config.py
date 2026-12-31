@@ -403,6 +403,9 @@ def public_config_without_answer_keys(config: dict) -> dict:
         result['records'] = [item for item in result['records'] if not (
             isinstance(item, dict) and item.get('kind') == 'session' and not item.get('enabled'))]
     for item in result.get('records', []):
+        if isinstance(item, dict) and item.get('kind') == 'session':
+            for internal in ('room_ref', 'speaker_refs', 'buffer_minutes'):
+                item.pop(internal, None)
         if isinstance(item, dict) and item.get('kind') == 'question':
             item.pop('correct', None)
     return result

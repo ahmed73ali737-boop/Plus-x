@@ -9,7 +9,8 @@ from app.application import site_admin
 from app.application.collection_service import collect as collect_submissions
 from app.application.device_service import heartbeat
 from app.application.public_service import build_public_bundle, build_public_poll_results
-from app.domain import now
+from app.domain import NotFound, fail, now
+from app.domain.schedule_calendar import calendar_bytes
 
 
 def install_public_routes(app, engine, public_origin):
@@ -30,6 +31,19 @@ def install_public_routes(app, engine, public_origin):
         response.headers['Cache-Control'] = 'no-store'
         with engine.connect() as tx:
             return build_public_bundle(tx, site_admin.site_by_slug(tx, slug), public_origin, source=source)
+
+    @app.get('/api/public/site/{slug}/schedule.ics', response_class=Response)
+    def public_schedule(slug: str):
+        with engine.connect() as tx:
+            site = site_admin.site_by_slug(tx, slug)
+            if site['kind'] != 'event' or not site['published_version']:
+                fail('SITE_NOT_FOUND', NotFound)
+            bundle = build_public_bundle(tx, site, public_origin)
+            if not bundle['schedule_feed']:
+                fail('SITE_NOT_FOUND', NotFound)
+        return Response(calendar_bytes(bundle, public_origin), media_type='text/calendar; charset=utf-8',
+                        headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+                                 'Content-Disposition': 'inline; filename="schedule.ics"'})
 
     @app.get('/api/public/site/{slug}/results')
     def public_results(slug: str):

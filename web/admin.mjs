@@ -305,6 +305,32 @@ function sessionFields(form,fields,record,site) {
   const speakers=field('المتحدثون','textarea',(record.speakers||[]).join('\n'),{
     maxlength:1400,placeholder:'اسم عام في كل سطر',rows:3});
   fields.room=room;fields.speakers=speakers;
+  fields.buffer_minutes=field('وقت التجهيز أو التنقّل بعد الجلسة بالدقائق','number',record.buffer_minutes||0,
+    {min:0,max:240,step:1,inputmode:'numeric'});
+  const extra=h('details',{class:'schedule-extra',open:!!(record.buffer_minutes||record.room_ref||record.speaker_refs)},
+    h('summary',{},'فترة التجهيز وربط الموارد'),fields.buffer_minutes.node,
+    h('small',{},'تحجز المدة القاعة والمتحدثين بعد نهاية الجلسة، دون تغيير الموعد الظاهر للزائر.'));
+  const refs=new Map();
+  if(site.workspace_schedule||record.room_ref||record.speaker_refs){
+    const pattern='[A-Za-z0-9][A-Za-z0-9_\\-]{0,39}';
+    const code=(label,value,placeholder)=>field(label,'text',value,{maxlength:40,pattern,placeholder,dir:'ltr',autocomplete:'off'});
+    fields.room_ref=code('رمز القاعة في المساحة',record.room_ref||'','HALL-1');
+    const rows=h('div',{class:'resource-fields'});
+    extra.append(h('p',{},'اختياري · وحّد الرمز في فعاليات مساحة العمل لمنع الحجز المتزامن حتى عند اختلاف الاسم. استخدم أحرفًا إنجليزية وأرقامًا وشرطات.'),
+      fields.room_ref.node,rows);
+    const initial=new Map((record.speakers||[]).map((name,i)=>[sessionResourceKey(name),record.speaker_refs?.[i]||'']));
+    function sync(){
+      const visible=new Set(speakerValues(speakers.input.value).slice(0,12));
+      for(const name of visible){
+        const key=sessionResourceKey(name);
+        if(!refs.has(key))refs.set(key,code('رمز المتحدث · '+name,initial.get(key)||'','SP-1'));
+      }
+      rows.replaceChildren(...Array.from(visible,name=>refs.get(sessionResourceKey(name)).node));
+      for(const key of refs.keys())if(!rows.contains(refs.get(key).node))refs.delete(key);
+    }
+    speakers.input.addEventListener('input',sync);sync();
+  }
+  extra.addEventListener('invalid',()=>{extra.open=true;},true);
   const rooms=resourceChoices(site.draft.records,'room');
   const people=resourceChoices(site.draft.records,'speakers');
   const list=h('datalist',{id:'session-rooms-'+newRequestKey()},rooms.map(([,name])=>h('option',{value:name})));
@@ -323,8 +349,9 @@ function sessionFields(form,fields,record,site) {
   const box=h('fieldset',{class:'resource-editor'},
     h('legend',{},'القاعة والمتحدثون'),
     h('p',{},'استخدم الأسماء المصرّح بنشرها فقط. ميّز المتشابه منها باسم الجهة. اكتب حتى 12 اسمًا، كل اسم في سطر.'),
-    h('div',{class:'resource-fields'},room.node,list,people.length?picker.node:null),speakers.node);
+    h('div',{class:'resource-fields'},room.node,list,people.length?picker.node:null),speakers.node,extra);
   form.insertBefore(box,fields.start.node);
+  return ()=>speakerValues(speakers.input.value).map(name=>refs.get(sessionResourceKey(name))?.input.value.trim().toUpperCase()||'');
 }
 function speakerValues(value) {
   return value.split(/\n|\|/u).map(name=>name.trim()).filter(Boolean);
@@ -367,7 +394,7 @@ function sessionTime(field, original) {
   return localInputToISO(field.value);
 }
 
-function reviewSessionTime(form,fields,enabled,record,site){
+function reviewSessionTime(form,fields,enabled,record,site,readRefs){
   const start=fields.start.input,end=fields.end.input,room=fields.room.input,speakers=fields.speakers.input;
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const summary=h('section',{class:'session-review',role:'status','aria-live':'polite','aria-atomic':'true'});
@@ -397,6 +424,11 @@ function reviewSessionTime(form,fields,enabled,record,site){
     }
     const roomKey=sessionResourceKey(room.value),names=speakerValues(speakers.value);
     const keys=new Set(names.map(sessionResourceKey));
+    const roomRef=fields.room_ref?.input.value.trim().toUpperCase(),refs=readRefs().filter(Boolean);
+    const buffer=Number(fields.buffer_minutes.input.value);
+    if(roomRef&&!roomKey)return error(room,msg('SESSION_REF_INVALID'));
+    if(refs.length!==new Set(refs).size)return error(speakers,msg('SESSION_SPEAKER_REFS_INVALID'));
+    if(!Number.isInteger(buffer)||buffer<0||buffer>240||(buffer&&!roomKey&&!keys.size))return error(room,msg('SESSION_BUFFER_INVALID'));
     const invalid=value=>Array.from(value).length>100||/[|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)||!/[\p{L}\p{N}]/u.test(sessionResourceKey(value));
     if(room.value.trim()&&invalid(room.value.trim()))return error(room,msg('SESSION_RESOURCE_INVALID'));
     if(names.some(invalid))return error(speakers,msg('SESSION_RESOURCE_INVALID'));
@@ -425,8 +457,10 @@ function reviewSessionTime(form,fields,enabled,record,site){
       summary.append(h('p',{},'الجلسة مخفية. فعّلها لمراجعة التداخل مع الجلسات الأخرى.'));
       return;
     }
+    const free=until+buffer*60000;
+    if(buffer)summary.append(h('p',{},'الموارد متاحة مجددًا في '+date.format(free)));
     const overlaps=site.draft.records.filter(other=>other.kind==='session'&&other.enabled&&other.code!==record.code
-      && Date.parse(other.start)<until && Date.parse(other.end)>from)
+      && Date.parse(other.start)<free && Date.parse(other.end)+Number(other.buffer_minutes||0)*60000>from)
       .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
     if (!overlaps.length) {
       summary.append(h('p',{},'لا يوجد تداخل مع الجلسات المفعّلة ذات المواعيد المكتملة في المسودة.'));
@@ -434,9 +468,9 @@ function reviewSessionTime(form,fields,enabled,record,site){
     }
     const clashes=[];
     for(const item of overlaps){
-      if(roomKey&&sessionResourceKey(item.room)===roomKey)clashes.push([room,'القاعة '+item.room,item.title]);
-      for(const person of item.speakers||[]){
-        if(keys.has(sessionResourceKey(person)))clashes.push([speakers,'المتحدث '+person,item.title]);
+      if((roomKey&&sessionResourceKey(item.room)===roomKey)||(roomRef&&roomRef===item.room_ref?.toUpperCase()))clashes.push([room,'القاعة '+item.room,item.title]);
+      for(const [i,person] of (item.speakers||[]).entries()){
+        if(keys.has(sessionResourceKey(person))||refs.includes(item.speaker_refs?.[i]?.toUpperCase()))clashes.push([speakers,'المتحدث '+person,item.title]);
       }
     }
     if(clashes.length){
@@ -450,7 +484,7 @@ function reviewSessionTime(form,fields,enabled,record,site){
       h('ul',{},overlaps.slice(0,5).map(item=>h('li',{},item.title+' · '+date.format(Date.parse(item.start))+' حتى '+date.format(Date.parse(item.end))))));
     if (overlaps.length>5) summary.append(h('p',{},'عدد الجلسات المتداخلة الأخرى '+(overlaps.length-5)));
   }
-  for(const control of [start,end,enabled.input,room,speakers])control.addEventListener('input',render);
+  form.addEventListener('input',render);
   render();
   return render;
 }
@@ -459,10 +493,10 @@ function editRecord(record,kind){const site=current,siteId=site.id,viewRevision=
 add('code','رمز ثابت — أحرف وأرقام إنجليزية');add('title',kind==='question'||kind==='poll'?'نص السؤال':'العنوان');add('body','التفاصيل أو الوصف','textarea');add('order','ترتيب الظهور','number');const enabled=check('مفعّل وظاهر',r.enabled);form.append(enabled.node);
 if(['question','poll'].includes(kind)){const opts=Object.entries(types).filter(([k])=>kind!=='poll'||['single_choice','multiple_choice','image_choice','rating','ranking','emoji'].includes(k));fields.qtype=selectField('نوع السؤال',opts,r.qtype||'single_choice');form.append(fields.qtype.node);add('options','الخيارات: كل سطر «المفتاح | العنوان | رابط الصورة الاختياري»','textarea',(r.options||[]).map(o=>[o.key,o.label,o.media||''].join(' | ')).join('\n'));add('min','أقل قيمة رقمية','number',r.min??1);add('max','أعلى قيمة رقمية','number',r.max??5);add('rows','صفوف المصفوفة — كل صف بسطر','textarea',(r.rows||[]).join('\n'));if(kind==='question'){add('form_id','مجموعة الاستبيان — الرموز المتطابقة تشكّل نموذجًا واحدًا','text',r.form_id||'main');add('show_if_code','أظهره فقط إذا أجاب عن سؤال سابق برمز — اختياري','text',r.show_if?.code||'');add('show_if_equals','الإجابة التي تُظهر السؤال','text',r.show_if?.equals||'');add('correct','الإجابة الصحيحة للاختبار — مفتاح الخيار مثل o1','text',r.correct||'');add('score','درجة السؤال / الاختبار','number',r.score??1);}else{fields.poll_style=selectField('نموذج التصويت',[['quick','تصويت سريع'],['image_battle','منافسة صور'],['live','تصويت حي'],['rating','تصويت تقييم'],['secret','تصويت سري']],r.poll_style||'quick');form.append(fields.poll_style.node);fields.status=selectField('حالة التصويت',[['open','مفتوح'],['closed','مغلق']],r.status||'open');form.append(fields.status.node);fields.show_results=check('عرض النتائج العامة',r.show_results??true);form.append(fields.show_results.node);add('start','موعد فتح التصويت','datetime-local');add('end','موعد إغلاق التصويت','datetime-local');form.append(h('p',{class:'notice small'},'لجولة جديدة أو تغيير الخيارات بعد بدء الأصوات استخدم رمز تصويت جديدًا.'));}fields.required=check('إجابة إلزامية داخل النموذج — لا تتعلق ببيانات الهوية',r.required);form.append(fields.required.node);}
 else{add('media','صورة أو فيديو — رابط HTTPS أو مسار مرفوع');fields.media_type=selectField('نوع الوسيط',[['image','صورة'],['video','فيديو']],r.media_type||'image');form.append(fields.media_type.node);add('url','رابط المتابعة أو العرض — HTTPS / tel / mailto');add('tag','تصنيف / وسم');if(kind==='service'){fields.subtype=selectField('نوع ما يتم عرضه',[['service','خدمة'],['product','منتج'],['platform','منصة'],['app','تطبيق'],['solution','حل'],['feature','ميزة'],['package','باقة'],['offer','عرض']],r.subtype||'service');form.append(fields.subtype.node);}if(['session','ad','offer'].includes(kind)){add('start','تاريخ ووقت البداية','datetime-local');add('end','تاريخ ووقت النهاية','datetime-local');}if(kind==='ad'){fields.format=selectField('قالب الإعلان',[['spotlight','إبراز'],['banner','شريط عريض'],['visual','مرئي'],['compact','مختصر']],r.format||'spotlight');form.append(fields.format.node);fields.placement=selectField('موضع الإعلان',[['all','بين جميع الأقسام'],...site.draft.sections.map(s=>[s.key,'بعد '+s.title])],r.placement||'all');form.append(fields.placement.node);}if(kind==='fact'){add('value','القيمة','number',r.value??0).input.step='any';add('unit','الوحدة مثل % / خدمة');add('source','مصدر الرقم أو الحقيقة');fields.display=selectField('طريقة العرض',[['number','بطاقة رقمية'],['percentage','نسبة مئوية'],['bar','شريط مقارنة'],['trend','اتجاه / تغير'],['comparison','مقارنة'],['timeline','خط زمني'],['donut','حلقة'],['text','حقيقة نصية']],r.display||'number');form.append(fields.display.node);const maximum=add('maximum','المقام أو الحد الأعلى للنسبة','number',r.maximum??100);maximum.input.step='any';maximum.input.min='1';maximum.input.max='1000000000000';factData=factDataEditor(r,fields.display);form.append(factData.node);}}
-if(kind==='session')sessionFields(form,fields,r,site);
-const validateTime=kind==='session'?reviewSessionTime(form,fields,enabled,r,site):null;
+const readRefs=kind==='session'?sessionFields(form,fields,r,site):null;
+const validateTime=readRefs?reviewSessionTime(form,fields,enabled,r,site,readRefs):null;
 const saveRecordBtn=h('button',{type:'submit',class:'btn'},'فحص وحفظ المادة');
-const dialog=modal((record?'تعديل ':'إضافة ')+labels[kind],form,true);form.append(saveRecordBtn,button('رفع وسائط',upload,'btn secondary'));let savingRecord=false;form.addEventListener('submit',async ev=>{ev.preventDefault();if(savingRecord)return;if(validateTime){validateTime();if(!form.reportValidity())return;}savingRecord=true;saveRecordBtn.disabled=true;const previous=structuredClone(site.draft);try{const x={...r,kind};for(const[k,f]of Object.entries(fields))x[k]=f.input.type==='checkbox'?f.input.checked:f.input.type==='datetime-local'?(validateTime?sessionTime(f.input,r[k]):localInputToISO(f.input.value)):f.input.value;x.enabled=enabled.input.checked;if(kind==='session'){x.speakers=speakerValues(x.speakers);x.room=x.room.trim();}if(kind==='fact'&&factData)Object.assign(x,factData.values());if(['question','poll'].includes(kind)){x.options=(x.options||'').split('\n').filter(s=>s.trim()).map((line,i)=>{const vals=line.split('|').map(s=>s.trim());return vals.length===1?{key:'o'+(i+1),label:vals[0],media:''}:{key:vals[0],label:vals[1],media:vals[2]||''};});x.rows=(x.rows||'').split('\n').filter(s=>s.trim());x.show_if=x.show_if_code?{code:x.show_if_code,equals:x.show_if_equals}:null;}const idx=record?site.draft.records.findIndex(x=>x.code===record.code):-1;if(idx>=0)site.draft.records[idx]=x;else site.draft.records.push(x);await save(site);if(current?.id===siteId&&adminViewRevision===viewRevision&&siteSelectionRevision===selectionRevision)await reload();dialog.close();}catch(e){site.draft=previous;toast(msg(e),true);}finally{savingRecord=false;saveRecordBtn.disabled=false;}});}
+const dialog=modal((record?'تعديل ':'إضافة ')+labels[kind],form,true);form.append(saveRecordBtn,button('رفع وسائط',upload,'btn secondary'));let savingRecord=false;form.addEventListener('submit',async ev=>{ev.preventDefault();if(savingRecord)return;if(validateTime){validateTime();if(!form.reportValidity())return;}savingRecord=true;saveRecordBtn.disabled=true;const previous=structuredClone(site.draft);try{const x={...r,kind};for(const[k,f]of Object.entries(fields))x[k]=f.input.type==='checkbox'?f.input.checked:f.input.type==='datetime-local'?(validateTime?sessionTime(f.input,r[k]):localInputToISO(f.input.value)):f.input.value;x.enabled=enabled.input.checked;if(kind==='session'){x.speakers=speakerValues(x.speakers);x.room=x.room.trim();x.speaker_refs=readRefs();x.buffer_minutes=Number(x.buffer_minutes||0);if(x.room_ref)x.room_ref=x.room_ref.trim().toUpperCase();}if(kind==='fact'&&factData)Object.assign(x,factData.values());if(['question','poll'].includes(kind)){x.options=(x.options||'').split('\n').filter(s=>s.trim()).map((line,i)=>{const vals=line.split('|').map(s=>s.trim());return vals.length===1?{key:'o'+(i+1),label:vals[0],media:''}:{key:vals[0],label:vals[1],media:vals[2]||''};});x.rows=(x.rows||'').split('\n').filter(s=>s.trim());x.show_if=x.show_if_code?{code:x.show_if_code,equals:x.show_if_equals}:null;}const idx=record?site.draft.records.findIndex(x=>x.code===record.code):-1;if(idx>=0)site.draft.records[idx]=x;else site.draft.records.push(x);await save(site);if(current?.id===siteId&&adminViewRevision===viewRevision&&siteSelectionRevision===selectionRevision)await reload();dialog.close();}catch(e){site.draft=previous;toast(msg(e),true);}finally{savingRecord=false;saveRecordBtn.disabled=false;}});}
 async function upload(){return openRegisteredMediaUpload({siteId:current.id});}
 function fileBase64(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(file);});}
 function imports(){
@@ -531,7 +565,7 @@ function imports(){
     h('p',{class:'muted'},'الاستيراد يضيف إلى المسودة فقط. لا ينشر تلقائيًا ولا يستورد أصواتًا أو إحصاءات حضور مصطنعة.'),
     h('a',{href:'/templates/PulseX_Windows04_Import.xlsx',class:'btn secondary',download:true},'تنزيل قالب Excel لجميع مواد الصفحة'),
     h('div',{class:'import-sessions'},h('strong',{},'استيراد برنامج الجلسات'),
-      h('p',{},'أدخل القاعة في room وأسماء المتحدثين في speakers وافصل الأسماء بعلامة |. استخدم التوقيت مع فرق المنطقة الزمنية.'),
+      h('p',{},'أدخل القاعة في room وأسماء المتحدثين في speakers وافصل الأسماء بعلامة |. أضف مدة التجهيز في buffer_minutes. في المساحات استخدم room_ref وspeaker_refs بالترتيب نفسه.'),
       h('div',{class:'actions'},h('a',{href:'/templates/Eventna_Sessions.xlsx',download:true},'قالب الجلسات Excel'),
         h('a',{href:'/templates/Sessions.csv',download:true},'قالب الجلسات CSV'))),
     chosen.node,input,paste.node,preview,result));
@@ -778,17 +812,57 @@ async function auditTab(){
   host.append(h('p',{class:'lead'},'سجل للعمليات الإدارية المهمة: الدخول، الحفظ، النشر، الاستيراد، إنشاء الحسابات وغيرها.'),list);
 }
 async function messagingTab(){
-  const state=await api('/api/admin/integrations/messaging');
-  host.append(h('div',{class:'notice small'},'يتحقق Pulse X من ملكية رقم الهاتف عبر مزود تختاره هنا. المفتاح لا يُحفظ في القاعدة: تُدخل اسم متغير بيئة بصيغة env:NAME يقرؤه الخادم.'));
-  const provider=selectField('المزود',Object.entries(state.providers).map(([k,v])=>[k,v.title]),state.setting.provider);
-  const url=field('عنوان البوابة (HTTPS، أو http على loopback)','url',state.setting.url||'',{dir:'ltr',placeholder:'https://gateway.example.com'});
-  const ref=field('مرجع المفتاح','text',state.setting.key_ref||'',{dir:'ltr',placeholder:'env:PULSEX_CHANNELS_API_KEY'});
-  const status=h('p',{class:'muted'});
-  const paint=s=>{const gw=provider.input.value==='channel_gateway';url.node.hidden=!gw;ref.node.hidden=!gw;status.textContent='المصدر الحالي: '+({settings:'الإعدادات',environment:'متغيرات البيئة',none:'غير مهيأ'})[s.source]+' · '+(s.active?'مفعّل':'غير مفعّل')+(s.key_ref_resolves===false?' · المتغير المشار إليه غير مضبوط على الخادم':'');};
-  provider.input.addEventListener('change',()=>paint(state));paint(state);
-  const save=button('حفظ',async()=>{const body={provider:provider.input.value};if(body.provider==='channel_gateway'){body.url=url.input.value.trim();body.key_ref=ref.input.value.trim();}Object.assign(state,await api('/api/admin/integrations/messaging',body,'PUT'));paint(state);toast('حُفظ مزود الرسائل.');});
-  const test=button('اختبار الوصول',async()=>{const r=await api('/api/admin/integrations/messaging/test',{});toast(!r.configured?'غير مهيأ.':r.reachable?'البوابة متاحة (لا تُرسل أي رسالة).':'تعذر الوصول إلى البوابة.',!(r.configured&&r.reachable));},'btn secondary');
-  host.append(h('div',{class:'card form-card'},provider.node,url.node,ref.node,status,h('div',{class:'actions'},save,test)));
+  const path='/api/admin/integrations/messaging',view=adminViewRevision;
+  let state=await api(path);
+  if(view!==adminViewRevision)return;
+  const provider=selectField('مزود رسائل التحقق',[['none','إيقاف الرسائل'],['channel_gateway','بوابة الرسائل']],state.setting.provider);
+  const url=field('عنوان البوابة','url',state.setting.url||'',{dir:'ltr',placeholder:'https://gateway.example.com'});
+  const ref=field('مرجع المفتاح','text',state.setting.key_ref||'',{dir:'ltr',placeholder:'env:PULSEX_CHANNELS_API_KEY',autocomplete:'off'});
+  const status=h('p',{class:'muted'}),feedback=h('p',{role:'status','aria-live':'polite'});
+  const draft=()=>provider.input.value==='none'?{provider:'none'}:
+    {provider:'channel_gateway',url:url.input.value.trim(),key_ref:ref.input.value.trim()};
+  const source={settings:'الإعدادات المحفوظة',environment:'متغيرات البيئة',none:'لا يوجد مزود'};
+  let busy=false,dirty=false;
+  function paint(){
+    const gw=provider.input.value==='channel_gateway';
+    url.node.hidden=!gw;ref.node.hidden=!gw;
+    for(const item of [provider,url,ref])item.input.disabled=busy;
+    save.disabled=preview.disabled=busy;
+    test.disabled=busy||dirty||!state.active;
+    status.textContent=state.setting.invalid?'تعذّرت قراءة الإعداد المحفوظ. توقفت الرسائل إلى أن تحفظ إعدادًا صالحًا.':
+      source[state.source]+' · '+(state.active?'مفعّل':'غير مفعّل')+(state.key_ref_resolves===false?' · مرجع المفتاح غير متاح':'');
+  }
+  async function run(action){
+    if(busy)return;
+    busy=true;paint();feedback.textContent='جارٍ التحقق…';
+    try{
+      if(action==='probe'){
+        const r=await api(path+'/test',{});
+        feedback.textContent=r.reachable?'استجابت البوابة المحفوظة دون إرسال رسالة.':'تعذر الوصول إلى البوابة المحفوظة.';
+      }else if(action==='save'){
+        const body=draft();
+        if(!confirm(body.provider==='none'?'إيقاف خدمة رسائل التحقق، بما في ذلك إعداد البيئة؟':'تطبيق إعداد البوابة على طلبات التحقق القادمة؟')){feedback.textContent='لم تُحفظ التغييرات.';return;}
+        state=await api(path,body,'PUT');dirty=false;
+        url.input.value=state.setting.url||'';ref.input.value=state.setting.key_ref||'';
+        feedback.textContent='تم حفظ الإعداد.';
+      }else{
+        const result=await api(path+'/preview',draft());
+        feedback.textContent=result.provider==='none'?'الحفظ سيوقف رسائل التحقق.':result.would_activate?
+          'الصيغة صحيحة ومرجع المفتاح متاح. لم يتم الاتصال أو الحفظ.':'المفتاح غير متاح على الخادم. لن تعمل الرسائل بهذا الإعداد.';
+      }
+    }catch(error){feedback.textContent=msg(error);}
+    finally{busy=false;paint();}
+  }
+  const preview=button('فحص دون اتصال',()=>run('preview'),'btn secondary');
+  const save=button('حفظ الإعداد',()=>run('save'));
+  const test=button('اختبار البوابة المحفوظة',()=>run('probe'),'text-btn');
+  for(const item of [provider,url,ref])item.input.addEventListener('input',()=>{
+    dirty=true;feedback.textContent='تغييرات غير محفوظة. يمكنك فحصها قبل التطبيق.';paint();
+  });
+  paint();
+  host.append(h('section',{class:'card form-card'},h('h2',{},'رسائل التحقق من الهاتف'),status,
+    h('p',{},'اكتب مرجع متغير البيئة فقط. لا تضع قيمة المفتاح هنا. يتصل اختبار البوابة بالإعداد المحفوظ دون إرسال رسالة.'),
+    provider.node,url.node,ref.node,h('div',{class:'actions'},preview,save,test),feedback));
 }
 function settings(){
   host.append(h('a',{href:'/account',class:'btn secondary'},'حسابي ورقم الهاتف'));

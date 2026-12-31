@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 NODE_TESTS = (
     'sdk_js_test', 'livewall_smoke', 'storyboard_core_smoke', 'storyboard_ui_contract',
-    'session_ui_contract', 'uhef_help_contract', 'event_calendar', 'agenda_state',
+    'session_ui_contract', 'uhef_help_contract', 'event_calendar', 'agenda_state', 'agenda_transfer',
 )
 PYTHON_TESTS = (
     'tests/test_architecture.py', 'tests/test_domain.py', 'tests/test_use_cases.py',
@@ -27,6 +27,7 @@ PYTHON_TESTS = (
     'tests/test_invitations_ui_contract.py', 'tests/test_certificate_spreadsheet.py',
     'tests/test_certificates.py::test_server_exports_and_private_image_snapshot',
     'tests/test_metrics_reporting_privacy.py', 'tests/test_guest_frontend_security.py',
+    'tests/test_workspace_schedule.py', 'tests/test_postgres_pitr_rehearsal.py', 'tests/test_readiness_boundaries.py',
     'tests/test_session_resources.py', 'tests/test_shared_auth_runtime.py',
     'tests/test_shared_organizer_authorization.py', 'tests/test_pilot.py::test_each_csv_template_valid',
     'tests/test_pilot.py::test_xlsx_template_is_valid', 'tests/test_pilot.py::test_import_stale_preview_blocked',
@@ -87,6 +88,9 @@ def main():
     check('session resources', python, 'tests/browser_session_resources.py')
     check('invitation responses', python, 'tests/browser_invitation_responses.py')
     check('gate selection', python, 'tests/browser_gate_selection.py')
+    check('gate reconciliation', python, 'tests/browser_gate_reconciliation.py')
+    check('agenda transfer', python, 'tests/browser_agenda_transfer.py')
+    check('workspace schedule', python, 'tests/browser_workspace_schedule.py')
     report = {'scope': 'local web working tree only', 'checks': results}
     (output / 'checks.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     failures = [name for name, state in results.items() if state != 'passed']

@@ -31,6 +31,15 @@ class SqlSiteRepository:
     def list_all(self, tx):
         return [dict(row) for row in tx.execute(select(sites)).mappings()]
 
+    def peer_event_configs(self, tx, tenant_id, exclude_id):
+        from app.infrastructure.persistence.resource_ownership_tables import resource_ownerships as owners
+        joined = sites.join(owners, and_(owners.c.resource_id == sites.c.id, owners.c.kind == 'event')).join(
+            versions, and_(versions.c.site_id == sites.c.id, versions.c.version == sites.c.published_version))
+        query = select(versions.c.config).select_from(joined).where(
+            sites.c.kind == 'event', owners.c.tenant_id == tenant_id, sites.c.id != exclude_id)
+        with tx.execute(query.execution_options(yield_per=20)) as result:
+            yield from result.scalars()
+
     def published_events(self, tx):
         query = select(sites).where(sites.c.kind == 'event', sites.c.published_version > 0)
         return [dict(row) for row in tx.execute(query).mappings()]

@@ -73,10 +73,13 @@ function fold(line) {
   return result;
 }
 
-export function calendarText(entries, now = new Date(), reminderMinutes = 0) {
+export function calendarText(entries, now = new Date(), reminderMinutes = 0, calendarName = '') {
   if (![0, 10, 15, 30, 60].includes(reminderMinutes)) throw new RangeError('CALENDAR_INVALID_REMINDER');
   if (!Array.isArray(entries) || !entries.length) throw new RangeError('CALENDAR_EMPTY');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eventna//Public Agenda//AR', 'CALSCALE:GREGORIAN'];
+  // RFC 7986 and clients that still use the older calendar name extension.
+  const name = text(calendarName).trim();
+  if (name) lines.push('NAME:' + name, 'X-WR-CALNAME:' + name);
   const stamp = utc(now);
   const seen = new Set();
   for (const entry of entries) {

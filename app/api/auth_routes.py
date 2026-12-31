@@ -2,7 +2,7 @@
 
 Direct phone/password signup. No OTP or unauthenticated password resets.
 """
-from fastapi import Request
+from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
 from app.api.account_request_expiry import account_request_expiry
@@ -131,6 +131,13 @@ def install_auth_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return messaging_settings.save(tx, user, body)
+
+    @app.post('/api/admin/integrations/messaging/preview')
+    def messaging_preview(body: dict, request: Request, response: Response):
+        response.headers['Cache-Control'] = 'no-store'
+        with engine.begin() as tx:
+            user, _ = identify(request, tx, True)
+            return messaging_settings.preview(user, body)
 
     @app.post('/api/admin/integrations/messaging/test')
     def messaging_test(request: Request):

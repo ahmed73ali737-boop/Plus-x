@@ -1,4 +1,4 @@
-import {h,api,button,modal,field,selectField} from './ui.mjs';
+import {h,api,button,modal,field,selectField,download} from './ui.mjs';
 
 const labels={export_retention:'سجل مدد حفظ الصادرات',tax_credits:'الإشعارات الدائنة التجريبية',analytics_handoffs:'إيصالات تسليم مراجع التحليلات',download_transfers:'قياس إرسال التنزيلات',download_receipts:'إيصالات وصول بيانات التنزيل',download_totals:'طلبات التنزيل والبايتات المصرح بها',event_chat_archives:'أرشفة محادثات الفعاليات',event_chat_links:'روابط المحادثات بالفعاليات',chat_rooms:'غرف المحادثة',chat_messages:'رسائل المحادثة',chat_files:'مرفقات المحادثة',moderation_reports:'بلاغات المراجعة',support_tickets:'تذاكر الدعم',support_messages:'ردود الدعم',audit_exports:'مهام التصدير',consent_receipts:'إثباتات الموافقة',subscriptions:'الاشتراكات',invoices:'الفواتير',billing_receipts:'إيصالات الفوترة',site_pages:'الصفحات والفعاليات المرتبطة',published_versions:'نسخ النشر',visitor_submissions:'مشاركات الزوار'};
 Object.assign(labels,{moderation_consents:'موافقات مشاركة البلاغات',moderation_delegations:'تفويضات مراجعة البلاغات',moderation_decisions:'قرارات البلاغات والاعتراضات',ad_campaigns:'الحملات المحلية',campaign_receipts:'إيصالات إجراءات الحملات',campaign_material_versions:'نسخ المواد المعتمدة',campaign_approvals:'اعتمادات الحملات',campaign_decisions:'قرارات الحملات',access_transitions:'انتقالات سياسة الإتاحة',access_receipts:'إيصالات مهلة السماح',analytics_snapshots:'لقطات التقارير المحتفظ بها',analytics_rules:'قواعد التنبيه المحلي',analytics_schedules:'جدولة التنبيهات وموافقاتها الحالية',analytics_alert_events:'وقائع التنبيه المحلي',registered_media:'وسائط عامة مسندة للمساحة',registered_media_receipts:'إيصالات إسناد الوسائط',export_byte_receipts:'إيصالات بايتات التصدير',storage_reservations:'حجوزات التخزين',owner_recovery_cases:'طلبات استعادة الملكية',owner_recovery_attestations:'إقرارات أهلية الاستعادة والإخطار',owner_recovery_decisions:'قرارات استعادة الملكية',registration_notice_events:'سجلات التسجيل وإقرارات النص'});
@@ -59,17 +59,37 @@ function render(body,data){
   body.append(h('h3',{},'نطاقات تحتاج تحديدًا مستقلاً'),h('ul',{},data.inventory.unknown_scopes.map(name=>h('li',{},unknown[name]||name))));
 }
 
+// Deliberate allow-list. No tenant identity, owner, record text, storage paths or secrets.
+export function retentionReview(data){
+  return {
+    format:'eventna-retention-review-v1',as_of:data.as_of,preview_hash:data.preview_hash,
+    erasure_authorized:false,legal_hold:data.closure.legal_hold,retain_until:data.closure.retain_until,
+    blockers:data.blockers.map(code=>({code,label:blockers[code]||code})),
+    unresolved:data.inventory.unknown_scopes.map(code=>({code,label:unknown[code]||code})),
+    categories:data.inventory.categories.map(({category,records,treatment})=>({
+      category,label:labels[category]||category,records,treatment,disposition:data.review.dispositions?.[category]
+    }))
+  };
+}
+
 export function retentionPreviewButton(tid){
   return button('معاينة بيانات الاحتفاظ والمتطلبات المتبقية',async()=>{
     const body=h('div',{}),stamp=h('p',{'aria-live':'polite'});
-    const refresh=button('تحديث معاينة الاحتفاظ',load);
+    const refresh=button('تحديث معاينة الاحتفاظ',()=>load(false));
+    const receipt=h('button',{type:'button',class:'btn secondary',onclick:()=>load(true)},'تنزيل ملخص المراجعة');
+    receipt.disabled=true;
     const dialog=modal('معاينة الاحتفاظ',h('div',{},
       h('p',{class:'notice'},'هذه معاينة للسجلات المرتبطة بالمساحة، ولا تحذف بيانات أو تعتمد المحو. لا تشمل فحص الملفات الفعلية أو النسخ الاحتياطية.'),
-      refresh,stamp,body),true);
+      h('div',{class:'actions'},refresh,receipt),
+      h('p',{class:'muted'},'يشمل الملخص جميع الفئات وأعداد السجلات وموانع المحو دون أسماء الأعضاء أو تفاصيل المحتوى. لا يمثّل إذنًا بالحذف.'),
+      stamp,body),true);
     const path=location.pathname;
     let previous;
-    async function load(){
-      refresh.disabled=true;
+    let pending=false;
+    async function load(exporting=false){
+      if(pending)return;
+      pending=true;
+      refresh.disabled=true;receipt.disabled=true;
       stamp.textContent='جارٍ جلب الجرد…';
       body.replaceChildren();
       try{
@@ -78,11 +98,18 @@ export function retentionPreviewButton(tid){
         const delta=previous?(data.preview_hash===previous?' · لم تتغير الأعداد وحالة الاحتفاظ':' · تغير الجرد أو حالة الاحتفاظ'):'';
         stamp.textContent='وقت المعاينة '+new Date(data.as_of).toLocaleString('ar-YE')+delta;
         render(body,data);
+        if(exporting){
+          if(previous===data.preview_hash){
+            download('retention-review.json',JSON.stringify(retentionReview(data),null,2));
+            stamp.textContent+=' · تم إعداد الملخص';
+          }else stamp.textContent+=' · راجع التغييرات قبل تنزيل الملخص مجددًا.';
+        }
         previous=data.preview_hash;
+        receipt.disabled=false;
       }catch(error){
         body.replaceChildren();
         stamp.textContent=[401,403,404].includes(error.status)?'تعذر الوصول إلى الجرد. تحقق من صلاحية المالك.':'تعذر جلب المعاينة. أعد المحاولة.';
-      }finally{refresh.disabled=false;}
+      }finally{pending=false;refresh.disabled=false;}
     }
     await load();
   },'btn secondary');

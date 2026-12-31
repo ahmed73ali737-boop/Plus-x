@@ -52,7 +52,7 @@ def parse(body):
                 else:
                     allowed = set(COMMON)
                     if sheet == 'Sessions':
-                        allowed.update(('room', 'speakers'))
+                        allowed.update(('room', 'speakers', 'room_ref', 'speaker_refs', 'buffer_minutes'))
                     if set(r) - allowed:
                         fail('UNKNOWN_COLUMN:'+','.join(sorted(set(r)-allowed)))
                     raw={**r,'kind':SHEETS[sheet]}
@@ -60,6 +60,10 @@ def parse(body):
                         if not isinstance(raw['speakers'], str):
                             fail('SESSION_SPEAKERS_INVALID')
                         raw['speakers'] = raw['speakers'].split('|')
+                    if sheet == 'Sessions' and raw.get('speaker_refs'):
+                        if not isinstance(raw['speaker_refs'], str):
+                            fail('SESSION_SPEAKER_REFS_INVALID')
+                        raw['speaker_refs'] = [ref.strip() for ref in raw['speaker_refs'].split('|')]
                     if raw.get('show_if_code'):raw['show_if']={'code':raw['show_if_code'],'equals':str(raw.get('show_if_equals',''))}
                     if options.get(raw.get('code')):raw['options']=options[raw['code']]
                     if raw.get('enabled')=='': raw['enabled']=True

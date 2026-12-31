@@ -13,7 +13,7 @@ from app.application.audit_service import new_id, write_audit
 from app.application.event_visibility import event_id_for_site, require_public_event
 from app.application.phone_accounts import contact_identity
 from app.application.ports import persistence
-from app.application.publishing import publish_site_version
+from app.application.publishing import check_workspace_schedule, publish_site_version
 from app.domain import DomainError, normalize_config, now, text
 from app.domain.session_resources import SessionConflict
 from app.domain.organizations import (
@@ -168,6 +168,7 @@ def create_site(tx, user, body: dict) -> dict:
 def admin_site_view(tx, user, site_id: str) -> dict:
     site = dict(require_read_scope(tx, user, site_id))
     site['can_manage'] = can_manage(tx, user, site)
+    site['workspace_schedule'] = bool(site['kind'] == 'event' and resource_tenant(tx, 'event', site_id))
     site['event_slug'] = get_site(tx, site['event_id'])['slug'] if site['event_id'] else None
     return site
 
@@ -176,6 +177,7 @@ def save_draft(tx, user, site_id: str, revision, config: dict, authorize) -> dic
     site = require_scope(tx, user, site_id)
     authorize(user, site, 'event.configure')
     revision = require_draft_revision(site, revision)
+    check_workspace_schedule(tx, site, config)
     require_draft_saved(persistence.sites.save_draft(tx, site_id, revision, config))
     write_audit(tx, user, site_id, 'draft_saved', {'revision': revision + 1})
     return {'draft_rev': revision + 1}
@@ -226,7 +228,8 @@ def preview_import(tx, user, site: dict, records: list, errors: list, ignored_sh
             errors.append({'sheet': '', 'row': 0, 'error': 'CODE_EXISTS:' + record['code']})
     if not errors:
         try:
-            normalize_config({**site['draft'], 'records': site['draft']['records'] + records})
+            candidate = normalize_config({**site['draft'], 'records': site['draft']['records'] + records})
+            check_workspace_schedule(tx, site, candidate)
         except SessionConflict as error:
             errors.append({'sheet': 'Sessions', 'row': 0, 'error': error.code, 'sessions': error.sessions})
         except DomainError as error:
@@ -247,6 +250,7 @@ def commit_import(tx, user, site_id: str, import_id: str) -> dict:
         return {'status': 'already_committed', 'added': len(job['records'])}
     ContentImport.require_committable(job, site['draft_rev'])
     config = normalize_config({**site['draft'], 'records': site['draft']['records'] + job['records']})
+    check_workspace_schedule(tx, site, config)
     if not persistence.sites.save_draft(tx, site_id, job['base_rev'], config):
         ContentImport.stale_draft()
     persistence.site_admin.mark_import_committed(tx, import_id)

@@ -141,6 +141,11 @@ def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, au
     elif site['kind'] == 'agency' and site['id'] not in allowed_agencies:
         visibility_reason = 'PARTICIPATION_NOT_PUBLIC'
     config = current['config'] if draft else public_config_without_answer_keys(current['config'])
+    if site['kind'] == 'event' and not draft and not authorized_event_id:
+        site_calendar = (get_visibility(tx, site['id']) == 'public'
+                         and any(s['key'] == 'event' and s['enabled'] for s in config.get('sections', [])))
+    else:
+        site_calendar = False
     campaign_projection = None
     if not draft:
         config, campaign_projection = ad_campaigns.public_projection(tx, site, config, source=source, at=at)
@@ -151,7 +156,7 @@ def build_public_bundle(tx, site, public_origin: str, draft: bool = False, *, au
                 tx, parent, event['config'], source=source, at=at, embedded=True)
     return {
         'id': site['id'], 'slug': site['slug'], 'kind': site['kind'], 'event_id': site['event_id'],
-        'version': current['version'],
+        'version': current['version'], 'schedule_feed': site_calendar,
         'config': config, 'ad_campaigns': campaign_projection,
         'legal_policy': policy_projection(site['id'], current['version'], current['config'], current['published_at']),
         'published_at': current['published_at'], 'event': event, 'agencies': children, 'events': events,

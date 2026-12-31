@@ -567,6 +567,12 @@ Object.assign(messages, {
   TENANT_ROLE_ASSIGNMENT_NOT_FOUND:'تعيين الدور المطلوب غير موجود.'
 });
 Object.assign(messages,{
+  SESSION_REF_INVALID:'استخدم رمزًا من 1 إلى 40 حرفًا إنجليزيًا أو رقمًا أو شرطة، وأضف الاسم المرتبط به.',
+  SESSION_SPEAKER_REFS_INVALID:'أدخل رمزًا مختلفًا لكل متحدث وبنفس ترتيب الأسماء أو اترك الرموز فارغة.',
+  SESSION_BUFFER_INVALID:'أدخل مدة تجهيز أو تنقل من صفر إلى 240 دقيقة لمورد محدد.',
+  SESSION_WORKSPACE_REQUIRED:'اربط الفعالية بمساحة عمل قبل استخدام رموز الموارد المشتركة.',
+  SESSION_WORKSPACE_ROOM_BUSY:'رمز القاعة محجوز في فعالية أخرى في المساحة خلال الموعد أو فترة التجهيز.',
+  SESSION_WORKSPACE_SPEAKER_BUSY:'رمز المتحدث محجوز في فعالية أخرى في المساحة خلال الموعد أو فترة التنقل.',
   SESSION_RESOURCE_INVALID:'اكتب اسمًا واضحًا لا يتجاوز 100 حرف، دون رموز تحكّم أو فواصل عمودية داخل الاسم.',
   SESSION_SPEAKERS_INVALID:'أدخل حتى 12 اسمًا للمتحدثين.',
   SESSION_SPEAKER_DUPLICATE:'تكرّر اسم متحدث في الجلسة. ميّز الأسماء المتشابهة بإضافة اسم الجهة.',

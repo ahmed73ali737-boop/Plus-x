@@ -1,7 +1,7 @@
-"""Room and speaker availability in one site's schedule. Never link to private guest records."""
+"""Room and speaker availability within a site and by explicit workspace references. Never link to private guest records."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 import re
@@ -37,6 +37,22 @@ def _label(raw) -> str:
     return value
 
 
+def _ref(value):
+    if value is None or value == '':
+        return ''
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,39}', value.strip()):
+        fail('SESSION_REF_INVALID')
+    return value.strip().upper()
+
+
+def _minutes(value):
+    if value is None or value == '':
+        return 0
+    if type(value) not in (str, int) or not re.fullmatch(r'[0-9]{1,3}', str(value)) or int(value) > 240:
+        fail('SESSION_BUFFER_INVALID')
+    return int(value)
+
+
 def session_fields(raw: dict) -> dict:
     """Canonical bounded fields. Keep unassigned legacy records unchanged."""
     room = raw.get('room')
@@ -57,25 +73,85 @@ def session_fields(raw: dict) -> dict:
         # A change marker for saved agendas. No labels are persisted in preferences.
         data = json.dumps(fields, ensure_ascii=False, sort_keys=True).encode('utf-8')
         fields['resource_revision'] = sha256(data).hexdigest()
+    room_ref = _ref(raw.get('room_ref'))
+    if room_ref:
+        if not fields.get('room'):
+            fail('SESSION_REF_INVALID')
+        fields['room_ref'] = room_ref
+    refs = raw.get('speaker_refs')
+    if refs is not None and refs != '' and refs != []:
+        if not isinstance(refs, list) or len(refs) != len(names):
+            fail('SESSION_SPEAKER_REFS_INVALID')
+        refs = [_ref(value) for value in refs]
+        assigned = [ref for ref in refs if ref]
+        if len(assigned) != len(set(assigned)):
+            fail('SESSION_SPEAKER_REFS_INVALID')
+        if assigned:
+            fields['speaker_refs'] = refs
+    buffer = _minutes(raw.get('buffer_minutes'))
+    if buffer:
+        if not fields:
+            fail('SESSION_BUFFER_INVALID')
+        fields['buffer_minutes'] = buffer
     return fields
 
 
+def _slots(row, *, workspace=False):
+    if row.get('kind') != 'session' or not row.get('enabled') or not (row.get('room') or row.get('speakers')):
+        return
+    if not row.get('start') or not row.get('end'):
+        fail('SESSION_RESOURCE_TIMES_REQUIRED')
+    start = datetime.fromisoformat(row['start'])
+    try:
+        free = datetime.fromisoformat(row['end']) + timedelta(minutes=row.get('buffer_minutes', 0))
+    except OverflowError:
+        fail('SESSION_BUFFER_INVALID')
+    if not workspace:
+        if row.get('room'):
+            yield ('ROOM', 'label', _key(row['room'])), start, free
+        for name in row.get('speakers', []):
+            yield ('SPEAKER', 'label', _key(name)), start, free
+    if row.get('room_ref'):
+        yield ('ROOM', 'ref', row['room_ref']), start, free
+    for ref in row.get('speaker_refs', []):
+        if ref:
+            yield ('SPEAKER', 'ref', ref), start, free
+
+
 def check_session_availability(records: list[dict]) -> None:
-    """Chronological sweep, half-open intervals. Separate namespaces for rooms and people."""
-    programmed = []
-    for row in records:
-        if row['kind'] != 'session' or not row['enabled'] or not (row.get('room') or row.get('speakers')):
-            continue
-        if not row['start'] or not row['end']:
-            fail('SESSION_RESOURCE_TIMES_REQUIRED')
-        programmed.append((datetime.fromisoformat(row['start']), datetime.fromisoformat(row['end']), row))
+    """A later booking may start at the exact release time, including turnaround."""
+    slots = [(start, free, key, row['code']) for row in records for key, start, free in _slots(row)]
     last = {}
-    for start, end, row in sorted(programmed, key=lambda item: item[0]):
-        resources = [('ROOM', row['room'])] if row.get('room') else []
-        resources.extend(('SPEAKER', name) for name in row.get('speakers', []))
-        for category, label in resources:
-            key = category, _key(label)
-            previous = last.get(key)
-            if previous and start < previous[0]:
-                raise SessionConflict(category, previous[1], row['code'])
-            last[key] = end, row['code']
+    for start, free, key, code in sorted(slots, key=lambda item: item[0]):
+        previous = last.get(key)
+        if previous and start < previous[0]:
+            raise SessionConflict(key[0], previous[1], code)
+        last[key] = free, code
+
+
+def workspace_slots(records):
+    return any(row.get('room_ref') or row.get('speaker_refs') for row in records)
+
+
+def check_workspace_availability(records, published_configs):
+    """Compare only new bookings against other events. Never reveal peer identifiers."""
+    from bisect import bisect_left
+    windows = {}
+    for row in records:
+        for key, start, free in _slots(row, workspace=True):
+            windows.setdefault(key, []).append((start, free))
+    if not windows:
+        return
+    for intervals in windows.values():
+        intervals.sort()
+    for config in published_configs:
+        for item in config.get('records', []):
+            if not (item.get('room_ref') or item.get('speaker_refs')):
+                continue
+            for key, start, free in _slots(item, workspace=True):
+                intervals = windows.get(key)
+                if intervals:
+                    # Candidate intervals already passed the within-event overlap check.
+                    index = bisect_left(intervals, (free,)) - 1
+                    if index >= 0 and start < intervals[index][1]:
+                        fail('SESSION_WORKSPACE_' + key[0] + '_BUSY')
