@@ -3,11 +3,11 @@ import {api,button,field,h,newRequestKey,selectField} from './ui.mjs';
 const checks={camera:'اختبار الكاميرا والمسح',printer:'اختبار الطابعة',offline_recovery:'اختبار انقطاع الشبكة والاستعادة'};
 const labels={active:'الجهاز نشط',tenant_binding_valid:'ارتباط المساحة صحيح',shift_active:'ضمن نافذة العمل',heartbeat_fresh:'اتصال خلال ٥ دقائق',sync_fresh:'مزامنة خلال ١٥ دقيقة',backlog_empty:'لا عمليات معلقة'};
 
-export async function renderDeviceOperations({host,current}){
+export async function renderDeviceOperations({host,current,devices}){
   const base='/api/admin/sites/'+encodeURIComponent(current.id)+'/devices';
   const panel=h('section',{class:'card device-operations'});
   host.append(panel);
-  const {devices}=await api(base);
+  if(!devices)devices=(await api(base)).devices;
   if(!devices.length){panel.append(h('p',{},'أضف طرفية لعرض تشخيص التشغيل وتسجيل الاختبارات.'));return;}
   const picker=selectField('الطرفية',devices.map(d=>[d.id,d.name]),devices[0].id);
   const content=h('div');

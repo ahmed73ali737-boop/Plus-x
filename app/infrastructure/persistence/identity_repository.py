@@ -162,7 +162,12 @@ class SqlIdentityRepository:
     def preferences(self, tx, user_id):
         return tx.execute(select(preferences.c.config).where(preferences.c.user_id == user_id)).scalar_one_or_none()
 
-    def save_preferences(self, tx, user_id, config):
+    def save_report_library(self, tx, user_id, library, expected):
+        # Insert only at revision zero. Check the version in the same statement
+        # that replaces the list, retaining unrelated accessibility settings.
+        return self.save_preferences(tx, user_id, {'report_library': library}, expected) == 1
+
+    def save_preferences(self, tx, user_id, config, expected=None):
         # Older clients send only the original four fields. Merge atomically so
         # their saves cannot clear newer accessibility settings or race an insert.
         if tx.dialect.name == 'postgresql':
@@ -171,7 +176,18 @@ class SqlIdentityRepository:
         else:
             stmt = sqlite_insert(preferences).values(user_id=user_id, config=config)
             merged = func.json_patch(preferences.c.config, stmt.excluded.config)
-        tx.execute(stmt.on_conflict_do_update(index_elements=[preferences.c.user_id], set_={'config': merged}))
+        guard = None
+        if expected is not None:
+            version = preferences.c.config['report_library']['revision'].as_integer()
+            guard = func.coalesce(version, 0) == expected
+            if expected:
+                return tx.execute(update(preferences).where(
+                    preferences.c.user_id == user_id, guard
+                ).values(config=func.json_patch(preferences.c.config, literal(config, type_=preferences.c.config.type))
+                         if tx.dialect.name == 'sqlite' else cast(preferences.c.config, JSONB).op('||')(
+                             literal(config, type_=JSONB)))).rowcount
+        return tx.execute(stmt.on_conflict_do_update(
+            index_elements=[preferences.c.user_id], set_={'config': merged}, where=guard)).rowcount
 
     def inbox(self, tx, user_id, limit=100):
         query = (select(notifications.c.id, notifications.c.title, notifications.c.body,

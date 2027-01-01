@@ -42,6 +42,7 @@ def _public_events(tx) -> list[dict]:
             'id': event['id'], 'slug': event['slug'], 'title': config['title'], 'subtitle': config['subtitle'],
             'start': config['start'], 'end': config['end'], 'cover': config['cover'],
             'cover_type': config.get('cover_type', 'image'),
+            'location': config.get('location', ''),
             'status': event_status(config, current_time),
         })
     return events

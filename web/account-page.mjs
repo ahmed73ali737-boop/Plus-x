@@ -1,5 +1,5 @@
 import {newRequestKey,api,brand,button,field,h,msg,root,setCSRF} from './ui.mjs';
-import {openRecovery,passwordPair,validatePasswords,revokeAllSessionsButton,revokeOtherSessionsButton,securityHistoryButton} from './account.mjs';
+import {openRecovery,passwordPair,validatePasswords,sessionPanel} from './account.mjs';
 
 export async function accountPage(){
   document.documentElement.dir='rtl';document.documentElement.lang='ar';
@@ -59,9 +59,7 @@ function profile(main,user){
     try{validatePasswords(pair,current.input.value);await api('/api/auth/password',{current:current.input.value,password:pair.password.input.value,confirmation:pair.confirmation.input.value});setCSRF('');location.href='/admin';}
     catch(error){status.textContent=msg(error);}finally{busy=false;submit.disabled=false;}
   });
-  const sessionStatus=h('p',{role:'status'});
-  main.append(form,h('section',{class:'access-form'},h('h2',{},'أمان الجلسات'),
-    revokeOtherSessionsButton(sessionStatus),revokeAllSessionsButton(),securityHistoryButton(),sessionStatus));
+  main.append(form,sessionPanel({className:'access-form',autoLoad:false}));
   if(user.phone)phoneVerification(main,user);
   if(!user.phone){
     const phone=field('رقم الهاتف للدخول','tel','',{required:true,maxlength:40,inputmode:'tel',autocomplete:'tel',dir:'ltr'}),password=field('كلمة مرور الحساب الحالية','password','',{required:true,maxlength:256,autocomplete:'current-password'}),output=h('p',{role:'status','aria-live':'polite'});

@@ -141,3 +141,10 @@ body[data-product=Eventna]{--brand:#08766f;font-family:Alexandria,"Segoe UI",san
 body[data-product=Eventna] .visual{background:#082331 url('conference.webp') 15% center/cover;border-radius:var(--radius);box-shadow:0 12px 36px #001e3126}
 body[data-product=Eventna] .visual::before,body[data-product=Eventna] .visual>*{display:none}
 body[data-product=Eventna] .hero h1{line-height:1.45}
+header .btn, header select {min-height:44px;}
+header nav {flex-wrap:wrap;justify-content:center;row-gap:6px;}
+header nav a {display:inline-flex;align-items:center;min-height:40px;}
+@media(max-width:760px){
+  header nav {column-gap:14px;font-size:13px;}
+  header .toolbar {gap:6px;}
+}

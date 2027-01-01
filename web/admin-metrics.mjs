@@ -1,4 +1,4 @@
-import {api,button,field,h,localInputToISO,msg,selectField} from './ui.mjs';
+import {api,button,field,h,isoToLocalInput,localInputToISO,msg,selectField} from './ui.mjs';
 import {BUCKET_LABELS,GROUP_LABELS,METRICS_MESSAGES,renderMetricsDetails} from './admin-metrics-details.mjs';
 import {renderMetricsHistory} from './admin-metrics-history.mjs';
 
@@ -28,6 +28,20 @@ export function renderMetricsDashboard({host,site,sites=[],isActive=()=>true}){
   const updateCohort=()=>{cohort.node.hidden=grouping.input.value!=='question';cohort.input.disabled=cohort.node.hidden;cohort.input.required=!cohort.node.hidden;};
   grouping.input.addEventListener('change',updateCohort);updateCohort();
   const filterForm=h('form',{class:'card form-card'},h('h2',{},'نطاق التقرير'),h('div',{class:'grid'},from.node,until.node,kind.node,source.node,bucket.node,comparison.node,grouping.node,cohort.node),h('p',{class:'muted small'},'تعتمد الفترة على وقت وصول البيانات إلى الخادم: البداية مشمولة والنهاية غير مشمولة. الإرسال المتأخر يدخل عند استلامه. المقارنة تحتاج بداية ونهاية محددتين، وتستخدم مدة مساوية تسبق البداية مباشرة.'),h('button',{type:'submit',class:'btn'},'تطبيق الفلاتر'),button('مسح الفلاتر',()=>{from.input.value='';until.input.value='';kind.input.value='';source.input.value='';bucket.input.value='auto';comparison.input.value='none';grouping.input.value='none';cohort.input.value='';updateCohort();query='';return draw(true);},'btn secondary'));
+  function useDays(days){
+    const end=new Date();
+    end.setHours(0,0,0,0);
+    end.setDate(end.getDate()+1);
+    const start=new Date(end);
+    start.setDate(start.getDate()-days);
+    from.input.value=isoToLocalInput(start);
+    until.input.value=isoToLocalInput(end);
+    filterForm.requestSubmit();
+  }
+  const periods=h('div',{class:'actions report-periods',role:'group','aria-label':'فترة سريعة بتوقيت جهازك'},
+    [[1,'اليوم'],[7,'آخر 7 أيام'],[30,'آخر 30 يومًا']].map(([days,label])=>
+      button(label,()=>useDays(days),'btn secondary')));
+  filterForm.prepend(periods);
   const refresh=button('تحديث الآن',()=>draw(true),'btn secondary');
   const print=button('طباعة التقرير / حفظ PDF من المتصفح',()=>window.print(),'btn secondary');
   print.disabled=true;
@@ -42,6 +56,7 @@ export function renderMetricsDashboard({host,site,sites=[],isActive=()=>true}){
   function refreshOptions(input,items,labels,allLabel){
     const selected=input.value;
     input.replaceChildren(h('option',{value:''},allLabel),...(items||[]).map(value=>h('option',{value},labels[value]||value)));
+    if(selected&&!(items||[]).includes(selected))input.append(h('option',{value:selected},labels[selected]||selected));
     input.value=selected;
   }
   function selectedQuery(){

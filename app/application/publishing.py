@@ -9,13 +9,11 @@ from app.domain.sites import publish, require_publication_advanced, require_site
 
 def check_workspace_schedule(tx, site, config):
     from app.application.access import resource_tenant
-    from app.domain import fail
-    from app.domain.session_resources import check_workspace_availability, workspace_slots
+    from app.domain.session_resources import check_workspace_availability, require_schedule_workspace, workspace_slots
     if not workspace_slots(config['records']):
         return
     tenant_id = resource_tenant(tx, site['kind'], site['id'])
-    if not tenant_id or site['kind'] != 'event':
-        fail('SESSION_WORKSPACE_REQUIRED')
+    require_schedule_workspace(site['kind'], tenant_id)
     check_workspace_availability(config['records'], persistence.sites.peer_event_configs(tx, tenant_id, site['id']))
 
 

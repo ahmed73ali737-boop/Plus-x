@@ -1,0 +1,210 @@
+import {api,button,check,field,h,modal,msg,selectField} from './ui.mjs';
+
+const endpoint='/api/account/preferences';
+const visible=node=>!node.closest('.metrics-private,[aria-hidden=true],[hidden]')&&node.getClientRects().length>0&&getComputedStyle(node).visibility!=='hidden';
+const text=node=>node?.innerText?.replace(/\s+/g,' ').trim()||'';
+const nodes=(root,selector)=>[...root.querySelectorAll(selector)].filter(visible);
+
+// Read the current view only. Never serialize forms, hidden fields, links or HTML.
+function sources(host,site,section){
+  const result=[];
+  for(const list of host.querySelectorAll('.report-list')){
+    const view=filteredLists.get(list);
+    if(view)add('directory',view.title,view.labels,view.rows);
+  }
+  function add(id,label,headers,rows){
+    if(rows.length)result.push({id,label,headers,rows});
+  }
+  add('metrics','المؤشرات',['المؤشر','القيمة'],nodes(host,'.kpi').map(card=>
+    [text(card.querySelector('span,dt')),text(card.querySelector('strong,dd'))]).filter(([name])=>name));
+  if(site?.can_manage!==false&&site?.draft){
+    const config=site.draft;
+    if(section==='ratings')add('ratings','معايير التقييم المحفوظة',['المعيار','الرمز','الوزن'],
+      (config.rating_criteria||[]).map(r=>[r.label,r.key,r.weight]));
+    if(section==='identity')add('theme','الهوية المحفوظة',['العنوان','القالب','الخط','اللون الأساسي'],
+      [[config.title,config.template,config.font,config.primary]]);
+    const edits=host.querySelectorAll('.section-edit');
+    if(['overview','sections','storyboard','preview'].includes(section))
+      add('sections','أقسام المسودة المحفوظة',['القسم','الظهور','الترتيب','التخطيط','عدد العناصر'],
+        config.sections.filter((_,i)=>!edits[i]?.hidden).map(s=>[s.title,s.enabled?'ظاهر':'مخفي',s.order,s.layout,s.preview_count]));
+    const kinds={content:['participant','sponsor','session','place','service','media','contact','news'],polls:['poll'],ads:['ad','offer'],facts:['fact'],questions:['question']};
+    if(kinds[section])add('records','مواد القسم',['العنوان','النوع','الترتيب'],
+      config.records.filter(r=>kinds[section].includes(r.kind)).map(r=>[r.title,r.kind,r.order]));
+  }
+  for(const [index,table] of nodes(host,'table').entries()){
+    const headers=nodes(table,'thead th').map(text);
+    if(!headers.length||headers.length>80)continue;
+    const rows=nodes(table,'tbody tr').map(row=>nodes(row,':scope > td,:scope > th')
+      .map(cell=>cell.querySelector('input,textarea,button,select,[hidden]')?'':text(cell))).filter(r=>r.length===headers.length);
+    add('table-'+index,'جدول '+(index+1)+' · '+headers.slice(0,2).join(' / '),headers,rows);
+  }
+  add('answers','نتائج الاستبيانات والتقييمات',['السؤال أو القسم','البند','النتيجة'],
+    nodes(host,'.metrics-summary .result-row').map(row=>[
+      text(row.closest('section')?.querySelector('h3')),text(row.querySelector('span')),text(row.querySelector('strong,b'))]));
+  const counts=new Map();
+  for(const tag of nodes(host,'.record-line .tag,.card .tag')){
+    const value=text(tag);
+    if(value)counts.set(value,(counts.get(value)||0)+1);
+  }
+  add('states','توزيع الوسوم الظاهرة',['الوسم','عدد مرات الظهور'],[...counts]);
+  if(site?.can_manage!==false&&site?.draft){
+    add('overview','ملخص مساحة العمل',['المساحة','المسودة','النسخة المنشورة','الأقسام المفعّلة','مواد المحتوى'],
+      [[site.draft.title,site.draft_rev,site.published_version,site.draft.sections.filter(s=>s.enabled).length,site.draft.records.length]]);
+    add('content','توزيع مواد الفعالية',['نوع المادة','عدد المواد'],
+      [...new Set(site.draft.records.map(r=>r.kind))].map(kind=>[kind,site.draft.records.filter(r=>r.kind===kind).length]));
+  }
+  if(!result.length)add('summary','ملخص القسم',['القسم','السجلات المعروضة'],
+    [[text(host.querySelector('h1'))||document.title,nodes(host,'.record-line,tbody tr').length]]);
+  return result;
+}
+
+function download(rows){
+  function cell(value){
+    let s=String(value??'');
+    if(/^[\s\u200b-\u200f\ufeff]*[=+@-]/u.test(s))s="'"+s;
+    return '"'+s.replaceAll('"','""')+'"';
+  }
+  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  h('a',{href:url,download:'eventna-report.csv'}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export function reportButton(context){
+  return button('تقرير مخصّص',()=>openReport(context()),'btn secondary small report-open');
+}
+
+function openReport({host,section,site}){
+  const data=sources(host,site,section);
+  const source=selectField('مصدر التقرير',data.map(d=>[d.id,d.label]),data[0].id);
+  const search=field('تصفية النتائج','search');
+  const sort=selectField('ترتيب العمود الأول',[['','ترتيب المصدر'],['asc','تصاعدي'],['desc','تنازلي']]);
+  const name=field('اسم القالب','text','',{maxlength:60});
+  const saved=selectField('قوالب هذا القسم',[['','قالب جديد']]);
+  const columns=h('div',{class:'report-columns'}),preview=h('div',{class:'table-wrap'});
+  const status=h('p',{role:'status'},'جارٍ تحميل قوالب الحساب…'),count=h('p',{class:'muted'});
+  let library,checks=[],rows=[],keys=[],current;
+  const exportButton=button('تنزيل CSV',()=>download(rows));
+  const save=button('حفظ القالب',()=>persist(false),'btn secondary');
+  const remove=button('حذف القالب',()=>persist(true),'text-btn');
+  const refresh=button('مزامنة القوالب',load,'text-btn');
+  const body=h('div',{class:'report-builder'},
+    h('p',{class:'muted'},'يشمل التقرير النتائج الظاهرة وقت الفتح. يتزامن اسم القالب ومصدره وأعمدته مع حسابك دون حفظ الصفوف أو نص البحث.'),
+    h('div',{class:'grid'},saved.node,name.node),h('div',{class:'actions'},save,remove,refresh),status,
+    h('div',{class:'grid'},source.node,search.node,sort.node),columns,h('div',{class:'actions'},count,exportButton),preview);
+  const dialog=modal('تقرير مخصّص · '+(text(host.querySelector('h1'))||document.title),body,true);
+  function draw(){
+    const selected=checks.flatMap((c,i)=>c.input.checked?[i]:[]);
+    const q=search.input.value.trim().toLocaleLowerCase();
+    const pick=row=>selected.map(i=>row[i]??'');
+    const matches=selected.length?current.rows.map(pick).filter(r=>r.join(' ').toLocaleLowerCase().includes(q)):[];
+    if(sort.input.value){
+      const order=sort.input.value==='asc'?1:-1;
+      const compare=new Intl.Collator('ar',{numeric:true});
+      matches.sort((a,b)=>order*compare.compare(a[0],b[0]));
+    }
+    rows=[pick(current.headers),...matches];
+    exportButton.disabled=!matches.length;
+    count.textContent='النتائج '+matches.length+' من '+current.rows.length+(matches.length>50?' · تعرض المعاينة أول ٥٠ صفًا':'');
+    preview.replaceChildren(matches.length?h('table',{},h('thead',{},h('tr',{},rows[0].map(c=>h('th',{},c)))),
+      h('tbody',{},matches.slice(0,50).map(row=>h('tr',{},row.map(c=>h('td',{},c)))))):
+      h('p',{class:'notice'},selected.length?'لا توجد نتائج مطابقة.':'اختر عمودًا واحدًا على الأقل.'));
+  }
+  function choose(template){
+    current=data.find(d=>d.id===source.input.value);
+    // Stable labels prevent silently exporting different columns after a schema change.
+    keys=current.headers.map((label,i)=>i+'-'+label.slice(0,90));
+    checks=current.headers.map((label,i)=>check(label||'عمود '+(i+1),!template||template.columns.includes(keys[i])));
+    columns.replaceChildren(...checks.map(c=>c.node));
+    if(template&&template.columns.some(c=>!keys.includes(c)))status.textContent='تغيّرت بعض الأعمدة. راجع اختيارك قبل الحفظ.';
+    draw();
+  }
+  function options(value=''){
+    const items=library.items.filter(i=>i.section===section);
+    saved.input.replaceChildren(new Option('قالب جديد',''),...items.map(i=>new Option(i.name,i.name)));
+    saved.input.value=items.some(i=>i.name===value)?value:'';
+    remove.disabled=!saved.input.value;
+  }
+  async function load(){
+    save.disabled=remove.disabled=true;
+    try{
+      library=(await api(endpoint)).report_library||{revision:0,items:[]};
+      options();
+      status.textContent='تمت المزامنة · إصدار '+library.revision;
+      save.disabled=false;
+    }catch(e){status.textContent='تعذر تحميل القوالب. '+msg(e);}
+  }
+  async function persist(deleting){
+    if(!library)return;
+    const title=deleting?saved.input.value:name.input.value.trim();
+    const selected=keys.filter((_,i)=>checks[i].input.checked);
+    if(!title||(!deleting&&!selected.length)){status.textContent='أدخل اسم القالب وحدد الأعمدة.';return;}
+    const items=library.items.filter(i=>i.section!==section||i.name!==title);
+    if(deleting?!confirm('حذف القالب من جميع أجهزتك؟'):items.length<library.items.length&&!confirm('استبدال القالب المحفوظ بهذا الاسم؟'))return;
+    if(!deleting)items.push({name:title,source:current.id,section,columns:selected});
+    if(items.length>100){status.textContent='بلغت حد ١٠٠ قالب. احذف قالبًا ثم حاول مجددًا.';return;}
+    body.inert=true;
+    try{
+      library=(await api(endpoint,{report_library:{revision:library.revision,items}},'PUT')).report_library;
+      options(deleting?'':title);
+      if(deleting)name.input.value='';
+      status.textContent=deleting?'حُذف القالب من الحساب.':'حُفظ القالب في حسابك. افتحه من أي جهاز.';
+    }catch(e){status.textContent=e.status===409?'تغيّرت القوالب على جهاز آخر. زامن القوالب ثم راجع اختياراتك.':msg(e);}
+    finally{body.inert=false;}
+  }
+  saved.input.onchange=()=>{
+    const item=library.items.find(i=>i.section===section&&i.name===saved.input.value);
+    remove.disabled=!item;
+    name.input.value=item?.name||'';
+    search.input.value='';
+    if(item&&!data.some(d=>d.id===item.source)){
+      status.textContent='المصدر غير ظاهر. افتح الجدول المطلوب في القسم وأعد فتح التقرير.';
+      checks.forEach(c=>c.input.checked=false);draw();return;
+    }
+    source.input.value=item?.source||data[0].id;
+    choose(item);
+  };
+  columns.onchange=draw;
+  source.input.onchange=()=>choose();
+  sort.input.onchange=draw;
+  search.input.oninput=draw;
+  choose();
+  load();
+  dialog.addEventListener('close',()=>{rows=[];},{once:true});
+}
+
+
+// Explicit allowlist for operational lists. Exclude phone, email and credentials.
+const filteredLists=new WeakMap();
+export function directoryFilters(list,title,labels){
+  const query=field('بحث بالاسم','search');
+  const type=selectField(labels[1],[['','الكل']]);
+  const state=selectField('تصفية حسب الحالة',[['','كل الحالات']]);
+  const count=h('p',{role:'status',class:'muted'});
+  const view={title,labels,rows:[]};
+  list.classList.add('report-list');
+  filteredLists.set(list,view);
+  let rows=[];
+  function filter(){
+    const term=query.input.value.trim().toLocaleLowerCase();
+    view.rows=rows.filter((r,index)=>{
+      const show=String(r[0]).toLocaleLowerCase().includes(term)&&(!type.input.value||r[1]===type.input.value)&&(!state.input.value||r[2]===state.input.value);
+      list.children[index].hidden=!show;
+      return show;
+    });
+    count.textContent=view.rows.length?'النتائج '+view.rows.length+' من '+rows.length:
+      rows.length?'لم نجد نتائج. غيّر البحث أو التصفية.':'لا توجد سجلات بعد.';
+  }
+  function update(values){
+    rows=values;
+    for(const [field,index] of [[type,1],[state,2]]){
+      const previous=field.input.value;
+      const options=[...new Set(rows.map(r=>r[index]))];
+      field.input.replaceChildren(new Option('الكل',''),...options.map(v=>new Option(v,v)));
+      if(options.includes(previous))field.input.value=previous;
+    }
+    filter();
+  }
+  const reset=button('مسح التصفية',()=>{query.input.value=type.input.value=state.input.value='';filter();},'text-btn');
+  query.input.oninput=type.input.onchange=state.input.onchange=filter;
+  return {update,node:h('div',{class:'section-filters'},query.node,type.node,state.node,reset,count)};
+}

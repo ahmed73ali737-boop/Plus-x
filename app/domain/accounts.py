@@ -78,6 +78,31 @@ def require_credentials(verified: bool) -> None:
 
 
 def check_preferences(body: dict) -> dict:
+    if set(body) == {'report_library'}:
+        library = body['report_library']
+        if not isinstance(library, dict) or set(library) != {'revision', 'items'}:
+            fail('PREFERENCES_INVALID')
+        revision, items = library['revision'], library['items']
+        if type(revision) is not int or not 0 <= revision < 2147483647 or not isinstance(items, list) or len(items) > 100:
+            fail('PREFERENCES_INVALID')
+        seen = set()
+        for item in items:
+            if not isinstance(item, dict) or set(item) != {'section', 'name', 'source', 'columns'}:
+                fail('PREFERENCES_INVALID')
+            for key in ('section', 'name', 'source'):
+                value = item[key]
+                if not isinstance(value, str) or not 1 <= len(value.strip()) <= len(value) <= 80 or not value.isprintable():
+                    fail('PREFERENCES_INVALID')
+            columns = item['columns']
+            if (not isinstance(columns, list) or not 1 <= len(columns) <= 80
+                    or any(not isinstance(c, str) or not c.isprintable() or not 1 <= len(c) <= 100 for c in columns)
+                    or len(set(columns)) != len(columns)):
+                fail('PREFERENCES_INVALID')
+            identity = (item['section'], item['name'].strip())
+            if identity in seen:
+                fail('PREFERENCES_INVALID')
+            seen.add(identity)
+        return body
     if (body.keys() - {'high_contrast'} != PREFERENCE_DEFAULTS.keys() or body.get('theme') not in ('system', 'light', 'dark')
             or body.get('text_size') not in ('normal', 'large')):
         fail('PREFERENCES_INVALID')

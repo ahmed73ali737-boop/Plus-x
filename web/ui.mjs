@@ -2,6 +2,9 @@ export function h(tag,attrs={},...children){const e=document.createElement(tag);
 export const $=s=>document.querySelector(s);
 export const root=document.getElementById('app');
 let csrf='', activityListeners;
+export function sessionChanged(token){
+  return Boolean(csrf && token && csrf!==token);
+}
 export function setCSRF(token, idleSeconds){
   if(csrf===token && activityListeners)return;
   activityListeners?.abort();
@@ -637,7 +640,29 @@ export function selectField(label,options,value){
   return labelledField(label,input);
 }
 export function check(label,value=false){const el=h('input',{type:'checkbox',checked:value});return{node:h('label',{class:'check'},el,label),input:el};}
-export function modal(title,body,wide=false){const invoker=document.activeElement,id='dialog-'+newRequestKey();const d=h('dialog',{class:wide?'modal wide':'modal','aria-labelledby':id},h('header',{},h('h2',{id},title),button('×',()=>d.close(),'icon-btn')),body);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(invoker?.isConnected)invoker.focus({preventScroll:true});});d.showModal();return d;}
+export function modal(title,body,wide=false){
+  const invoker=document.activeElement,id='dialog-'+newRequestKey();
+  const d=h('dialog',{class:wide?'modal wide':'modal','aria-labelledby':id},
+    h('header',{},h('h2',{id},title),button('×',()=>d.discard(),'icon-btn')),body);
+  let edited=false;
+  function unload(e){e.preventDefault();e.returnValue='';}
+  function canDiscard(){return !edited||confirm('لديك تعديلات غير محفوظة. هل تريد تجاهلها؟');}
+  d.discard=()=>{if(canDiscard())d.close();};
+  if(body.matches?.('form.editor,form.question-editor,form.form-card')){
+    const mark=()=>{edited=true;window.addEventListener('beforeunload',unload);};
+    body.addEventListener('input',mark);
+    body.addEventListener('change',mark);
+    d.addEventListener('cancel',event=>{if(!canDiscard())event.preventDefault();});
+  }
+  document.body.append(d);
+  d.addEventListener('close',()=>{
+    window.removeEventListener('beforeunload',unload);
+    d.remove();
+    if(invoker?.isConnected)invoker.focus({preventScroll:true});
+  });
+  d.showModal();
+  return d;
+}
 export function download(name,data,type='application/json'){const a=h('a',{href:URL.createObjectURL(new Blob([data],{type})),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 export const labels={participant:'المشاركون',sponsor:'الرعاة',session:'البرنامج والأحداث',place:'الأماكن والمخططات',fact:'الحقائق والإحصائيات',service:'الخدمات',question:'الأسئلة والاستبيانات',poll:'التصويت',offer:'العروض',ad:'الإعلانات',media:'مكتبة العرض',contact:'التواصل',news:'المستجدات'};
 export const types={single_choice:'اختيار واحد',multiple_choice:'اختيارات متعددة',image_choice:'اختيار بالصور',yes_no:'نعم / لا',short_text:'نص قصير',long_text:'نص طويل',number:'رقم',rating:'تقييم رقمي',nps:'مؤشر التوصية NPS',slider:'شريط تدريجي',ranking:'ترتيب الخيارات',matrix:'مصفوفة تقييم',emoji:'تقييم تعبيري',date:'تاريخ',time:'وقت',datetime:'تاريخ ووقت',email:'بريد إلكتروني',phone:'رقم هاتف',url:'رابط',consent:'موافقة',allocation:'توزيع 100 نقطة',quiz:'اختبار / إجابة صحيحة'};

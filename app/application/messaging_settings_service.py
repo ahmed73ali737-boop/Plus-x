@@ -1,9 +1,8 @@
 """Platform administrator settings for the messaging provider, with the environment as the fallback and a reachability test."""
 import json
-from urllib.parse import urlsplit
 
 from app.application.ports import persistence
-from app.domain import DomainError, fail, now
+from app.domain import DomainError, now
 from app.domain import messaging_provider as rules
 
 KEY = 'messaging'
@@ -18,29 +17,15 @@ def stored(tx):
         return None
     # An explicit but unreadable setting must not fall back to a live environment provider.
     try:
-        return _validated(json.loads(row['value']))
+        return rules.validate(json.loads(row['value']))
     except (ValueError, TypeError, DomainError):
         return dict(rules.DEFAULT, invalid=True)
-
-
-def _validated(body):
-    try:
-        setting = rules.validate(body)
-        if setting['provider'] == 'channel_gateway':
-            url = setting['url']
-            parts = urlsplit(url)
-            if (parts.port == 0 or parts.netloc.endswith(':') or chr(92) in url
-                    or '@' in parts.netloc or any(c.isspace() for c in url)):
-                fail('MESSAGING_URL_INVALID')
-        return setting
-    except (ValueError, TypeError):
-        fail('MESSAGING_SETTINGS_INVALID')
 
 
 def preview(user, body):
     """Validate the proposed setting without storing it or contacting the gateway."""
     require_platform(user)
-    setting = _validated(body)
+    setting = rules.validate(body)
     enabled = setting['provider'] == 'channel_gateway'
     resolves = enabled and bool(persistence.phone_verifier.key_from_ref(setting['key_ref']))
     return {'provider': setting['provider'], 'key_ref_resolves': resolves, 'would_activate': resolves}
@@ -71,7 +56,7 @@ def view(tx):
 
 def save(tx, user, body):
     require_platform(user)
-    setting = _validated(body)
+    setting = rules.validate(body)
     persistence.integration_settings.put(tx, KEY, json.dumps(setting), now(), user['id'])
     return view(tx)
 

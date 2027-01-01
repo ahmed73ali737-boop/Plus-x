@@ -98,7 +98,12 @@ function siteLogo(config,className,context='header'){
 function refreshPublicLogos(){for(const img of document.querySelectorAll('[data-logo-context]')){const source=logoSource(page.config,img.dataset.logoContext),mark=img.parentElement.querySelector('.brand-logo-fallback');if(source&&img.getAttribute('src')!==source){img.src=source;img.hidden=false;mark.hidden=true;}else if(!source){img.hidden=true;mark.hidden=false;}}}
 function applyPublicIcon(){const link=document.querySelector('link[rel="icon"]');if(!link)return;link.href=page.config.favicon||'/assets/eventna-icon.svg';if(page.config.favicon)link.removeAttribute('type');else link.type='image/svg+xml';}
 function identity(){const event=page.event_id||page.id;const key='px-visitor-'+event;if(kiosk){visitor=sessionStorage.getItem('px-kiosk-visitor')||crypto.randomUUID();sessionStorage.setItem('px-kiosk-visitor',visitor);}else{visitor=localStorage.getItem(key)||crypto.randomUUID();localStorage.setItem(key,visitor);}const sk='px-session-'+page.id;session=sessionStorage.getItem(sk)||crypto.randomUUID();sessionStorage.setItem(sk,session);}
-export function pathFor(p){return p.kind==='platform'?'/':p.kind==='event'?'/e/'+p.slug:'/e/'+(p.event?.slug||'demo')+'/p/'+p.slug;}
+export function pathFor(p){
+  if(p.kind==='platform')return '/';
+  if(p.kind==='event')return '/e/'+encodeURIComponent(p.slug);
+  const parent=p.event?.slug||p.event_slug;
+  return parent?'/e/'+encodeURIComponent(parent)+'/p/'+encodeURIComponent(p.slug):location.pathname;
+}
 async function send(kind,payload={},target=''){if(preview){toast('معاينة فقط — لم تُحفظ بيانات ولم تتغير نتائج الجمهور.');return{status:'preview'};}if(contentStale)throw new Error('تغيّر المحتوى المنشور. حمّل النسخة الحالية قبل إرسال مشاركة جديدة.');const envelope={id:crypto.randomUUID(),site_id:page.id,version:page.version,kind,visitor_id:visitor,session_id:session,source,target,payload,client_time:new Date().toISOString()};let r;
 const onlineOnly=['profile','follow'].includes(kind);if(onlineOnly&&!navigator.onLine)throw new Error('لا تُحفظ بيانات التواصل على التاب أثناء الانقطاع. أكمل التصفح دونها.');r=await collectWithConsent(page,envelope,{onlineOnly});
 if(r.status==='rejected')throw new Error(r.error);if(!kind.startsWith('ad_'))toast(r.status==='pending'?'حُفظ على هذا الجهاز، وينتظر المزامنة.':'تم استلام مشاركتك. شكرًا لك!');return r;}
@@ -348,16 +353,19 @@ function dateText(value){if(!value)return 'يُعلن الموعد لاحقًا'
 function scheduleText(value){if(/^\d{4}-\d{2}-\d{2}$/.test(String(value)))return dateText(value);const date=new Date(value);return Number.isNaN(date.valueOf())?'موعد غير محدد':date.toLocaleString('ar-YE',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});}
 function scheduleRange(start,end){return (start?'من '+scheduleText(start):'')+(end?(start?' · ':'')+'حتى '+scheduleText(end):'');}
 function eventCard(e){
+  const path='/e/'+encodeURIComponent(e.slug);
   const status=e.status||'current';
   const label=status==='upcoming'?'قادمة':status==='completed'?'منتهية':'جارية / متاحة';
   return h('article',{class:'card event-card'},
     e.cover?coverMedia(e,'record-media',e.title):h('div',{class:'event-placeholder'},icon('calendar',42)),
     h('div',{class:'card-body'},
       h('div',{class:'event-meta'},h('span',{class:'tag status-'+status},label),
-        h('span',{},icon('calendar',17),dateText(e.start)),
+        h('span',{},icon('calendar',17),e.start||e.end?scheduleRange(e.start,e.end):dateText(e.start)),
         e.location?h('span',{},icon('location',17),e.location):null),
       h('h3',{},e.title),h('p',{class:'muted'},snippet(e.subtitle)),
-      h('a',{class:'section-link',href:'/e/'+e.slug},'زيارة موقع الفعالية',icon('arrow',18))));
+      h('div',{class:'event-actions'},
+        h('a',{class:'btn small',href:path},'زيارة موقع الفعالية',icon('arrow',18)),
+        shareControl(path,'الفعالية'))));
 }
 function eventDirectory(){return directory({key:'events',items:page.events||[],label:'دليل الفعاليات',searchLabel:'ابحث عن فعالية',searchText:e=>[e.title,e.subtitle,e.location].join(' '),filterLabel:'موعد الفعالية',filterOptions:[['current','جارية / متاحة'],['upcoming','قادمة'],['completed','منتهية']],filterValue:e=>e.status||'current',render:eventCard,empty:'لا توجد فعاليات منشورة متاحة حاليًا.'});}
 function sectionConfig(key){return (page.config.sections||[]).find(s=>s.key===key)||{key,layout:'cards',preview_count:3};}
@@ -392,7 +400,7 @@ function renderHome(){
     mainHost.append(h('section',{id:'events',class:'section landing-section event-list','data-section':'events'},
       h('div',{class:'section-heading'},h('h2',{},'الفعاليات الجارية والقادمة'),h('a',{class:'section-link',href:sectionLink('events')},'دليل الفعاليات',icon('arrow',19))),
       eventDirectory()));
-    mainHost.append(h('section',{class:'section join-section',id:'join'},h('div',{class:'join-panel'},h('h2',{},'هل تمثل جهة أو تنظّم فعالية؟'),h('p',{},'أرسل بيانات الجهة للمراجعة. بعد الموافقة يمكنك إدارة الفعالية أو المشاركة فيها حسب صلاحياتك.'),button('طلب اشتراك / حساب',requestAccess,'btn'),h('a',{href:'/admin',class:'btn secondary'},'لدي حساب بالفعل'),h('a',{href:'/start#download',class:'btn secondary'},'تحميل التطبيق'))));
+    mainHost.append(h('section',{class:'section join-section',id:'join'},h('div',{class:'join-panel'},h('h2',{},'هل تمثل جهة أو تنظّم فعالية؟'),h('p',{},'أرسل بيانات الجهة للمراجعة. بعد الموافقة يمكنك إدارة الفعالية أو المشاركة فيها حسب صلاحياتك.'),button('طلب اشتراك / حساب',requestAccess,'btn'),h('a',{href:'/assets/public-site/',class:'btn secondary'},'دليل المنظّمين'),h('a',{href:'/start#download',class:'btn secondary'},'خيارات التطبيق'))));
     mainHost.append(sectionShell('about','عن المنصة',2,previewContent('about')));
     if(recordsOf('fact').length)mainHost.append(sectionShell('facts','حقائق وأرقام',3,previewContent('facts')));
     const ns=recordsOf('news');if(ns.length)mainHost.append(sectionShell('news','مستجدات وقصص من التجربة',4,ns.length?h('div',{class:'grid three'},ns.slice(0,3).map(r=>browseCard(r))):emptySection('news')));return;
@@ -562,8 +570,8 @@ function platformHeader(logo){
     h('a',{href:'#'},'الرئيسية'),h('a',{href:'#events'},'الفعاليات'),
     h('a',{href:'/plans'},'الباقات'),h('a',{href:'#about'},'عن المنصة'),
     h('a',{href:'/start'},'التطبيق'),h('a',{href:'/help'},'الأسئلة الشائعة'),
-    h('a',{class:'mobile-entry',href:'/account/login'},'تسجيل الدخول'),
-    h('a',{class:'mobile-entry',href:'/account/signup'},'طلب حساب'));
+    h('a',{class:'mobile-entry','data-session-link':'account',href:'/account/login'},'تسجيل الدخول'),
+    h('a',{class:'mobile-entry','data-session-link':'workspace',href:'/account/signup'},'طلب حساب'));
   const toggle=h('button',{type:'button',class:'nav-toggle','aria-label':'قائمة التنقل',
     'aria-expanded':'false','aria-controls':nav.id},icon('menu'));
   function expand(open){
@@ -575,8 +583,8 @@ function platformHeader(logo){
   nav.addEventListener('click',()=>expand(false));
   const bar=h('div',{class:'topbar-inner'},logo,toggle,nav,
     h('div',{class:'entry-links'},
-      h('a',{href:'/account/login'},icon('profile',19),'تسجيل الدخول'),
-      button('اشترك / طلب حساب',requestAccess,'btn')));
+      h('a',{'data-session-link':'account',href:'/account/login'},'تسجيل الدخول'),
+      h('a',{'data-session-link':'workspace',href:'/account/signup',class:'btn'},'طلب حساب')));
   bar.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&nav.classList.contains('expanded')){expand(false);toggle.focus();}
   });
@@ -605,9 +613,9 @@ export async function publicPage(slug){
   const platform=page.kind==='platform';
   document.body.classList.toggle('eventna-default',!branded&&!platform&&c.template==='fintech');
   document.body.classList.toggle('eventna-platform',platform);
-  const visitorNav=branded?h('nav',{class:'toplinks brand-visitor-nav','aria-label':'التنقل في تجربة المعرض'},page.event?h('a',{href:'/e/'+page.event.slug},'المعرض'):null,h('a',{href:'#services'},'استكشف'),h('a',{href:'#polls'},'صوّت'),h('a',{href:'#questions'},'شاركنا رأيك'),guestEventSlug?h('a',{href:'/e/'+guestEventSlug+'/guest'},'بطاقة الزائر'):null,h('a',{href:'/start'},'التطبيق')):h('nav',{class:'toplinks','aria-label':'التنقل العام'},h('a',{href:'/'},'المنصة'),h('a',{href:'/help'},'الأسئلة الشائعة'),page.event?h('a',{href:'/e/'+page.event.slug},'موقع المعرض'):null,h('a',{href:'#about'},'عن الصفحة'),h('a',{href:'/start',class:'studio-link'},icon('layers',17),'التطبيق والدخول'));
+  const visitorNav=branded?h('nav',{class:'toplinks brand-visitor-nav','aria-label':'التنقل في تجربة المعرض'},page.event?h('a',{href:'/e/'+page.event.slug},'المعرض'):null,h('a',{href:'#services'},'استكشف'),h('a',{href:'#polls'},'صوّت'),h('a',{href:'#questions'},'شاركنا رأيك'),guestEventSlug?h('a',{href:'/e/'+guestEventSlug+'/guest'},'بطاقة الزائر'):null,h('a',{href:'/start'},'التطبيق')):h('nav',{class:'toplinks','aria-label':'التنقل العام'},h('a',{href:'/'},'المنصة'),h('a',{href:'/help'},'الأسئلة الشائعة'),page.event?h('a',{href:'/e/'+page.event.slug},'موقع المعرض'):null,h('a',{href:'#about'},'عن الصفحة'),h('a',{href:'/start',class:'studio-link'},icon('layers',17),'التطبيق'),kiosk||preview?null:h('a',{'data-session-link':'account',href:'/account/login'},'تسجيل الدخول'));
   const siteBrand=(context='header')=>h('a',{href:home,class:'brand'+(branded?' exhibition-brand':'')},siteLogo(c,branded?'exhibition-brand-logo':'public-brand-logo',context)||h('span',{class:'brandmark'},platform?'E':publicMark),h('span',{},platform&&c.title===defaultPlatformTitle?'إيفنتنا':c.title||'إيفنتنا'));
-  const header=platform?platformHeader(siteBrand()):h('header',{class:'topbar site-topbar'+(branded?' brand-exhibition-topbar':'')},h('div',{class:'topbar-inner'},siteBrand(),visitorNav,branded?null:button('طلب حساب',requestAccess,'btn secondary small')));root.append(h('a',{href:'#main-content',class:'skip-link'},'انتقل إلى المحتوى'),header);
+  const header=platform?platformHeader(siteBrand()):h('header',{class:'topbar site-topbar'+(branded?' brand-exhibition-topbar':'')},h('div',{class:'topbar-inner'},siteBrand(),visitorNav,branded||kiosk||preview?null:h('a',{'data-session-link':'workspace',href:'/account/signup',class:'btn secondary small'},'طلب حساب')));root.append(h('a',{href:'#main-content',class:'skip-link'},'انتقل إلى المحتوى'),header);
   if(preview)root.append(h('div',{class:'preview-banner'},'وضع المعاينة · نسخة المسودة · لا تُسجل أصوات أو إحصائيات'));
   if(preview&&page.public_visibility?.visible===false){const reasons={SITE_NOT_PUBLISHED:'لم تُنشر هذه الصفحة بعد.',EVENT_NOT_PUBLISHED:'لم تُنشر الفعالية المرتبطة بعد.',EVENT_PRIVATE:'الفعالية غير متاحة للتصفح العام.',PARTICIPATION_NOT_PUBLIC:'حالة المشاركة أو فترة إتاحتها تمنع ظهور الصفحة للجمهور.'};root.append(h('div',{class:'notice preview-availability'},'المعاينة متاحة للإدارة. '+(reasons[page.public_visibility.reason]||'الصفحة غير متاحة للجمهور حاليًا.')));}
   if(params.get('demo')==='1'||(platform&&c.description?.includes('بيانات عرض تجريبية')))root.append(h('div',{class:'pilot-note'},h('span',{class:'status-dot'}),'بيئة تجربة · المحتوى النموذجي توضيحي، وليس بيانات حضور فعلية'));
@@ -632,7 +640,7 @@ export async function publicPage(slug){
     easy_finance:['EASY / ONE MORE TAP','خطوتك التالية أسهل.','جرّب الخدمة التي تهمك، صوّت، أو اترك لنا ما تريد أن يصبح أبسط.'],
     tharawat_finance:['THARAWAT / NEXT PERSPECTIVE','الرؤية تبدأ من سؤال جيّد.','استكشف المسار الأقرب لك وشاركنا ما يستحق أن نراه من زاوية مختلفة.']
   })[c.template]:['EXPERIENCES THAT CONNECT','كل مشاركة بداية لفكرة جديدة.','استكشف المحتوى أو شارك برأيك. أنت تختار طريقة تفاعلك.'];
-  const footerNav=branded?h('nav',{},page.event?h('a',{href:'/e/'+page.event.slug},'المعرض'):h('a',{href:'/'},'الفعالية'),button('الخصوصية والموافقة',openSitePolicies,'text-btn')):h('nav',{},h('a',{href:'/'},'المنصة'),h('a',{href:'/admin'},'الإدارة'),button('طلب حساب للجهة',requestAccess,'text-btn'),button('الخصوصية والموافقة',openSitePolicies,'text-btn'));
+  const footerNav=branded?h('nav',{},page.event?h('a',{href:'/e/'+page.event.slug},'المعرض'):h('a',{href:'/'},'الفعالية'),button('الخصوصية والموافقة',openSitePolicies,'text-btn')):h('nav',{},h('a',{href:'/'},'المنصة'),button('طلب حساب للجهة',requestAccess,'text-btn'),button('الخصوصية والموافقة',openSitePolicies,'text-btn'));
   root.append(...(platform?[]:[h('section',{class:'closing-cta'+(branded?' exhibition-closing':'')},h('div',{},h('span',{class:'eyebrow'},closing[0]),h('h2',{},closing[1]),h('p',{},closing[2])),h('a',{href:second?sectionLink(second):'#',class:'btn'},branded?'شارك في التجربة':'استكشف التجربة',icon('arrow',18)))]),...(floating?[floating]:[]),h('footer',{class:'footer'+(branded?' exhibition-footer':'')},h('div',{},siteBrand('footer'),h('p',{},branded?'مساحة معرض حيّة للاستكشاف والتفاعل.':'تجربة تصنعها الجهة، ورأي يترك أثرًا.'),page.kind!=='platform'?h('small',{class:'platform-attribution'},'Powered by إيفنتنا · Live Experience Platform'):null),footerNav,h('small',{},'إيفنتنا · Live Experience & Insights Platform')));
   window.addEventListener('px-sync',connectionBar);window.addEventListener('online',connectionBar);window.addEventListener('offline',connectionBar);await connectionBar();activate();if(!preview&&page.kind!=='platform'){const visitKey='visited-'+page.id+'-'+session;if(!sessionStorage.getItem(visitKey)){await enqueue({id:crypto.randomUUID(),site_id:page.id,version:page.version,kind:'visit',visitor_id:visitor,session_id:session,source,target:'',payload:{},client_time:new Date().toISOString()});sessionStorage.setItem(visitKey,'1');}welcome();}
   if(kiosk&&!preview){let idle;const reset=()=>{clearTimeout(idle);idle=setTimeout(resetKiosk,120000);};for(const ev of ['pointerdown','keydown','touchstart'])document.addEventListener(ev,reset,{passive:true});reset();}

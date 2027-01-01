@@ -7,6 +7,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from app.application.access import require_scope
+from app.domain.errors import Conflict, fail
 from app.application.audit_service import AuditedDenial, new_id, write_audit
 from app.application.phone_accounts import bind_phone, find_by_phone, public_user
 from app.application.ports import is_conflict, persistence
@@ -234,6 +235,15 @@ def preferences(tx, user) -> dict:
 
 
 def save_preferences(tx, user, body: dict) -> dict:
+    if 'report_library' in body:
+        value = check_preferences(body)['report_library']
+        expected = value['revision']
+        library = dict(value, revision=expected + 1)
+        if not persistence.identity.save_report_library(tx, user['id'], library, expected):
+            fail('REPORT_LIBRARY_CONFLICT', Conflict)
+        write_audit(tx, user, user['scope_id'], 'report_library_saved',
+                    {'revision': expected + 1, 'count': len(library['items'])})
+        return {'report_library': library}
     persistence.identity.save_preferences(tx, user['id'], body)
     return body
 

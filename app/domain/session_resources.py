@@ -129,6 +129,11 @@ def check_session_availability(records: list[dict]) -> None:
         last[key] = free, code
 
 
+def require_schedule_workspace(kind, tenant_id):
+    if not tenant_id or kind != 'event':
+        fail('SESSION_WORKSPACE_REQUIRED')
+
+
 def workspace_slots(records):
     return any(row.get('room_ref') or row.get('speaker_refs') for row in records)
 

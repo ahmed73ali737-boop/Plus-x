@@ -1,6 +1,6 @@
-import {revokeOtherSessionsButton,securityHistoryButton} from './account.mjs';
+import {sessionPanel} from './account.mjs';
 import {tenantContextPanel} from './tenant-context.mjs';
-import {h,api,button,selectField,check,modal,msg,setCSRF} from './ui.mjs';
+import {h,api,button,selectField,check,modal,msg,setCSRF,sessionChanged} from './ui.mjs';
 const defaults={theme:'system',text_size:'normal',reduce_motion:false,high_contrast:false,notifications_enabled:true};
 const guestKey='eventna-guest-preferences-v2';
 function guestPreferences(){
@@ -43,25 +43,28 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
       const next={theme:theme.input.value,text_size:size.input.value,reduce_motion:motion.input.checked,high_contrast:contrast.input.checked,notifications_enabled:enabled.input.checked};
       if(authenticated)await api('/api/account/preferences',next,'PUT');
       if(!authenticated){try{localStorage.setItem(guestKey,JSON.stringify(next));}catch{}}
-      config=next;apply();state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
+      config=next;apply();if(authenticated)document.dispatchEvent(new Event('eventna:notifications'));state.textContent=authenticated?'حُفظت إعدادات حسابك.':'حُفظت الإعدادات على هذا الجهاز.';
     });
     card.replaceChildren(h('h2',{},'على راحتك'),h('p',{class:'muted'},'اختر المظهر وحجم النص المناسبين لك.'),theme.node,size.node,contrast.node,motion.node,enabled.node,save,state);
   }
   await loadPreferences();
   if(!host.isConnected)return;
   if(!authenticated){host.append(h('p',{},'إعدادات الضيف محفوظة على هذا الجهاز. سجّل الدخول لحفظ إعداداتك في حسابك.'),h('a',{href:'/admin',class:'text-btn'},'الدخول إلى حسابي'));return;}
-  const sessionStatus=h('p',{role:'status'});
-  await tenantContextPanel(host);
+  host.append(sessionPanel());
+  try{await tenantContextPanel(host);}
+  catch(error){host.append(h('p',{role:'alert'},msg(error)));}
   if(!host.isConnected)return;
-  host.append(h('section',{class:'card preference-card'},h('h2',{},'أمان الجلسات'),revokeOtherSessionsButton(sessionStatus),securityHistoryButton(),sessionStatus));
   const inbox=h('section',{class:'card preference-card','aria-label':'صندوق الإشعارات'});host.append(inbox);
+  let inboxRevision=0;
   async function refresh(){
+    const request=++inboxRevision;
     const result=await api('/api/account/notifications');
+    if(request!==inboxRevision||!inbox.isConnected)return;
     inbox.replaceChildren(h('h2',{},'صندوق الإشعارات'),h('p',{class:'muted'},'رسائل من إدارة المنصة. تصل إلى هذا الصندوق؛ لا تتضمن SMS أو إشعارات الهاتف أثناء إغلاق التطبيق.'),button('تحديث الرسائل',refresh,'btn secondary'));
     if(!result.items.length)inbox.append(h('p',{class:'empty'},'ليس لديك رسائل حتى الآن.'));
     for(const item of result.items){
       const article=h('article',{class:'inbox-message'+(item.read_at?'':' unread')},h('h3',{},item.title),h('p',{class:'inbox-body'},item.body),h('small',{class:'muted'},new Date(item.created_at).toLocaleString('ar-YE')));
-      if(!item.read_at)article.append(button('تحديد كمقروء',async()=>{await api('/api/account/notifications/'+encodeURIComponent(item.id)+'/read',{});await refresh();},'text-btn'));
+      if(!item.read_at)article.append(button('تحديد كمقروء',async()=>{await api('/api/account/notifications/'+encodeURIComponent(item.id)+'/read',{});document.dispatchEvent(new Event('eventna:notifications'));await refresh();},'text-btn'));
       inbox.append(article);
     }
   }
@@ -76,12 +79,21 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
     host.append(form);
   }
 }
-export function installPreferences(){
+export function installPreferences(renderSession=()=>{}){
+  const params=new URLSearchParams(location.search);
+  const shared=(location.pathname==='/'||location.pathname.startsWith('/e/')) &&
+    (params.get('kiosk')==='1'||params.get('operator')==='1');
+  if(shared){applyGuestPreferences();return;}
+  function studioChanged(token){
+    if(!document.querySelector('.admin-layout')||!sessionChanged(token))return false;
+    location.reload();
+    return true;
+  }
   const launcher=button('المظهر والإشعارات',async()=>{
     const host=h('div',{});const dialog=modal('إعدادات التطبيق',host);
     dialog.querySelector('header button')?.setAttribute('aria-label','إغلاق الإعدادات');
     let user=null;
-    try{const me=await api('/api/auth/me');if(!me.user.must_change_password){user=me.user;setCSRF(me.csrf,me.idle_timeout_seconds);}}catch(error){
+    try{const me=await api('/api/auth/me');if(studioChanged(me.csrf))return;if(!me.user.must_change_password){user=me.user;setCSRF(me.csrf,me.idle_timeout_seconds);}}catch(error){
       if(error.status!==401){
         if(dialog.isConnected)host.append(h('p',{role:'alert'},msg(error)),button('إغلاق وإعادة المحاولة',()=>dialog.close()));
         return;
@@ -104,20 +116,37 @@ export function installPreferences(){
   document.addEventListener('display:connect', event=>{
     if(typeof event.detail==='function')event.detail({open:()=>launcher.click()});
   });
-  let owner=null;
+  let owner=null, generation=0;
   async function refreshBadge(){
+    const request=++generation;
     if(document.hidden)return;
+    if(!navigator.onLine){renderSession('unknown');return;}
+    let verified=false;
     try{
       const me=await api('/api/auth/me');
+      if(generation!==request||studioChanged(me.csrf))return;
+      if(!me.user?.id)throw new Error('SESSION_INVALID');
+      verified=true;
+      renderSession('signed-in',me.user);
       if(me.user.must_change_password)throw new Error('PASSWORD_CHANGE_REQUIRED');
-      if(owner!==me.user.id){config=await api('/api/account/preferences');apply();owner=me.user.id;}
+      if(owner!==me.user.id){
+        const next=await api('/api/account/preferences');
+        if(generation!==request)return;
+        config=next;apply();owner=me.user.id;
+      }
       if(!config.notifications_enabled){delete launcher.dataset.unread;launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');return;}
       const result=await api('/api/account/notifications');
+      if(generation!==request)return;
       const unread=result.items.filter(item=>!item.read_at).length;
       if(unread)launcher.dataset.unread=String(unread);else delete launcher.dataset.unread;
       launcher.textContent=unread?'الإشعارات ('+unread+') · الإعدادات':'المظهر والإشعارات';
       launcher.setAttribute('aria-label',unread?'لديك '+unread+' رسالة غير مقروءة. افتح الإعدادات':'المظهر والإشعارات');
     }catch(error){
+      if(generation!==request)return;
+      if(error.status===401){
+        renderSession('guest');
+        if(document.querySelector('.admin-layout')){location.reload();return;}
+      }else if(!verified)renderSession('unknown');
       if(error.status===401 || error.message==='PASSWORD_CHANGE_REQUIRED'){owner=null;applyGuestPreferences();}
       delete launcher.dataset.unread;
       launcher.textContent='المظهر والإشعارات';launcher.setAttribute('aria-label','المظهر والإشعارات');}
@@ -125,4 +154,8 @@ export function installPreferences(){
   refreshBadge();
   setInterval(refreshBadge,45000);
   document.addEventListener('visibilitychange',refreshBadge);
+  document.addEventListener('eventna:notifications',refreshBadge);
+  window.addEventListener('pageshow',event=>{if(event.persisted)refreshBadge();});
+  window.addEventListener('online',refreshBadge);
+  window.addEventListener('offline',refreshBadge);
 }

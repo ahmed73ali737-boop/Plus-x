@@ -1,6 +1,6 @@
 import {api,h,field,button,modal,msg,setCSRF} from './ui.mjs';
 
-export function revokeOtherSessionsButton(sessionStatus){
+export function revokeOtherSessionsButton(sessionStatus,refresh){
   return button('إنهاء جلساتي الأخرى',async()=>{
     if(!confirm('هل تريد إنهاء جلسات حسابك الأخرى والاحتفاظ بالجلسة الحالية؟'))return;
     sessionStatus.textContent='';
@@ -8,6 +8,7 @@ export function revokeOtherSessionsButton(sessionStatus){
     sessionStatus.textContent=result.revoked_sessions
       ? 'عدد الجلسات التي أُغلقت: '+result.revoked_sessions
       : 'لا توجد جلسات أخرى نشطة.';
+    await refresh?.();
   },'btn secondary');
 }
 
@@ -18,6 +19,35 @@ export function revokeAllSessionsButton(){
     setCSRF('');
     location.href='/admin';
   },'btn secondary');
+}
+
+export function sessionPanel({className='card preference-card',autoLoad=true}={}){
+  const result=h('p',{role:'status'});
+  const summary=h('div',{'aria-live':'polite'});
+  const others=revokeOtherSessionsButton(result,refresh);
+  let revision=0;
+  async function refresh(){
+    const requested=++revision;
+    summary.replaceChildren(h('p',{},'جارٍ التحقق من الجلسات…'));
+    try{
+      const data=await api('/api/auth/sessions');
+      if(requested!==revision)return;
+      others.hidden=data.active_count<=1;
+      const expiry=data.current_expires_at?new Date(data.current_expires_at).toLocaleString('ar-YE'):'غير متاح';
+      summary.replaceChildren(
+        h('p',{},'الجلسات النشطة لهذا الحساب: ',h('strong',{},data.active_count)),
+        h('p',{},'الجلسات الأخرى المفتوحة: ',h('strong',{},Math.max(0,data.active_count-1))),
+        h('p',{class:'muted'},'انتهاء صلاحية الجلسة الحالية: '+expiry),
+        h('small',{},'قد يفتح الجهاز نفسه أكثر من جلسة. لا يحدد العدد الأجهزة المستخدمة.'));
+    }catch(error){
+      if(requested===revision)summary.replaceChildren(h('p',{role:'alert'},'تعذر تحميل حالة الجلسات. '+msg(error)));
+    }
+  }
+  if(autoLoad)void refresh();
+  return h('section',{class:className+' session-panel','aria-label':'أمان الجلسات'},
+    h('h2',{},'أمان الجلسات'),summary,
+    h('div',{class:'actions'},button('عرض وتحديث الجلسات',refresh,'text-btn'),securityHistoryButton(),
+      others,revokeAllSessionsButton()),result);
 }
 
 export function passwordPair(){

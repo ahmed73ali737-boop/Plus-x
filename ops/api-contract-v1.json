@@ -840,6 +840,9 @@
     "get",
     "put"
   ],
+  "/api/admin/integrations/messaging/preview": [
+    "post"
+  ],
   "/api/admin/integrations/messaging/test": [
     "post"
   ],
@@ -1277,6 +1280,9 @@
     "get"
   ],
   "/api/public/site/{slug}/results": [
+    "get"
+  ],
+  "/api/public/site/{slug}/schedule.ics": [
     "get"
   ],
   "/api/self-certificates/access": [

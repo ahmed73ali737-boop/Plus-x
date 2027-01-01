@@ -71,6 +71,6 @@ export async function publicFaqPage(){
   const id=new URLSearchParams(location.search).get('tenant_id');
   document.title='الأسئلة الشائعة | إيفنتنا';
   const main=h('main',{class:'public-main faq-main',id:'main-content'},h('h1',{},'الأسئلة الشائعة'));
-  root.replaceChildren(h('header',{class:'access-header'},brand(),h('a',{href:'/'},'الرئيسية'),h('a',{href:'/account/tenants'},'مساحات العمل')),main);
+  root.replaceChildren(h('header',{class:'access-header'},brand(),h('a',{href:'/'},'الرئيسية'),h('a',{'data-session-link':'account',href:'/account/login'},'تسجيل الدخول'),h('a',{href:'/account/tenants'},'مساحات العمل')),main);
   await reader(main,'/api/public/faqs'+(id?'?tenant_id='+encodeURIComponent(id):''));
 }

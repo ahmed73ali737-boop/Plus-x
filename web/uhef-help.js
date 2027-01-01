@@ -10,7 +10,7 @@
   const TABS = [['screen', 'الشاشة'], ['map', 'الخريطة'], ['steps', 'الخطوات'], ['fields', 'الحقول'], ['flow', 'الترابط والرحلة'], ['faq', 'أسئلة'], ['bot', 'المساعد'], ['support', 'الدعم']];
   const STOP = new Set(['من', 'في', 'على', 'الي', 'عن', 'ما', 'ماذا', 'كيف', 'هل', 'او', 'و', 'ان', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'اريد', 'لماذا', 'متي', 'اين', 'كم', 'لا', 'مع', 'بعد', 'قبل', 'عند', 'هو', 'هي', 'انا', 'لي', 'كل', 'اي', 'يتم', 'ثم', 'قد', 'لم', 'لن']);
   // Headers the app renders, most specific first. The admin heading is rebuilt on every tab.
-  const HOSTS = ['.admin-heading .actions', '.admin-heading', 'header.site-topbar .topbar-inner', 'header.access-header', 'header.inv-public-header', '.livewall-actions', 'header.selfcert-heading'];
+  const HOSTS = ['.admin-heading .actions', '.admin-heading', 'header.site-topbar .topbar-inner', 'header.access-header', 'header.plans-header', 'header.inv-public-header', '.livewall-actions', 'header.selfcert-heading'];
   const text = v => v == null ? '' : typeof v === 'string' ? v : (v.ar ?? v.en ?? Object.values(v)[0] ?? '');
   const list = v => Array.isArray(v) ? v.map(text).filter(Boolean) : [];
 

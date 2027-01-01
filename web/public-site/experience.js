@@ -57,7 +57,7 @@
     const links = journey ? [...journey.querySelectorAll('a')] : [];
     // Never dispatch changes to an account form with a similarly named field.
     const mode = journey && document.body.dataset.product && document.querySelector('select#mode');
-    const siteDefault = 'night';
+    const siteDefault = 'day';
     const english = new Map([
       ['الخصائص','Features'], ['الباقات والاشتراك','Plans and access'], ['الأخبار','News'],
       ['الأسئلة الشائعة','FAQ'], ['دخول','Sign in'], ['تسجيل الدخول','Sign in'], ['أخبار المنتج','Product news'],

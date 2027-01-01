@@ -15,7 +15,7 @@ for (const key of ['mode','style']) {
 }
 // The server revalidates eligibility, version and price before making any change.
 const catalog = document.getElementById('catalog');
-const entry = document.getElementById('start');
+const signupURL = new URL(document.getElementById('start').href);
 function node(tag, text) {
   const item = document.createElement(tag);
   item.textContent = text;
@@ -31,7 +31,7 @@ function makeOffer(plan) {
   const exact = exponent ? digits.slice(0, -exponent) + '.' + digits.slice(-exponent) : digits;
   const details = document.createElement('div');
   details.append(node('strong', name), node('span', exact + ' ' + price.currency + (price.interval === 'year' ? ' سنويًا' : ' شهريًا')));
-  const target = new URL('plan-selection', entry.href);
+  const target = new URL('plan-selection', signupURL);
   target.searchParams.set('plan', plan.plan_code);
   target.searchParams.set('version', plan.version);
   const link = node('a', 'مراجعة الباقة وتأكيدها ←');
@@ -69,3 +69,8 @@ async function loadCatalog() {
   }
 }
 loadCatalog();
+
+// A separately hosted brochure must never query the app's private session.
+if (signupURL.origin === location.origin && location.pathname.startsWith('/assets/public-site/')) {
+  import('/assets/public-session.mjs').then(module => module.installPublicSession());
+}

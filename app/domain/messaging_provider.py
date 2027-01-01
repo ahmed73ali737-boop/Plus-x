@@ -24,7 +24,14 @@ def _loopback(host):
 
 
 def validate_url(url):
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        fail('MESSAGING_SETTINGS_INVALID')
+    if (port == 0 or parts.netloc.endswith(':') or chr(92) in url
+            or '@' in parts.netloc or any(c.isspace() for c in url)):
+        fail('MESSAGING_URL_INVALID')
     host = parts.hostname or ''
     ok = (parts.scheme == 'https' and host) or (parts.scheme == 'http' and _loopback(host))
     if not ok or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ('', '/'):
@@ -37,6 +44,8 @@ def validate(body):
     if not isinstance(body, dict) or set(body) - {'provider', 'url', 'key_ref'}:
         fail('MESSAGING_SETTINGS_INVALID')
     provider = body.get('provider')
+    if isinstance(provider, (dict, list)):
+        fail('MESSAGING_SETTINGS_INVALID')
     if provider not in PROVIDERS:
         fail('MESSAGING_PROVIDER_UNKNOWN')
     out = dict(DEFAULT, provider=provider)
