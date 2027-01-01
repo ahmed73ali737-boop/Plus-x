@@ -1,4 +1,4 @@
-import {api,button,check,field,h,modal,msg,selectField} from './ui.mjs';
+import {api,button,check,download as saveFile,field,h,modal,msg,selectField} from './ui.mjs';
 
 const endpoint='/api/account/preferences';
 const visible=node=>!node.closest('.metrics-private,[aria-hidden=true],[hidden]')&&node.getClientRects().length>0&&getComputedStyle(node).visibility!=='hidden';
@@ -71,6 +71,59 @@ function sources(host,site,section){
   return result;
 }
 
+function sourceScope(id){
+  if(id.startsWith('table-'))return 'صفوف الجدول الظاهرة عند الفتح فقط. قد يستبعد الجدول صفحات أخرى أو سجلات أقدم.';
+  if(id==='attendance')return 'عدادات الحركات المتزامنة فقط. قد تبقى حركات معلّقة على أجهزة البوابات.';
+  if(id==='directory')return 'السجلات المحمّلة المطابقة لتصفية الدليل عند الفتح.';
+  if(id==='metrics')return 'المؤشرات الظاهرة عند الفتح وفق الفترة والتصفية الحالية.';
+  if(id==='sessions')return 'جميع الجلسات المفعّلة في المسودة المحفوظة.';
+  if(id==='sections')return 'أقسام المسودة المحفوظة المطابقة لتصفية الشاشة.';
+  if(id==='answers')return 'النتائج المجمّعة الظاهرة وفق التصفية الحالية.';
+  if(id==='states'||id==='summary')return 'ملخّص العناصر الظاهرة في الشاشة فقط.';
+  return 'من المسودة المحفوظة عند فتح التقرير.';
+}
+
+// Keep identifiable data out of the report, template library and offline cache.
+// The server checks the live assignment and report entitlement on every request.
+function attendanceFile(site,section){
+  if(site?.kind!=='event'||!site.id||!site.permissions?.includes('guests.export')||
+      !['overview','guests','invitations','metrics'].includes(section))return null;
+  const feedback=h('p',{class:'small','aria-live':'polite'});
+  const action=button('تنزيل سجل الحضور الكامل',async()=>{
+    feedback.textContent='جارٍ التحقق من الصلاحية وتجهيز الملف…';
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),60000);
+    const dialog=action.closest('dialog');
+    const stop=()=>controller.abort();
+    dialog.addEventListener('close',stop,{once:true});
+    try{
+      const response=await fetch('/api/admin/events/'+encodeURIComponent(site.id)+'/guests/export',{
+        credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal
+      });
+      if([401,403].includes(response.status)){
+        feedback.textContent='تعذّر اعتماد التصدير. راجع الجلسة وصلاحية تصدير الزوار وإتاحة التقارير.';
+        return;
+      }
+      if(!response.ok||response.headers.get('content-type')?.split(';')[0].trim()!=='text/csv')
+        throw new Error('GUEST_EXPORT_FAILED');
+      const file=await response.blob();
+      if(!file.size)throw new Error('GUEST_EXPORT_EMPTY');
+      if(!dialog.open||controller.signal.aborted)return;
+      saveFile('eventna-attendance-'+site.id+'.csv',file,'text/csv;charset=utf-8');
+      feedback.textContent='بدأ تنزيل ملف الحضور. احتفظ به في مكان آمن.';
+    }catch{
+      feedback.textContent='تعذّر تجهيز سجل الحضور. تحقّق من الاتصال وأعد المحاولة.';
+    }finally{
+      clearTimeout(timer);
+      dialog.removeEventListener('close',stop);
+    }
+  },'btn secondary');
+  return h('details',{class:'card report-attendance',style:'padding:14px 18px'},
+    h('summary',{class:'text-btn'},'ملف جميع زوار الفعالية · CSV'),
+    h('p',{class:'small'},'صف لكل زائر مسجّل، مع الاسم والهاتف وعدد مرات الدخول والخروج من كل الحركات المتزامنة. يشمل الملف جميع الزوار بغضّ النظر عن بحث المعاينة وأعمدتها.'),
+    action,feedback);
+}
+
 function download(rows){
   function cell(value){
     let s=String(value??'');
@@ -137,7 +190,7 @@ function openReport({host,section,site}){
   }
   const body=h('div',{class:'report-builder'},
     h('strong',{},'تقارير جاهزة'),presets,snapshot,advanced,
-    h('div',{class:'actions'},count,exportButton),pager,preview);
+    h('div',{class:'actions'},count,exportButton),pager,preview,attendanceFile(site,section));
   const dialog=modal('تقرير مخصّص · '+(text(host.querySelector('h1'))||document.title),body,true);
   function draw(){
     const selected=checks.flatMap((c,i)=>c.input.checked?[i]:[]);
@@ -160,7 +213,7 @@ function openReport({host,section,site}){
     function showPage(page){
       const start=page*pageSize,end=Math.min(start+pageSize,matches.length);
       count.textContent='النتائج '+matches.length+' من '+current.rows.length+
-        (matches.length>pageSize?' · التنزيل يشمل جميع النتائج المطابقة':'');
+        (matches.length>pageSize?' · التنزيل يشمل كل الصفحات المطابقة في هذا المصدر':'');
       pager.hidden=matches.length<=pageSize;
       pager.replaceChildren();
       if(!pager.hidden){
@@ -188,8 +241,7 @@ function openReport({host,section,site}){
       preset.setAttribute('aria-pressed',String(active));
       preset.classList.toggle('secondary',!active);
     }
-    snapshot.textContent=current.label+' · لقطة عند فتح التقرير '+opened+
-      (current.id==='attendance'?' · تشمل الحركات المتزامنة فقط.':current.id==='sessions'?' · الجلسات المفعّلة في المسودة.':'');
+    snapshot.textContent=current.label+' · لقطة '+opened+' · '+sourceScope(current.id);
     // Stable labels prevent silently exporting different columns after a schema change.
     keys=current.headers.map((label,i)=>i+'-'+label.slice(0,90));
     checks=current.headers.map((label,i)=>check(label||'عمود '+(i+1),!template||template.columns.includes(keys[i])));

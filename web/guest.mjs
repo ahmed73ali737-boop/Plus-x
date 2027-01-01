@@ -927,6 +927,7 @@ export async function scanPage(slug){
     const notices=[];
     if(!fresh)notices.push('تحقق من صلاحية الجهاز والسجل');
     if(pending)notices.push('معلّق: '+pending);
+    if(local.some(r=>r.restored&&r.status==='pending'))notices.push('حركات مستعادة تنتظر المطابقة');
     if(held)notices.push('يوجد سجل معلّق يحتاج مطابقة الجهاز الأصلي');
     if(rows.length)notices.push('حركات تحتاج مراجعة');
     if(reviewFailed)notices.push('تعذّرت مزامنة المراجعات');
@@ -1084,6 +1085,10 @@ export async function scanPage(slug){
       const matching=(await all('checkin_outbox')).filter(x=>x.event_id===page.id&&x.status==='pending'&&x.payload?.guest_number===g.guest_number).sort(movementTime);
       if(matching.some(item=>item.device_binding!==binding)){
         toast('توجد حركة معلّقة لهذا الزائر تحتاج مطابقة الجهاز الأصلي قبل تسجيل حركة أخرى.',true);
+        return;
+      }
+      if(matching.some(item=>item.restored)){
+        toast('تعذّر تسجيل حركة جديدة قبل مطابقة الحركة المستعادة. اختر مزامنة الآن.',true);
         return;
       }
       const last=matching.at(-1);

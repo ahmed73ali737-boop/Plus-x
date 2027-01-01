@@ -1,3 +1,4 @@
+import {gateBackupPanel} from './gate-backup.mjs';
 import {setupPanel} from './event-setup.mjs';
 import {runtimePanel} from './runtime-setup.mjs';
 import {reportButton,directoryFilters} from './custom-reports.mjs';
@@ -1033,24 +1034,140 @@ function metrics(){stopMetrics();const site=current;stopMetrics=renderMetricsDas
 function preview(){const width=selectField('حجم المعاينة',[['390','هاتف · 390'],['820','تاب · 820'],['1100','حاسوب · 1100'],['1024','كشك · 1024']],'390');const frame=h('iframe',{title:'المعاينة الفعلية لمسودة الصفحة',src:'/?preview='+current.id,class:'preview-frame',width:'390',height:'760'});width.input.addEventListener('change',()=>frame.width=width.input.value);host.append(h('p',{class:'muted'},'يعرض نفس مكوّنات الجمهور ببيانات المسودة المحفوظة. الإجابات داخل المعاينة لا تدخل النتائج. هذه ليست محاكاة ضغط أو تعدد أجهزة متزامنة.'),width.node,h('div',{class:'preview-wrap'},frame));}
 async function devicesTab(current){
   const revision=adminViewRevision;
-  const x=await api('/api/admin/sites/'+encodeURIComponent(current.id)+'/devices');
+  const base='/api/admin/sites/'+encodeURIComponent(current.id)+'/devices';
+  const {devices}=await api(base);
   if(revision!==adminViewRevision)return;
-  await renderDeviceOperations({host,current,devices:x.devices});
-  if(revision!==adminViewRevision)return;
-  const name=field('اسم الجهاز','text',''),type=selectField('نوع الطرفية',[['operator','بوابة / جهاز مشغل'],['kiosk','كشك'],['tablet','تابلت'],['display','شاشة عرض']],current.kind==='event'?'operator':'tablet'),result=h('div');
-  const checkpointKeys=field('البوابات المسموحة — رموز مفصولة بفواصل، فارغ لكل البوابات','text','');
-  const shiftStart=field('بداية صلاحية الطرفية — اختياري','datetime-local',''),shiftEnd=field('نهاية صلاحية الطرفية — اختياري','datetime-local','');
-  function devicePolicy(keys,start,end,old={}){const meta={...old};const values=keys.split(',').map(x=>x.trim()).filter(Boolean);if(values.length)meta.checkpoints=values;else delete meta.checkpoints;meta.valid_from=localInputToISO(start)||null;meta.valid_until=localInputToISO(end)||null;return meta;}
-  const list=h('div',{class:'record-list'});
-  const filters=directoryFilters(list,'الطرفيات',['الجهاز','نوع الجهاز','الحالة','آخر ظهور']);
-  for(const d of x.devices){
-    const status=selectField('الحالة',[['active','نشط'],['disabled','موقوف مؤقتًا'],['retired','مسحوب نهائيًا']],d.status);
-    status.input.disabled=d.status==='retired';
-    const keys=field('البوابات المسموحة','text',(d.metadata_json?.checkpoints||[]).join(', ')),start=field('بداية الصلاحية','datetime-local',isoToLocalInput(d.metadata_json?.valid_from||'')),end=field('نهاية الصلاحية','datetime-local',isoToLocalInput(d.metadata_json?.valid_until||''));
-    list.append(h('div',{class:'card mini'},h('div',{class:'between'},h('strong',{},d.name),h('span',{class:'tag'},d.device_type)),h('p',{class:'muted small'},`آخر ظهور: ${d.last_seen_at||'لم يتصل'} · آخر مزامنة: ${d.last_sync_at||'—'} · معلّق: ${d.pending_count||0}`),status.node,keys.node,start.node,end.node,button('حفظ الحالة',async()=>{if(status.input.value==='retired'&&d.status!=='retired'&&!confirm('هل تريد سحب صلاحية هذه الطرفية نهائيًا؟ سيتطلب أي استخدام لاحق تسجيل جهاز جديد.'))return;await api('/api/admin/sites/'+current.id+'/devices/'+d.id,{status:status.input.value,metadata:devicePolicy(keys.input.value,start.input.value,end.input.value,d.metadata_json)},'PATCH');if(revision===adminViewRevision){toast('تم تحديث الطرفية.');await renderTab();}},'btn secondary')));
+  const types={operator:'بوابة / جهاز مشغل',kiosk:'كشك',tablet:'تابلت',display:'شاشة عرض'};
+  const states={active:'نشط',disabled:'موقوف مؤقتًا',retired:'مسحوب نهائيًا'};
+  const points=(current.draft.access_control?.checkpoints??[{key:'main',label:'البوابة الرئيسية'}]).filter(p=>p.enabled!==false);
+  const format=value=>value?new Date(value).toLocaleString('ar-YE'):'—';
+  const pending=devices.reduce((sum,d)=>sum+(d.pending_count||0),0);
+  host.append(h('div',{class:'kpi-grid'},[
+    ['طرفيات مسجّلة',devices.length],['نشطة',devices.filter(d=>d.status==='active').length],
+    ['لم تتصل بعد',devices.filter(d=>!d.last_seen_at).length],['عمليات معلّقة مُبلّغ عنها',pending]
+  ].map(([label,value])=>h('div',{class:'kpi'},h('span',{},label),h('strong',{},value)))),
+    h('p',{class:'muted small'},'الأعداد من آخر اتصال لكل جهاز. تحقّق من الطابور على الطرفية نفسها قبل تغيير صلاحياتها، خصوصًا عند انقطاع الشبكة.'));
+
+  if(current.kind==='event'&&current.can_manage&&current.permissions.includes('guests.checkin')){
+    host.append(button('نسخ طابور البوابة واستعادته',async()=>{
+      if(revision!==adminViewRevision)return;
+      tab='settings';
+      await renderTab();
+      host.querySelector('.gate-archive')?.scrollIntoView({block:'start'});
+    },'btn secondary'));
   }
-  host.append(h('p',{class:'lead'},'سجل الأكشاك والتابلت وشاشات العرض. رمز الجهاز يظهر مرة واحدة عند الإنشاء ولا يُخزن كنص صريح.'),h('div',{class:'card form-card'},h('h3',{},'إضافة طرفية'),name.node,type.node,checkpointKeys.node,shiftStart.node,shiftEnd.node,button('إنشاء وربط الطرفية',async()=>{const deviceType=type.input.value;const r=await api('/api/admin/sites/'+current.id+'/devices',{name:name.input.value,device_type:deviceType,metadata:devicePolicy(checkpointKeys.input.value,shiftStart.input.value,shiftEnd.input.value)});result.replaceChildren(h('div',{class:'notice'},'احفظ رمز الجهاز الآن؛ لن يظهر مرة أخرى.',h('code',{},r.device_token),h('div',{class:'actions'},button('ربط هذا المتصفح بهذه الطرفية',async ev=>{const b=ev.currentTarget;b.disabled=true;try{const gate=current.kind==='event'&&deviceType==='operator';const paired=await saveDeviceToken(r.device_token,gate?current.id:'');const suffix=Number.isInteger(paired?.prepared_guests)?' · تم تجهيز '+paired.prepared_guests+' زائر محليًا.':'';b.textContent=gate?'تم ربط بوابة المسح':'تم ربط الطرفية';toast(gate?'تم ربط بوابة المشغل وتجهيزها للمسح.'+suffix:'تم ربط الطرفية. هذا النوع لا يحصل على دليل زوار البوابة.');if(gate&&!result.querySelector('.open-linked-scanner'))result.append(h('a',{class:'btn open-linked-scanner',href:'/e/'+current.slug+'/scan'},'فتح بوابة الدخول الآن'));}catch(e){b.disabled=false;throw e;}},'btn secondary'),button('تم الحفظ — حدّث القائمة',async()=>await renderTab(),'text-btn'))));}),result),h('h3',{},'الطرفيات'),filters.node,list);
-  filters.update(x.devices.map(d=>[d.name,d.device_type,({active:'نشط',disabled:'موقوف مؤقتًا',retired:'مسحوب نهائيًا'})[d.status]||d.status,d.last_seen_at||'لم يتصل']));
+  function policyFields(old={},creating=false){
+    const scoped=Array.isArray(old.checkpoints);
+    const scope=selectField('نطاق نقاط الوصول',[['all','جميع النقاط المفعّلة'],['selected','نقاط محددة فقط']],scoped?'selected':'all');
+    const options=points.map(p=>check((p.label||p.key)+' · '+p.key,scoped&&old.checkpoints.includes(p.key)));
+    const unknown=scoped?old.checkpoints.filter(key=>!points.some(p=>p.key===key)):[];
+    const choices=h('div',{},options.map(o=>o.node));
+    scope.input.onchange=()=>{choices.hidden=scope.input.value==='all';};
+    scope.input.onchange();
+    const gate=h('div',{},scope.node,choices,!points.length?h('p',{class:'notice'},'لا توجد نقاط مفعّلة. راجع إعدادات الدخول.'):null,
+      unknown.length?h('p',{class:'notice'},'نقاط سابقة غير متاحة حاليًا · '+unknown.join('، ')+'. راجع النطاق قبل الحفظ.'):null);
+    const start=field(creating?'بداية صلاحية الطرفية — اختياري':'بداية الصلاحية','datetime-local',isoToLocalInput(old.valid_from));
+    const end=field(creating?'نهاية صلاحية الطرفية — اختياري':'نهاية الصلاحية','datetime-local',isoToLocalInput(old.valid_until));
+    const node=h('div',{},gate,h('p',{class:'muted small'},'التوقيت المحلي · '+Intl.DateTimeFormat().resolvedOptions().timeZone+' · اترك الوقتين فارغين للعمل دون فترة محددة.'),
+      h('div',{class:'grid'},start.node,end.node));
+    function values(latest={}){
+      const meta={...latest};
+      if(!gate.hidden){
+        if(!points.length)throw new Error('فعّل نقطة وصول واحدة على الأقل قبل ربط المشغل.');
+        if(scope.input.value==='selected'){
+          const selected=points.filter((_,i)=>options[i].input.checked).map(p=>p.key);
+          if(!selected.length)throw new Error('اختر نقطة وصول مفعّلة واحدة على الأقل.');
+          meta.checkpoints=selected;
+        }else delete meta.checkpoints;
+      }
+      if(!start.input.validity.valid||!end.input.validity.valid)throw new Error('أكمل تاريخ ووقت الصلاحية.');
+      meta.valid_from=sessionTime(start.input,old.valid_from)||null;
+      meta.valid_until=sessionTime(end.input,old.valid_until)||null;
+      if(meta.valid_from&&meta.valid_until&&Date.parse(meta.valid_from)>=Date.parse(meta.valid_until))
+        throw new Error('يجب أن تنتهي صلاحية الطرفية بعد بدايتها.');
+      return meta;
+    }
+    return {node,gate,values};
+  }
+
+  const name=field('اسم الجهاز','text','',{required:true,maxlength:160});
+  const type=selectField('نوع الطرفية',Object.entries(types).filter(([key])=>key!=='operator'||current.kind==='event'),current.kind==='event'?'operator':'tablet');
+  const policy=policyFields({},true),result=h('div');
+  type.input.onchange=()=>{policy.gate.hidden=type.input.value!=='operator';};
+  type.input.onchange();
+  const create=button('إنشاء وربط الطرفية',async()=>{
+    if(!name.input.value.trim())throw new Error('أدخل اسم الجهاز.');
+    const deviceType=type.input.value;
+    const r=await api(base,{name:name.input.value.trim(),device_type:deviceType,metadata:policy.values()});
+    if(revision!==adminViewRevision)return;
+    const note=h('p',{role:'status'});
+    const pair=button('ربط هذا المتصفح بهذه الطرفية',async()=>{
+      try{
+        const gate=deviceType==='operator';
+        note.textContent='جارٍ التحقق من الربط…';
+        const linked=await saveDeviceToken(r.device_token,gate?current.id:'',current.id);
+        if(!linked?.paired)throw new Error('تعذّر تأكيد ربط الجهاز. راجع الاتصال ثم أعد المحاولة.');
+        if(gate&&!Number.isInteger(linked.prepared_guests))throw new Error('لم يتم تجهيز سجل الزوار. تحقّق من الاتصال وأعد الربط قبل استخدام البوابة.');
+        pair.textContent=gate?'تم ربط بوابة المسح':'تم ربط الطرفية';
+        note.textContent=gate?'تم ربط بوابة المشغل وتجهيزها للمسح. تم تجهيز '+linked.prepared_guests+' زائر محليًا.':'هذا النوع لا يحصل على دليل زوار البوابة.';
+        if(gate&&!result.querySelector('.open-linked-scanner'))result.append(h('a',{class:'btn open-linked-scanner',href:'/e/'+current.slug+'/scan'},'فتح بوابة الدخول الآن'));
+      }catch(error){note.textContent=msg(error);throw error;}
+    },'btn secondary');
+    result.replaceChildren(h('div',{class:'notice'},'احفظ رمز الجهاز الآن. لن يظهر مرة أخرى.',h('code',{},r.device_token),note,
+      h('div',{class:'actions'},pair,button('تم الحفظ — حدّث القائمة',()=>renderTab(),'text-btn'))));
+    create.replaceWith(h('strong',{},'تم إنشاء الطرفية · '+name.input.value.trim()));
+    name.input.disabled=type.input.disabled=true;
+    policy.node.inert=true;
+  });
+  host.append(h('div',{class:'card form-card'},h('h3',{},'إضافة طرفية'),name.node,type.node,policy.node,create,result));
+
+  const list=h('div',{class:'record-list'});
+  const filters=directoryFilters(list,'الطرفيات',['الجهاز','نوع الجهاز','الحالة','آخر ظهور','آخر مزامنة','معلّق']);
+  const rows=[];
+  for(const d of devices){
+    const meta=d.metadata_json||{};
+    const active=d.status==='active',retired=d.status==='retired';
+    const label=states[d.status],kind=types[d.device_type]||d.device_type;
+    const shift=Date.parse(meta.valid_from)>Date.now()?'لم تبدأ المناوبة':Date.parse(meta.valid_until)<=Date.now()?'انتهت المناوبة':'ضمن وقت الصلاحية';
+    const card=h('div',{class:'card mini'},h('div',{class:'between'},h('strong',{},d.name),h('span',{class:'tag'},kind)),
+      h('p',{},label,active?' · '+shift:'',d.app_version?' · إصدار '+d.app_version:''),
+      h('p',{class:'muted small'},'آخر ظهور · '+(d.last_seen_at?format(d.last_seen_at):'لم يتصل')+' · آخر مزامنة · '+format(d.last_sync_at)),
+      d.pending_count?h('p',{class:'notice'},'العمليات المعلّقة حسب آخر اتصال · '+d.pending_count):null);
+    rows.push([d.name,kind,label,d.last_seen_at||'لم يتصل',d.last_sync_at||'—',d.pending_count??0]);
+    list.append(card);
+    if(retired)continue;
+    const status=selectField('الحالة',Object.entries(states),d.status);
+    const edit=policyFields(meta);
+    edit.gate.hidden=d.device_type!=='operator'||current.kind!=='event';
+    const warning=h('p',{class:'notice',role:'status',hidden:true});
+    status.input.onchange=()=>{
+      const stopping=status.input.value!==d.status&&status.input.value!=='active';
+      warning.hidden=!stopping;
+      warning.textContent=stopping?'سيُمنع الجهاز من المزامنة. راجع العمليات المعلّقة أولًا. لن تُحفظ تعديلات النقاط والمناوبة عند الإيقاف أو السحب.':'';
+    };
+    const save=button('حفظ الحالة',async()=>{
+      const next=status.input.value;
+      const stopping=next!==d.status&&next!=='active';
+      const latest=(await api(base)).devices.find(item=>item.id===d.id);
+      if(revision!==adminViewRevision)return;
+      const scope=m=>JSON.stringify([m?.checkpoints,m?.valid_from,m?.valid_until]);
+      if(!latest||latest.status!==d.status||scope(latest.metadata_json)!==scope(meta))
+        throw new Error('تغيّرت إعدادات الطرفية. حدّث الصفحة قبل الحفظ.');
+      if(stopping&&(next==='retired'||latest.pending_count||!latest.last_seen_at||Date.now()-Date.parse(latest.last_seen_at)>300000)){
+        const action=next==='retired'?'السحب نهائي ويتطلب تسجيل جهاز جديد.':'سيُوقف الجهاز مؤقتًا.';
+        if(!confirm(action+' العمليات المعلّقة حسب آخر اتصال · '+(latest.pending_count||0)+' وقد يتغيّر العدد دون اتصال. تحقّق من الطابور على الجهاز قبل قطع المزامنة. هل تريد المتابعة؟'))return;
+      }
+      await api(base+'/'+encodeURIComponent(d.id),stopping?{status:next}:{status:next,metadata:edit.values(latest.metadata_json)},'PATCH');
+      if(revision===adminViewRevision){toast('تم تحديث الطرفية.');await renderTab();}
+    },'btn secondary');
+    card.append(status.node,warning,edit.node,save);
+  }
+  host.append(h('h3',{},'الطرفيات'),filters.node,list);
+  filters.update(rows);
+  const diagnostics=h('section',{});
+  host.append(diagnostics);
+  try{await renderDeviceOperations({host:diagnostics,current,devices});}
+  catch(error){diagnostics.append(h('p',{role:'alert'},'تعذّر تحميل التشخيص. '+msg(error)));}
 }
 
 function accountRequestReceipt(r){
@@ -1227,7 +1344,7 @@ async function guestsTab(current){
   host.append(
     h('div',{class:'guest-admin-hero card'},
       h('div',{},h('span',{class:'eyebrow'},'GUEST IDENTITY · OFFLINE READY'),h('h2',{},'تذكرة مستقلة لكل فعالية'),h('p',{class:'muted'},policyData.policy?.enabled?'الدعوات والمرافقون وأيام الحضور تُراجع عند البوابة. يحتاج الدخول إلى اتصال بالخادم لتأكيد السعة ومنع التكرار.':'توحيد صيغة الهاتف يمنع تكرار التسجيل داخل الفعالية. التسجيل المحفوظ دون اتصال يبقى مؤقتًا حتى المزامنة.')),
-      h('div',{class:'actions'},h('a',{class:'btn',href:'/e/'+current.slug+'/scan',target:'_blank',rel:'noopener'},'فتح ماسح QR'),h('a',{class:'btn secondary',href:'/e/'+current.slug+(policyData.policy?.enabled?'/register':'/guest'),target:'_blank',rel:'noopener'},'فتح تسجيل الزائر'),h('a',{class:'btn secondary',href:'/api/admin/events/'+current.id+'/guests/export'},'تصدير CSV'))
+      h('div',{class:'actions'},h('a',{class:'btn',href:'/e/'+current.slug+'/scan',target:'_blank',rel:'noopener'},'فتح ماسح QR'),h('a',{class:'btn secondary',href:'/e/'+current.slug+(policyData.policy?.enabled?'/register':'/guest'),target:'_blank',rel:'noopener'},'فتح تسجيل الزائر'),current.permissions.includes('guests.export')?h('a',{class:'btn secondary',href:'/api/admin/events/'+current.id+'/guests/export'},'تصدير CSV'):null)
     )
   );
 
@@ -1337,6 +1454,9 @@ async function messagingTab(){
 }
 function settings(){
   settingsDirectory();
+  if(current.kind==='event'&&current.can_manage&&current.permissions.includes('guests.checkin')){
+    host.append(gateBackupPanel(current));
+  }
   host.append(h('a',{href:'/account',class:'btn secondary'},'حسابي ورقم الهاتف'));
   if(user.role==='platform'){
     const phone=field('رقم هاتف صاحب الحساب','tel','',{required:true,inputmode:'tel',dir:'ltr'}),result=h('div',{role:'status','aria-live':'polite'});
@@ -1364,7 +1484,8 @@ function settings(){
   const preferenceHost=h('div',{});host.append(preferenceHost);preferencePanel(preferenceHost,{authenticated:true,user}).catch(e=>toast(msg(e),true));
   host.append(
     h('div',{class:'notice'},'بعد تجهيز التاب: اخرج من حساب الإدارة، وأغلق لوحة الإدارة. استخدم وضع الكشك في نظام التشغيل لمنع وصول الجمهور لإعدادات المتصفح.'),
-    button('نسخة احتياطية من الطابور المحلي — للمشغل',backup,'btn secondary')
+    current.can_manage?h('div',{},button('نسخة احتياطية من الطابور المحلي — للمشغل',()=>backup(current),'btn secondary'),
+      h('small',{class:'muted'},' جرد للمعرّفات والحالات في هذه المساحة فقط. لا يصلح للاستعادة.')):null
   );
   const old=field('كلمة المرور الحالية','password');
   const pair=passwordPair();

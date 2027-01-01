@@ -8,6 +8,16 @@ export function setupPanel({host,site,can,open,draftEditor,sessionTime,canLeave,
   const nav=h('nav',{class:'setup-steps','aria-label':'خطوات إعداد الفعالية'});
   const panel=h('section',{class:'setup-panel card',tabindex:-1});
   const box=h('div',{class:'setup-flow'},nav,panel);
+  nav.addEventListener('keydown',event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    const buttons=[...nav.querySelectorAll('button')],index=buttons.indexOf(event.target);
+    if(index<0)return;
+    const last=buttons.length-1,forward=getComputedStyle(nav).direction==='rtl'?-1:1;
+    const next={Home:0,End:last,ArrowLeft:index-forward,ArrowRight:index+forward}[event.key];
+    if(!Number.isInteger(next))return;
+    event.preventDefault();
+    buttons[Math.max(0,Math.min(last,next))].focus();
+  });
   host.append(box);
   const base='/api/admin/events/'+encodeURIComponent(site.id);
   function jump(next,focus=true){
@@ -23,6 +33,7 @@ export function setupPanel({host,site,can,open,draftEditor,sessionTime,canLeave,
       return item;
     }));
     panel.replaceChildren(h('span',{class:'eyebrow'},'الخطوة '+(step+1)+' من 5'),h('h2',{},stages[step]));
+    panel.setAttribute('aria-label','الخطوة '+(step+1)+' من 5 · '+stages[step]);
     const actions=h('div',{class:'actions setup-actions'});
     const add=(title,description,target,label)=>{
       if(!can(target))return;
@@ -80,11 +91,38 @@ export function setupPanel({host,site,can,open,draftEditor,sessionTime,canLeave,
       const submit=h('button',{type:'submit',class:'btn'},'حفظ ومتابعة');
       const changed=draftEditor(form,site,submit,()=>({...draft,title:title.input.value.trim(),location:place.input.value.trim(),
         start:sessionTime(start.input,draft.start),end:sessionTime(end.input,draft.end)}),()=>jump(1));
-      form.addEventListener('input',()=>{
-        changed();
+      const controls=[title,place,start,end].map(item=>item.input);
+      const summary=h('div',{class:'notice setup-errors',role:'alert',hidden:true});
+      form.querySelector('.setup-inputs').before(summary);
+      let attempted=false,previous='';
+      function summarize(){
+        const errors=controls.filter(input=>!input.validity.valid);
+        const signature=errors.map(input=>input.getAttribute('aria-label')).join('|');
+        if(signature===previous)return;
+        previous=signature;
+        summary.hidden=!errors.length;
+        summary.replaceChildren();
+        if(errors.length)summary.append(h('strong',{},'راجع الحقول التالية قبل الحفظ'),
+          h('div',{class:'actions'},errors.map(input=>button(input.getAttribute('aria-label'),()=>{
+            input.focus();
+            input.scrollIntoView({block:'center'});
+          },'text-btn'))));
+      }
+      form.addEventListener('invalid',()=>{
+        attempted=true;
+        summarize();
+      },true);
+      function validate(){
         for(const f of [title,place])f.input.setCustomValidity(f.input.value.trim()?'':'أدخل قيمة صحيحة.');
         end.input.setCustomValidity(end.input.value&&start.input.value&&end.input.value<=start.input.value?'اختر نهاية بعد وقت البداية.':'');
-      });
+        if(attempted){
+          // Changing the start can resolve an error attached to the end.
+          if(end.input.validity.valid)end.clearError();
+          summarize();
+        }
+      }
+      validate();
+      form.addEventListener('input',()=>{changed();validate();});
       add('هوية الفعالية','الشعار والغلاف والألوان ورسالة الترحيب.','identity','تخصيص الهوية');
       add('البرنامج','الجلسات والقاعات والمتحدثون.','content','تجهيز البرنامج');
     }else if(step===1){

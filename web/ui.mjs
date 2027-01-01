@@ -591,23 +591,47 @@ export function sessionResourceKey(value){
 }
 export function msg(e){if(e?.message==='DOWNLOAD_DAILY_LIMIT')return 'تجاوز التنزيل السقف اليومي للمساحة. راجع الاستخدام أو انتظر بداية يوم UTC التالي.';if(e?.name==='AbortError')return 'انتهت مهلة الاتصال. تحقق من الشبكة قبل إعادة المحاولة.';if(['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'].includes(e?.message))return 'تعذر الاتصال بالخادم. التسجيل والتحقق وتغيير كلمة المرور تحتاج اتصالًا؛ لم تُحفظ العملية للتنفيذ دون اتصال.';return messages[e?.message||e]||e?.message||String(e);}
 export function toast(t,error=false){const el=h('div',{class:'toast'+(error?' error':'')},t);$('#toasts').append(el);setTimeout(()=>el.remove(),7000);}
-export function button(t,fn,cls='btn'){return h('button',{type:'button',class:cls,onclick:async ev=>{const b=ev.currentTarget;try{b.disabled=true;await fn(ev);}catch(e){toast(msg(e),true);}finally{b.disabled=false;}}},t);}
+// Disabling a focused trigger while it loads a dialog moves browser focus to body.
+let pendingTrigger;
+export function button(t,fn,cls='btn'){
+  return h('button',{type:'button',class:cls,onclick:async ev=>{
+    const b=ev.currentTarget;
+    if(document.activeElement===b)pendingTrigger=b;
+    try{b.disabled=true;await fn(ev);}
+    catch(e){toast(msg(e),true);}
+    finally{
+      b.disabled=false;
+      if(pendingTrigger===b)pendingTrigger=null;
+    }
+  }},t);
+}
 // Preserve native validation, including the browser's focus and submission handling.
 let fieldErrorId=0;
 function labelledField(label,input){
   const node=h('label',{class:'field'},h('span',{},label),input);
-  let error;
+  let error,owner;
   function clear(){
     if(!error)return;
+    owner?.removeEventListener('reset',clear);
+    const descriptions=(input.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==error.id);
+    if(descriptions.length)input.setAttribute('aria-describedby',descriptions.join(' '));
+    else input.removeAttribute('aria-describedby');
+    if(input.getAttribute('aria-errormessage')===error.id){
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-errormessage');
+    }
     error.remove();
     error=null;
-    input.removeAttribute('aria-invalid');
-    input.removeAttribute('aria-errormessage');
+    owner=null;
   }
   input.addEventListener('invalid',()=>{
     if(!input.form||(!error&&(input.hasAttribute('aria-errormessage')||input.hasAttribute('aria-invalid'))))return;
     const state=input.validity;
-    const message=state.valueMissing?'هذا الحقل مطلوب.':
+    const message=state.customError?input.validationMessage:
+      state.badInput?(input.type==='number'?'أدخل رقمًا صحيح الصيغة.':'أكمل إدخال القيمة.'):
+      state.patternMismatch?(input.title||'راجع صيغة هذا الحقل.'):
+      state.stepMismatch?'اختر قيمة ضمن التدرّج المسموح.':
+      state.valueMissing?'هذا الحقل مطلوب.':
       state.tooShort?'الحد الأدنى '+input.minLength+' حرفًا.':
       state.typeMismatch&&input.type==='email'?'أدخل بريدًا إلكترونيًا صحيحًا.':
       state.typeMismatch&&input.type==='url'?'أدخل رابطًا كاملًا يتضمن عنوان الموقع.':
@@ -618,13 +642,15 @@ function labelledField(label,input){
       node.append(error);
       input.setAttribute('aria-invalid','true');
       input.setAttribute('aria-errormessage',error.id);
-      input.form.addEventListener('reset',clear,{once:true});
+      input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));
+      owner=input.form;
+      owner.addEventListener('reset',clear,{once:true});
     }
     error.textContent=message;
   });
   input.addEventListener('input',clear);
   input.addEventListener('change',clear);
-  return {node,input};
+  return {node,input,clearError:clear};
 }
 export function field(label,type='text',value='',attrs={}){
   const input=h(type==='textarea'?'textarea':'input',{type:type==='textarea'?undefined:type,value:value??'','aria-label':label,...attrs});
@@ -641,9 +667,13 @@ export function selectField(label,options,value){
 }
 export function check(label,value=false){const el=h('input',{type:'checkbox',checked:value});return{node:h('label',{class:'check'},el,label),input:el};}
 export function modal(title,body,wide=false){
-  const invoker=document.activeElement,id='dialog-'+newRequestKey();
+  const invoker=document.activeElement===document.body&&pendingTrigger?pendingTrigger:document.activeElement;
+  const id='dialog-'+newRequestKey();
+  const close=button('×',()=>d.discard(),'icon-btn');
+  close.title='إغلاق النافذة';
+  close.setAttribute('aria-description','إغلاق النافذة بمفتاح الهروب أو بالضغط على هذا الزر');
   const d=h('dialog',{class:wide?'modal wide':'modal','aria-labelledby':id},
-    h('header',{},h('h2',{id},title),button('×',()=>d.discard(),'icon-btn')),body);
+    h('header',{},h('h2',{id},title),close),body);
   let edited=false;
   function unload(e){e.preventDefault();e.returnValue='';}
   function canDiscard(){return !edited||confirm('لديك تعديلات غير محفوظة. هل تريد تجاهلها؟');}
@@ -658,9 +688,15 @@ export function modal(title,body,wide=false){
   d.addEventListener('close',()=>{
     window.removeEventListener('beforeunload',unload);
     d.remove();
-    if(invoker?.isConnected)invoker.focus({preventScroll:true});
+    // A subsequent dialog or an explicit focus change has priority.
+    if(invoker?.isConnected&&document.activeElement===document.body)invoker.focus({preventScroll:true});
   });
   d.showModal();
+  if(document.activeElement===close&&body.matches?.('form')){
+    const first=[...body.querySelectorAll('input,select,textarea')].find(el=>
+      !el.disabled&&!el.readOnly&&el.tabIndex>=0&&el.getClientRects().length);
+    first?.focus({preventScroll:true});
+  }
   return d;
 }
 export function download(name,data,type='application/json'){const a=h('a',{href:URL.createObjectURL(new Blob([data],{type})),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}

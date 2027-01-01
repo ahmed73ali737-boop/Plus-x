@@ -1234,3 +1234,13 @@ body[data-surface=gate] .gate-focused .scanner-tools .tag {grid-column:span 2;}
 .setup-state {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
 .setup-state.needs-review {background:#fff5da;color:#704306;border-inline-start:4px solid #c58016;}
 .setup-state.needs-review button {color:#704306;text-decoration:underline;}
+.gate-archive {padding:clamp(16px,3vw,32px);overflow-wrap:anywhere;}
+.gate-archive h2 {font-size:1.25rem;}
+.gate-archive-controls {margin:16px 0;border:0;padding:0;display:grid;align-items:end;gap:14px;grid-template-columns:minmax(0,1fr) auto;min-width:0;}
+.gate-archive-controls input {min-width:0;max-width:100%;}
+.gate-archive-controls button[hidden] {display:none;}
+.gate-archive [role=status]:not(:empty) {background:var(--ui-soft);border-radius:12px;padding:12px;}
+@media(max-width:740px){.gate-archive-controls {grid-template-columns:minmax(0,1fr);}}
+.gate-backup-file {display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px dashed var(--ui-border);padding:10px;border-radius:10px;}
+.gate-backup-file .field[hidden] {display:none;}
+.gate-archive-controls button:last-child {grid-column:1/-1;}
