@@ -661,9 +661,10 @@ export async function scanPage(slug){
   let manifest=page.blocked?emptyManifest(page.id,page.error):await loadManifest(page.id,token);
   root.replaceChildren(guestHeader(page,slug));const host=h('main',{class:'scanner-shell'});root.append(host);
 
-  const status=h('p',{class:'muted small'});
+  const status=h('p',{class:'muted small',role:'status'});
   const syncState=h('span',{class:'tag'},'المزامنة: جاهزة');
   const preflight=h('div',{class:'scanner-preflight'});
+  const networkTag=root.querySelector('.site-topbar .tag');
   const gatePolicy=h('p',{class:'muted small'});
   const operatorGuide=h('details',{class:'notice gate-guide'},
     h('summary',{},'سياسة النقطة وخطة انقطاع الاتصال'),gatePolicy,
@@ -932,6 +933,7 @@ export async function scanPage(slug){
     if(!navigator.onLine)notices.push('غير متصل');
     else if(syncError)notices.push('تعذّرت المزامنة');
     syncState.textContent=notices.join(' · ')||'تمت المزامنة';
+    showStation();
     const cp=checkpoints().find(c=>c.key===checkpoint.input.value);
     const closes=Date.parse(cp?.end),opens=Date.parse(cp?.start);
     const unavailable=!fresh?reasonText(readiness.reason):!cp?reasonText('DEVICE_CHECKPOINT_SCOPE'):
@@ -945,6 +947,7 @@ export async function scanPage(slug){
     ].join(' · ');
     status.textContent=unavailable?unavailable:manifest.requires_online&&(!navigator.onLine||manifest.offline)?reasonText('ADMISSION_ONLINE_REQUIRED'):manifest.offline||!navigator.onLine?'حركات محلية مؤقتة حتى تأكيد الخادم':'الجهاز مرتبط · سجل الزوار محدث';
     status.className='muted small'+(unavailable||manifest.offline||!navigator.onLine?' warning':'');
+    if(networkTag)networkTag.textContent=navigator.onLine?'متصل':'دون اتصال';
     const checks=[
       ['الربط',!token?'غير مربوط':manifest.blocked?'تحقق من الربط':'جاهز',!!token&&!manifest.blocked],
       ['سجل الزوار',(manifest.guest_count??(manifest.guests||[]).length)+' زائر',(manifest.guests||[]).length>0],
@@ -1143,7 +1146,36 @@ export async function scanPage(slug){
       else toast('تم تحديث السجل: '+manifest.guests.length+' زائر · '+manifest.manifest_version.slice(0,8));
     }finally{refreshing=false;}
   }
-  const tools=h('div',{class:'scanner-tools'},input.node,mode.node,checkpoint.node,button('بحث / فتح',()=>show(input.input.value),'btn secondary'),clear,button('تحديث سجل الزوار',()=>updateRoster(),'btn secondary'),button('مزامنة الآن',()=>refreshSync(true),'btn secondary'),syncState);
+  const search=button('بحث / فتح',()=>show(input.input.value),'btn');
+  const sync=button('مزامنة الآن',()=>refreshSync(true),'btn secondary');
+  const refresh=button('تحديث سجل الزوار',()=>updateRoster(),'btn secondary');
+  const tools=h('div',{class:'scanner-tools'},input.node,mode.node,checkpoint.node,search,clear,refresh,sync,syncState);
+  const station=h('strong',{class:'gate-station',hidden:true});
+  const focus=button('وضع التركيز',()=>{
+    if(recording||refreshing)return;
+    const active=host.classList.toggle('gate-focused');
+    focus.setAttribute('aria-pressed',String(active));
+    focus.textContent=active?'تغيير الوضع أو النقطة':'وضع التركيز';
+    mode.node.hidden=checkpoint.node.hidden=active;
+    station.hidden=!active;
+    if(active){
+      operatorGuide.open=false;
+      // Keep the camera stream mounted while bringing confirmation next to search.
+      tools.after(result);
+      clear.textContent='الزائر التالي';
+    }else{
+      cameraBox.after(result);
+      clear.textContent='مسح بيانات الزائر';
+    }
+  },'btn secondary');
+  focus.setAttribute('aria-pressed','false');
+  function showStation(){
+    station.textContent=mode.input.selectedOptions[0]?.textContent+' · '+
+      (checkpoint.input.selectedOptions[0]?.textContent||'لا توجد بوابة مخوّلة');
+  }
+  showStation();
+  mode.input.addEventListener('change',showStation);
+  checkpoint.input.addEventListener('change',showStation);
   input.input.addEventListener('input',editSearch);
   input.input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();show(input.input.value);}});
   // Native Android QR decoding is only another input channel. The same scoped
@@ -1172,7 +1204,8 @@ export async function scanPage(slug){
 
   const video=h('video',{class:'scanner-video',autoplay:true,playsinline:true,muted:true});
   const cameraBox=h('section',{class:'scanner-camera'},video,h('div',{class:'scan-frame'}));
-  host.append(h('section',{class:'scanner-panel'},h('span',{class:'eyebrow'},'OFFLINE ACCESS CONTROL'),h('h1',{},'بوابة الدخول والتحقق'),status,h('div',{class:'between preflight-head'},h('h3',{},'جاهزية البوابة'),button('إعادة الفحص',refreshPreflight,'text-btn')),preflight,operatorGuide,tools,reviewNote,review,shared,cameraBox,result));
+  host.append(h('section',{class:'scanner-panel'},h('div',{class:'between gate-heading'},
+    h('h1',{},'بوابة الدخول والتحقق'),station,focus),status,h('div',{class:'between preflight-head'},h('h3',{},'جاهزية البوابة'),button('إعادة الفحص',refreshPreflight,'text-btn')),preflight,operatorGuide,tools,reviewNote,review,shared,cameraBox,result));
   await refreshPreflight();
 
   const retry=async()=>{const out=await refreshSync(false);return out;};
@@ -1259,5 +1292,8 @@ export async function scanPage(slug){
       if(document.hidden&&(opening||video.srcObject))stopCamera('توقفت الكاميرا عند مغادرة الصفحة. شغّلها عند العودة.');
     });
     await startCamera();
-  }else cameraBox.append(h('p',{class:'notice'},'المتصفح لا يدعم مسح QR بالكاميرا مباشرة. استخدم البحث اليدوي أو قارئ QR متصلًا بالجهاز.'));
+  }else{
+    cameraBox.hidden=true;
+    tools.before(h('p',{class:'notice'},'الكاميرا غير متاحة. استخدم البحث اليدوي أو قارئ QR متصلًا بالجهاز.'));
+  }
 }

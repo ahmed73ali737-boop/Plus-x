@@ -15,10 +15,23 @@ function sources(host,site,section){
   function add(id,label,headers,rows){
     if(rows.length)result.push({id,label,headers,rows});
   }
-  add('metrics','المؤشرات',['المؤشر','القيمة'],nodes(host,'.kpi').map(card=>
-    [text(card.querySelector('span,dt')),text(card.querySelector('strong,dd'))]).filter(([name])=>name));
+  const metrics=nodes(host,'.kpi').filter(card=>{
+    const live=card.closest('.admission-live');
+    return !live||(site?.permissions?.includes('guests.read')&&live.dataset.state==='current');
+  });
+  const metricRows=cards=>cards.map(card=>[text(card.querySelector('span,dt')),
+    text(card.querySelector('strong,dd'))]).filter(([name])=>name);
+  add('metrics','المؤشرات',['المؤشر','القيمة'],metricRows(metrics));
+  add('attendance','الحضور والبوابات',['المؤشر','القيمة'],
+    metricRows(metrics.filter(card=>card.closest('.admission-live'))));
   if(site?.can_manage!==false&&site?.draft){
     const config=site.draft;
+    if(site.kind==='event'&&['overview','content'].includes(section)){
+      add('sessions','جدول الجلسات',['الجلسة','القاعة','البداية','النهاية'],
+        config.records.filter(r=>r.kind==='session'&&r.enabled)
+          .sort((a,b)=>(Date.parse(a.start)||Infinity)-(Date.parse(b.start)||Infinity))
+          .map(r=>[r.title,r.room||'غير محددة',r.start||'غير محددة',r.end||'غير محددة']));
+    }
     if(section==='ratings')add('ratings','معايير التقييم المحفوظة',['المعيار','الرمز','الوزن'],
       (config.rating_criteria||[]).map(r=>[r.label,r.key,r.weight]));
     if(section==='identity')add('theme','الهوية المحفوظة',['العنوان','القالب','الخط','اللون الأساسي'],
@@ -100,11 +113,30 @@ function openReport({host,section,site}){
     checks.forEach(c=>c.input.checked=select);
     draw();
   },'text-btn');
-  const body=h('div',{class:'report-builder'},
-    h('p',{class:'muted'},'يشمل التقرير النتائج الظاهرة وقت الفتح. يتزامن اسم القالب ومصدره وأعمدته مع حسابك دون حفظ الصفوف أو نص البحث.'),
-    h('div',{class:'grid'},saved.node,name.node),h('div',{class:'actions'},save,remove,refresh),status,
+  const advanced=h('details',{open:true},
+    h('summary',{class:'text-btn'},'تخصيص الأعمدة والبحث والقوالب'),
     h('div',{class:'grid'},source.node,search.node,sortKey.node,sort.node),
     h('div',{class:'actions'},toggleColumns,reset),columns,
+    h('p',{class:'muted small'},'يتزامن اسم القالب ومصدره وأعمدته مع حسابك دون حفظ الصفوف أو نص البحث.'),
+    h('div',{class:'grid'},saved.node,name.node),h('div',{class:'actions'},save,remove,refresh),status);
+  const presets=h('div',{class:'actions',role:'group','aria-label':'تقارير جاهزة'});
+  const snapshot=h('p',{class:'muted small','aria-live':'polite'});
+  const opened=new Date().toLocaleTimeString('ar-YE');
+  const choices=new Set([data[0].id,'attendance','sessions','overview','content','answers']);
+  for(const item of data.filter(d=>choices.has(d.id))){
+    const select=button(item.label,()=>{
+      // Presets are fresh selections, never overwrite a previously selected template.
+      saved.input.value=name.input.value='';
+      remove.disabled=true;
+      source.input.value=item.id;
+      choose();
+      advanced.open=false;
+    },'btn secondary small');
+    select.dataset.source=item.id;
+    presets.append(select);
+  }
+  const body=h('div',{class:'report-builder'},
+    h('strong',{},'تقارير جاهزة'),presets,snapshot,advanced,
     h('div',{class:'actions'},count,exportButton),pager,preview);
   const dialog=modal('تقرير مخصّص · '+(text(host.querySelector('h1'))||document.title),body,true);
   function draw(){
@@ -140,7 +172,7 @@ function openReport({host,section,site}){
         pager.append(h('output',{tabindex:'-1'},'عرض '+(start+1)+' إلى '+end+' من '+matches.length));
         if(end<matches.length)pager.append(button('التالي',()=>move(1),'btn secondary'));
       }
-      preview.replaceChildren(matches.length?h('table',{},h('thead',{},h('tr',{},rows[0].map(c=>h('th',{scope:'col'},c)))),
+      preview.replaceChildren(matches.length?h('table',{'aria-label':current.label,style:'width:100%;border-collapse:collapse'},h('thead',{},h('tr',{},rows[0].map(c=>h('th',{scope:'col'},c)))),
         h('tbody',{},matches.slice(start,end).map(row=>h('tr',{},row.map(c=>h('td',{},c)))))):
         h('p',{class:'notice'},selected.length?'لا توجد نتائج مطابقة.':'اختر عمودًا واحدًا على الأقل.'));
       preview.scrollTop=0;
@@ -151,6 +183,13 @@ function openReport({host,section,site}){
     search.input.value=sort.input.value='';
     sortKey.input.replaceChildren();
     current=data.find(d=>d.id===source.input.value);
+    for(const preset of presets.children){
+      const active=preset.dataset.source===current.id;
+      preset.setAttribute('aria-pressed',String(active));
+      preset.classList.toggle('secondary',!active);
+    }
+    snapshot.textContent=current.label+' · لقطة عند فتح التقرير '+opened+
+      (current.id==='attendance'?' · تشمل الحركات المتزامنة فقط.':current.id==='sessions'?' · الجلسات المفعّلة في المسودة.':'');
     // Stable labels prevent silently exporting different columns after a schema change.
     keys=current.headers.map((label,i)=>i+'-'+label.slice(0,90));
     checks=current.headers.map((label,i)=>check(label||'عمود '+(i+1),!template||template.columns.includes(keys[i])));
@@ -205,7 +244,11 @@ function openReport({host,section,site}){
     choose(item);
   };
   columns.onchange=draw;
-  source.input.onchange=()=>choose();
+  source.input.onchange=()=>{
+    saved.input.value=name.input.value='';
+    remove.disabled=true;
+    choose();
+  };
   sortKey.input.onchange=sort.input.onchange=draw;
   search.input.oninput=draw;
   choose();

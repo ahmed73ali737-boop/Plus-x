@@ -31,7 +31,8 @@ def admission_events(tx, user) -> list[dict]:
 def committee(tx, user, event_id: str) -> dict:
     require_event_permission(tx, user, event_id, 'committee.manage')
     rows = persistence.committee.members(tx, event_id, tuple(EVENT_ROLE_PERMISSIONS))
-    return {'assignments': [assignment_view(row) for row in rows], 'roles': sorted(EVENT_ROLE_PERMISSIONS)}
+    return {'assignments': [assignment_view(row) for row in rows], 'roles': sorted(EVENT_ROLE_PERMISSIONS),
+            'role_permissions': {role: sorted(grants) for role, grants in EVENT_ROLE_PERMISSIONS.items()}}
 
 
 def request_assignment(tx, actor, event_id: str, body: dict) -> dict:

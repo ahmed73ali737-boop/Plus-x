@@ -1,3 +1,4 @@
+import {setupPanel} from './event-setup.mjs';
 import {runtimePanel} from './runtime-setup.mjs';
 import {reportButton,directoryFilters} from './custom-reports.mjs';
 import {renderDeviceOperations} from './device-operations.mjs';
@@ -24,12 +25,13 @@ import {storyboard} from './storyboard.mjs';
 let stopCampaigns=()=>{},stopOwnerRecovery=()=>{};
 let siteSelectionRevision=0,adminViewRevision=0,requestedSiteId=null;
 let user,allSites=[],current,tab=new URLSearchParams(location.search).get('certificates')==='legacy'?'certificates':'overview',host;
-const tabs=[['overview','نظرة عامة'],['identity','الهوية والقالب'],['legal','السياسة وإثبات الموافقة'],['sections','أقسام الصفحة'],['organizations','المؤسسات والمشاركات'],['guests','الزوار و QR'],['invitations','الدعوات وتأكيد الحضور'],['certificates','الشهادات'],['committee','اللجان والصلاحيات'],['content','الفعالية والخدمات'],['storyboard','ترتيب التجربة'],['questions','إدخال الأسئلة'],['polls','التصويت'],['ratings','التقييم والملاحظات'],['ads','الإعلانات والعروض'],['campaigns','الحملات ومراجعة العرض'],['facts','الحقائق والأرقام'],['import','Excel / CSV'],['metrics','النتائج والتقارير'],['preview','معاينة الصفحة'],['devices','الأجهزة والطرفيات'],['users','الحسابات'],['account_requests','طلبات الحسابات'],['audit','السجل والتدقيق'],['plan_catalog','دليل الباقات'],['access_policy','سياسة غير المشتركين'],['faq','الأسئلة الشائعة'],['tenant_ownership_setup','إعداد ملكية الموارد'],['owner_recovery','استعادة ملكية المساحات'],['messaging','مزود الرسائل'],['runtime','الخادم والربط'],['settings','الإعدادات والإشعارات']];
+const tabs=[['overview','نظرة عامة'],['setup','إعداد الفعالية'],['identity','الهوية والقالب'],['legal','السياسة وإثبات الموافقة'],['sections','أقسام الصفحة'],['organizations','المؤسسات والمشاركات'],['guests','الزوار و QR'],['invitations','الدعوات وتأكيد الحضور'],['certificates','الشهادات'],['committee','اللجان والصلاحيات'],['content','الفعالية والخدمات'],['storyboard','ترتيب التجربة'],['questions','إدخال الأسئلة'],['polls','التصويت'],['ratings','التقييم والملاحظات'],['ads','الإعلانات والعروض'],['campaigns','الحملات ومراجعة العرض'],['facts','الحقائق والأرقام'],['import','Excel / CSV'],['metrics','النتائج والتقارير'],['preview','معاينة الصفحة'],['devices','الأجهزة والطرفيات'],['users','الحسابات'],['account_requests','طلبات الحسابات'],['audit','السجل والتدقيق'],['plan_catalog','دليل الباقات'],['access_policy','سياسة غير المشتركين'],['faq','الأسئلة الشائعة'],['tenant_ownership_setup','إعداد ملكية الموارد'],['owner_recovery','استعادة ملكية المساحات'],['messaging','مزود الرسائل'],['runtime','الخادم والربط'],['settings','الإعدادات والإشعارات']];
 async function save(site=current,{notify=true}={}){const x=await api('/api/admin/sites/'+site.id,{draft_rev:site.draft_rev,config:site.draft},'PUT');site.draft_rev=x.draft_rev;if(notify)toast(current===site?'حُفظت المسودة. اضغط نشر لتظهر للزوار.':'حُفظت مسودة '+site.draft.title+'. اضغط نشر لتظهر للزوار.');return x;}
 async function reload(){const siteId=current.id;if(requestedSiteId!==siteId)return;if(await selectSite(siteId))await renderTab();}
 
 const admissionTools={guests:'guests.read',invitations:'invitations.manage',committee:'committee.manage',certificates:'certificates.manage'};
 function visibleTab(key){
+  if(key==='setup')return current.kind==='event'&&current.can_manage===true;
   if(['runtime','faq','messaging','plan_catalog','access_policy','tenant_ownership_setup','owner_recovery'].includes(key))return user.role==='platform';
   if(key==='account_requests')return !!user.can_review_account_requests||['platform','organizer'].includes(user.role);
   if(current.organization_only)return ['organizations','settings'].includes(key);
@@ -39,7 +41,7 @@ function visibleTab(key){
   return key!=='users'||user.role!=='agency';
 }
 const studioGroups=[
-  ['إدارة الفعالية','grid',['overview','organizations','guests','invitations','certificates','committee']],
+  ['إدارة الفعالية','grid',['overview','setup','organizations','guests','invitations','certificates','committee']],
   ['تصميم التجربة','layers',['identity','sections','content','storyboard','import','preview']],
   ['التفاعل والنتائج','chart',['questions','polls','ratings','ads','campaigns','facts','metrics']],
   ['إدارة المنصة','building',['plan_catalog','users','account_requests','access_policy','tenant_ownership_setup','owner_recovery','messaging','faq']],
@@ -263,6 +265,24 @@ async function showTab(){
   if(current?.id!==pageSite.id||adminViewRevision!==viewRevision||requestedSiteId!==pageSite.id)return;
   const selectionRevision=siteSelectionRevision;
   await api('/api/admin/sites/'+pageSite.id+'/publish',{draft_rev:pageSite.draft_rev});toast('نُشرت نسخة جديدة.');if(current?.id===pageSite.id&&adminViewRevision===viewRevision&&siteSelectionRevision===selectionRevision)await reload();},'btn studio-publish'),publicPath()?h('a',{class:'btn secondary',href:publicPath(),target:'_blank',rel:'noopener'},'الصفحة العامة'):null,h('a',{class:'btn secondary',href:'/live/'+encodeURIComponent(current.slug),target:'_blank',rel:'noopener'},'شاشة العرض الحية')):null));host.append(h('div',{class:'notice small'},'تجربة خاضعة للمراجعة · تغييرات المسودة لا تظهر تلقائيًا للجمهور · المحتوى النموذجي ليس معلومات حقيقية.'));
+if(tab==='setup'){
+  const publish=host.querySelector('.studio-publish');
+  publish.closest('.actions').hidden=true;
+  return setupPanel({host,site:pageSite,can:visibleTab,draftEditor,sessionTime,canLeave:canLeaveEditor,publish,
+    detach:()=>{activeEditor?.detach();activeEditor=null;},
+    open:async key=>{
+      if(current!==pageSite||!visibleTab(key)||!canLeaveEditor())return;
+      tab=key;
+      await renderTab();
+      host.focus();
+    }});
+}
+if(visibleTab('setup')&&['overview','committee','devices','invitations','guests','identity','content','legal','preview','users'].includes(tab)){
+  host.append(button(tab==='overview'?'إعداد الفعالية خطوة بخطوة':'العودة إلى إعداد الفعالية',async()=>{
+    if(!canLeaveEditor())return;
+    tab='setup';await renderTab();host.focus();
+  },tab==='overview'?'btn setup-entry':'text-btn setup-entry'));
+}
 if(tab==='certificates'){if(user.self_certificates&&new URLSearchParams(location.search).get('certificates')!=='legacy'){location.href='/certificates';return;}return renderCertificates({host,current,user});}if(tab==='invitations')return renderInvitations({host,current,user});if(tab==='committee')return renderCommittee({host,current,user});if(tab==='guests'&&(!current.can_manage||!current.permissions.includes('policy.manage'))){
   const desk=h('section',{class:'role-desk'});
   host.append(desk);
@@ -319,19 +339,6 @@ function eventChecklist(){
 }
 
 function settingsDirectory(){
-  const items=[
-    ['identity','الشعار والألوان ورسالة الترحيب'],
-    ['sections','ترتيب المحتوى وإظهار الأقسام'],
-    ['legal','نصوص الموافقة وسجل الإصدارات'],
-    ['devices','ربط الطرفيات وتحديد فترات العمل'],
-    ['committee','صلاحيات أعضاء فريق الفعالية'],
-    ['users','إدارة الحسابات المرتبطة بهذه المساحة'],
-    ['account_requests','مراجعة طلبات الحسابات والتفعيل'],
-    ['access_policy','ضبط الوصول قبل منح الاشتراك'],
-    ['audit','تتبّع التغييرات والمسؤول عنها'],
-    ['runtime','فحص الروابط وقاعدة البيانات وتجهيز إعدادات التشغيل'],
-    ['messaging','اختيار المزوّد ومعاينة التهيئة']
-  ];
   if(current.kind==='event'){
     const capabilities=[['guests.read','عرض الزوار'],['guests.register','تسجيل الزوار'],['guests.checkin','تأكيد الدخول'],
       ['guests.export','تصدير الزوار'],['invitations.manage','إدارة الدعوات'],['invitations.review','مراجعة الردود'],
@@ -343,8 +350,41 @@ function settingsDirectory(){
         !current.admission_only?h('span',{class:'tag'},'تقارير الفعالية'):null,
         grants.map(([,label])=>h('span',{class:'tag'},label)))));
   }
-  studioShortcuts('إعدادات مساحة العمل',[...items,['guests','دليل الزوار ومتابعة الحضور'],
-    ['invitations','إدارة الدعوات والردود'],['metrics','عرض نتائج المساحة'],['organizations','المؤسسات والمشاركات']]);
+  const search=field('بحث في الإعدادات','search','',{placeholder:'مثل البوابات أو الأدوار أو الشعار'});
+  const feedback=h('p',{role:'status',class:'muted small'});
+  const searchBox=h('div',{class:'settings-search'},search.node,button('مسح البحث',()=>{
+    search.input.value='';filter();search.input.focus();
+  },'text-btn'),feedback);
+  host.append(searchBox);
+  studioShortcuts('إعدادات مساحة العمل',[
+    ['setup','خطوات إنشاء الفعالية وتجهيزها للنشر'],['identity','الشعار والألوان والمكان والمواعيد'],
+    ['sections','ترتيب المحتوى وإظهار الأقسام'],['legal','الموافقة والخصوصية وسجل الإصدارات'],
+    ['organizations','المؤسسات والمشاركات'],['metrics','التقارير والإحصائيات']]);
+  studioShortcuts('الحضور والتشغيل',[
+    ['guests','دليل الزوار والبوابات وسياسة الدخول'],['invitations','السعة والدعوات والردود'],
+    ['devices','ربط الأجهزة والطرفيات وفترات العمل'],['committee','أدوار الفريق والصلاحيات والمناوبات']]);
+  studioShortcuts('الحسابات وإدارة المنصة',[
+    ['users','الحسابات المرتبطة بالمساحة'],['account_requests','طلبات الحسابات والتفعيل'],
+    ['access_policy','الوصول قبل منح الاشتراك'],['audit','تتبّع التغييرات والمسؤول عنها'],
+    ['runtime','الخادم والروابط وقاعدة البيانات وإعدادات التشغيل'],['messaging','المزوّد ومعاينة التهيئة']]);
+  const groups=[...host.querySelectorAll('.studio-shortcuts')];
+  searchBox.hidden=!groups.length;
+  function filter(){
+    const normalize=value=>value.toLowerCase().replace(/[أإآ]/g,'ا').replace(/[ًٌٍَُِّْـ]/g,'').trim();
+    const words=normalize(search.input.value).split(/\s+/);
+    let count=0;
+    for(const group of groups){
+      for(const item of group.querySelectorAll('.studio-shortcut')){
+        const text=normalize([group.querySelector('h2'),...item.querySelectorAll('strong,small')].map(node=>node.textContent).join(' '));
+        item.hidden=!words.every(word=>text.includes(word));
+        if(!item.hidden)count++;
+      }
+      group.hidden=!group.querySelector('.studio-shortcut:not([hidden])');
+    }
+    feedback.textContent=count?'الأدوات المتاحة '+count:'لا توجد إعدادات مطابقة ضمن صلاحياتك.';
+  }
+  search.input.addEventListener('input',filter);
+  filter();
 }
 async function overview(){host.append(h('div',{class:'kpi-grid'},[['مواد المحتوى',current.draft.records.length],['أقسام مفعّلة',current.draft.sections.filter(s=>s.enabled).length],['مساحات متاحة لحسابك',allSites.length],['نسخة منشورة',current.published_version]].map(([label,v],index)=>h('div',{class:'kpi'},icon(['file','layers','building','check'][index],22),h('span',{},label),h('strong',{},v)))));if(current.kind==='event')eventChecklist();
 const cards=h('div',{class:'grid studio-tools'});for(const[key,title,desc]of[['questions','أدخل أسئلتك','يدويًا أو من Excel / CSV، مع خيارات وتقييم ومصفوفة وترتيب.'],['import','استيراد Excel / CSV','قالب موحد، تحقق، معاينة ثم اعتماد إلى المسودة.'],['content','الفعالية والخدمات','المشاركون والرعاة والجلسات والأماكن والخدمات والوسائط.'],['storyboard','ترتيب التجربة','رتّب مواد التجربة الحالية في المسودة بالسحب أو بأزرار التحريك.'],['polls','التصويت والمشاركة','أنشئ الأسئلة والخيارات وافتح التصويت أو أغلقه.'],['ratings','التقييم والملاحظات','حدد معايير تقييم واضحة واجمع الملاحظات دون نشرها تلقائيًا.'],['ads','الإعلانات والعروض','المحتوى والصور والفيديو ومواعيد العرض والمواضع.'],['campaigns','الحملات ومراجعة العرض','مسودة ومراجعة مستقلة ومادة معتمدة وجدولة وإيقاف وقياس محلي.'],['facts','الحقائق والأرقام','إحصاءات خارجية بمصادرها، دون خلطها بنتائج الجمهور.'],['identity','هوية صفحتك','الشعار والألوان والتعريف والترحيب الاختياري.'],['sections','أقسام الموقع','أقسام مفتوحة، ملخصات واضحة وصفحات تفاصيل مترابطة.'],['preview','المعاينة قبل النشر','نفس واجهة الجمهور، بأحجام هاتف وتاب وحاسوب.'],['metrics','النتائج والتقارير','الإجابات والأصوات والتقييمات المستلمة والتصدير.']])if(visibleTab(key)&&!(current.kind==='event'&&['content','metrics'].includes(key)))cards.append(h('article',{class:'card mini'},h('span',{class:'surface-icon'},icon(({questions:'message',import:'layers',content:'building',storyboard:'layers',polls:'chart',ratings:'star',ads:'gift',campaigns:'gift',facts:'chart',identity:'spark',sections:'layers',preview:'play',metrics:'chart'})[key])),h('h3',{},title),h('p',{class:'muted'},desc),button('فتح ←',async()=>{tab=key;await renderTab();},'text-btn')));host.append(h('h2',{class:'studio-title'},'أدوات الفعالية'),cards);if(['platform','organizer'].includes(user.role))host.append(button(user.role==='platform'?'إنشاء فعالية أو صفحة جهة':'إضافة جهة مشاركة وصفحتها',createSite,'btn secondary'));
@@ -361,7 +401,7 @@ function canLeaveEditor(){
   return confirm('لديك تعديلات غير محفوظة. هل تريد مغادرة المحرر وتجاهلها؟');
 }
 
-function draftEditor(form,site,saveButton,readDraft){
+function draftEditor(form,site,saveButton,readDraft,afterSave){
   const state={dirty:false,busy:false};
   const status=h('span',{class:'draft-status',role:'status'},'المسودة رقم '+site.draft_rev);
   const bar=h('div',{class:'theme-savebar editor-savebar'},status,saveButton);
@@ -439,6 +479,7 @@ function draftEditor(form,site,saveButton,readDraft){
       const item=allSites.find(s=>s.id===site.id);
       if(item)item.title=site.draft.title;
       trackStudioRoute();
+      afterSave?.();
     }catch(error){
       bar.dataset.state='error';
       status.textContent=error.status===409?
@@ -1347,9 +1388,11 @@ async function createSite(){
   const kind=selectField('نوع المساحة',options,platform&&current.kind==='platform'?'event':'agency');
   const parents=selectField('المساحة الأعلى',[]);
   const title=field('الاسم','text','',{required:true});
-  const slug=field('رمز الرابط بالإنجليزية','text','',{required:true,dir:'ltr'});
+  const slug=field('رمز الرابط بالإنجليزية','text','',{required:true,dir:'ltr',maxlength:71,
+    pattern:'[a-z0-9][a-z0-9\\-]{1,70}',title:'استخدم حرفين أو أكثر من الأحرف الإنجليزية الصغيرة والأرقام والشرطة'});
+  const example=h('p',{class:'muted small'},'مثال لرمز الرابط · ',h('bdi',{},'event-2027'));
   const hint=h('p',{class:'muted',role:'status'});
-  const form=h('form',{class:'form-card'},kind.node,parents.node,tenant.node,title.node,slug.node,hint);
+  const form=h('form',{class:'form-card'},kind.node,parents.node,tenant.node,title.node,slug.node,example,hint);
   const submit=h('button',{type:'submit',class:'btn'},'إنشاء');
   form.append(submit);
   function updateParents(){
@@ -1374,6 +1417,7 @@ async function createSite(){
       const x=await api('/api/admin/sites',{kind:kind.input.value,parent_id:parents.input.value,title:title.input.value.trim(),
         slug:slug.input.value.trim(),...(!tenant.input.disabled&&tenant.input.value?{tenant_id:tenant.input.value}:{})});
       d.close();
+      tab=kind.input.value==='event'?'setup':'overview';
       await loadSites(x.id);
     }catch(error){if(d.open)hint.textContent=msg(error);else toast(msg(error),true);}
     finally{form.inert=false;submit.disabled=false;}

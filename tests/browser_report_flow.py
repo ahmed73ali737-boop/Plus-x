@@ -55,9 +55,41 @@ def run():
         assert len(list(csv.reader(text.splitlines()))) == 54
         assert 'private@example.test' not in text
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        page.keyboard.press('Escape')
+        page.route('**/guest-checkins?summary=true',lambda route:route.fulfill(json={
+            'inside_count':42, 'admitted_people':56, 'total_checkins':70, 'pending_reviews':3}))
+        page.goto(base+'/admin?site=event-demo&tab=overview')
+        expect(page.locator('.admission-live[data-state=current]')).to_be_visible()
+        click('تقرير مخصّص')
+        click('الحضور والبوابات')
+        expect(report.locator('details')).not_to_have_attribute('open','')
+        expect(preview).to_have_count(4)
+        expect(preview.last).to_contain_text('تعارضات')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        with page.expect_download() as dl:
+            click('تنزيل CSV')
+        rows=list(csv.reader(dl.value.path().read_text(encoding='utf-8-sig').splitlines()))
+        assert [r[1] for r in rows[1:]]==['42','56','70','3']
+        if os.getenv('PX_QA_OUTPUT'):
+            page.set_viewport_size({'width':1280,'height':900})
+            page.screenshot(path=Path(os.environ['PX_QA_OUTPUT'])/'reports9.png')
+        click('جدول الجلسات')
+        expect(preview.first).to_be_visible()
+        expect(report.locator('thead')).to_contain_text('القاعة')
+        click('ملخص مساحة العمل')
+        expect(preview).to_have_count(1)
+        report.locator('summary').click()
+        expect(page.get_by_label('مصدر التقرير')).to_have_value('overview')
+        page.keyboard.press('Escape')
+        page.route('**/guest-checkins?summary=true',lambda route:route.fulfill(status=503))
+        page.locator('.admission-live button').click()
+        expect(page.locator('.admission-live')).to_have_attribute('data-state','stale')
+        click('تقرير مخصّص')
+        expect(report.get_by_role('button',name='الحضور والبوابات')).to_have_count(0)
+        expect(report).not_to_contain_text('تعارضات بانتظار المراجعة')
         assert not errors, errors
         browser.close()
-        print('PASS 53-row report, paging, selected-column sort, filters, privacy, CSV and mobile layout')
+        print('PASS 53-row report, paging, selected-column sort, filters, privacy, CSV, mobile layout, attendance, sessions and stale-state filtering')
 
 
 if __name__ == '__main__':

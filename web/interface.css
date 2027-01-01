@@ -1179,3 +1179,58 @@ dialog.modal:has(.agenda-transfer) {
   .runtime-grid bdi {margin-top:3px;font-size:1rem;}
   .runtime-draft h2 {font-size:1.3rem;}
 }
+
+/* Gate focus keeps all readiness indicators, including pending work, on screen. */
+body[data-surface=gate] .scanner-panel::before {display:none;}
+body[data-surface=gate] .gate-heading {gap:10px;flex-wrap:wrap;}
+body[data-surface=gate] .gate-heading h1 {font-size:clamp(1.35rem,3vw,2rem);margin:0;}
+body[data-surface=gate] .gate-station {color:var(--ui-action);overflow-wrap:anywhere;}
+body[data-surface=gate] .scanner-tools [hidden] {display:none;}
+body[data-surface=gate] .scanner-tools .tag {white-space:normal;overflow-wrap:anywhere;}
+body[data-surface=gate] .scanner-tools .field {min-width:0;}
+body[data-surface=gate] .gate-focused .scanner-preflight {gap:6px;margin:8px 0;grid-template-columns:repeat(6,minmax(0,1fr));}
+body[data-surface=gate] .gate-focused .preflight-chip {padding:6px 8px;border-radius:10px;}
+body[data-surface=gate] .gate-focused .preflight-chip strong {white-space:normal;overflow-wrap:anywhere;}
+body[data-surface=gate] .gate-focused .scanner-tools {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-block:12px;}
+body[data-surface=gate] .gate-focused .scanner-tools .field {grid-column:span 2;}
+body[data-surface=gate] .gate-focused .scanner-tools .tag {grid-column:span 2;}
+@media(max-width:800px) {
+  body[data-surface=gate] .gate-focused .scanner-preflight {grid-template-columns:repeat(3,minmax(0,1fr));}
+  body[data-surface=gate] .gate-focused .scanner-tools {grid-template-columns:repeat(2,minmax(0,1fr));}
+  body[data-surface=gate] .gate-focused .scanner-tools .tag {grid-column:1/-1;}
+  body[data-surface=gate] .gate-focused .scanner-tools .btn {font-size:.8rem;padding-inline:6px;}
+}
+@media(max-width:530px) {
+  body[data-surface=gate] .gate-focused .scanner-preflight {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+.report-builder table {width:100%;border-collapse:collapse}
+.report-builder :is(th,td) {padding:10px 12px;text-align:start;border-bottom:1px solid var(--ui-border)}
+.setup-entry {margin-block:10px 16px;}
+.setup-flow {margin:20px 0;scroll-margin-top:20px;}
+.setup-steps {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:16px;}
+.setup-step {display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;
+  padding:8px 4px;background:var(--ui-panel);color:var(--ink);border:1px solid var(--ui-border);
+  border-radius:14px;cursor:pointer;font:inherit;font-size:14px;}
+.setup-step span {display:grid;place-items:center;border-radius:50%;background:var(--ui-soft);color:var(--ui-action);width:28px;height:28px;}
+.setup-step[aria-current],.setup-step:hover {background:#086c66;color:white;}
+.setup-panel.card {padding:clamp(15px,2.3vw,32px);background:var(--ui-panel);min-width:0;}
+.setup-panel h2 {font-size:1.5rem;margin:8px 0 16px;}
+.setup-inputs,.settings-search {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;}
+.setup-basics .editor-savebar {position:static;flex-wrap:wrap;margin:16px 0;}
+.setup-row,.setup-actions {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--ui-border);padding:16px 0;}
+.setup-row p {margin:6px 0;font-size:.9rem;}
+.setup-state {background:var(--ui-soft);border-radius:12px;padding:16px;}
+.setup-actions {padding-bottom:0;}
+.settings-search {grid-template-columns:minmax(0,1fr) auto auto;align-items:center;margin-block:18px;}
+.settings-search[hidden],.studio-shortcut[hidden],.studio-shortcuts[hidden],.admin-heading .actions[hidden] {display:none!important;}
+@media(max-width:760px){
+  .setup-step {flex-direction:column;gap:4px;font-size:11px;min-height:72px;overflow-wrap:anywhere;}
+  .setup-steps {gap:3px;}
+  .setup-inputs,.settings-search {grid-template-columns:minmax(0,1fr);}
+  .setup-inputs input {min-width:0;max-width:100%;}
+  .settings-search {gap:4px;}
+  .setup-row .btn {width:100%;}
+}
+.setup-state {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.setup-state.needs-review {background:#fff5da;color:#704306;border-inline-start:4px solid #c58016;}
+.setup-state.needs-review button {color:#704306;text-decoration:underline;}
