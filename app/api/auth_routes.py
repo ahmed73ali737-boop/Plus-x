@@ -95,7 +95,7 @@ def install_session_routes(app, engine, identify, dummy_hash: str, idle_seconds:
         return _signed_out({'ok': True})
 
 
-def install_auth_routes(app, engine, identify):
+def install_auth_routes(app, engine, identify, settings):
     install_error_handlers(app)
 
     @app.get('/api/auth/options')
@@ -118,6 +118,22 @@ def install_auth_routes(app, engine, identify):
         with engine.begin() as tx:
             user, _ = identify(request, tx, True)
             return phone_verification.check(tx, user, body)
+
+    @app.get('/api/admin/runtime-settings')
+    def runtime_settings(request: Request):
+        # Whitelist only effective public endpoints and non-secret flags.
+        with engine.connect() as tx:
+            user, _ = identify(request, tx)
+            messaging_settings.require_platform(user)
+        return JSONResponse({
+            'environment': settings.environment,
+            'public_base': settings.public_base_url,
+            'public_site': settings.public_site_origin,
+            'workers': settings.workers,
+            'postgres_required': settings.production_mode,
+            'idle_seconds': settings.session_idle_seconds,
+            'demo': settings.seed_demo,
+        }, headers={'Cache-Control': 'private, no-store'})
 
     @app.get('/api/admin/integrations/messaging')
     def messaging_get(request: Request):

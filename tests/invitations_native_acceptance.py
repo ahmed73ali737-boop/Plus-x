@@ -324,7 +324,7 @@ def main():
                             if route.request.method=='GET':route.fulfill(status=503,json={'detail':'TEST_COUNTER_FAILURE'})
                             else:admission_fault(route)
                         crew_page.unroute('**/api/admin/events/event-demo/guest-checkins',admission_fault)
-                        crew_page.route('**/api/admin/events/event-demo/guest-checkins',fail_counters)
+                        crew_page.route('**/api/admin/events/event-demo/guest-checkins*',fail_counters)
                         crew_page.get_by_role('button', name='تسجيل الدخول', exact=True).click()
                         crew_page.locator('article[data-state="confirmed"]').wait_for()
                         crew_page.get_by_text('سبق تسجيل العملية', exact=True).first.wait_for()

@@ -254,12 +254,15 @@ def build_guest_manifest(tx, event_or_id) -> dict:
     }
 
 
-def checkin_overview(tx, event_id: str) -> dict:
+def checkin_overview(tx, event_id: str, *, summary=False) -> dict:
+    counts = persistence.checkins.event_counts(tx, event_id)
+    counts['admitted_people'] = persistence.admission.admitted_people(tx, event_id)
+    if summary:
+        return counts
     presence = event_presence_map(tx, event_id)
     return {
+        **counts,
         'checkins': persistence.checkins.for_event(tx, event_id, newest_first=True, limit=500),
-        'total_checkins': persistence.checkins.count_for_event(tx, event_id),
-        'admitted_people': persistence.admission.admitted_people(tx, event_id),
         'presence': [
             {'guest_id': guest_id, 'state': item.get('state', 'outside'), 'last_direction': item.get('last_direction'),
              'last_checkpoint': item.get('last_checkpoint'), 'updated_at': item.get('updated_at')}

@@ -81,8 +81,9 @@ export async function preferencePanel(host,{authenticated=false,user=null}={}){
 }
 export function installPreferences(renderSession=()=>{}){
   const params=new URLSearchParams(location.search);
-  const shared=(location.pathname==='/'||location.pathname.startsWith('/e/')) &&
-    (params.get('kiosk')==='1'||params.get('operator')==='1');
+  const parts=location.pathname.split('/').filter(Boolean);
+  const shared=parts[0]==='live'||(parts[0]==='e'&&['scan','guest'].includes(parts[2]))||
+    ((!parts.length||parts[0]==='e')&&(params.get('kiosk')==='1'||params.get('operator')==='1'));
   if(shared){applyGuestPreferences();return;}
   function studioChanged(token){
     if(!document.querySelector('.admin-layout')||!sessionChanged(token))return false;

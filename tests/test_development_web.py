@@ -37,3 +37,22 @@ def test_html_and_runtime_media_stay_under_mount(tmp_path):
     assert "!v.startsWith('/plusx/')" in ui.read_text()
     assert '"scope":"/plusx/"' in manifest.read_text()
     assert '/plusx/assets/icon.png' in manifest.read_text()
+
+
+def test_actual_mount_routes_and_shared_terminals(tmp_path):
+    for name in ('admin.mjs','public.mjs','app.mjs','preferences.mjs','event-calendar.mjs',
+                 'runtime-setup.mjs','sw.js'):
+        (tmp_path/name).write_text((Path('web')/name).read_text())
+    adapter.prepare(tmp_path)
+    def read(name):
+        return (tmp_path/name).read_text()
+    for route in ('help','plans'):
+        assert f"location.pathname==='/plusx/{route}'" in read('app.mjs')
+        assert f"'/plusx/{route}'" in read('public.mjs')
+    for name in ('public.mjs','admin.mjs'):
+        assert "kind==='platform')return '/plusx/'" in read(name)
+    assert r'/^\/plusx\/e\/' in read('event-calendar.mjs')
+    assert "location.pathname.slice(6).split" in read('preferences.mjs')
+    assert "'/plusx/api/admin/runtime-settings'" in read('runtime-setup.mjs')
+    assert "'/plusx/assets/runtime-setup.mjs'" in read('sw.js')
+    assert "'/plusx/plusx/" not in read('app.mjs')

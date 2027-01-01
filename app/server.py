@@ -163,7 +163,7 @@ def create_app(database_url=None, origin=None, seed_demo=None, credentials_path=
         return user, session
 
     install_account_request_routes(app, engine, identify)
-    install_auth_routes(app, engine, identify)
+    install_auth_routes(app, engine, identify, settings)
     install_guest_routes(app, engine, public_origin, identify=identify, site_row=site_row, log=log)
     install_invitation_routes(app, engine, public_origin, identify=identify, log=log, authorize=require_event_permission)
     install_admission_access_routes(app, engine, identify=identify)

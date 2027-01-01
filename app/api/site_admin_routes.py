@@ -73,7 +73,10 @@ def install_site_admin_routes(app, engine, public_origin, identify, *, shared_mo
     def get_admin_site(sid: str, request: Request):
         with engine.connect() as tx:
             user, _ = identify(request, tx)
-            return site_admin.admin_site_view(tx, user, sid)
+            site = site_admin.admin_site_view(tx, user, sid)
+            if site['can_manage']:
+                site['share_url'] = public_origin + site_admin.public_path(site, site['event_slug']) + '?source=qr'
+            return site
 
     @app.put('/api/admin/sites/{sid}')
     def save_site(sid: str, body: dict, request: Request):

@@ -12,7 +12,7 @@ def prepare(root: Path):
         if not path.is_file() or path.suffix not in {'.html', '.mjs', '.js', '.css', '.webmanifest'}:
             continue
         source = path.read_text()
-        source = re.sub(r'''(["'`(])/(?!/)(?=(?:assets|api|media|templates|admin|account|certificates|certificate|verify|invite|start|live|e|sw\.js)(?:[/"'`?#)]|$))''', r'\1/plusx/', source)
+        source = re.sub(r'''(["'`(])/(?!/)(?=(?:assets|api|help|plans|media|templates|admin|account|certificates|certificate|verify|invite|start|live|e|sw\.js)(?:[/"'`?#)]|$))''', r'\1/plusx/', source)
         source = source.replace('location.pathname.split', 'location.pathname.slice(6).split')
         source = source.replace("href:'/'", "href:'/plusx/'").replace('href="/"', 'href="/plusx/"')
         source = source.replace("href='/'", "href='/plusx/'")
@@ -22,6 +22,9 @@ def prepare(root: Path):
         source = source.replace("'px-media-v02'", "'plusx-development-media-v02'")
         source = source.replace("const MOUNT='/'", "const MOUNT='/plusx/'")
         source = source.replace("kind==='platform')return'/'", "kind==='platform')return'/plusx/'")
+        source = source.replace("kind==='platform')return '/'", "kind==='platform')return '/plusx/'")
+        if path.name == 'event-calendar.mjs':
+            source = source.replace(r"/^\/e\/", r"/^\/plusx\/e\/")
         if path.name == 'guest.mjs':
             source = source.replace(r"/^\/E\/", r"/^\/PLUSX\/E\/")
         if path.name == 'ui.mjs':

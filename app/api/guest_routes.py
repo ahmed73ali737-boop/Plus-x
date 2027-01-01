@@ -231,11 +231,11 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
             return view
 
     @app.get("/api/admin/events/{event_id}/guest-checkins")
-    def admin_guest_checkins(event_id: str, request: Request):
+    def admin_guest_checkins(event_id: str, request: Request, summary: bool = False):
         with engine.connect() as c:
             u,_=identify(request,c)
             require_event_kind(require_event_permission(c,u,event_id,"guests.read"))
-            return checkin_overview(c,event_id)
+            return checkin_overview(c,event_id,summary=summary)
 
     @app.post("/api/admin/events/{event_id}/guest-checkins")
     def admin_guest_checkin(event_id: str, body: dict, request: Request):

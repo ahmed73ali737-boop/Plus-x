@@ -1154,3 +1154,28 @@ dialog.modal:has(.agenda-transfer) {
 .role-summary .tag {padding:8px 14px;font-size:14px}
 .role-desk .section-filters .field {flex:1 1 240px}
 .role-desk .section-filters [hidden] {display:none}
+
+.runtime-grid,.runtime-inputs {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:14px;
+}
+.runtime-grid article.card,.runtime-draft {
+  min-width:0;padding:20px;margin:0;background:var(--ui-panel);border:1px solid var(--ui-border);
+}
+.runtime-grid article>div,.runtime-meta {display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;}
+.runtime-grid small {border-radius:20px;padding:4px 10px;font-weight:600;}
+.runtime-grid .pass {background:var(--ui-soft);color:var(--ui-action);}
+.runtime-grid .review {background:#fff1d4;color:#814411;}
+.runtime-grid bdi {display:block;margin-top:12px;font-size:1.1rem;overflow-wrap:anywhere;}
+.runtime-meta {justify-content:start;gap:10px 22px;padding:18px 0;font-size:.83rem;overflow-wrap:anywhere;}
+.runtime-draft h2 {margin-top:0;}
+.runtime-draft pre {background:var(--ui-soft);border-radius:12px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;}
+.runtime-draft p {overflow-wrap:anywhere;}
+@media (min-width:1200px) {
+  .runtime-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media (max-width:600px) {
+  .runtime-grid {gap:8px;}
+  .runtime-grid article.card {padding:12px 15px;}
+  .runtime-grid bdi {margin-top:3px;font-size:1rem;}
+  .runtime-draft h2 {font-size:1.3rem;}
+}

@@ -8,7 +8,7 @@ const nodes=(root,selector)=>[...root.querySelectorAll(selector)].filter(visible
 // Read the current view only. Never serialize forms, hidden fields, links or HTML.
 function sources(host,site,section){
   const result=[];
-  for(const list of host.querySelectorAll('.report-list')){
+  for(const list of nodes(host,'.report-list')){
     const view=filteredLists.get(list);
     if(view)add('directory',view.title,view.labels,view.rows);
   }
@@ -77,7 +77,8 @@ function openReport({host,section,site}){
   const data=sources(host,site,section);
   const source=selectField('مصدر التقرير',data.map(d=>[d.id,d.label]),data[0].id);
   const search=field('تصفية النتائج','search');
-  const sort=selectField('ترتيب العمود الأول',[['','ترتيب المصدر'],['asc','تصاعدي'],['desc','تنازلي']]);
+  const sortKey=selectField('عمود الترتيب',[]);
+  const sort=selectField('اتجاه الترتيب',[['','ترتيب المصدر'],['asc','تصاعدي'],['desc','تنازلي']]);
   const name=field('اسم القالب','text','',{maxlength:60});
   const saved=selectField('قوالب هذا القسم',[['','قالب جديد']]);
   const columns=h('div',{class:'report-columns'}),preview=h('div',{class:'table-wrap'});
@@ -87,29 +88,68 @@ function openReport({host,section,site}){
   const save=button('حفظ القالب',()=>persist(false),'btn secondary');
   const remove=button('حذف القالب',()=>persist(true),'text-btn');
   const refresh=button('مزامنة القوالب',load,'text-btn');
+  const pager=h('div',{class:'actions',role:'group','aria-label':'صفحات المعاينة'});
+  const pageSize=50;
+  const reset=button('مسح البحث والترتيب',()=>{
+    search.input.value=sort.input.value='';
+    sortKey.input.selectedIndex=0;
+    draw();
+  },'text-btn');
+  const toggleColumns=button('تحديد الكل',()=>{
+    const select=!checks.every(c=>c.input.checked);
+    checks.forEach(c=>c.input.checked=select);
+    draw();
+  },'text-btn');
   const body=h('div',{class:'report-builder'},
     h('p',{class:'muted'},'يشمل التقرير النتائج الظاهرة وقت الفتح. يتزامن اسم القالب ومصدره وأعمدته مع حسابك دون حفظ الصفوف أو نص البحث.'),
     h('div',{class:'grid'},saved.node,name.node),h('div',{class:'actions'},save,remove,refresh),status,
-    h('div',{class:'grid'},source.node,search.node,sort.node),columns,h('div',{class:'actions'},count,exportButton),preview);
+    h('div',{class:'grid'},source.node,search.node,sortKey.node,sort.node),
+    h('div',{class:'actions'},toggleColumns,reset),columns,
+    h('div',{class:'actions'},count,exportButton),pager,preview);
   const dialog=modal('تقرير مخصّص · '+(text(host.querySelector('h1'))||document.title),body,true);
   function draw(){
     const selected=checks.flatMap((c,i)=>c.input.checked?[i]:[]);
+    const previous=sortKey.input.value;
+    sortKey.input.replaceChildren(...selected.map(i=>new Option(current.headers[i]||'عمود '+(i+1),String(i))));
+    if(selected.some(i=>String(i)===previous))sortKey.input.value=previous;
+    sortKey.input.disabled=sort.input.disabled=!selected.length;
+    toggleColumns.textContent=selected.length===checks.length?'إلغاء تحديد الكل':'تحديد الكل';
     const q=search.input.value.trim().toLocaleLowerCase();
     const pick=row=>selected.map(i=>row[i]??'');
     const matches=selected.length?current.rows.map(pick).filter(r=>r.join(' ').toLocaleLowerCase().includes(q)):[];
     if(sort.input.value){
       const order=sort.input.value==='asc'?1:-1;
       const compare=new Intl.Collator('ar',{numeric:true});
-      matches.sort((a,b)=>order*compare.compare(a[0],b[0]));
+      const index=sortKey.input.selectedIndex;
+      matches.sort((a,b)=>order*compare.compare(a[index],b[index]));
     }
     rows=[pick(current.headers),...matches];
     exportButton.disabled=!matches.length;
-    count.textContent='النتائج '+matches.length+' من '+current.rows.length+(matches.length>50?' · تعرض المعاينة أول ٥٠ صفًا':'');
-    preview.replaceChildren(matches.length?h('table',{},h('thead',{},h('tr',{},rows[0].map(c=>h('th',{},c)))),
-      h('tbody',{},matches.slice(0,50).map(row=>h('tr',{},row.map(c=>h('td',{},c)))))):
-      h('p',{class:'notice'},selected.length?'لا توجد نتائج مطابقة.':'اختر عمودًا واحدًا على الأقل.'));
+    function showPage(page){
+      const start=page*pageSize,end=Math.min(start+pageSize,matches.length);
+      count.textContent='النتائج '+matches.length+' من '+current.rows.length+
+        (matches.length>pageSize?' · التنزيل يشمل جميع النتائج المطابقة':'');
+      pager.hidden=matches.length<=pageSize;
+      pager.replaceChildren();
+      if(!pager.hidden){
+        const move=delta=>{
+          showPage(page+delta);
+          pager.querySelector('output').focus();
+        };
+        if(page)pager.append(button('السابق',()=>move(-1),'btn secondary'));
+        pager.append(h('output',{tabindex:'-1'},'عرض '+(start+1)+' إلى '+end+' من '+matches.length));
+        if(end<matches.length)pager.append(button('التالي',()=>move(1),'btn secondary'));
+      }
+      preview.replaceChildren(matches.length?h('table',{},h('thead',{},h('tr',{},rows[0].map(c=>h('th',{scope:'col'},c)))),
+        h('tbody',{},matches.slice(start,end).map(row=>h('tr',{},row.map(c=>h('td',{},c)))))):
+        h('p',{class:'notice'},selected.length?'لا توجد نتائج مطابقة.':'اختر عمودًا واحدًا على الأقل.'));
+      preview.scrollTop=0;
+    }
+    showPage(0);
   }
   function choose(template){
+    search.input.value=sort.input.value='';
+    sortKey.input.replaceChildren();
     current=data.find(d=>d.id===source.input.value);
     // Stable labels prevent silently exporting different columns after a schema change.
     keys=current.headers.map((label,i)=>i+'-'+label.slice(0,90));
@@ -125,13 +165,14 @@ function openReport({host,section,site}){
     remove.disabled=!saved.input.value;
   }
   async function load(){
-    save.disabled=remove.disabled=true;
+    save.disabled=remove.disabled=saved.input.disabled=refresh.disabled=true;
     try{
       library=(await api(endpoint)).report_library||{revision:0,items:[]};
       options();
       status.textContent='تمت المزامنة · إصدار '+library.revision;
       save.disabled=false;
     }catch(e){status.textContent='تعذر تحميل القوالب. '+msg(e);}
+    finally{saved.input.disabled=!library;refresh.disabled=false;}
   }
   async function persist(deleting){
     if(!library)return;
@@ -165,7 +206,7 @@ function openReport({host,section,site}){
   };
   columns.onchange=draw;
   source.input.onchange=()=>choose();
-  sort.input.onchange=draw;
+  sortKey.input.onchange=sort.input.onchange=draw;
   search.input.oninput=draw;
   choose();
   load();

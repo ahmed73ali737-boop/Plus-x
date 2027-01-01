@@ -93,6 +93,9 @@ def run():
         assert b.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
         totals=staff.get('/api/admin/events/event-demo/guest-checkins').raise_for_status().json()
         assert totals['total_checkins']==totals['inside_count']==1
+        summary=staff.get('/api/admin/events/event-demo/guest-checkins?summary=true').raise_for_status().json()
+        assert summary=={'inside_count':1,'total_checkins':1,'pending_reviews':21,'admitted_people':0}
+        assert all(totals[key]==value for key,value in summary.items())
         assert not errors,errors
         browser.close()
         print('PASS offline review retry after lost ACK, remote acknowledgement and invariant counts')

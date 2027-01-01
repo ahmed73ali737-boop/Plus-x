@@ -1,3 +1,4 @@
+import {runtimePanel} from './runtime-setup.mjs';
 import {reportButton,directoryFilters} from './custom-reports.mjs';
 import {renderDeviceOperations} from './device-operations.mjs';
 import {renderLegal} from './admin-legal.mjs';
@@ -23,13 +24,13 @@ import {storyboard} from './storyboard.mjs';
 let stopCampaigns=()=>{},stopOwnerRecovery=()=>{};
 let siteSelectionRevision=0,adminViewRevision=0,requestedSiteId=null;
 let user,allSites=[],current,tab=new URLSearchParams(location.search).get('certificates')==='legacy'?'certificates':'overview',host;
-const tabs=[['overview','نظرة عامة'],['identity','الهوية والقالب'],['legal','السياسة وإثبات الموافقة'],['sections','أقسام الصفحة'],['organizations','المؤسسات والمشاركات'],['guests','الزوار و QR'],['invitations','الدعوات وتأكيد الحضور'],['certificates','الشهادات'],['committee','اللجان والصلاحيات'],['content','الفعالية والخدمات'],['storyboard','ترتيب التجربة'],['questions','إدخال الأسئلة'],['polls','التصويت'],['ratings','التقييم والملاحظات'],['ads','الإعلانات والعروض'],['campaigns','الحملات ومراجعة العرض'],['facts','الحقائق والأرقام'],['import','Excel / CSV'],['metrics','النتائج والتقارير'],['preview','معاينة الصفحة'],['devices','الأجهزة والطرفيات'],['users','الحسابات'],['account_requests','طلبات الحسابات'],['audit','السجل والتدقيق'],['plan_catalog','دليل الباقات'],['access_policy','سياسة غير المشتركين'],['faq','الأسئلة الشائعة'],['tenant_ownership_setup','إعداد ملكية الموارد'],['owner_recovery','استعادة ملكية المساحات'],['messaging','مزود الرسائل'],['settings','الإعدادات والإشعارات']];
+const tabs=[['overview','نظرة عامة'],['identity','الهوية والقالب'],['legal','السياسة وإثبات الموافقة'],['sections','أقسام الصفحة'],['organizations','المؤسسات والمشاركات'],['guests','الزوار و QR'],['invitations','الدعوات وتأكيد الحضور'],['certificates','الشهادات'],['committee','اللجان والصلاحيات'],['content','الفعالية والخدمات'],['storyboard','ترتيب التجربة'],['questions','إدخال الأسئلة'],['polls','التصويت'],['ratings','التقييم والملاحظات'],['ads','الإعلانات والعروض'],['campaigns','الحملات ومراجعة العرض'],['facts','الحقائق والأرقام'],['import','Excel / CSV'],['metrics','النتائج والتقارير'],['preview','معاينة الصفحة'],['devices','الأجهزة والطرفيات'],['users','الحسابات'],['account_requests','طلبات الحسابات'],['audit','السجل والتدقيق'],['plan_catalog','دليل الباقات'],['access_policy','سياسة غير المشتركين'],['faq','الأسئلة الشائعة'],['tenant_ownership_setup','إعداد ملكية الموارد'],['owner_recovery','استعادة ملكية المساحات'],['messaging','مزود الرسائل'],['runtime','الخادم والربط'],['settings','الإعدادات والإشعارات']];
 async function save(site=current,{notify=true}={}){const x=await api('/api/admin/sites/'+site.id,{draft_rev:site.draft_rev,config:site.draft},'PUT');site.draft_rev=x.draft_rev;if(notify)toast(current===site?'حُفظت المسودة. اضغط نشر لتظهر للزوار.':'حُفظت مسودة '+site.draft.title+'. اضغط نشر لتظهر للزوار.');return x;}
 async function reload(){const siteId=current.id;if(requestedSiteId!==siteId)return;if(await selectSite(siteId))await renderTab();}
 
 const admissionTools={guests:'guests.read',invitations:'invitations.manage',committee:'committee.manage',certificates:'certificates.manage'};
 function visibleTab(key){
-  if(['faq','messaging','plan_catalog','access_policy','tenant_ownership_setup','owner_recovery'].includes(key))return user.role==='platform';
+  if(['runtime','faq','messaging','plan_catalog','access_policy','tenant_ownership_setup','owner_recovery'].includes(key))return user.role==='platform';
   if(key==='account_requests')return !!user.can_review_account_requests||['platform','organizer'].includes(user.role);
   if(current.organization_only)return ['organizations','settings'].includes(key);
   if(key==='certificates'&&user.self_certificates&&new URLSearchParams(location.search).get('certificates')!=='legacy')return true;
@@ -42,7 +43,7 @@ const studioGroups=[
   ['تصميم التجربة','layers',['identity','sections','content','storyboard','import','preview']],
   ['التفاعل والنتائج','chart',['questions','polls','ratings','ads','campaigns','facts','metrics']],
   ['إدارة المنصة','building',['plan_catalog','users','account_requests','access_policy','tenant_ownership_setup','owner_recovery','messaging','faq']],
-  ['التشغيل والأمان','shield',['devices','legal','audit','settings']]
+  ['التشغيل والأمان','shield',['devices','legal','audit','runtime','settings']]
 ];
 function navButtons(){
   const available=tabs.filter(([key])=>visibleTab(key));
@@ -267,7 +268,7 @@ if(tab==='certificates'){if(user.self_certificates&&new URLSearchParams(location
   host.append(desk);
   return admissionDesk({host:desk,current,user});
 }
-if(tab==='overview')return overview();if(tab==='identity')return identity();if(tab==='legal')return renderLegal({host,site:pageSite,save,isActive:()=>current===pageSite&&tab==='legal'&&adminViewRevision===viewRevision});if(tab==='sections')return sections();if(tab==='organizations')return organizationsTab();if(tab==='guests')return guestsTab(pageSite);if(tab==='storyboard')return storyboard({host,current,saveDraft:save});if(tab==='questions')return questionsManager();if(tab==='polls')return pollsManager();if(tab==='ratings')return ratingsManager();if(['content','ads','facts'].includes(tab))return content();if(tab==='import')return imports();if(tab==='metrics')return metrics();if(tab==='campaigns'){stopCampaigns=renderCampaigns({host,current:pageSite,user,isActive:()=>current===pageSite&&tab==='campaigns'&&adminViewRevision===viewRevision,onOpenAds:async()=>{tab='ads';await renderTab();}});return;}if(tab==='preview')return preview();if(tab==='devices')return devicesTab(pageSite);if(tab==='account_requests')return accountRequestsPanel();if(tab==='users')return users();if(tab==='audit')return auditTab();if(tab==='messaging')return messagingTab();if(tab==='settings')return settings();}
+if(tab==='runtime')return runtimePanel(host);if(tab==='overview')return overview();if(tab==='identity')return identity();if(tab==='legal')return renderLegal({host,site:pageSite,save,isActive:()=>current===pageSite&&tab==='legal'&&adminViewRevision===viewRevision});if(tab==='sections')return sections();if(tab==='organizations')return organizationsTab();if(tab==='guests')return guestsTab(pageSite);if(tab==='storyboard')return storyboard({host,current,saveDraft:save});if(tab==='questions')return questionsManager();if(tab==='polls')return pollsManager();if(tab==='ratings')return ratingsManager();if(['content','ads','facts'].includes(tab))return content();if(tab==='import')return imports();if(tab==='metrics')return metrics();if(tab==='campaigns'){stopCampaigns=renderCampaigns({host,current:pageSite,user,isActive:()=>current===pageSite&&tab==='campaigns'&&adminViewRevision===viewRevision,onOpenAds:async()=>{tab='ads';await renderTab();}});return;}if(tab==='preview')return preview();if(tab==='devices')return devicesTab(pageSite);if(tab==='account_requests')return accountRequestsPanel();if(tab==='users')return users();if(tab==='audit')return auditTab();if(tab==='messaging')return messagingTab();if(tab==='settings')return settings();}
 function publicPath(){
   if(current.kind==='platform')return '/';
   if(!current.slug)return null;
@@ -300,6 +301,10 @@ function studioShortcuts(title,descriptions){
 }
 
 function eventChecklist(){
+  if(current.permissions.includes('guests.read')){
+    host.append(h('h2',{},'الحضور ومتابعة البوابات'));
+    void attendanceDashboard(host,current.id).refresh();
+  }
   const records=current.draft.records;
   const sessions=records.filter(item=>item.kind==='session'&&item.enabled);
   const missing=sessions.filter(item=>!item.start||!item.end).length;
@@ -320,6 +325,11 @@ function settingsDirectory(){
     ['legal','نصوص الموافقة وسجل الإصدارات'],
     ['devices','ربط الطرفيات وتحديد فترات العمل'],
     ['committee','صلاحيات أعضاء فريق الفعالية'],
+    ['users','إدارة الحسابات المرتبطة بهذه المساحة'],
+    ['account_requests','مراجعة طلبات الحسابات والتفعيل'],
+    ['access_policy','ضبط الوصول قبل منح الاشتراك'],
+    ['audit','تتبّع التغييرات والمسؤول عنها'],
+    ['runtime','فحص الروابط وقاعدة البيانات وتجهيز إعدادات التشغيل'],
     ['messaging','اختيار المزوّد ومعاينة التهيئة']
   ];
   if(current.kind==='event'){
@@ -342,7 +352,7 @@ if(!publicPath()){
   host.append(h('p',{class:'notice',role:'status'},'رابط المشاركة غير متاح. راجع ارتباط الصفحة بالفعالية.'));
   return;
 }
-host.append(h('div',{class:'card mini'},h('h3',{},'رابط المشاركة ورمز QR'),h('p',{class:'muted'},'الرمز يستخدم عنوان PUBLIC_ORIGIN. رابط localhost لا يفتح على هواتف الجمهور.'),h('code',{},(location.origin==='null'?'':location.origin)+publicPath()+'?source=qr'),h('img',{class:'qr',src:'/api/admin/sites/'+current.id+'/qr',alt:'QR لرابط الجهة'}),h('a',{class:'text-btn',href:'/api/admin/sites/'+current.id+'/qr',download:'eventna-qr.png'},'تنزيل QR')));}
+host.append(h('div',{class:'card mini'},h('h3',{},'رابط المشاركة ورمز QR'),h('p',{class:'muted'},'الرمز يستخدم عنوان PUBLIC_ORIGIN. رابط localhost لا يفتح على هواتف الجمهور.'),h('code',{},current.share_url||'حدّث الصفحة لاسترجاع الرابط المعتمد'),h('img',{class:'qr',src:'/api/admin/sites/'+current.id+'/qr',alt:'QR لرابط الجهة'}),h('a',{class:'text-btn',href:'/api/admin/sites/'+current.id+'/qr',download:'eventna-qr.png'},'تنزيل QR')));}
 // Keep unsaved values out of the shared workspace until the revision is accepted.
 let activeEditor;
 function canLeaveEditor(){

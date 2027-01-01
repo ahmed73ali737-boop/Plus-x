@@ -17322,6 +17322,16 @@
               "title": "Event Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "summary",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Summary",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19049,6 +19059,22 @@
           }
         },
         "summary": "Platform Request"
+      }
+    },
+    "/api/admin/runtime-settings": {
+      "get": {
+        "operationId": "runtime_settings_api_admin_runtime_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Runtime Settings"
       }
     },
     "/api/admin/signup-requests": {

@@ -76,9 +76,17 @@ class SqlCheckinLog:
             query = query.limit(limit)
         return [dict(row) for row in tx.execute(query).mappings()]
 
-    def count_for_event(self, tx, event_id):
-        query = select(func.count()).select_from(guest_checkins).where(guest_checkins.c.event_id == event_id)
-        return tx.execute(query).scalar_one()
+    def event_counts(self, tx, event_id):
+        def count(table, *filters):
+            return select(func.count()).select_from(table).where(
+                table.c.event_id == event_id, *filters).scalar_subquery()
+
+        query = select(
+            count(guest_presence, guest_presence.c.state == 'inside').label('inside_count'),
+            count(guest_checkins).label('total_checkins'),
+            count(gate_reviews, gate_reviews.c.reviewed_at.is_(None)).label('pending_reviews'),
+        )
+        return dict(tx.execute(query).mappings().one())
 
     def open_review(self, tx, row):
         from sqlalchemy.dialects.postgresql import insert as pg_insert

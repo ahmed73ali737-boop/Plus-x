@@ -15,7 +15,7 @@ function loadPending(key){
 export async function admissionDesk({host,current,user}){
   const permissions=current.permissions||[];
   if(permissions.includes('guests.register'))await renderReception({host,current,user});
-  const [data,summary]=await Promise.all([api('/api/admin/events/'+current.id+'/guests'),api('/api/admin/events/'+current.id+'/guest-checkins')]);
+  const [data,summary]=await Promise.all([api('/api/admin/events/'+current.id+'/guests'),api('/api/admin/events/'+current.id+'/guest-checkins?summary=true')]);
   if(!host.isConnected)return;
   const live=attendanceDashboard(host,current.id,summary);
   const search=field('بحث بالاسم أو رقم التذكرة','search'),list=h('div',{class:'guest-admin-grid'});

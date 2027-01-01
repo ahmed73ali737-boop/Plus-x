@@ -891,6 +891,9 @@
   "/api/admin/platform-account-requests": [
     "post"
   ],
+  "/api/admin/runtime-settings": [
+    "get"
+  ],
   "/api/admin/signup-requests": [
     "get"
   ],
