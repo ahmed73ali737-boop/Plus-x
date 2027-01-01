@@ -35,7 +35,7 @@ from app.domain.accounts import (
     require_reset_target,
     site_user_status,
 )
-from app.domain.sites import require_not_agency
+from app.domain.sites import require_platform_or_organizer
 
 
 def open_session(tx, user, idle_seconds=SESSION_MAX_SECONDS) -> tuple[str, dict]:
@@ -219,10 +219,13 @@ def set_account_status(tx, actor, user_id: str, active) -> None:
 
 def set_site_user_status(tx, actor, site_id: str, user_id: str, active) -> dict:
     require_scope(tx, actor, site_id)
-    require_not_agency(actor)
-    target = persistence.identity.user(tx, user_id)
+    require_platform_or_organizer(actor)
+    target = persistence.identity.user(tx, user_id, for_update=True)
     require_known_user(target if target and target['scope_id'] == site_id else None)
-    active = site_user_status(active)
+    active = platform_status(site_user_status(active), actor, user_id)
+    # Changing login status affects the whole account, just like recovery.
+    if actor['role'] == 'organizer':
+        require_organizer_reset_scope(target)
     persistence.identity.set_active(tx, user_id, active)
     if not active:
         _deactivate(tx, user_id)

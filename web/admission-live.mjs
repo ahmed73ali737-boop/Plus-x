@@ -22,7 +22,16 @@ export function attendanceDashboard(host,eventId,initial){
         if(disposed||!panel.isConnected)return;
         for(const[key]of fields)values[key].textContent=data[key]??0;
         panel.dataset.state='current';lastUpdated=new Date().toLocaleTimeString('ar');describe(false);
-      }catch{
+      }catch(error){
+        if(!disposed&&panel.isConnected&&[401,403,404].includes(error.status)){
+          disposed=true;
+          const view=panel.closest('.admin-main')||host;
+          view.replaceChildren(h('section',{class:'card form-card'},
+            h('h2',{},'توقّف عرض الحضور'),
+            h('p',{role:'alert'},'انتهت الجلسة أو تغيّرت صلاحية الوصول إلى الفعالية. أعد فتح لوحة الإدارة للتحقق من صلاحياتك.'),
+            h('a',{class:'btn',href:'/admin'},'العودة إلى لوحة الإدارة')));
+          return;
+        }
         if(!disposed&&panel.isConnected){panel.dataset.state='stale';describe(true);}
       }finally{inFlight=null;schedule();}
     })();

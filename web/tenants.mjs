@@ -14,14 +14,15 @@ export async function tenantPage(main){
   const path=location.pathname.slice(base.length).split('/').filter(Boolean);
   const fragment=new URLSearchParams(location.hash.slice(1));
   let token=fragment.get('join');
-  if(location.hash)history.replaceState(null,'',location.pathname);
+  if(fragment.has('join'))history.replaceState(null,'',location.pathname+location.search);
   document.title='مساحات العمل | إيفنتنا';
   async function draw(){
-    main.replaceChildren();
+    main.replaceChildren(h('p',{role:'status',class:'muted'},'جارٍ التحقق من صلاحيات المساحة…'));
     try{
       const me=await api('/api/auth/me');
       if(me.user.must_change_password){location.replace('/admin');return;}
       setCSRF(me.csrf,me.idle_timeout_seconds);
+      main.replaceChildren();
       if(token!==null){
         const preview=await api(endpoint+'/invitations/inspect',{token});
         main.append(h('section',{class:'access-form'},h('h1',{},'دعوة إلى مساحة عمل'),h('p',{},preview.name),
@@ -57,7 +58,16 @@ export async function tenantPage(main){
       }else{
         main.append(h('p',{role:'alert'},'تعذر العثور على الصفحة.'),actionLink(base,'مساحات العمل'));
       }
+      const heading=main.querySelector('h1');
+      if(heading)document.title=heading.textContent+' | إيفنتنا';
+      if(path.length===2&&token===null){
+        const back=tenantLink(path[0]);
+        if(!main.querySelector('a[href="'+back+'"]'))main.prepend(actionLink(back,'العودة إلى المساحة'));
+        const target=document.getElementById(location.hash.slice(1));
+        if(target&&main.contains(target))target.scrollIntoView({block:'start'});
+      }
     }catch(error){
+      main.replaceChildren();
       if(error.status===401 && token!==null){
         main.append(h('section',{class:'access-form'},h('h1',{},'دعوة إلى مساحة عمل'),
           h('p',{},'سجّل الدخول في نافذة جديدة، ثم عد إلى هذه الصفحة لمراجعة الدعوة.'),
@@ -65,6 +75,11 @@ export async function tenantPage(main){
           button('متابعة بعد تسجيل الدخول',draw)));
       }else if(error.status===401){
         location.replace('/admin');
+      }else if(token===null&&[403,404].includes(error.status)){
+        document.title='الوصول إلى المساحة | إيفنتنا';
+        main.append(h('section',{class:'access-form'},h('h1',{},'هذا القسم غير متاح'),
+          h('p',{role:'alert'},'قد تكون صلاحياتك تغيّرت أو أن الرابط لم يعد متاحًا. اختر مساحة من قائمة مساحاتك.'),
+          actionLink(base,'مساحات العمل'),actionLink('/account','حسابي')));
       }else{
         main.replaceChildren(h('p',{role:'alert'},msg(error)),button('إعادة المحاولة',draw),actionLink(base,'مساحات العمل'));
       }
@@ -127,7 +142,7 @@ async function detail(main,id,viewer){
   const roster=h('section',{class:'access-form workspace-members'},h('h2',{},owner?'أعضاء المساحة':'عضويتي'));
   for(const member of data.members){
     const row=h('div',{},h('span',{},member.name+' · '+(member.role==='owner'?'مالك':'عضو')));
-    if(member.role!=='owner'){
+    if(member.role!=='owner'&&(owner||viewer===member.user_id)){
       const self=viewer===member.user_id;
       row.append(button(self?'مغادرة المساحة':'إزالة العضو',async()=>{
         if(!confirm(self?'هل ترغب في مغادرة هذه المساحة؟':'هل تريد إزالة هذا العضو من المساحة؟'))return;

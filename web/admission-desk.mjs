@@ -16,9 +16,17 @@ export async function admissionDesk({host,current,user}){
   const permissions=current.permissions||[];
   if(permissions.includes('guests.register'))await renderReception({host,current,user});
   const [data,summary]=await Promise.all([api('/api/admin/events/'+current.id+'/guests'),api('/api/admin/events/'+current.id+'/guest-checkins')]);
+  if(!host.isConnected)return;
   const live=attendanceDashboard(host,current.id,summary);
   const search=field('بحث بالاسم أو رقم التذكرة','search'),list=h('div',{class:'guest-admin-grid'});
-  function draw(){const q=search.input.value.trim().toLowerCase();list.replaceChildren(...data.guests.filter(g=>!q||[g.name,g.guest_number].some(x=>String(x||'').toLowerCase().includes(q))).map(g=>{
+  const count=h('p',{class:'muted',role:'status'});
+  const clear=button('مسح البحث',()=>{search.input.value='';draw();search.input.focus();},'text-btn');
+  function draw(){
+    const q=search.input.value.trim().toLowerCase();
+    const rows=data.guests.filter(g=>!q||[g.name,g.guest_number].some(x=>String(x||'').toLowerCase().includes(q)));
+    count.textContent=!data.guests.length?'لم يُسجّل زوار بعد.':rows.length?'النتائج '+rows.length+' من '+data.guests.length:'لا توجد نتائج مطابقة. جرّب رقم التذكرة أو امسح البحث.';
+    clear.hidden=!q;
+    list.replaceChildren(...rows.map(g=>{
     const card=h('article',{class:'card mini'},h('h3',{},g.name||'زائر'),h('code',{},g.guest_number),h('p',{},({visitor:'زائر',vip:'كبار الزوار',staff:'طاقم',speaker:'متحدث',media:'إعلام',exhibitor:'عارض'})[g.guest_type]||g.guest_type));
     if(permissions.includes('guests.checkin')){
       const key='px-desk-pending:'+current.id+':'+g.guest_number;
@@ -54,5 +62,7 @@ export async function admissionDesk({host,current,user}){
     }
     return card;
   }));}
-  search.input.addEventListener('input',draw);draw();host.append(search.node,list);
+  search.input.addEventListener('input',draw);draw();host.append(h('h2',{},'دليل الزوار'),
+    h('p',{class:'muted'},permissions.includes('guests.checkin')?'ابحث عن الزائر وراجع بيانات التذكرة قبل تأكيد الدخول.':'يمكنك الاطلاع على الحضور دون تعديل سجلات الدخول.'),
+    h('div',{class:'section-filters'},search.node,clear,count),list);
 }

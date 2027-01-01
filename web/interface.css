@@ -1148,3 +1148,9 @@ dialog.modal:has(.agenda-transfer) {
 .admin-main .report-list > [hidden] {display:none!important}
 .admin-main .rating-editor {display:grid;gap:16px;min-width:0}
 .admin-main .rating-editor > * {min-width:0}
+.role-summary,.role-desk {min-width:0;overflow-wrap:anywhere}
+.admin-main .role-summary {padding:clamp(16px,3vw,28px);margin-block:16px}
+.role-summary .actions {display:flex;gap:8px;flex-wrap:wrap}
+.role-summary .tag {padding:8px 14px;font-size:14px}
+.role-desk .section-filters .field {flex:1 1 240px}
+.role-desk .section-filters [hidden] {display:none}

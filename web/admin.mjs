@@ -27,7 +27,16 @@ const tabs=[['overview','نظرة عامة'],['identity','الهوية والق�
 async function save(site=current,{notify=true}={}){const x=await api('/api/admin/sites/'+site.id,{draft_rev:site.draft_rev,config:site.draft},'PUT');site.draft_rev=x.draft_rev;if(notify)toast(current===site?'حُفظت المسودة. اضغط نشر لتظهر للزوار.':'حُفظت مسودة '+site.draft.title+'. اضغط نشر لتظهر للزوار.');return x;}
 async function reload(){const siteId=current.id;if(requestedSiteId!==siteId)return;if(await selectSite(siteId))await renderTab();}
 
-function visibleTab(k){if(k==='faq'||k==='messaging'||k==='plan_catalog'||k==='access_policy'||k==='tenant_ownership_setup'||k==='owner_recovery')return user.role==='platform';if(k==='account_requests')return !!user.can_review_account_requests||['platform','organizer'].includes(user.role);if(current?.organization_only)return ['organizations','settings'].includes(k);if(k==='certificates'&&user.self_certificates)return true;if(k==='certificates')return current?.kind==='event'&&(current?.permissions||[]).includes('certificates.manage');const p=current?.permissions||[];if(k==='invitations')return current?.kind==='event'&&p.includes('invitations.manage');if(k==='committee')return current?.kind==='event'&&p.includes('committee.manage');if(current?.can_manage===false)return k==='settings'||(k==='guests'&&p.includes('guests.read'))||(k==='metrics'&&!current.admission_only);return(k!=='users'||user.role!=='agency')&&(k!=='guests'||current?.kind==='event');}
+const admissionTools={guests:'guests.read',invitations:'invitations.manage',committee:'committee.manage',certificates:'certificates.manage'};
+function visibleTab(key){
+  if(['faq','messaging','plan_catalog','access_policy','tenant_ownership_setup','owner_recovery'].includes(key))return user.role==='platform';
+  if(key==='account_requests')return !!user.can_review_account_requests||['platform','organizer'].includes(user.role);
+  if(current.organization_only)return ['organizations','settings'].includes(key);
+  if(key==='certificates'&&user.self_certificates&&new URLSearchParams(location.search).get('certificates')!=='legacy')return true;
+  if(Object.hasOwn(admissionTools,key))return current.kind==='event'&&current.permissions?.includes(admissionTools[key]);
+  if(current.can_manage===false)return key==='settings'||(key==='metrics'&&!current.admission_only);
+  return key!=='users'||user.role!=='agency';
+}
 const studioGroups=[
   ['إدارة الفعالية','grid',['overview','organizations','guests','invitations','certificates','committee']],
   ['تصميم التجربة','layers',['identity','sections','content','storyboard','import','preview']],
@@ -44,6 +53,7 @@ function navButtons(){
       await renderTab();
       if(matchMedia('(max-width: 960px)').matches)host.focus();
     },'nav-item'+(tab===key?' active':''));
+    item.dataset.tab=key;
     if(tab===key)item.setAttribute('aria-current','page');
     return item;
   }
@@ -53,7 +63,7 @@ function navButtons(){
       h('h2',{},icon(symbol,17),name),items.map(entry)):null;
   });
   const other=available.filter(([key])=>!studioGroups.some(([, ,keys])=>keys.includes(key)));
-  return [...groups,...other.map(entry)];
+  return [...groups.filter(Boolean),...other.map(entry)];
 }
 export async function adminPage(){try{const me=await api('/api/auth/me');user=me.user;setCSRF(me.csrf,me.idle_timeout_seconds);}catch(error){
   if(error.status===401)return loginPage();
@@ -70,15 +80,19 @@ async function selectSite(id){
     ?{...item,kind:'event',can_manage:false,draft:{title:item.title,records:[],sections:[]},draft_rev:0,published_version:0}
     :await api('/api/admin/sites/'+id);
   if(next.kind==='event'){
-    const result=await api('/api/admin/events/'+id+'/permissions');
-    next.permissions=result.permissions||[];
+    // Site editors can hold no admission assignment. The permissions
+    // endpoint requires guests.read, so consult the scoped directory first.
+    const events=activeRoute?(await api('/api/admin/admission/events')).events:admissionEvents;
+    next.permissions=events.find(event=>event.id===id)?.permissions||[];
+    if(next.admission_only&&!next.permissions.includes('guests.read'))throw new Error('انتهى تكليفك لهذه الفعالية. حدّث الصفحة لمراجعة المساحات المتاحة.');
   }
   // Commit the workspace only after its permissions have loaded successfully.
   if(generation!==siteSelectionRevision)return false;
   current=next;
   if(!visibleTab(tab)){
+    const requestedTool=tab;
     tab=current.organization_only?'organizations':(current.permissions||[]).includes('guests.read')?'guests':current.can_manage===false?'settings':'overview';
-    toast('لم يعد التبويب السابق متاحًا ضمن صلاحيات مساحة العمل الحالية.');
+    if(requestedTool!=='overview')toast('لم يعد التبويب السابق متاحًا ضمن صلاحيات مساحة العمل الحالية.');
   }
   return true;
   }catch(error){if(generation!==siteSelectionRevision)return false;requestedSiteId=current?.id||null;throw error;}
@@ -125,9 +139,11 @@ function rememberSite(id){
   try{sessionStorage.setItem('px-admin-site',id);}catch{/* Navigation also works without session storage. */}
 }
 
+let admissionEvents=[];
 async function loadSites(preferredSite){
   const [result,admission]=await Promise.all([api('/api/admin/sites'),api('/api/admin/admission/events')]);
   allSites=result.sites;
+  admissionEvents=admission.events||[];
   for(const e of admission.events||[])if(!allSites.some(x=>x.id===e.id))allSites.push({...e,kind:'event',admission_only:true});
   if(!allSites.length){
     const orgs=await api('/api/admin/organizations');
@@ -135,7 +151,11 @@ async function loadSites(preferredSite){
   }
   if(!allSites.length){
     if(user.self_certificates){location.href='/certificates';return;}
-    throw new Error('لا توجد جهة متاحة لهذا الحساب.');
+    root.replaceChildren(h('main',{class:'error-page'},
+      h('h1',{},'لا توجد مساحة إدارة متاحة حاليًا'),
+      h('p',{},'تحقق من وقت المناوبة أو راجع المنظّم لتأكيد تكليفك.'),
+      h('a',{class:'btn',href:'/account'},'حسابي'),h('a',{class:'text-btn',href:'/'},'تصفّح الفعاليات')));
+    return;
   }
   const params=new URLSearchParams(location.search);
   const requested=preferredSite??params.get('site');
@@ -215,6 +235,19 @@ function shell(){document.documentElement.style.setProperty('--accent','#176B73'
     if(await selectSite(selector.input.value)){rememberSite(current.id);await renderTab();}
   }catch(e){selector.input.value=current.id;toast(msg(e),true);}});const sidebar=h('aside',{class:'sidebar'},brand('إيفنتنا Studio'),h('a',{class:'studio-profile',href:'/account',title:'حسابي'},icon('profile',17),user.name),h('span',{class:'role-badge'},({platform:'المدير العام',organizer:'إدارة المنظم',agency:'إدارة الجهة',member:'فريق الفعالية',attendee:'حساب شخصي · وصول معتمد'})[user.role]),selector.node,reportButton(()=>({host,site:current,section:tab})),user.self_certificates?h('a',{href:'/certificates',class:'nav-item'},'خدمة الشهادات'):null,studioMenu(),h('a',{class:'studio-account',href:'/account/tenants'},icon('grid',18),'مساحات العمل'),button('تسجيل الخروج',async()=>{if(!canLeaveEditor())return;await api('/api/auth/logout',{});activeEditor?.detach();setCSRF('');location.href='/admin';},'text-btn'));host=h('main',{class:'admin-main',tabindex:'-1'});root.append(h('div',{class:'admin-layout'},sidebar,host));}
 async function renderTab(){
+  const expected=adminViewRevision+1;
+  try{await showTab();}
+  catch(error){
+    if(expected!==adminViewRevision)return;
+    const denied=[401,403,404].includes(error.status);
+    host.replaceChildren(h('section',{class:'card form-card'},
+      h('h2',{},denied?'تعذّر الوصول إلى القسم':'تعذّر تحميل القسم'),
+      h('p',{role:'alert'},denied?'راجع صلاحية حسابك أو وقت المناوبة.':msg(error)),
+      denied?h('a',{class:'btn',href:'/admin'},'تحديث صلاحيات الحساب'):button('إعادة المحاولة',renderTab),
+      h('a',{class:'text-btn',href:'/account'},'حسابي')));
+  }
+}
+async function showTab(){
   activeEditor?.detach();
   activeEditor=null;
   host.dataset.tool=tab;
@@ -229,7 +262,12 @@ async function renderTab(){
   if(current?.id!==pageSite.id||adminViewRevision!==viewRevision||requestedSiteId!==pageSite.id)return;
   const selectionRevision=siteSelectionRevision;
   await api('/api/admin/sites/'+pageSite.id+'/publish',{draft_rev:pageSite.draft_rev});toast('نُشرت نسخة جديدة.');if(current?.id===pageSite.id&&adminViewRevision===viewRevision&&siteSelectionRevision===selectionRevision)await reload();},'btn studio-publish'),publicPath()?h('a',{class:'btn secondary',href:publicPath(),target:'_blank',rel:'noopener'},'الصفحة العامة'):null,h('a',{class:'btn secondary',href:'/live/'+encodeURIComponent(current.slug),target:'_blank',rel:'noopener'},'شاشة العرض الحية')):null));host.append(h('div',{class:'notice small'},'تجربة خاضعة للمراجعة · تغييرات المسودة لا تظهر تلقائيًا للجمهور · المحتوى النموذجي ليس معلومات حقيقية.'));
-if(tab==='certificates'){if(user.self_certificates&&new URLSearchParams(location.search).get('certificates')!=='legacy'){location.href='/certificates';return;}return renderCertificates({host,current,user});}if(tab==='invitations')return renderInvitations({host,current,user});if(tab==='committee')return renderCommittee({host,current,user});if(tab==='guests'&&current.can_manage===false)return admissionDesk({host,current,user});if(tab==='overview')return overview();if(tab==='identity')return identity();if(tab==='legal')return renderLegal({host,site:pageSite,save,isActive:()=>current===pageSite&&tab==='legal'&&adminViewRevision===viewRevision});if(tab==='sections')return sections();if(tab==='organizations')return organizationsTab();if(tab==='guests')return guestsTab(pageSite);if(tab==='storyboard')return storyboard({host,current,saveDraft:save});if(tab==='questions')return questionsManager();if(tab==='polls')return pollsManager();if(tab==='ratings')return ratingsManager();if(['content','ads','facts'].includes(tab))return content();if(tab==='import')return imports();if(tab==='metrics')return metrics();if(tab==='campaigns'){stopCampaigns=renderCampaigns({host,current:pageSite,user,isActive:()=>current===pageSite&&tab==='campaigns'&&adminViewRevision===viewRevision,onOpenAds:async()=>{tab='ads';await renderTab();}});return;}if(tab==='preview')return preview();if(tab==='devices')return devicesTab(pageSite);if(tab==='account_requests')return accountRequestsPanel();if(tab==='users')return users();if(tab==='audit')return auditTab();if(tab==='messaging')return messagingTab();if(tab==='settings')return settings();}
+if(tab==='certificates'){if(user.self_certificates&&new URLSearchParams(location.search).get('certificates')!=='legacy'){location.href='/certificates';return;}return renderCertificates({host,current,user});}if(tab==='invitations')return renderInvitations({host,current,user});if(tab==='committee')return renderCommittee({host,current,user});if(tab==='guests'&&(!current.can_manage||!current.permissions.includes('policy.manage'))){
+  const desk=h('section',{class:'role-desk'});
+  host.append(desk);
+  return admissionDesk({host:desk,current,user});
+}
+if(tab==='overview')return overview();if(tab==='identity')return identity();if(tab==='legal')return renderLegal({host,site:pageSite,save,isActive:()=>current===pageSite&&tab==='legal'&&adminViewRevision===viewRevision});if(tab==='sections')return sections();if(tab==='organizations')return organizationsTab();if(tab==='guests')return guestsTab(pageSite);if(tab==='storyboard')return storyboard({host,current,saveDraft:save});if(tab==='questions')return questionsManager();if(tab==='polls')return pollsManager();if(tab==='ratings')return ratingsManager();if(['content','ads','facts'].includes(tab))return content();if(tab==='import')return imports();if(tab==='metrics')return metrics();if(tab==='campaigns'){stopCampaigns=renderCampaigns({host,current:pageSite,user,isActive:()=>current===pageSite&&tab==='campaigns'&&adminViewRevision===viewRevision,onOpenAds:async()=>{tab='ads';await renderTab();}});return;}if(tab==='preview')return preview();if(tab==='devices')return devicesTab(pageSite);if(tab==='account_requests')return accountRequestsPanel();if(tab==='users')return users();if(tab==='audit')return auditTab();if(tab==='messaging')return messagingTab();if(tab==='settings')return settings();}
 function publicPath(){
   if(current.kind==='platform')return '/';
   if(!current.slug)return null;
@@ -284,11 +322,22 @@ function settingsDirectory(){
     ['committee','صلاحيات أعضاء فريق الفعالية'],
     ['messaging','اختيار المزوّد ومعاينة التهيئة']
   ];
-  const scoped=current.organization_only||current.can_manage===false;
-  studioShortcuts('إعدادات مساحة العمل',scoped?items.filter(([key])=>key==='committee'):items);
+  if(current.kind==='event'){
+    const capabilities=[['guests.read','عرض الزوار'],['guests.register','تسجيل الزوار'],['guests.checkin','تأكيد الدخول'],
+      ['guests.export','تصدير الزوار'],['invitations.manage','إدارة الدعوات'],['invitations.review','مراجعة الردود'],
+      ['committee.manage','إدارة اللجنة'],['policy.manage','سياسة الدخول'],['certificates.manage','إدارة الشهادات']];
+    const grants=capabilities.filter(([key])=>current.permissions.includes(key));
+    host.append(h('section',{class:'card role-summary'},h('h2',{},'صلاحياتك في هذه الفعالية'),
+      h('p',{class:'muted'},current.draft.title),h('div',{class:'actions'},
+        current.can_manage?h('span',{class:'tag'},'تحرير الموقع ونشره'):null,
+        !current.admission_only?h('span',{class:'tag'},'تقارير الفعالية'):null,
+        grants.map(([,label])=>h('span',{class:'tag'},label)))));
+  }
+  studioShortcuts('إعدادات مساحة العمل',[...items,['guests','دليل الزوار ومتابعة الحضور'],
+    ['invitations','إدارة الدعوات والردود'],['metrics','عرض نتائج المساحة'],['organizations','المؤسسات والمشاركات']]);
 }
 async function overview(){host.append(h('div',{class:'kpi-grid'},[['مواد المحتوى',current.draft.records.length],['أقسام مفعّلة',current.draft.sections.filter(s=>s.enabled).length],['مساحات متاحة لحسابك',allSites.length],['نسخة منشورة',current.published_version]].map(([label,v],index)=>h('div',{class:'kpi'},icon(['file','layers','building','check'][index],22),h('span',{},label),h('strong',{},v)))));if(current.kind==='event')eventChecklist();
-const cards=h('div',{class:'grid studio-tools'});for(const[key,title,desc]of[['questions','أدخل أسئلتك','يدويًا أو من Excel / CSV، مع خيارات وتقييم ومصفوفة وترتيب.'],['import','استيراد Excel / CSV','قالب موحد، تحقق، معاينة ثم اعتماد إلى المسودة.'],['content','الفعالية والخدمات','المشاركون والرعاة والجلسات والأماكن والخدمات والوسائط.'],['storyboard','ترتيب التجربة','رتّب مواد التجربة الحالية في المسودة بالسحب أو بأزرار التحريك.'],['polls','التصويت والمشاركة','أنشئ الأسئلة والخيارات وافتح التصويت أو أغلقه.'],['ratings','التقييم والملاحظات','حدد معايير تقييم واضحة واجمع الملاحظات دون نشرها تلقائيًا.'],['ads','الإعلانات والعروض','المحتوى والصور والفيديو ومواعيد العرض والمواضع.'],['campaigns','الحملات ومراجعة العرض','مسودة ومراجعة مستقلة ومادة معتمدة وجدولة وإيقاف وقياس محلي.'],['facts','الحقائق والأرقام','إحصاءات خارجية بمصادرها، دون خلطها بنتائج الجمهور.'],['identity','هوية صفحتك','الشعار والألوان والتعريف والترحيب الاختياري.'],['sections','أقسام الموقع','أقسام مفتوحة، ملخصات واضحة وصفحات تفاصيل مترابطة.'],['preview','المعاينة قبل النشر','نفس واجهة الجمهور، بأحجام هاتف وتاب وحاسوب.'],['metrics','النتائج والتقارير','الإجابات والأصوات والتقييمات المستلمة والتصدير.']])if(visibleTab(key)&&!(current.kind==='event'&&['content','metrics'].includes(key)))cards.append(h('article',{class:'card mini'},h('span',{class:'surface-icon'},icon(({questions:'message',import:'layers',content:'building',storyboard:'layers',polls:'chart',ratings:'star',ads:'gift',campaigns:'gift',facts:'chart',identity:'spark',sections:'layers',preview:'play',metrics:'chart'})[key])),h('h3',{},title),h('p',{class:'muted'},desc),button('فتح ←',async()=>{tab=key;await renderTab();},'text-btn')));host.append(h('h2',{class:'studio-title'},'أدوات الفعالية'),cards);if(user.role!=='agency')host.append(button(user.role==='platform'?'إنشاء فعالية أو صفحة جهة':'إضافة جهة مشاركة وصفحتها',createSite,'btn secondary'));
+const cards=h('div',{class:'grid studio-tools'});for(const[key,title,desc]of[['questions','أدخل أسئلتك','يدويًا أو من Excel / CSV، مع خيارات وتقييم ومصفوفة وترتيب.'],['import','استيراد Excel / CSV','قالب موحد، تحقق، معاينة ثم اعتماد إلى المسودة.'],['content','الفعالية والخدمات','المشاركون والرعاة والجلسات والأماكن والخدمات والوسائط.'],['storyboard','ترتيب التجربة','رتّب مواد التجربة الحالية في المسودة بالسحب أو بأزرار التحريك.'],['polls','التصويت والمشاركة','أنشئ الأسئلة والخيارات وافتح التصويت أو أغلقه.'],['ratings','التقييم والملاحظات','حدد معايير تقييم واضحة واجمع الملاحظات دون نشرها تلقائيًا.'],['ads','الإعلانات والعروض','المحتوى والصور والفيديو ومواعيد العرض والمواضع.'],['campaigns','الحملات ومراجعة العرض','مسودة ومراجعة مستقلة ومادة معتمدة وجدولة وإيقاف وقياس محلي.'],['facts','الحقائق والأرقام','إحصاءات خارجية بمصادرها، دون خلطها بنتائج الجمهور.'],['identity','هوية صفحتك','الشعار والألوان والتعريف والترحيب الاختياري.'],['sections','أقسام الموقع','أقسام مفتوحة، ملخصات واضحة وصفحات تفاصيل مترابطة.'],['preview','المعاينة قبل النشر','نفس واجهة الجمهور، بأحجام هاتف وتاب وحاسوب.'],['metrics','النتائج والتقارير','الإجابات والأصوات والتقييمات المستلمة والتصدير.']])if(visibleTab(key)&&!(current.kind==='event'&&['content','metrics'].includes(key)))cards.append(h('article',{class:'card mini'},h('span',{class:'surface-icon'},icon(({questions:'message',import:'layers',content:'building',storyboard:'layers',polls:'chart',ratings:'star',ads:'gift',campaigns:'gift',facts:'chart',identity:'spark',sections:'layers',preview:'play',metrics:'chart'})[key])),h('h3',{},title),h('p',{class:'muted'},desc),button('فتح ←',async()=>{tab=key;await renderTab();},'text-btn')));host.append(h('h2',{class:'studio-title'},'أدوات الفعالية'),cards);if(['platform','organizer'].includes(user.role))host.append(button(user.role==='platform'?'إنشاء فعالية أو صفحة جهة':'إضافة جهة مشاركة وصفحتها',createSite,'btn secondary'));
 if(!publicPath()){
   host.append(h('p',{class:'notice',role:'status'},'رابط المشاركة غير متاح. راجع ارتباط الصفحة بالفعالية.'));
   return;
@@ -1005,11 +1054,12 @@ async function users(){
       h('span',{class:'muted'},'تتم المراجعة من تبويب طلبات الحسابات.'),
       null):null);
   }
+  const canAdminister=u=>u.id!==user.id&&(user.role==='platform'||(user.role==='organizer'&&['agency','member'].includes(u.role)));
   const filters=directoryFilters(list,'الحسابات',['الاسم','الدور','الحالة']);
   function draw(x){
     list.replaceChildren(...x.users.map(u=>h('div',{class:'record-line'},u.name,u.phone||u.email,u.role,h('span',{class:'tag'},u.setup_required?'بانتظار تعيين كلمة المرور':u.active?'نشط':'موقوف'),
-      button('إعادة تعيين كلمة المرور',()=>resetManagedPassword(u.id),'text-btn'),
-      button(u.active?'إيقاف':'تفعيل',async()=>{if(!active())return;await api(endpoint+'/'+u.id,{active:!u.active},'PATCH');toast(u.active?'تم إيقاف الحساب وإنهاء جلساته.':'تم تفعيل الحساب.');await refresh();},'text-btn'))));
+      u.active&&canAdminister(u)?button('إعادة تعيين كلمة المرور',()=>resetManagedPassword(u.id),'text-btn'):null,
+      canAdminister(u)?button(u.active?'إيقاف':'تفعيل',async()=>{if(!active())return;await api(endpoint+'/'+u.id,{active:!u.active},'PATCH');toast(u.active?'تم إيقاف الحساب وإنهاء جلساته.':'تم تفعيل الحساب.');await refresh();},'text-btn'):null)));
     filters.update(x.users.map(u=>[u.name,({platform:'مدير المنصة',organizer:'منظّم',agency:'جهة',member:'عضو',attendee:'زائر'})[u.role]||u.role,
       u.setup_required?'بانتظار تعيين كلمة المرور':u.active?'نشط':'موقوف']));
     const requests=x.requests||[];
@@ -1029,11 +1079,11 @@ async function users(){
       result.replaceChildren(accountRequestReceipt(r));toast('تم إرسال الطلب للمراجعة.');
       name.input.value='';phone.input.value='';
       await refresh();
-    }),result):h('p',{class:'notice'},'لإضافة طاقم الفعالية استخدم طلب تكليف من تبويب اللجان والصلاحيات.'),button('تحديث قائمة الحسابات',refresh,'btn secondary'),refreshStatus,h('h3',{},'الحسابات'),filters.node,list,
+    }),result):h('p',{class:'notice'},visibleTab('committee')?'لإضافة طاقم الفعالية استخدم طلب تكليف من تبويب اللجان والصلاحيات.':'يمكنك عرض الحسابات. تواصل مع المنظّم لإدارة الوصول.'),button('تحديث قائمة الحسابات',refresh,'btn secondary'),refreshStatus,h('h3',{},'الحسابات'),filters.node,list,
     h('h3',{},'طلبات الوصول المعلقة'),h('p',{class:'muted'},'هذه طلبات وصول للموقع وليست حسابات دخول نشطة.'),pending,
     h('h3',{},'سجل طلبات الوصول'),history);
   draw(data);
-  const signupPanel=await signupRequestsPanel();if(signupPanel)host.append(signupPanel);
+  const signupPanel=await signupRequestsPanel();if(active()&&signupPanel)host.append(signupPanel);
 }
 
 async function organizationsTab(){const site=current,viewRevision=adminViewRevision,selectionRevision=siteSelectionRevision;
@@ -1153,6 +1203,7 @@ async function guestsTab(current){
   host.append(h('section',{class:'card form-card guest-admin-register'},h('h3',{},'تسجيل زائر من لوحة المنظم'),h('p',{class:'muted'},'إذا كان الهاتف مسجلًا في هذه الفعالية فسيُفتح رقمها نفسه. الاسم والمسمى والجهة تخص تسجيل هذه الفعالية؛ تعديلها لا يغيّر بيانات الفعاليات الأخرى.'),h('div',{class:'phone-grid'},country.node,phone.node),name.node,org.node,job.node,guestType.node,consent.node,button('تسجيل / استرجاع الزائر',async()=>{if(!consent.input.checked)throw new Error('GUEST_CONSENT_REQUIRED');const g=await api('/api/admin/events/'+current.id+'/guests',{country_code:country.input.value,phone:phone.input.value,name:name.input.value,organization:org.input.value,job_title:job.input.value,guest_type:guestType.input.value,consent:true});toast(g.event_registration_created?'تم إنشاء بطاقة لهذه الفعالية.':'تم العثور على بطاقة الزائر في هذه الفعالية دون تكرار.');await renderTab();})));
 
   }
+  if(revision!==adminViewRevision)return;
   const search=field('بحث في الزوار','search','',{placeholder:'الاسم، الهاتف، الجهة أو رقم الزائر'}),list=h('div',{class:'guest-admin-grid'});
   function guestCard(g){
     const detail=()=>{const body=h('div',{class:'guest-admin-detail'},h('div',{class:'guest-number'},h('span',{},'رقم الزائر'),h('strong',{},g.guest_number)),h('img',{class:'guest-qr admin-guest-qr',src:'/api/public/events/'+encodeURIComponent(current.slug)+'/guests/'+encodeURIComponent(g.guest_number)+'/qr',alt:'QR '+g.guest_number}),h('p',{},g.name||'زائر'),h('p',{class:'muted'},[g.phone,g.organization,g.job_title].filter(Boolean).join(' · ')),h('div',{class:'actions'},h('a',{class:'btn secondary',href:'/e/'+current.slug+'/guest/'+encodeURIComponent(g.guest_number),target:'_blank',rel:'noopener'},'فتح البطاقة'),h('a',{class:'text-btn',href:'/api/public/events/'+encodeURIComponent(current.slug)+'/guests/'+encodeURIComponent(g.guest_number)+'/qr',download:'guest-'+g.guest_number+'.png'},'تنزيل QR')));modal('بطاقة '+(g.name||g.guest_number),body,true);};
@@ -1173,7 +1224,9 @@ async function guestsTab(current){
 }
 
 async function auditTab(){
+  const revision=adminViewRevision;
   const x=await api('/api/admin/audit?site_id='+encodeURIComponent(current.id)+'&limit=200');
+  if(revision!==adminViewRevision)return;
   const list=h('div',{class:'record-list'});
   for(const e of x.entries){list.append(h('div',{class:'record-line'},h('small',{class:'muted'},new Date(e.at).toLocaleString('ar-YE')),h('strong',{},e.action),h('code',{},JSON.stringify(e.details||{}))));}
   host.append(h('p',{class:'lead'},'سجل للعمليات الإدارية المهمة: الدخول، الحفظ، النشر، الاستيراد، إنشاء الحسابات وغيرها.'),list);
@@ -1274,7 +1327,48 @@ function settings(){
     })
   ));
 }
-async function createSite(){const tenantData=await api('/api/account/tenants');const tenant=selectField('المستأجر المالك — للفعالية الجديدة',[['','اختر المستأجر'],...tenantData.tenants.filter(t=>t.state==='active').map(t=>[t.id,t.name])]);const kind=selectField('نوع المساحة',user.role==='platform'?[['event','فعالية جديدة'],['agency','جهة مشاركة']]:[['agency','جهة مشاركة']],user.role==='platform'?'event':'agency');const parents=selectField('المساحة الأعلى',allSites.filter(x=>['event','platform'].includes(x.kind)).map(x=>[x.id,x.title]),current.kind==='agency'?current.event_id:current.id);const title=field('الاسم'),slug=field('رمز الرابط بالإنجليزية');const body=h('div',{},kind.node,parents.node,tenant.node,title.node,slug.node,h('p',{class:'muted'},'المدير العام ينشئ الفعالية تحت المنصة. الجهة تُنشأ تحت فعالية. الصفحة الجديدة تبدأ مسودة.'));const d=modal('إنشاء مساحة وصفحة',body);body.append(button('إنشاء',async()=>{const x=await api('/api/admin/sites',{kind:kind.input.value,parent_id:parents.input.value,title:title.input.value,slug:slug.input.value,...(tenant.input.value?{tenant_id:tenant.input.value}:{})});d.close();await loadSites(x.id);}));}
+async function createSite(){
+  const revision=adminViewRevision;
+  const platform=user.role==='platform';
+  const tenantData=platform?await api('/api/account/tenants'):{tenants:[]};
+  if(revision!==adminViewRevision)return;
+  const tenant=selectField('المستأجر المالك — للفعالية الجديدة',[['','اختر المستأجر'],...tenantData.tenants.filter(t=>t.state==='active').map(t=>[t.id,t.name])]);
+  const options=platform?[['event','فعالية جديدة'],['agency','جهة مشاركة']]:[['agency','جهة مشاركة']];
+  const kind=selectField('نوع المساحة',options,platform&&current.kind==='platform'?'event':'agency');
+  const parents=selectField('المساحة الأعلى',[]);
+  const title=field('الاسم','text','',{required:true});
+  const slug=field('رمز الرابط بالإنجليزية','text','',{required:true,dir:'ltr'});
+  const hint=h('p',{class:'muted',role:'status'});
+  const form=h('form',{class:'form-card'},kind.node,parents.node,tenant.node,title.node,slug.node,hint);
+  const submit=h('button',{type:'submit',class:'btn'},'إنشاء');
+  form.append(submit);
+  function updateParents(){
+    const event=kind.input.value==='event';
+    const choices=allSites.filter(s=>s.kind===(event?'platform':'event')&&!s.admission_only&&(platform||s.id===user.scope_id));
+    parents.input.replaceChildren(...choices.map(s=>new Option(s.title,s.id)));
+    const preferred=current.kind==='agency'?current.event_id:current.id;
+    if(choices.some(s=>s.id===preferred))parents.input.value=preferred;
+    tenant.node.hidden=tenant.input.disabled=!event;
+    submit.disabled=!choices.length;
+    hint.textContent=choices.length?'تبدأ الصفحة الجديدة كمسودة. راجعها قبل النشر.':'لا توجد مساحة أعلى متاحة لهذا النوع.';
+  }
+  kind.input.addEventListener('change',updateParents);
+  updateParents();
+  const d=modal('إنشاء مساحة وصفحة',form);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(submit.disabled||!parents.input.value)return;
+    submit.disabled=true;
+    form.inert=true;
+    try{
+      const x=await api('/api/admin/sites',{kind:kind.input.value,parent_id:parents.input.value,title:title.input.value.trim(),
+        slug:slug.input.value.trim(),...(!tenant.input.disabled&&tenant.input.value?{tenant_id:tenant.input.value}:{})});
+      d.close();
+      await loadSites(x.id);
+    }catch(error){if(d.open)hint.textContent=msg(error);else toast(msg(error),true);}
+    finally{form.inert=false;submit.disabled=false;}
+  });
+}
 function forcePasswordChange(){
   root.replaceChildren();
   const old=field('كلمة المرور المؤقتة الحالية','password','',{required:true,maxlength:256,autocomplete:'current-password'}),pair=passwordPair();
