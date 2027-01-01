@@ -126,6 +126,19 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(result['image_id'], container['Image'])
         self.assertNotIn('SECRET', json.dumps(result))
 
+    def test_runtime_build_override_is_detected_without_exposing_environment(self):
+        image_id = 'sha256:'+'d'*64
+        env = ['PULSEX_BUILD_LABEL=git-'+self.sha]
+        container = {'Id': 'c'*64, 'Image': image_id, 'Config': {'Env': env}}
+        image = {'Id': image_id, 'Config': {'Env': env, 'Labels': {'org.opencontainers.image.revision': self.sha}}}
+        m = self.module()
+        self.assertFalse(m.runtime_summary(container, image, self.sha)['source_mismatch'])
+        container['Config']['Env'] = ['PULSEX_BUILD_LABEL=SECRET']
+        report = m.runtime_summary(container, image, self.sha)
+        self.assertTrue(report['source_mismatch'])
+        self.assertFalse(report['runtime_build_matches'])
+        self.assertNotIn('SECRET', json.dumps(report))
+
     def test_runtime_revision_mismatch(self):
         result = self.module().runtime_summary(
             {'Id': 'c'*64, 'Image': 'sha256:'+'d'*64, 'State': {'Running': True}},

@@ -77,6 +77,11 @@ def require_credentials(verified: bool) -> None:
         fail('INVALID_CREDENTIALS', Unauthenticated)
 
 
+def require_report_library_saved(saved: bool) -> None:
+    if not saved:
+        fail('REPORT_LIBRARY_CONFLICT', Conflict)
+
+
 def check_preferences(body: dict) -> dict:
     if set(body) == {'report_library'}:
         library = body['report_library']

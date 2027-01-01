@@ -98,6 +98,7 @@ MIGRATION_PATHS = (
     ROOT / "ops/089_guest_link_scope.sql",
     ROOT / "ops/090_chat_approval_deadlines.sql",
     ROOT / "ops/091_metadata_extensions.sql",
+    ROOT / "ops/092_gate_reviews.sql",
 
 )
 

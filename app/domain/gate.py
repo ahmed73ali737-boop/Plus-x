@@ -224,3 +224,38 @@ def require_registered_guest(guest: dict | None) -> dict:
     if not guest:
         fail('GUEST_NOT_REGISTERED', NotFound)
     return guest
+
+
+def review_details(device: dict, item: dict, receipt: dict) -> dict | None:
+    """Only receipt data needed for a checkpoint review may leave this device."""
+    status = receipt['status']
+    mode = item.get('mode') or item.get('direction') or 'entry'
+    if status == 'duplicate' and (mode, receipt.get('presence')) in (
+            ('entry', 'outside'), ('exit', 'inside')):
+        status = 'changed'
+    if status not in ('already_inside', 'already_outside', 'invalid', 'rejected', 'changed'):
+        return
+    scan_id = receipt.get('scan_id')
+    checkpoint = item.get('checkpoint') or 'main'
+    allowed = (device.get('metadata_json') or {}).get('checkpoints')
+    number = item.get('guest_number')
+    if (not isinstance(scan_id, str) or not 0 < len(scan_id) <= 64 or not scan_id.isprintable()
+            or not isinstance(checkpoint, str) or not 0 < len(checkpoint) <= 40 or not checkpoint.isprintable()
+            or not isinstance(number, str) or not 4 < len(number) <= 32 or not number.isprintable()
+            or mode not in ('entry', 'exit')
+            or allowed is not None and (not isinstance(allowed, list) or checkpoint not in allowed)):
+        return
+    return dict(scan_id=scan_id, checkpoint=checkpoint, direction=mode, status=status, suffix=number[-4:])
+
+
+def review_request(device: dict, body: dict):
+    ack, known, after = body.get('ack', []), body.get('known', []), body.get('after', '')
+    if (set(body) - {'ack', 'known', 'after'} or not isinstance(after, str) or len(after) > 64 or '\x00' in after
+            or any(not isinstance(ids, list) or len(ids) > 100 or any(
+                not isinstance(key, str) or not 0 < len(key) <= 64 or not key.isprintable() for key in ids)
+                for ids in (ack, known))):
+        fail('GATE_REVIEW_REQUEST_INVALID')
+    allowed = (device.get('metadata_json') or {}).get('checkpoints')
+    if allowed is not None and (not isinstance(allowed, list) or not all(isinstance(c, str) for c in allowed)):
+        allowed = []
+    return allowed, ack, known, after

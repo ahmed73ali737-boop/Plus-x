@@ -3,6 +3,7 @@ FROM ${PYTHON_IMAGE}:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c6032695
 ARG PULSEX_SOURCE_SHA=unrecorded
 LABEL org.opencontainers.image.revision="${PULSEX_SOURCE_SHA}"
 ENV PULSEX_BUILD_LABEL=git-${PULSEX_SOURCE_SHA}
+RUN printf '%s\n' "$PULSEX_SOURCE_SHA" > /usr/local/share/eventna-image-revision
 WORKDIR /app
 COPY requirements/locks/runtime.txt requirements/locks/bootstrap.txt requirements/locks/postgres.txt requirements/locks/certificates.txt ./requirements/locks/
 RUN --mount=type=secret,id=proxy_ca,mode=0444,target=/etc/ssl/certs/ca-certificates.crt \

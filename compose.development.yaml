@@ -20,7 +20,7 @@ services:
       context: .
       dockerfile: ops/Dockerfile.development
       args:
-        PULSEX_SOURCE_SHA: ${PULSEX_SOURCE_SHA:-706884d-development}
+        PULSEX_SOURCE_SHA: ${PULSEX_SOURCE_SHA:-unrecorded}
     restart: unless-stopped
     depends_on:
       postgres:

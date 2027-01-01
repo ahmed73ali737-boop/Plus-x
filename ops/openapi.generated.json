@@ -23941,6 +23941,55 @@
         "summary": "Gate Context"
       }
     },
+    "/api/device/events/{event_id}/gate-reviews": {
+      "post": {
+        "operationId": "gate_reviews_api_device_events__event_id__gate_reviews_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gate Reviews"
+      }
+    },
     "/api/device/events/{event_id}/guest-checkins": {
       "post": {
         "operationId": "device_guest_checkins_api_device_events__event_id__guest_checkins_post",

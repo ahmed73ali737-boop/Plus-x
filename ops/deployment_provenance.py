@@ -174,11 +174,17 @@ def runtime_summary(container, image, sha):
         raise ValueError('IMAGE_ID_MISMATCH')
     revision = (image.get('Config', {}).get('Labels') or {}).get('org.opencontainers.image.revision', '')
     revision = revision if re.fullmatch(SHA, revision) else None
-    # Ignore free-form labels, environment, commands, mount paths and health logs.
+    # Emit only a comparison, never environment values or raw free-form labels.
+    def matches_build(config):
+        labels = [item for item in (config.get('Env') or []) if item.startswith('PULSEX_BUILD_LABEL=')]
+        return labels == ['PULSEX_BUILD_LABEL=git-' + sha]
+    baked = matches_build(image.get('Config') or {})
+    effective = matches_build(container.get('Config') or {})
     return {'container_id': cid, 'image_id': image_id,
             'repo_digests': [x for x in image.get('RepoDigests', []) if re.fullmatch(r'[\w./:-]+@' + DIGEST, x)],
             'running': container.get('State', {}).get('Running') is True,
-            'revision_label': revision, 'source_mismatch': revision != sha,
+            'revision_label': revision, 'source_mismatch': revision != sha or not baked or not effective,
+            'image_build_matches': baked, 'runtime_build_matches': effective,
             'mount_count': len(container.get('Mounts', [])),
             'gate1': 'UNVERIFIED', 'artifact_reconciled': False,
             'blockers': ['NO_TRUSTED_CONTEXT_TO_IMAGE_ATTESTATION',

@@ -775,16 +775,87 @@ export async function scanPage(slug){
     return deviceBinding&&item.event_id===page.id&&item.device_binding===deviceBinding&&
       checkpoints().some(cp=>cp.key===(item.payload?.checkpoint||item.checkpoint));
   }
+  // Review acknowledgements are retried independently of the movement outbox.
+  const shared=h('details',{class:'gate-shared'},h('summary',{},'مراجعات البوابات المصرّح بها'));
+  const sharedRows=h('div'),reviewNote=h('p',{class:'muted small',role:'status'});
+  let after='',reviewOffset=0,reviewBusy=false,lastReviewSync=0,reviewFailed=false,queuedReviews=0;
+  const refreshReviews=button('تحديث المراجعات',()=>syncReviews(true),'btn secondary');
+  shared.append(refreshReviews,sharedRows);
+  shared.addEventListener('toggle',()=>{if(shared.open)syncReviews(true);});
+  function renderShared(data){
+    sharedRows.replaceChildren();
+    const entries=data.items.filter(item=>checkpoints().some(cp=>cp.key===item.checkpoint));
+    if(!entries.length)sharedRows.append(h('p',{},'لا توجد مراجعات متاحة في هذه الصفحة.'));
+    const labels={already_inside:'داخل بالفعل',already_outside:'خارج بالفعل',changed:'تغيّرت حالة الزائر',invalid:'حركة غير صالحة',rejected:'حركة مرفوضة'};
+    for(const item of entries){
+      const label=checkpoints().find(cp=>cp.key===item.checkpoint)?.label||item.checkpoint;
+      sharedRows.append(h('article',{class:'notice'},
+        h('strong',{},label+' · '+(item.direction==='exit'?'خروج':'دخول')+' · '+labels[item.status]),
+        h('p',{},'آخر أربعة رموز ',h('bdi',{},item.suffix),' · '+new Date(item.created_at).toLocaleString('ar-YE')),
+        button('تأكيد مراجعة البوابة',async()=>{
+          if(!navigator.onLine||reviewBusy){toast('انتظر الاتصال وتحديث المراجعات.',true);return;}
+          if(confirm('هل طابقت هذه الحركة مع المشرف؟ لن تتغير حالة الحضور.'))await syncReviews(true,item.id);
+        },'btn secondary')));
+    }
+    if(after)sharedRows.append(button('أول صفحة',()=>{after='';return syncReviews(true);},'text-btn'));
+    if(data.next)sharedRows.append(button('الصفحة التالية',()=>{after=data.next;return syncReviews(true);},'text-btn'));
+  }
+  async function syncReviews(force=false,remoteId=null){
+    if(reviewBusy||!deviceBinding||!manifestReadiness(manifest).valid)return;
+    if(!force&&Date.now()-lastReviewSync<12000&&!queuedReviews)return;
+    if(!navigator.onLine){
+      if(shared.open)sharedRows.replaceChildren(h('p',{},'تحتاج المراجعات المشتركة إلى اتصال.'));
+      return;
+    }
+    reviewBusy=true;
+    try{
+      if((await get('bundles','device-auth'))?.data?.token!==token)return;
+      const local=(reviewItems??await all('checkin_receipts')).filter(r=>r.review_id&&inScope(r)&&!r.reviewed_at);
+      const queued=local.filter(r=>r.review_pending);
+      const ack=queued.slice(0,remoteId?99:100).map(r=>r.review_id);
+      if(remoteId)ack.push(remoteId);
+      lastReviewSync=Date.now();
+      if(!ack.length&&!local.length&&!shared.open&&!force&&!reviewFailed)return;
+      const known=local.slice(reviewOffset,reviewOffset+100).map(r=>r.review_id);
+      const response=await fetch('/api/device/events/'+encodeURIComponent(page.id)+'/gate-reviews',{
+        method:'POST',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000),
+        headers:{'Content-Type':'application/json','X-PulseX-Device-Token':token},
+        body:JSON.stringify({ack,known,after})});
+      if((await get('bundles','device-auth'))?.data?.token!==token)return;
+      if([401,403].includes(response.status)){authorizationRevoked();return;}
+      if(!response.ok)throw new Error('REVIEW_SYNC');
+      const data=await response.json();
+      if(!manifestReadiness(manifest).valid)return;
+      for(const row of local){
+        const at=data.reviewed[row.review_id];
+        if(at)await put('checkin_receipts',{...row,reviewed_at:at,review_pending:false});
+      }
+      reviewOffset=reviewOffset+100>=local.length?0:reviewOffset+100;
+      reviewFailed=ack.some(id=>!data.reviewed[id]);
+      if(Object.keys(data.reviewed).length)reviewItems=null;
+      if(shared.open)renderShared(data);
+      if(remoteId&&!reviewFailed)toast('تأكدت المراجعة المشتركة دون تغيير الحضور.');
+    }catch{
+      reviewFailed=true;
+    }finally{
+      reviewBusy=false;
+      await refreshPreflight();
+    }
+  }
+
+  let reviewPage=0;
   function renderReview(rows){
-    const signature=JSON.stringify([rows.length,rows.slice(0,5).map(r=>r.id)]);
+    reviewPage=Math.min(reviewPage,Math.max(0,Math.ceil(rows.length/5)-1));
+    const visible=rows.slice(reviewPage*5,reviewPage*5+5);
+    const signature=JSON.stringify([rows.length,reviewPage,visible.map(r=>[r.id,r.review_pending])]);
     if(signature===reviewSignature)return;
     reviewSignature=signature;
     review.hidden=!rows.length;
     review.replaceChildren();
     if(!rows.length)return;
     review.append(h('h3',{},'حركات تحتاج مراجعة ('+rows.length+')'),
-      h('p',{class:'muted small'},'طابق سجل البوابة مع المشرف قبل السماح بالمرور. تأكيد المراجعة يحفظ اطلاعك على هذا الجهاز فقط ولا يعيد إرسال الحركة.'));
-    for(const row of rows.slice(0,5)){
+      h('p',{class:'muted small'},'طابق سجل البوابة مع المشرف قبل السماح بالمرور. يتزامن تأكيد المراجعة عند الاتصال دون إعادة إرسال حركة الحضور.'));
+    for(const row of visible){
       const checkpointName=checkpoints().find(cp=>cp.key===row.checkpoint)?.label||'البوابة';
       const details=changedSinceScan(row)?'اعتمد الخادم الحركة سابقًا ثم تغيّرت حالة الزائر. عند المزامنة كان الزائر '+presenceLabel(row.presence)+'. تحقّق من حالته قبل المرور.':
         row.status==='already_inside'?'لم يُسجّل دخول جديد. الزائر داخل الفعالية بالفعل حسب سجل الخادم وقت المزامنة.':
@@ -797,15 +868,31 @@ export async function scanPage(slug){
         if(active!==token||!manifestReadiness(manifest).valid||!receipt||!inScope(receipt)){
           await refreshPreflight();return;
         }
-        if(!receipt.reviewed_at)await put('checkin_receipts',{...receipt,reviewed_at:new Date().toISOString()});
+        if(!receipt.reviewed_at){
+          const patch=receipt.review_id?{review_pending:true}:{reviewed_at:new Date().toISOString()};
+          await put('checkin_receipts',{...receipt,...patch});
+        }
         reviewItems=null;
         await refreshPreflight();
-        (review.querySelector('button')||input.input).focus();
-        toast('حُفظت المراجعة على هذا الجهاز. لم تتغير حالة الحضور.');
+        if(receipt.review_id)await syncReviews(true);
+        (review.querySelector('button:not(:disabled)')||input.input).focus();
+        toast(!receipt.review_id?'مراجعة قديمة بلا مرجع خادم. حُفظت محليًا فقط.':
+          queuedReviews?'بانتظار مزامنة تأكيد المراجعة.':'تأكدت المراجعة دون تغيير الحضور.');
       },'btn secondary');
+      if(row.review_pending){
+        acknowledge.disabled=true;
+        acknowledge.textContent='بانتظار تأكيد الخادم';
+      }
       review.append(h('article',{class:'notice'},
         h('strong',{},checkpointName+' · '+(row.direction==='exit'?'خروج':'دخول')+' · آخر أربعة رموز للزائر ',h('bdi',{},String(row.guest_number||'').slice(-4))),
         h('p',{class:'muted small'},when),h('p',{},details),acknowledge));
+    }
+    if(rows.length>5){
+      const turn=delta=>{reviewPage+=delta;renderReview(rows);review.scrollIntoView({block:'start'});};
+      review.append(h('div',{class:'actions'},
+        reviewPage?button('السابق',()=>turn(-1),'btn secondary'):null,
+        h('span',{},(reviewPage+1)+' / '+Math.ceil(rows.length/5)),
+        (reviewPage+1)*5<rows.length?button('التالي',()=>turn(1),'btn secondary'):null));
     }
   }
   async function refreshPreflight(){
@@ -821,6 +908,11 @@ export async function scanPage(slug){
     const local=fresh?queue.filter(inScope):[];
     const pending=local.filter(item=>item.status==='pending').length;
     const rows=fresh?(reviewItems||[]).filter(inScope):[];
+    queuedReviews=rows.filter(row=>row.review_pending).length;
+    shared.hidden=!fresh;
+    if(!fresh)sharedRows.replaceChildren();
+    reviewNote.textContent=reviewFailed?'تعذرت مطابقة المراجعات مع الخادم. أعد المحاولة عند الاتصال.':
+      queuedReviews?'تأكيدات مراجعة بانتظار المزامنة: '+queuedReviews:'';
     renderReview(rows);
     const held=fresh&&queue.some(r=>r.event_id===page.id&&r.status==='pending'&&r.device_binding!==deviceBinding);
     const notices=[];
@@ -828,6 +920,7 @@ export async function scanPage(slug){
     if(pending)notices.push('معلّق: '+pending);
     if(held)notices.push('يوجد سجل معلّق يحتاج مطابقة الجهاز الأصلي');
     if(rows.length)notices.push('حركات تحتاج مراجعة');
+    if(reviewFailed)notices.push('تعذّرت مزامنة المراجعات');
     if(!navigator.onLine)notices.push('غير متصل');
     else if(syncError)notices.push('تعذّرت المزامنة');
     syncState.textContent=notices.join(' · ')||'تمت المزامنة';
@@ -868,6 +961,7 @@ export async function scanPage(slug){
       if(summary)summary.textContent='الحالة المؤكدة من الخادم: '+presenceLabel(latest.presence);
     }
     await refreshPreflight();
+    if(!out.authorization_failed)void syncReviews(notify);
     if(notify){
       if(!review.hidden)toast('راجع الحركات المعلّمة قبل السماح بالمرور.',true);
       else if(out.rejected)toast('لم تُعتمد '+out.rejected+' حركة. راجع الحالات المرفوضة.',true);
@@ -1029,7 +1123,7 @@ export async function scanPage(slug){
 
   const video=h('video',{class:'scanner-video',autoplay:true,playsinline:true,muted:true});
   const cameraBox=h('section',{class:'scanner-camera'},video,h('div',{class:'scan-frame'}));
-  host.append(h('section',{class:'scanner-panel'},h('span',{class:'eyebrow'},'OFFLINE ACCESS CONTROL'),h('h1',{},'بوابة الدخول والتحقق'),status,h('div',{class:'between preflight-head'},h('h3',{},'جاهزية البوابة'),button('إعادة الفحص',refreshPreflight,'text-btn')),preflight,tools,review,cameraBox,result));
+  host.append(h('section',{class:'scanner-panel'},h('span',{class:'eyebrow'},'OFFLINE ACCESS CONTROL'),h('h1',{},'بوابة الدخول والتحقق'),status,h('div',{class:'between preflight-head'},h('h3',{},'جاهزية البوابة'),button('إعادة الفحص',refreshPreflight,'text-btn')),preflight,tools,reviewNote,review,shared,cameraBox,result));
   await refreshPreflight();
 
   const retry=async()=>{const out=await refreshSync(false);return out;};

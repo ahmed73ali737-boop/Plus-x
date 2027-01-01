@@ -1173,6 +1173,9 @@
   "/api/device/events/by-slug/{event_slug}/gate-context": [
     "get"
   ],
+  "/api/device/events/{event_id}/gate-reviews": [
+    "post"
+  ],
   "/api/device/events/{event_id}/guest-checkins": [
     "post"
   ],

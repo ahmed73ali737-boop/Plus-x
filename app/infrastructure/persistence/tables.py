@@ -378,3 +378,17 @@ guest_link_terms = Table('px_guest_link_terms',metadata,
 
 guest_withdrawal_receipts = Table('px_guest_withdrawal_receipts', metadata,
     Column('request_hash',String(64),primary_key=True),Column('processed_at',String(64),nullable=False))
+
+gate_reviews = Table('px_gate_reviews', metadata,
+    Column('id', String(64), primary_key=True),
+    Column('event_id', String(64), ForeignKey('px_sites.id'), nullable=False),
+    Column('device_id', String(64), nullable=False),
+    Column('scan_id', String(64), nullable=False),
+    Column('checkpoint', String(40), nullable=False),
+    Column('direction', String(8), nullable=False),
+    Column('status', String(32), nullable=False),
+    Column('suffix', String(4), nullable=False),
+    Column('created_at', String(64), nullable=False),
+    Column('reviewed_at', String(64)), Column('reviewed_by', String(64)),
+    UniqueConstraint('event_id','device_id','scan_id','checkpoint', name='px_gate_review_scan'))
+Index('px_gate_review_pending', gate_reviews.c.event_id, gate_reviews.c.reviewed_at, gate_reviews.c.id)

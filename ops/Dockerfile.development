@@ -2,6 +2,7 @@ FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0
 ARG PULSEX_SOURCE_SHA=unrecorded
 LABEL org.opencontainers.image.revision="${PULSEX_SOURCE_SHA}"
 ENV PULSEX_BUILD_LABEL=git-${PULSEX_SOURCE_SHA}
+RUN printf '%s\n' "$PULSEX_SOURCE_SHA" > /usr/local/share/eventna-image-revision
 WORKDIR /app
 COPY requirements/locks/bootstrap.txt requirements/locks/postgres.txt requirements/locks/certificates.txt ./requirements/locks/
 RUN python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements/locks/bootstrap.txt && \

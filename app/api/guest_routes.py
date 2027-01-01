@@ -16,6 +16,8 @@ from app.application.event_visibility import require_public_event
 from app.application.guest_desk import require_event_kind, require_open_public_registration, staff_guest_list, staff_register
 from app.application.guest_gate_service import (
     access_config,
+    attach_gate_review,
+    sync_gate_reviews,
     attendance_report,
     build_guest_manifest,
     checkin_overview,
@@ -328,4 +330,17 @@ def install_guest_routes(app, engine, public_origin: str, identify, site_row, lo
                         "mode":text(item.get("mode") or item.get("direction") or "entry",20),
                         "error":error,
                     })
+                attach_gate_review(c, event_id, device, item, receipt)
         return {"receipts":receipts}
+
+    @app.post("/api/device/events/{event_id}/gate-reviews")
+    def gate_reviews(event_id: str, body: dict, request: Request):
+        with engine.begin() as c:
+            device = authenticate_gate_device(c, request.headers.get("X-PulseX-Device-Token", ""),
+                                              event_id, for_update=bool(body.get("ack")))
+            gate_event(c, event_id)
+            result = sync_gate_reviews(c, event_id, device, body)
+            changed = result.pop("changed")
+            if changed:
+                log(c, {"id": device["id"]}, event_id, "gate_conflicts_reviewed", {"review_ids": changed})
+            return result

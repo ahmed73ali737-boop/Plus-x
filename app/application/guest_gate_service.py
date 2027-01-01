@@ -32,6 +32,8 @@ from app.domain.gate import (
     require_invitation_when_managed,
     require_registered_guest,
     require_scan_replay,
+    review_details,
+    review_request,
     require_unmanaged_quantity,
     require_valid_admission,
     scan_mode,
@@ -282,3 +284,20 @@ def attendance_report(tx, event_id: str) -> tuple[list[dict], dict[str, dict]]:
         else:
             item['exits'] += 1
     return guests, stats
+
+
+def attach_gate_review(tx, event_id, device, item, receipt):
+    """Issue a shared reference only for an actual conflict from this gate."""
+    details = review_details(device, item, receipt)
+    if not details:
+        return
+    result = persistence.checkins.open_review(tx, dict(
+        id=new_id(), event_id=event_id, device_id=device['id'], created_at=now(), **details))
+    receipt['review_id'] = result['id']
+    if result['reviewed_at']:
+        receipt['reviewed_at'] = result['reviewed_at']
+
+
+def sync_gate_reviews(tx, event_id, device, body):
+    allowed, ack, known, after = review_request(device, body)
+    return persistence.checkins.sync_reviews(tx, event_id, device['id'], allowed, ack, known, after, now())

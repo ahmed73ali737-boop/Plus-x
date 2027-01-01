@@ -5,7 +5,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.domain.gate import GuestPresence
-from app.infrastructure.persistence.tables import guest_checkins, guest_presence
+from app.infrastructure.persistence.tables import guest_checkins, guest_presence, gate_reviews
 
 
 def _key(event_id, guest_id):
@@ -79,3 +79,34 @@ class SqlCheckinLog:
     def count_for_event(self, tx, event_id):
         query = select(func.count()).select_from(guest_checkins).where(guest_checkins.c.event_id == event_id)
         return tx.execute(query).scalar_one()
+
+    def open_review(self, tx, row):
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+        cols = gate_reviews.c
+        keys = ('event_id', 'device_id', 'scan_id', 'checkpoint')
+        stmt = pg_insert if tx.dialect.name == 'postgresql' else sqlite_insert
+        tx.execute(stmt(gate_reviews).values(**row).on_conflict_do_nothing(index_elements=keys))
+        return dict(tx.execute(select(cols.id, cols.reviewed_at).where(
+            *(cols[k] == row[k] for k in keys))).mappings().one())
+
+    def sync_reviews(self, tx, event_id, device_id, allowed, ack, known, after, at):
+        c = gate_reviews.c
+        scope = [c.event_id == event_id]
+        if allowed is not None:
+            scope.append(c.checkpoint.in_(allowed))
+        changed = []
+        if ack:
+            changed = list(tx.execute(update(gate_reviews).where(
+                *scope, c.id.in_(ack), c.reviewed_at.is_(None)
+            ).values(reviewed_at=at, reviewed_by=device_id).returning(c.id)).scalars())
+        reviewed = {}
+        if known or ack:
+            reviewed = dict(tx.execute(select(c.id, c.reviewed_at).where(
+                *scope, c.id.in_(known + ack), c.reviewed_at.is_not(None))).all())
+        fields = (c.id, c.checkpoint, c.direction, c.status, c.suffix, c.created_at)
+        rows = tx.execute(select(*fields).where(*scope, c.reviewed_at.is_(None),
+            c.id > after).order_by(c.id).limit(21)).mappings().all()
+        return {'items': [dict(r) for r in rows[:20]], 'next': rows[19]['id'] if len(rows)>20 else None,
+                'reviewed': reviewed, 'changed': changed}

@@ -1,5 +1,5 @@
 {
-  "base": "72c2ac8d63a3cf01d312c7539253745f3f011a61",
+  "base": "b5e2b3d1c1d699a92d0b719be476725fc2e7e513",
   "scope": "targeted_local_delta",
   "production_approved": false,
   "items": [
@@ -7,11 +7,11 @@
       "id": 1,
       "area": "البوابتان والانقطاع",
       "state": "تحقق في Chromium",
-      "change": "قراءة البطاقة محليًا حتى دون دعم QR في المتصفح، والتحقق من الفعالية مع إبقاء تأكيد الدخول بيد المشغّل.",
-      "evidence": "نجحت القراءة من فيديو اختباري مع الاتصال وبعد قطعه. رُفض اسم ورابط خارجي وبطاقة فعالية أخرى. لم يُسجّل دخول تلقائي.",
+      "change": "مشاركة مراجعات التعارض ضمن صلاحية نقطة التفتيش، وتقسيم القائمة إلى صفحات وإعادة محاولة إرسال التأكيد بعد الانقطاع.",
+      "evidence": "بوابتان و23 تعارضًا ورفض الوصول من نقطة أخرى. لم يغيّر تكرار التأكيد عدد الحضور.",
       "owner": "مسؤول الموقع",
       "next": "تجربة قارئين فعليين وهاتفين وانقطاع متزامن عند آخر مقعد، ثم مطابقة الحركات بعد الاتصال.",
-      "source": "tests/browser_gate_camera.py",
+      "source": "tests/browser_shared_reviews.py",
       "evidence_scope": "current"
     },
     {
@@ -23,7 +23,7 @@
       "owner": "مسؤول الخصوصية",
       "next": "مراجعة سجلات الوكيل وسياسة المحو والنسخ الاحتياطية والحجز القانوني. لا حذف آلي أو تعديل للسجل المالي.",
       "source": "tests/test_field_privacy.py",
-      "evidence_scope": "current"
+      "evidence_scope": "prior"
     },
     {
       "id": 3,
@@ -45,7 +45,7 @@
       "owner": "مسؤول التشغيل",
       "next": "اعتماد أهداف زمن الاستجابة والتزامن وقياسها على المضيف الفعلي، مع الذروة المستدامة وحركة البوابات.",
       "source": "tools/rehearse_http_readiness.py",
-      "evidence_scope": "current"
+      "evidence_scope": "prior"
     },
     {
       "id": 5,
@@ -89,7 +89,7 @@
       "owner": "مسؤول تجربة الزائر",
       "next": "فحص التحديث وإزالة الجلسة والتنبيه في تطبيقَي تقويم أصليين على iPhone وAndroid.",
       "source": "web/event-calendar.mjs",
-      "evidence_scope": "current"
+      "evidence_scope": "prior"
     },
     {
       "id": 9,
@@ -100,7 +100,7 @@
       "owner": "مسؤول الجودة",
       "next": "تجربة قارئ شاشة فعلي وتكبير نظام التشغيل وطابعة ورقية، مع مراجعة الحواف واتجاه العربية.",
       "source": "tests/browser_field_accessibility.py",
-      "evidence_scope": "current"
+      "evidence_scope": "prior"
     },
     {
       "id": 10,
@@ -122,7 +122,7 @@
       "owner": "مسؤول تجربة الزائر",
       "next": "اختبار جهازين ومزوّد مجلد حقيقي وتأخر وصول الملفات. يبقى تخزين المتصفح والتقويم والملفات السابقة خارج التشفير.",
       "source": "tests/agenda_privacy.mjs",
-      "evidence_scope": "current"
+      "evidence_scope": "prior"
     },
     {
       "id": 12,
@@ -153,5 +153,11 @@
     "operator_acceptance": false,
     "production_deployment": false,
     "pillow_advisory": "CVE-2026-137940"
+  },
+  "previous_base": "72c2ac8d63a3cf01d312c7539253745f3f011a61",
+  "local_verification": {
+    "postgresql_18_7": "91 to 92, replay no-op, 4 concurrent acknowledgements changed one row",
+    "sigterm": "tests/test_gate_review_recovery.py (Uvicorn and SQLite only)",
+    "image_identity": "ops/tests/test_deployment_provenance.py (local fixtures only)"
   }
 }

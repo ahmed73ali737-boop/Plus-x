@@ -1,5 +1,5 @@
 {
-  "source_sha": "d533e222bf56899c0d1145c89a06a3b321914e44",
+  "source_sha": "b5e2b3d1c1d699a92d0b719be476725fc2e7e513",
   "status": "blocked",
   "status_definition": "verified=local declared scope only; accepted requires external/human gates",
   "issues": [
@@ -7,7 +7,7 @@
       "id": "R01",
       "title": "الاختبارات المحلية الستة غير المستردة",
       "status": "blocked",
-      "scope": "See ops/phase01-baseline.json; no inheritance of160/158",
+      "scope": "Missing original copies of five modified tests and one Windows test. See ops/phase01-baseline.json and docs/LOCAL_TEST_HANDOFF_AR.md.",
       "accepted": false
     },
     {
@@ -28,8 +28,9 @@
       "id": "R04",
       "title": "تعافي التطبيق والوكيل",
       "status": "blocked",
-      "scope": "Docker and in-flight SIGTERM not executed",
-      "accepted": false
+      "scope": "Local Uvicorn completed an in-flight review during SIGTERM and retained its timestamp after restart on SQLite. Docker and proxy recovery still pending.",
+      "accepted": false,
+      "local_evidence": "tests/test_gate_review_recovery.py"
     },
     {
       "id": "R05",
@@ -1099,5 +1100,7 @@
       "verification_scope": "Deployment integrations not selected/verified; not silently marked N/A",
       "accepted": false
     }
-  ]
+  ],
+  "historical_source_sha": "d533e222bf56899c0d1145c89a06a3b321914e44",
+  "scope_note": "Source SHA identifies the parent of the gate review changes. Prior evidence retains its original scope. No new external acceptance."
 }
